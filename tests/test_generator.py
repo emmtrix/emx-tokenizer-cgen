@@ -1,5 +1,5 @@
-"""Feature tests of the generator: byte-level BPE, NFC, Split, Digits, added
-tokens, post-processors.
+"""Feature tests of the generator: byte-level BPE, NFC, Split, Digits,
+Punctuation, added tokens, post-processors.
 
 Each test builds a small tokenizer.json; the expected ids were recorded once
 with ``tokenizers`` 0.23.3 (``Tokenizer.from_str(...).encode(text).ids``).
@@ -75,6 +75,28 @@ def _digits(individual):
 # U+11DE1, "x" with the first byte of U+00B2, "z" with the first of U+0663.
 _DIGIT_MERGES = ["1 2", "a 1", f"{_B2U[0xB2]} {_B2U[0xE2]}", f"{_B2U[0xA0]} {_B2U[0xF0]}",
                  f"x {_B2U[0xC2]}", f"z {_B2U[0xD9]}"]
+
+
+def _seq(*pre):
+    return {"type": "Sequence", "pretokenizers": list(pre)}
+
+
+def _punct(behavior):
+    return {"type": "Punctuation", "behavior": behavior}
+
+
+# Merges across character boundaries: "a ,", ", .", ". b", "x" with the
+# first byte of U+166D, the last byte of U+2E43 with "y", U+00BF with "c".
+_PUNCT_MERGES = ["a ,", ", .", ". b", f"x {_B2U[0xE1]}", f"{_B2U[0x83]} y",
+                 f"{_B2U[0xBF]} c"]
+# For levels after ByteLevel: "123", "3 4", U+00B2 and U+00BF as one token
+# each (C2 B2, C2 BF), "cd".
+_BYTE_MERGES = ["1 2", "12 3", "3 4", f"{_B2U[0xC2]} {_B2U[0xB2]}",
+                f"{_B2U[0xC2]} {_B2U[0xBF]}", "c d"]
+_FALCON = _seq(_punct("Contiguous"), _byte_level(True),
+               {"type": "Digits", "individual_digits": False},
+               {"type": "Split", "pattern": {"Regex": "[0-9][0-9][0-9]"}, "behavior": "Isolated",
+                "invert": False})
 
 
 _SPECIAL = {"<s>": {"id": "<s>", "ids": [257], "tokens": ["<s>"]},
@@ -197,6 +219,40 @@ CASES = {
         lambda: _tokenizer(["a b"], added=[("aa", {"normalized": True, "special": False}),
                                    ("a<", {})]),
         {"aa<x": [97, 258, 120], "aaaa": [257, 257]},
+    ),
+    # Punctuation: ASCII punctuation or category P of Unicode 8.0 (U+166D
+    # yes, U+2E43 no: new in 9.0), each alone ...
+    "punctuation_isolated": (
+        lambda: _tokenizer(_PUNCT_MERGES, pre=_seq(_punct("Isolated"), _byte_level())),
+        {"a,.b": [97, 44, 46, 98], "x\u166dz": [120, 225, 153, 173, 122],
+         "x\u2e43y": [120, 226, 185, 260], "\u00bfc": [194, 191, 99]},
+    ),
+    # ... as runs ...
+    "punctuation_contiguous": (
+        lambda: _tokenizer(_PUNCT_MERGES, pre=_seq(_punct("Contiguous"), _byte_level())),
+        {"a,.b": [97, 257, 98], "\u00bfc": [194, 191, 99]},
+    ),
+    # ... or removed.
+    "punctuation_removed": (
+        lambda: _tokenizer(_PUNCT_MERGES, pre=_seq(_punct("Removed"), _byte_level())),
+        {"a,.b": [97, 98], "x\u166dz": [120, 122], "x\u2e43y": [120, 226, 185, 260]},
+    ),
+    # After ByteLevel the splits see one character per byte (falcon-7b): byte
+    # B2 of U+00B2 is the digit "\u00b2", C2 is not.
+    "after_byte_level": (
+        lambda: _tokenizer(_BYTE_MERGES, pre=_FALCON),
+        {"12345": [257, 52, 53], "x\u00b2y": [120, 194, 178, 121], "\u00bfcd": [260, 261]},
+    ),
+    # An escaped ASCII punctuation character after ByteLevel.
+    "split_escaped_after_byte_level": (
+        lambda: _tokenizer(["a b"], pre=_seq(_byte_level(), _split(".", "Removed", kind="String")[
+            "pretokenizers"][0])),
+        {"ab.ab..a": [256, 256, 97]},
+    ),
+    # Byte BF ("\u00bf") is punctuation, byte B2 is not.
+    "punctuation_after_byte_level": (
+        lambda: _tokenizer(_BYTE_MERGES, pre=_seq(_byte_level(), _punct("Isolated"))),
+        {"x\u00b2y": [120, 259, 121], "\u00bfcd": [194, 191, 261]},
     ),
     # The post-processor's special tokens around the text, also around none.
     "template_bos": (
@@ -332,6 +388,13 @@ def test_invalid_utf8_is_safe(encoder):
     (lambda t: t.update(post_processor={"type": "Custom"}), "post-processor Custom"),
     (lambda t: t["model"].update(byte_fallback=True), "byte_fallback"),
     (lambda t: t["pre_tokenizer"].update(type="Metaspace"), "pre-tokenizer Metaspace"),
+    (lambda t: t.update(pre_tokenizer=_seq(_punct("MergedWithNext"), _byte_level())),
+     "Punctuation behavior MergedWithNext"),
+    (lambda t: t.update(pre_tokenizer=_seq(_byte_level(), _split(r"\s", "Isolated")[
+        "pretokenizers"][0])), "Split after ByteLevel"),
+    (lambda t: t.update(pre_tokenizer=_seq(_byte_level(), _byte_level())), "ByteLevel .* twice"),
+    (lambda t: t.update(pre_tokenizer=_seq(_byte_level(), _split("*a", "Isolated")[
+        "pretokenizers"][0])), "Split after ByteLevel: "),
     (lambda t: t.update(pre_tokenizer=_split("x", "Isolated")["pretokenizers"][0]), "ByteLevel"),
     (lambda t: t.update(pre_tokenizer=_split("x", "Contiguous")), "Split behavior Contiguous"),
 ])

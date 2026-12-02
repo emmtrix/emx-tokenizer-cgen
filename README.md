@@ -11,7 +11,7 @@ handles everything else in `tokenizer.json`: pre-tokenizer and normalizer
 pipelines, the vocabulary and the model (BPE, WordPiece, Unigram).
 
 Status: encoding with byte-level BPE (GPT-2 style), the NFC normalizer,
-`Split`, `Digits` and `ByteLevel` pre-tokenizers, added tokens and the
+`Split`, `Digits`, `Punctuation` and `ByteLevel` pre-tokenizers, added tokens and the
 special tokens of the `TemplateProcessing`, `RobertaProcessing` and
 `BertProcessing` post-processors.  [`tests/data/support_status.md`](tests/data/support_status.md)
 tracks, per model of a pinned set of popular Hugging Face models, whether
