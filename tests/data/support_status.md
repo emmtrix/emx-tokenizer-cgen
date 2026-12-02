@@ -11,7 +11,7 @@ the pre-tokenizer that emx-regex-cgen compiles (scan mode, syntax
 
 | Oracle | emx-regex-cgen | Texts | Supported | Models |
 |---|---|---:|---:|---:|
-| `tokenizers 0.23.3` | 0.3.0 | 18 | 17 | 35 |
+| `tokenizers 0.23.3` | 0.3.0 | 18 | 21 | 35 |
 
 ## Models
 
@@ -31,16 +31,16 @@ the pre-tokenizer that emx-regex-cgen compiles (scan mode, syntax
 | mistralai/Mistral-Small-24B-Instruct-2501 | BPE | – | Split, ByteLevel | TemplateProcessing | 1 of 1 | ❌ |
 | unsloth/Mistral-Nemo-Instruct-2407 | BPE | – | Split, ByteLevel | TemplateProcessing | 1 of 1 | ❌ |
 | deepseek-ai/DeepSeek-V3 | BPE | – | Split, Split, Split, ByteLevel | ByteLevel | 3 of 3 | ✅ |
-| deepseek-ai/deepseek-coder-6.7b-base | BPE | – | Split, Split, Split, Split, Digits, ByteLevel | ByteLevel | 4 of 4 | ❌ |
-| deepseek-ai/deepseek-llm-7b-base | BPE | – | Split, Split, Split, Split, Split, Digits, ByteLevel | ByteLevel | 5 of 5 | ❌ |
+| deepseek-ai/deepseek-coder-6.7b-base | BPE | – | Split, Split, Split, Split, Digits, ByteLevel | ByteLevel | 4 of 4 | ✅ |
+| deepseek-ai/deepseek-llm-7b-base | BPE | – | Split, Split, Split, Split, Split, Digits, ByteLevel | ByteLevel | 5 of 5 | ✅ |
 | unsloth/gemma-2-2b | BPE | Replace | Split | TemplateProcessing | – | ❌ |
 | unsloth/gemma-3-1b-it | BPE | Replace | Split | TemplateProcessing | – | ❌ |
 | tiiuae/falcon-7b | BPE | – | Punctuation, ByteLevel, Digits, Split | – | 1 of 1 | ❌ |
 | tiiuae/Falcon3-7B-Instruct | BPE | – | Punctuation, ByteLevel, Digits | – | – | ❌ |
 | bigscience/bloom | BPE | – | Split, ByteLevel | ByteLevel | 1 of 1 | ✅ |
-| bigcode/starcoder2-7b | BPE | – | Digits, ByteLevel | – | – | ❌ |
+| bigcode/starcoder2-7b | BPE | – | Digits, ByteLevel | – | – | ✅ |
 | allenai/OLMo-2-1124-7B | BPE | – | Split, ByteLevel | – | 1 of 1 | ✅ |
-| HuggingFaceTB/SmolLM2-1.7B | BPE | – | Digits, ByteLevel | – | – | ❌ |
+| HuggingFaceTB/SmolLM2-1.7B | BPE | – | Digits, ByteLevel | – | – | ✅ |
 | ibm-granite/granite-3.1-8b-instruct | BPE | – | ByteLevel | ByteLevel | – | ✅ |
 | openai/gpt-oss-20b | BPE | – | Split, ByteLevel | ByteLevel | 1 of 1 | ✅ |
 | Xenova/gpt-4o | BPE | – | Split, ByteLevel | – | 1 of 1 | ✅ |
@@ -53,12 +53,11 @@ the pre-tokenizer that emx-regex-cgen compiles (scan mode, syntax
 | google-t5/t5-base | Unigram | Precompiled | WhitespaceSplit, Metaspace | TemplateProcessing | – | ❌ |
 | google-bert/bert-base-uncased | WordPiece | BertNormalizer | BertPreTokenizer | TemplateProcessing | – | ❌ |
 
-## Not supported (18)
+## Not supported (14)
 
 | Reason | Models |
 |---|---:|
 | `UnsupportedError: post-processor TemplateProcessing` | 6 |
-| `UnsupportedError: pre-tokenizer Digits` | 4 |
 | `UnsupportedError: normalizer Replace` | 2 |
 | `UnsupportedError: pre-tokenizer Punctuation` | 2 |
 | `UnsupportedError: post-processor RobertaProcessing` | 1 |

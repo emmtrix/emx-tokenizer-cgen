@@ -1,4 +1,4 @@
-"""Feature tests of the generator: byte-level BPE, Split, added tokens.
+"""Feature tests of the generator: byte-level BPE, NFC, Split, Digits, added tokens.
 
 Each test builds a small tokenizer.json; the expected ids were recorded once
 with ``tokenizers`` 0.23.3 (``Tokenizer.from_str(...).encode(text).ids``).
@@ -62,6 +62,18 @@ def _nfc_tokenizer(merges, **kwargs):
 def _byte_level(use_regex=False):
     return {"type": "ByteLevel", "add_prefix_space": False, "trim_offsets": True,
             "use_regex": use_regex}
+
+
+def _digits(individual):
+    pre = {"type": "Digits", "individual_digits": individual}
+    return {"type": "Sequence", "pretokenizers": [pre, _byte_level()]}
+
+
+# Merges across character boundaries: "1 2", "a 1", then the last byte of
+# U+00B2 with the first of U+2167, the last of U+11DE0 with the first of
+# U+11DE1, "x" with the first byte of U+00B2, "z" with the first of U+0663.
+_DIGIT_MERGES = ["1 2", "a 1", f"{_B2U[0xB2]} {_B2U[0xE2]}", f"{_B2U[0xA0]} {_B2U[0xF0]}",
+                 f"x {_B2U[0xC2]}", f"z {_B2U[0xD9]}"]
 
 
 def _split(pattern, behavior, invert=False, kind="Regex"):
@@ -165,6 +177,21 @@ CASES = {
         lambda: _tokenizer(["a b"], added=[("aa", {"normalized": True, "special": False}),
                                    ("a<", {})]),
         {"aa<x": [97, 258, 120], "aaaa": [257, 257]},
+    ),
+    # Digits: every numeric character (Rust's char::is_numeric, Unicode 17.0:
+    # U+00B2, U+2167, U+11DE0) alone ...
+    "digits_individual": (
+        lambda: _tokenizer(_DIGIT_MERGES, pre=_digits(True)),
+        {"a12b 345": [97, 49, 50, 98, 32, 51, 52, 53],
+         "x\u00b2\u2167y": [120, 194, 178, 226, 133, 167, 121],
+         "\U00011de0\U00011de1z\u0663": [240, 145, 183, 160, 240, 145, 183, 161, 122, 217, 163]},
+    ),
+    # ... or runs of them.
+    "digits_contiguous": (
+        lambda: _tokenizer(_DIGIT_MERGES, pre=_digits(False)),
+        {"a12b 345": [97, 256, 98, 32, 51, 52, 53],
+         "x\u00b2\u2167y": [120, 194, 258, 133, 167, 121],
+         "\U00011de0\U00011de1z\u0663": [240, 145, 183, 259, 145, 183, 161, 122, 217, 163]},
     ),
     # NFC: composes, reorders marks by class (Unicode 9.0: U+1DF6 is no mark
     # yet and stays in front of U+0316), Hangul.

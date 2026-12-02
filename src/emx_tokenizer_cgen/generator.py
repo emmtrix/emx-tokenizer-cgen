@@ -1,7 +1,7 @@
 """Generate C code that encodes text like a Hugging Face ``tokenizer.json``.
 
-Supported so far: byte-level BPE (GPT-2 style), the NFC normalizer, ``Split``
-and ``ByteLevel`` pre-tokenizers and added tokens.  Everything else raises
+Supported so far: byte-level BPE (GPT-2 style), the NFC normalizer, ``Split``,
+``Digits`` and ``ByteLevel`` pre-tokenizers and added tokens.  Everything else raises
 :class:`UnsupportedError` with the reason.
 
 The generated code follows the C code requirements of ``AGENTS.md``: no
@@ -23,6 +23,7 @@ from dataclasses import dataclass
 import emx_regex_cgen
 
 from . import nfc as _nfc
+from . import numeric_data
 
 __all__ = ["UnsupportedError", "generate"]
 
@@ -59,7 +60,17 @@ class _Level:
     keep_gaps: bool
 
 
+def _digits_regex(individual: bool) -> str:
+    """Digits splits off numeric characters (Rust's char::is_numeric, Unicode
+    17.0): each alone, or runs of them (Contiguous: Isolated runs)."""
+    cls = "".join(f"\\x{{{a:X}}}" if a == b else f"\\x{{{a:X}}}-\\x{{{b:X}}}"
+                  for a, b in numeric_data.NUMERIC)
+    return f"[{cls}]" + ("" if individual else "+")
+
+
 def _split_level(node: dict) -> _Level:
+    if node["type"] == "Digits":
+        return _Level(_digits_regex(node.get("individual_digits", False)), True, True)
     pattern = node["pattern"]
     if "Regex" in pattern:
         regex = pattern["Regex"]
@@ -83,7 +94,7 @@ def _pre_tokenizer_levels(node: dict | None) -> list[_Level]:
         raise UnsupportedError("BPE without a ByteLevel pre-tokenizer")
     nodes = node.get("pretokenizers", []) if node["type"] == "Sequence" else [node]
     for child in nodes:
-        if child["type"] not in ("Split", "ByteLevel"):
+        if child["type"] not in ("Split", "Digits", "ByteLevel"):
             raise UnsupportedError(f"pre-tokenizer {child['type']}")
     if not nodes or nodes[-1]["type"] != "ByteLevel":
         raise UnsupportedError("BPE without a ByteLevel pre-tokenizer last")
