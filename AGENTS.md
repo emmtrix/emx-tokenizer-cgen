@@ -48,7 +48,9 @@ management.  Every generator change keeps to these rules:
 1. **Exact.**  For every model the report marks ✅, the generated
    tokenizer returns the same token ids as `tokenizers` (the oracle's
    version), special tokens included.  When it uses another algorithm than
-   `tokenizers` (rule 9), the report is the evidence that both agree.
+   `tokenizers` (rule 9), the generator checks, when generating, the
+   conditions under which both agree (e.g. merge ranks for BPE in rounds)
+   and rejects a tokenizer.json that breaks them; the report confirms it.
 2. **No dynamic memory.**  No `malloc`/`free`, `alloca`, variable-length
    arrays or recursion.  Tables are `static const` (they can live in
    flash).  No mutable static or global data: the code is reentrant and
@@ -58,13 +60,15 @@ management.  Every generator change keeps to these rules:
 4. **Freestanding.**  Only `<stddef.h>`, `<stdint.h>` and `<stdbool.h>`;
    no C library calls.  The optional `main()` (for tests) may use
    `<stdio.h>`.
-5. **Portable C99.**  Fixed-width integer types; compiles without warnings
+5. **Portable C99.**  Fixed-width integer types for tables and data
+   (`size_t` and `char` in the API); compiles without warnings
    under `gcc` and `clang` with `-std=c99 -Wall -Wextra -pedantic -Werror`.
 6. **API.**  One entry point per tokenizer,
    `size_t <prefix>_encode(const char *text, size_t len, uint32_t *ids, size_t cap)`:
    *text* is UTF-8 (not NUL-terminated), the return value is the number of
-   ids written, or `(size_t)-1` when *cap* is too small.  The generated
-   code states the *cap* that always suffices as a function of *len*.
+   ids written, or `(size_t)-1` when *cap* is too small.  *ids* is also
+   the workspace (e.g. pair ranks of BPE); the generated code states the
+   *cap* that always suffices, workspace included, as a function of *len*.
 7. **Several tokenizers per translation unit.**  Every external symbol
    carries the prefix; everything else is `static`.
 8. **Any input is safe.**  On invalid UTF-8 the code reads and writes only
