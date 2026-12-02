@@ -295,6 +295,76 @@ def _special_ids(node: dict | None) -> tuple[list[int], list[int]]:
     return before, after
 
 
+# The roles of tokenizer_config.json (``<role>_token``) that get a constant.
+SPECIAL_ROLES = ("bos", "eos", "unk", "pad", "sep", "cls", "mask")
+
+
+def config_token(value) -> str | None:
+    """The content of a ``<role>_token`` of tokenizer_config.json: a string,
+    a serialized AddedToken (``{"content": ...}``) or null."""
+    if isinstance(value, dict):
+        value = value.get("content")
+    return value if isinstance(value, str) and value else None
+
+
+def special_roles(tok: dict, config: dict | None) -> dict[str, int]:
+    """The id of every role *config* names a token for that the tokenizer
+    has, as ``Tokenizer.token_to_id``: an added token, else the model's."""
+    ids = {t["content"]: t["id"] for t in tok.get("added_tokens", [])}
+    vocab = tok["model"].get("vocab")
+    roles = {}
+    for role in SPECIAL_ROLES:
+        content = config_token((config or {}).get(f"{role}_token"))
+        if content is None:
+            continue
+        i = ids.get(content, vocab.get(content) if isinstance(vocab, dict) else None)
+        if i is not None:
+            roles[role] = i
+    return roles
+
+
+def _macro_name(content: str) -> str:
+    """The name part of a token's constant: the ASCII letters and digits,
+    words joined by "_", END_ for a closing marker: <|im_start|> IM_START,
+    </s> END_S, [/INST] END_INST, <｜begin▁of▁sentence｜> BEGIN_OF_SENTENCE."""
+    name = re.sub(r"[^0-9A-Za-z]+", "_", content).strip("_").upper()
+    if name and re.match(r"[^0-9A-Za-z]*/", content):
+        name = "END_" + name
+    return name
+
+
+def _comment(content: str) -> str:
+    """*content* safe inside a C comment: ASCII, no comment end."""
+    return json.dumps(content).replace("*/", "*\\/").replace("??", "?\\?")
+
+
+def _special_constants(prefix: str, tok: dict, config: dict | None) -> tuple[str, list[str]]:
+    """The named constants of the special token ids: ``<P>_<ROLE>_ID`` per
+    role of *config* (BOS, EOS, ...) and ``<P>_ID_<NAME>`` per special added
+    token, with the lines of the test driver that print them."""
+    up = prefix.upper()
+    contents = {t["id"]: t["content"] for t in tok.get("added_tokens", [])}
+    lines = ["/* The ids of the special tokens: per role of tokenizer_config.json,",
+             " * then per special added token. */"]
+    prints = []
+    for role, i in special_roles(tok, config).items():
+        name = f"{up}_{role.upper()}_ID"
+        what = _comment(contents[i]) if i in contents else f"id {i}"
+        lines.append(f"#define {name} {i}u /* {what} */")
+        prints.append(f'        printf("{role} %lu\\n", (unsigned long){name});')
+    used: set[str] = set()
+    for t in sorted(tok.get("added_tokens", []), key=lambda t: t["id"]):
+        if not t.get("special") or not t["content"]:
+            continue
+        name = _macro_name(t["content"]) or f"TOKEN_{t['id']}"
+        while name in used:  # the same name for several tokens: the later get the id
+            name += f"_{t['id']}"
+        used.add(name)
+        lines.append(f"#define {up}_ID_{name} {t['id']}u /* {_comment(t['content'])} */")
+        prints.append(f'        printf("id %lu\\n", (unsigned long){up}_ID_{name});')
+    return ("\n".join(lines) if prints else ""), prints
+
+
 def _byte_level(tok: dict) -> bool:
     """Byte-level BPE (a ByteLevel pre-tokenizer), else BPE over characters."""
     node = tok.get("pre_tokenizer")
@@ -1257,13 +1327,20 @@ _MAIN = r"""
 /* Test driver: encode stdin, print the ids; then decode them without and
  * with the special tokens, print each text's length and the text; then the
  * same per id with the streaming decoder (length 0: no text yet, -2:
- * InvalidPrefix). */
-int main(void)
+ * InvalidPrefix).  With an argument: the special token constants, "<role>
+ * <id>" per role, then "id <id>" per special added token. */
+int main(int argc, char **argv)
 {
     static char text[1 << 20], dec[1 << 23];
     static uint32_t ids[1 << 20], win[1 << 20];
-    size_t len = fread(text, 1, sizeof text, stdin), n, i, m;
+    size_t len, n, i, m;
     int skip;
+    (void)argv;
+    if (argc > 1) {
+    SPECIAL
+        return 0;
+    }
+    len = fread(text, 1, sizeof text, stdin);
     n = P_encode(text, len, ids, sizeof ids / sizeof ids[0]);
     if (n == (size_t)-1)
         return 1;
@@ -1306,11 +1383,15 @@ def _normalized(token: dict) -> bool:
     return token.get("normalized", not token.get("special", False))
 
 
-def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False) -> str:
+def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False,
+             config: dict | str | None = None) -> str:
     """C source encoding text like *tokenizer* (a parsed ``tokenizer.json``
-    or its text).  Raises :class:`UnsupportedError` for features not
-    supported yet."""
+    or its text).  *config*, the model's ``tokenizer_config.json`` (parsed
+    or its text), names the special tokens' roles (BOS, EOS, ...).  Raises
+    :class:`UnsupportedError` for features not supported yet."""
     tok = json.loads(tokenizer) if isinstance(tokenizer, str) else tokenizer
+    if isinstance(config, str):
+        config = json.loads(config)
     norm = _check_unsupported(tok)
     dec = _decoder(tok.get("decoder"))
     nfc = norm.nfc
@@ -1346,12 +1427,14 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
     groups = [(name, toks) for name, toks in groups if toks]
 
     p = prefix
+    constants, prints = _special_constants(p, tok, config)
     includes = ["stddef.h", "stdint.h", "stdbool.h"]
     out = [
         "/* Generated by emx-tokenizer-cgen - do not edit. */",
         "",
         *(f"#include <{i}>" for i in includes),
         "",
+        *([constants] if constants else []),
         _runtime(p, any(not lv.byte_level for lv in levels), bool(groups),
                  nfc or not byte_level, dec),
     ]
@@ -1433,5 +1516,6 @@ size_t {p}_encode(const char *text, size_t len, uint32_t *ids, size_t cap)
 """)
     out.append(_decode(p, tok, dec))
     if emit_main:
-        out.append(_MAIN.replace("P_", f"{p}_"))
+        out.append(_MAIN.replace("P_", f"{p}_").replace("    SPECIAL\n", "".join(
+            line + "\n" for line in prints)))
     return "\n".join(out)

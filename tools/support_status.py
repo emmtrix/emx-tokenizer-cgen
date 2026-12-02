@@ -31,7 +31,7 @@ import emx_tokenizer_cgen
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
-from fetch_tokenizers import tokenizer_path  # noqa: E402
+from fetch_tokenizers import config_path, tokenizer_path  # noqa: E402
 
 ORACLE = ROOT / "tests" / "data" / "oracle_results.json"
 OUT = ROOT / "tests" / "data" / "support_status.md"
@@ -92,17 +92,18 @@ def regex_supported(pattern: str) -> bool:
 CFLAGS = ["-std=c99", "-O1", "-Wall", "-Wextra", "-pedantic", "-Werror"]
 
 
-def check(tokenizer: dict, texts: list[str], expected: dict) -> None:
+def check(tokenizer: dict, config: dict | None, texts: list[str], expected: dict) -> None:
     """Raise when the generated tokenizer does not encode *texts* to the
-    oracle's ids or does not decode them to its texts: *expected* is the
-    model's entry of the oracle (``ids``, ``decoded``, ``decoded_special``,
-    ``stream``, ``stream_special``).
+    oracle's ids, does not decode them to its texts or names other special
+    token ids: *expected* is the model's entry of the oracle (``ids``,
+    ``decoded``, ``decoded_special``, ``stream``, ``stream_special``,
+    ``roles``, ``special``), *config* its ``tokenizer_config.json``.
 
     The check is the generator's contract: generate C code from
-    *tokenizer*, compile it with ``gcc -Werror`` and compare its token ids
-    and texts with the oracle's for every text.
+    *tokenizer*, compile it with ``gcc -Werror`` and compare its token ids,
+    texts and special token constants with the oracle's.
     """
-    src = emx_tokenizer_cgen.generate(tokenizer, emit_main=True)
+    src = emx_tokenizer_cgen.generate(tokenizer, emit_main=True, config=config)
     with tempfile.TemporaryDirectory() as tmp:
         c, exe = Path(tmp) / "tok.c", Path(tmp) / "tok"
         c.write_text(src, encoding="utf-8")
@@ -111,6 +112,13 @@ def check(tokenizer: dict, texts: list[str], expected: dict) -> None:
         if cc.returncode:
             first = (cc.stderr.strip().splitlines() or [f"exit {cc.returncode}"])[0]
             raise RuntimeError(f"gcc: {first}")
+        run = subprocess.run([str(exe), "special"], capture_output=True, text=True,
+                             check=True)
+        lines = [line.split() for line in run.stdout.splitlines()]
+        if {r: int(i) for r, i in lines if r != "id"} != expected["roles"]:
+            raise AssertionError("special token roles differ")
+        if sorted(int(i) for r, i in lines if r == "id") != expected["special"]:
+            raise AssertionError("special token ids differ")
         for i, text in enumerate(texts):
             run = subprocess.run([str(exe)], input=text.encode("utf-8"), capture_output=True)
             if run.returncode:
@@ -142,8 +150,9 @@ def _chunk(out: bytes) -> tuple[str, bytes]:
 
 def _status(model: str, texts: list[str], entry: dict) -> tuple[str, str]:
     tok = json.loads(tokenizer_path(model).read_text(encoding="utf-8"))
+    config = json.loads(config_path(model).read_text(encoding="utf-8"))
     try:
-        check(tok, texts, entry)
+        check(tok, config, texts, entry)
     except Exception as exc:  # noqa: BLE001 - reported, not raised
         return "❌", f"{type(exc).__name__}: {exc}"
     return "✅", ""
@@ -181,7 +190,10 @@ def main() -> None:
             reasons[reason] += 1
         # The oracle's decode (without special tokens) gives the text back.
         round_trip = sum(d == t for d, t in zip(entry["decoded"], texts, strict=True))
-        rows.append((model, kind, sections, ok_pats, len(pats), round_trip, status))
+        special = ", ".join(entry["roles"]) or "–"
+        if entry["special"]:
+            special += f"; {len(entry['special'])}"
+        rows.append((model, kind, sections, ok_pats, len(pats), round_trip, special, status))
 
     supported = sum(r[-1] == "✅" for r in rows)
     md = [
@@ -194,7 +206,10 @@ def main() -> None:
         "[`oracle_results.json`](oracle_results.json), special tokens of the",
         "post-processor included, and decodes the ids to the oracle's texts,",
         "without and with the special tokens, at once and streaming (one id",
-        "after the other, as `DecodeStream`).  *Regexes*: the patterns of the",
+        "after the other, as `DecodeStream`), and its constants of the special",
+        "token ids are the oracle's.  *Special tokens*: the roles",
+        "`tokenizer_config.json` names a token for (a constant each) and the",
+        "number of special added tokens (a constant each).  *Regexes*: the patterns of the",
         "normalizer and the pre-tokenizer that emx-regex-cgen compiles (scan",
         "mode, syntax `oniguruma`).  *Round trip*: the texts the oracle's",
         "`decode` of the ids (without special tokens) gives back unchanged.",
@@ -207,16 +222,16 @@ def main() -> None:
         "## Models",
         "",
         "| Model | Type | Normalizer | Pre-tokenizer | Post-processor | Decoder | Regexes "
-        "| Round trip | |",
-        "|---|---|---|---|---|---|---:|---:|---|",
+        "| Round trip | Special tokens | |",
+        "|---|---|---|---|---|---|---:|---:|---|---|",
     ]
-    for model, kind, sections, ok_pats, n_pats, round_trip, status in rows:
+    for model, kind, sections, ok_pats, n_pats, round_trip, special, status in rows:
         regex_cell = f"{ok_pats} of {n_pats}" if n_pats else "–"
         md.append(
             f"| {model} | {kind} | {_cell(sections['normalizer'])} "
             f"| {_cell(sections['pre_tokenizer'])} | {_cell(sections['post_processor'])} "
             f"| {_cell(sections['decoder'])} | {regex_cell} | {round_trip} of {len(texts)} "
-            f"| {status} |"
+            f"| {special} | {status} |"
         )
     md += ["", f"## Not supported ({len(rows) - supported})", ""]
     if reasons:

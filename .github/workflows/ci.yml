@@ -35,12 +35,13 @@ jobs:
       # the tests, which then run the goldens of this generator.
       - run: python tools/update_golden.py
       - run: pytest -n auto -q --tb=short --maxfail=1
-      # The tokenizer.json files (~300 MB) are not committed: downloaded at
-      # their pinned revisions, cached by the model list.
+      # The tokenizer.json and tokenizer_config.json files (~300 MB) are not
+      # committed: downloaded at their pinned revisions, cached by the model
+      # list and the downloader.
       - uses: actions/cache@v4
         with:
           path: tests/data/hf_tokenizers
-          key: hf-tokenizers-${{ hashFiles('tests/data/models.py') }}
+          key: hf-tokenizers-${{ hashFiles('tests/data/models.py', 'tools/fetch_tokenizers.py') }}
           restore-keys: hf-tokenizers-
       - run: python tools/fetch_tokenizers.py
       # tests/golden/ and tests/data/support_status.md: committed to the PR

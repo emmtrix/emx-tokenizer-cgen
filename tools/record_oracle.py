@@ -13,7 +13,10 @@ post-processor adds) and the text ``Tokenizer.decode`` makes of them, without
 the special tokens (``decoded``, the default ``skip_special_tokens=True``)
 and with them (``decoded_special``), and what ``DecodeStream.step`` returns
 for one id after the other, ``null`` for no text yet (``stream`` without,
-``stream_special`` with the special tokens).  ``tools/support_status.py`` checks the generator
+``stream_special`` with the special tokens), and the ids of the special
+tokens: ``Tokenizer.token_to_id`` of the token every ``<role>_token`` of the
+model's ``tokenizer_config.json`` names (``roles``) and the ids of the
+special added tokens (``special``).  ``tools/support_status.py`` checks the generator
 against them; neither it nor the tests need ``tokenizers``.
 """
 
@@ -30,7 +33,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests" / "data"))
 sys.path.insert(0, str(ROOT / "tools"))
 from corpus import TEXTS  # noqa: E402
-from fetch_tokenizers import fetch  # noqa: E402
+from fetch_tokenizers import config_path, fetch  # noqa: E402
 from models import MODELS  # noqa: E402
 
 OUT = ROOT / "tests" / "data" / "oracle_results.json"
@@ -45,6 +48,18 @@ def stream(tok: tokenizers.Tokenizer, ids: list[int], skip: bool) -> list[str | 
     return [ds.step(tok, i) for i in ids]
 
 
+def roles(tok: tokenizers.Tokenizer, config: dict | None) -> dict[str, int]:
+    """The id of the token of every role of tokenizer_config.json."""
+    out = {}
+    for role in ("bos", "eos", "unk", "pad", "sep", "cls", "mask"):
+        value = (config or {}).get(f"{role}_token")
+        if isinstance(value, dict):
+            value = value.get("content")
+        if isinstance(value, str) and value and tok.token_to_id(value) is not None:
+            out[role] = tok.token_to_id(value)
+    return out
+
+
 def main() -> None:
     if tokenizers.__version__ != TOKENIZERS_VERSION:
         sys.exit(f"tokenizers {TOKENIZERS_VERSION} expected, {tokenizers.__version__} installed")
@@ -52,6 +67,8 @@ def main() -> None:
     for model, revision in MODELS.items():
         tok = tokenizers.Tokenizer.from_file(str(fetch(model)))
         ids = [tok.encode(text).ids for text in TEXTS]
+        config = json.loads(config_path(model).read_text(encoding="utf-8"))
+        added = tok.get_added_tokens_decoder()
         models[model] = {
             "revision": revision,
             "ids": ids,
@@ -59,6 +76,8 @@ def main() -> None:
             "decoded_special": [tok.decode(i, skip_special_tokens=False) for i in ids],
             "stream": [stream(tok, i, True) for i in ids],
             "stream_special": [stream(tok, i, False) for i in ids],
+            "roles": roles(tok, config),
+            "special": sorted(i for i, t in added.items() if t.special),
         }
     result = {"tokenizers": tokenizers.__version__, "texts": TEXTS, "models": models}
     # One line per model and text keeps the diff of a re-recording readable.
@@ -69,6 +88,8 @@ def main() -> None:
     for i, (model, entry) in enumerate(models.items()):
         lines.append(f"    {json.dumps(model)}: {{")
         lines.append(f'      "revision": {json.dumps(entry["revision"])},')
+        lines.append(f'      "roles": {json.dumps(entry["roles"])},')
+        lines.append(f'      "special": {json.dumps(entry["special"])},')
         keys = ("ids", "decoded", "decoded_special", "stream", "stream_special")
         for key in keys:
             lines.append(f'      "{key}": [')

@@ -16,22 +16,34 @@ byte fallback (Llama-2 style), the NFC, `Replace` and `Prepend` normalizers,
 special tokens of the `TemplateProcessing`, `RobertaProcessing` and
 `BertProcessing` post-processors; decoding, at once or streaming (as
 `DecodeStream`), with the `ByteLevel` decoder, the SentencePiece chain
-(`Replace`, `ByteFallback`, `Fuse`, `Strip`) or none.  [`tests/data/support_status.md`](tests/data/support_status.md)
+(`Replace`, `ByteFallback`, `Fuse`, `Strip`) or none; the ids of the special
+tokens as named constants (the roles BOS, EOS, ... of the model's
+`tokenizer_config.json` and every special added token).  [`tests/data/support_status.md`](tests/data/support_status.md)
 tracks, per model of a pinned set of popular Hugging Face models, whether
 the generated tokenizer encodes a text corpus to the same token ids as
-`tokenizers` and decodes them to the same texts (also streaming), and which pipeline components each model needs.
+`tokenizers` and decodes them to the same texts (also streaming), whether
+its special token constants are those ids, and which pipeline components each model needs.
 
 ```python
 import json
 from emx_tokenizer_cgen import generate
 
 with open("tokenizer.json", encoding="utf-8") as f:
-    c_source = generate(json.load(f), prefix="tok")
+    tokenizer = json.load(f)
+try:  # optional: the roles of the special tokens (BOS, EOS, ...)
+    with open("tokenizer_config.json", encoding="utf-8") as f:
+        config = json.load(f)
+except FileNotFoundError:
+    config = None
+c_source = generate(tokenizer, prefix="tok", config=config)
 # size_t tok_encode(const char *text, size_t len, uint32_t *ids, size_t cap);
 # size_t tok_decode(const uint32_t *ids, size_t n, bool skip_special, char *text, size_t cap);
 # size_t tok_decode_step(struct tok_stream *st, uint32_t id, char *text, size_t cap);
 # struct tok_stream (defined in the generated code, part of the API) is the
 # state of a stream: {ids, cap, n, pi, skip_special}, ids a buffer of cap ids.
+# #define TOK_BOS_ID 128000u      per role of tokenizer_config.json (bos, eos,
+#                                 unk, pad, sep, cls, mask) that names a token
+# #define TOK_ID_IM_START 151644u per special added token (<|im_start|>)
 ```
 
 ## Examples
@@ -52,7 +64,7 @@ files, checked by `tests/test_golden.py`, rewritten by
 | A Split after ByteLevel, compiled over bytes | [split_after_byte_level.json](tests/golden/split_after_byte_level.json) | [split_after_byte_level.c](tests/golden/split_after_byte_level.c) |
 | Added tokens: special (not normalized, lstrip / rstrip) and normalized | [added_tokens.json](tests/golden/added_tokens.json) | [added_tokens.c](tests/golden/added_tokens.c) |
 | The NFC normalizer (Unicode 9.0 tables) | [nfc.json](tests/golden/nfc.json) | [nfc.c](tests/golden/nfc.c) |
-| TemplateProcessing: `<s> $A </s>` | [template_processing.json](tests/golden/template_processing.json) | [template_processing.c](tests/golden/template_processing.c) |
+| TemplateProcessing: `<s> $A </s>`; special token constants with the roles of a tokenizer_config.json | [template_processing.json](tests/golden/template_processing.json) | [template_processing.c](tests/golden/template_processing.c) |
 | BPE over characters: a character without a token is dropped; no decoder: the tokens joined by ' ' | [char_bpe.json](tests/golden/char_bpe.json) | [char_bpe.c](tests/golden/char_bpe.c) |
 | BPE over characters with byte_fallback and a fused unknown token; decoders ByteFallback, Fuse | [char_byte_fallback.json](tests/golden/char_byte_fallback.json) | [char_byte_fallback.c](tests/golden/char_byte_fallback.c) |
 | gemma: Replace ' ' by U+2581; the Split at ' ' never matches and is left out; decoders Replace, ByteFallback, Fuse | [char_replace_split.json](tests/golden/char_replace_split.json) | [char_replace_split.c](tests/golden/char_replace_split.c) |
@@ -66,7 +78,7 @@ python -m venv .venv
 .venv/bin/pip install -e ".[dev]"
 .venv/bin/ruff check src/ tests/
 .venv/bin/python -m pytest
-.venv/bin/python tools/fetch_tokenizers.py    # ~300 MB, pinned revisions
+.venv/bin/python tools/fetch_tokenizers.py    # ~300 MB, pinned revisions (+ configs)
 .venv/bin/python tools/support_status.py      # tests/data/support_status.md
 .venv/bin/python tools/update_golden.py       # tests/golden/, needs `tokenizers`; review the diff
 ```
