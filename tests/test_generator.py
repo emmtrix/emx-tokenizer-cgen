@@ -123,6 +123,46 @@ def _split(pattern, behavior, invert=False, kind="Regex"):
     return {"type": "Sequence", "pretokenizers": [pre, _byte_level()]}
 
 
+_SP = "▁"
+
+
+def _char_tokenizer(chars, merges=(), *, normalizer=None, pre=None, added=(), unk=None,
+                    fuse=False, fallback=False, drop=()):
+    """BPE over characters: <unk> (id 0) if *unk*, the <0xXX> tokens if
+    *fallback* (unless in *drop*), the characters, the merges' tokens, then
+    the *added* tokens (content, overrides)."""
+    vocab = {"<unk>": 0} if unk else {}
+    if fallback:
+        for b in range(256):
+            if b not in drop:
+                vocab[f"<0x{b:02X}>"] = len(vocab)
+    for c in chars:
+        vocab.setdefault(c, len(vocab))
+    for m in merges:
+        a, b = m.split(" ")
+        vocab.setdefault(a + b, len(vocab))
+    tokenizer = _tokenizer([], added=added)
+    tokenizer["added_tokens"] = [{**t, "id": len(vocab) + i}
+                                 for i, t in enumerate(tokenizer["added_tokens"])]
+    tokenizer.update(normalizer=normalizer, pre_tokenizer=pre)
+    tokenizer["model"].update(vocab=vocab, merges=list(merges), unk_token="<unk>" if unk else None,
+                              fuse_unk=fuse, byte_fallback=fallback)
+    return tokenizer
+
+
+def _replace(src, dst):
+    return {"type": "Replace", "pattern": {"String": src}, "content": dst}
+
+
+# gemma: spaces become U+2581, the Split at " " never matches.
+_GEMMA_NORM = _replace(" ", _SP)
+_GEMMA_PRE = {"type": "Split", "pattern": {"String": " "}, "behavior": "MergedWithPrevious",
+              "invert": False}
+# Phi-3: U+2581 in front of every segment, spaces become U+2581.
+_PHI3_NORM = {"type": "Sequence", "normalizers": [{"type": "Prepend", "prepend": _SP},
+                                                  _replace(" ", _SP)]}
+
+
 _DRIVER = r"""
 #include <stdio.h>
 #include <stdlib.h>
@@ -313,6 +353,50 @@ CASES = {
         lambda: _tokenizer(["a b"], drop=[0x0B]),
         {"a\x0bb": [96, 97]},
     ),
+    # BPE over characters: a character without a token is dropped (no
+    # unk_token, no byte_fallback); merges by the ids of the characters.
+    "char_merges": (
+        lambda: _char_tokenizer("abc", ["a b", "ab c"]),
+        {"abcab": [4, 3], "axb": [3], "x": []},
+    ),
+    # byte_fallback: the UTF-8 bytes as <0xXX> tokens, the unknown token if
+    # one of them is missing (<0x09> here, as in gemma-2).
+    "char_byte_fallback": (
+        lambda: _char_tokenizer("ab", unk=True, fallback=True, drop=[9]),
+        {"a\u00e9b": [256, 195, 169, 257], "a\tb": [256, 0, 257],
+         "\U0001f600": [240, 159, 152, 128]},
+    ),
+    # fuse_unk: consecutive unknown characters are one unknown token ...
+    "char_unk_fuse": (
+        lambda: _char_tokenizer("ab", unk=True, fuse=True),
+        {"axyb": [1, 0, 2], "xy": [0], "a\u00e9": [1, 0]},
+    ),
+    # ... else one each.
+    "char_unk": (
+        lambda: _char_tokenizer("ab", unk=True),
+        {"axyb": [1, 0, 0, 2], "xy": [0, 0]},
+    ),
+    # Byte fallback tokens do not end a pending unknown token: it comes after
+    # them and fuses across them (tokenizers' BPE::merge_word).
+    "char_unk_byte_fallback": (
+        lambda: _char_tokenizer("ab", ["a b"], unk=True, fuse=True, fallback=True, drop=[9]),
+        {"\t\t\u00e9\tb": [195, 169, 0, 257], "a\t\u00e9b": [256, 195, 169, 0, 257],
+         "\t\u00e9": [195, 169, 0]},
+    ),
+    # Replace " " by U+2581 (gemma; its Split at " " never matches).
+    "char_replace": (
+        lambda: _char_tokenizer("ab" + _SP, [f"{_SP} b", f"a {_SP}b"], normalizer=_GEMMA_NORM,
+                                pre=_GEMMA_PRE),
+        {"a b": [4], "a  b ": [0, 2, 3, 2], " ": [2]},
+    ),
+    # Prepend U+2581 to every non-empty segment, also after an added token
+    # (Phi-3).
+    "char_prepend": (
+        lambda: _char_tokenizer("ab" + _SP, [f"{_SP} a", f"{_SP} {_SP}"], normalizer=_PHI3_NORM,
+                                added=[("<s>", {}), ("<m>", {"rstrip": True})]),
+        {"a<s>b": [3, 5, 2, 1], " ": [4], "": [], "<s>": [5], "a b": [3, 2, 1],
+         "<m>  a": [6, 3], "a <s> ": [3, 2, 5, 4]},
+    ),
 }
 
 
@@ -352,6 +436,19 @@ def test_cap_nfc(encoder):
     assert encode(text, cap=4 * len(text.encode("utf-8"))) != -1
 
 
+def test_cap_char(encoder):
+    """BPE over characters: cap >= (symbols per byte + symbols of the
+    prefix) * len suffices; here (3 + 3) * len: U+2581 has no token and
+    becomes its three bytes."""
+    tokenizer = _char_tokenizer("a", normalizer=_PHI3_NORM, fallback=True,
+                                added=[("<s>", {})])
+    encode = encoder(tokenizer)
+    for text in [" " * 4, " <s> <s> ", "a"]:
+        assert encode(text, cap=6 * len(text)) != -1, text
+    assert len(encode("    ")) == 3 + 4 * 3
+    assert encode("    ", cap=14) == -1
+
+
 def test_nfc_keeps_invalid_bytes(encoder):
     """NFC changes no invalid byte: an overlong "e" (C1 A5) stays two
     bytes and does not compose with U+0301."""
@@ -376,17 +473,54 @@ def test_invalid_utf8_is_safe(encoder):
         assert isinstance(encode(text), list)
 
 
+def test_invalid_utf8_char_bpe(encoder):
+    """BPE over characters: an invalid byte is one character of its own
+    (byte fallback), also an overlong form, a surrogate and a lead byte
+    above F4; no out-of-bounds access with any bytes."""
+    tokenizer = _char_tokenizer("ab" + _SP, [f"{_SP} a"], normalizer=_PHI3_NORM, unk=True,
+                                fuse=True, fallback=True, drop=[0xFF],
+                                added=[("<m>", {"lstrip": True, "rstrip": True})])
+    encode = encoder(tokenizer, ["-g", "-fsanitize=address,undefined",
+                                 "-fno-sanitize-recover=all"])
+    assert encode(b"a\xc1\xa5\xed\xa0\x80\xffb") == [
+        259, 194, 166, 238, 161, 129, 0, 257]
+    assert encode(b"\xf8\x90\x80\x80") == [258, 249, 145, 129, 129]
+    rnd = random.Random(1)
+    pieces = [b"<m>", b" ", b"\xe2\x96\x81", b"\xe2\x96", b"\xf0", b"\x80", b"ab", b"\xff",
+              b"\xc1\xa5", b"\xed\xa0\x80", b"\xf4\x90\x80\x80"]
+    for _ in range(40):
+        text = b"".join(rnd.choice(pieces) if rnd.random() < 0.7 else bytes([rnd.randrange(256)])
+                        for _ in range(rnd.randrange(30)))
+        assert isinstance(encode(text), list)
+
+
 @pytest.mark.parametrize("change, reason", [
     (lambda t: t.update(normalizer={"type": "NFD"}), "normalizer NFD"),
     (lambda t: t.update(normalizer={"type": "Sequence", "normalizers": [
         {"type": "NFC"}, {"type": "Lowercase"}]}), "normalizer Lowercase"),
-    (lambda t: t.update(pre_tokenizer=None), "ByteLevel"),
+    (lambda t: t.update(normalizer=_replace(" ", "_")), "byte-level BPE with normalizer"),
+    (lambda t: t.update(normalizer={"type": "Sequence", "normalizers": [
+        {"type": "NFC"}, _replace(" ", "_")]}), "NFC with Replace"),
+    (lambda t: t.update(normalizer=_replace("ab", "_")), "Replace of a regex, a string"),
+    (lambda t: t.update(pre_tokenizer=None, normalizer={"type": "NFC"}),
+     "characters with NFC"),
+    (lambda t: t.update(pre_tokenizer=None, normalizer=_replace(" ", "_"),
+                        added_tokens=[{"id": 300, "content": "x", "normalized": True}]),
+     "normalized added tokens with normalizer Replace"),
+    (lambda t: t.update(pre_tokenizer=_split("x", "Isolated")["pretokenizers"][0],
+                        normalizer=_replace(" ", "_")), "splits with normalizer Replace"),
+    # An inverted Split at a replaced-away string is no no-op (Removed: all).
+    (lambda t: t.update(normalizer=_replace(" ", "_"), pre_tokenizer={
+        **_split(" ", "Removed", invert=True, kind="String")["pretokenizers"][0]}),
+     "splits with normalizer Replace"),
+    (lambda t: t.update(pre_tokenizer=None) or t["model"].update(unk_token="<u>"),
+     "unk_token not in the vocabulary"),
     (lambda t: t["pre_tokenizer"].update(add_prefix_space=True), "add_prefix_space"),
     (lambda t: t.update(post_processor=_template("$A", "$B")), "single with"),
     (lambda t: t.update(post_processor={"type": "Sequence", "processors": [
         _template("$A"), _template("$A")]}), "two post-processors"),
     (lambda t: t.update(post_processor={"type": "Custom"}), "post-processor Custom"),
-    (lambda t: t["model"].update(byte_fallback=True), "byte_fallback"),
+    (lambda t: t["model"].update(byte_fallback=True), "byte-level BPE with byte_fallback"),
     (lambda t: t["pre_tokenizer"].update(type="Metaspace"), "pre-tokenizer Metaspace"),
     (lambda t: t.update(pre_tokenizer=_seq(_punct("MergedWithNext"), _byte_level())),
      "Punctuation behavior MergedWithNext"),
@@ -395,7 +529,6 @@ def test_invalid_utf8_is_safe(encoder):
     (lambda t: t.update(pre_tokenizer=_seq(_byte_level(), _byte_level())), "ByteLevel .* twice"),
     (lambda t: t.update(pre_tokenizer=_seq(_byte_level(), _split("*a", "Isolated")[
         "pretokenizers"][0])), "Split after ByteLevel: "),
-    (lambda t: t.update(pre_tokenizer=_split("x", "Isolated")["pretokenizers"][0]), "ByteLevel"),
     (lambda t: t.update(pre_tokenizer=_split("x", "Contiguous")), "Split behavior Contiguous"),
 ])
 def test_unsupported(change, reason):

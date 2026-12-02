@@ -1,10 +1,13 @@
 """Generate C code that encodes text like a Hugging Face ``tokenizer.json``.
 
-Supported so far: byte-level BPE (GPT-2 style), the NFC normalizer, ``Split``,
-``Digits``, ``Punctuation`` and ``ByteLevel`` pre-tokenizers (splits also
-after ByteLevel), added tokens and the special tokens of
-``TemplateProcessing``, ``RobertaProcessing`` and ``BertProcessing``.
-Everything else raises :class:`UnsupportedError` with the reason.
+Supported so far: BPE, byte-level (GPT-2 style) or over characters
+(Llama-2 / SentencePiece style: ``byte_fallback``, ``unk_token``,
+``fuse_unk``), the NFC normalizer, the ``Replace`` (of one character) and
+``Prepend`` normalizers of BPE over characters, ``Split``, ``Digits``,
+``Punctuation`` and ``ByteLevel`` pre-tokenizers (splits also after
+ByteLevel), added tokens and the special tokens of ``TemplateProcessing``,
+``RobertaProcessing`` and ``BertProcessing``.  Everything else raises
+:class:`UnsupportedError` with the reason.
 
 The generated code follows the C code requirements of ``AGENTS.md``: no
 dynamic memory, a constant stack, ``static const`` tables, no C library calls
@@ -13,16 +16,18 @@ and algorithms that can be vectorized.  Its one external symbol is::
     size_t <prefix>_encode(const char *text, size_t len, uint32_t *ids, size_t cap);
 
 It returns the number of ids, or ``(size_t)-1`` when *cap* is too small;
-``cap >= len`` always suffices, ``cap >= 4 * len`` with NFC, plus the number
-of special tokens the post-processor adds (*ids* is also the workspace of
-BPE and NFC).
+``cap >= len`` always suffices with byte-level BPE, ``cap >= 4 * len`` with
+NFC, ``cap >= k * len`` with BPE over characters (*k* from the byte fallback
+of Replace and Prepend, stated in the generated code), plus the number of
+special tokens the post-processor adds (*ids* is also the workspace of BPE
+and NFC).
 """
 
 from __future__ import annotations
 
 import json
 import string
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import emx_regex_cgen
 
@@ -136,6 +141,27 @@ def _split_level(node: dict, byte_level: bool) -> _Level:
     raise UnsupportedError(f"Split behavior {behavior}")
 
 
+def _char_levels(node: dict | None, norm: _Norm) -> list[_Level]:
+    """The splits of the pre-tokenizer of BPE over characters (no ByteLevel).
+    A Split of a string whose first character the normalizer replaces never
+    matches and is left out (gemma: Replace " " by U+2581, Split " ")."""
+    nodes = [] if node is None else (
+        node.get("pretokenizers", []) if node["type"] == "Sequence" else [node])
+    left = set("".join(norm.charmap.values()) + norm.prefix)
+    levels = []
+    for child in nodes:
+        literal = child.get("pattern", {}).get("String") if child["type"] == "Split" else None
+        if (literal and not child.get("invert") and ord(literal[0]) in norm.charmap
+                and literal[0] not in left):
+            continue
+        if child["type"] not in ("Split", "Digits", "Punctuation"):
+            raise UnsupportedError(f"pre-tokenizer {child['type']}")
+        if norm.charmap or norm.prefix:
+            raise UnsupportedError("pre-tokenizer splits with normalizer Replace / Prepend")
+        levels.append(_split_level(child, False))
+    return levels
+
+
 def _pre_tokenizer_levels(node: dict | None) -> list[_Level]:
     """The splits of the pre-tokenizer, in order; ByteLevel once (the
     levels after it see one character per byte)."""
@@ -161,15 +187,47 @@ def _pre_tokenizer_levels(node: dict | None) -> list[_Level]:
     return levels
 
 
-def _normalizer_nfc(node: dict | None) -> bool:
-    """Whether the normalizer is NFC (alone or in a Sequence); None or an
-    empty Sequence: no normalizer."""
+@dataclass
+class _Norm:
+    """The normalizer: NFC, or a map of characters to strings (Replace) and
+    a prefix of every non-empty segment (Prepend)."""
+
+    nfc: bool = False
+    charmap: dict[int, str] = field(default_factory=dict)
+    prefix: str = ""
+
+    def apply(self, text: str) -> str:
+        """*text* normalized (the content of a normalized added token)."""
+        if self.nfc:
+            return _nfc.nfc(text)
+        mapped = "".join(self.charmap.get(ord(c), c) for c in text)
+        return self.prefix + mapped if mapped else mapped
+
+
+def _normalizer(node: dict | None) -> _Norm:
+    """The normalizer (alone or a Sequence); None or an empty Sequence: none."""
     nodes = [] if node is None else (
         node.get("normalizers", []) if node["type"] == "Sequence" else [node])
+    norm = _Norm()
     for child in nodes:
-        if child["type"] != "NFC":
-            raise UnsupportedError(f"normalizer {child['type']}")
-    return bool(nodes)
+        kind = child["type"]
+        if kind == "NFC":
+            norm.nfc = True
+        elif kind == "Replace":
+            src, dst = child["pattern"].get("String"), child["content"]
+            if src is None or len(src) != 1 or not dst:
+                raise UnsupportedError("normalizer Replace of a regex, a string or by nothing")
+            # Earlier replacements and the prefix are replaced as well.
+            norm.charmap = {c: s.replace(src, dst) for c, s in norm.charmap.items()}
+            norm.charmap.setdefault(ord(src), dst)
+            norm.prefix = norm.prefix.replace(src, dst)
+        elif kind == "Prepend":  # to a non-empty string; Replace keeps it non-empty
+            norm.prefix = child["prepend"] + norm.prefix
+        else:
+            raise UnsupportedError(f"normalizer {kind}")
+    if norm.nfc and (norm.charmap or norm.prefix):
+        raise UnsupportedError("normalizer NFC with Replace / Prepend")
+    return norm
 
 
 def _special_ids(node: dict | None) -> tuple[list[int], list[int]]:
@@ -206,9 +264,17 @@ def _special_ids(node: dict | None) -> tuple[list[int], list[int]]:
     return before, after
 
 
-def _check_unsupported(tok: dict) -> bool:
-    """Raise for what is not supported; returns whether the normalizer is NFC."""
-    nfc = _normalizer_nfc(tok.get("normalizer"))
+def _byte_level(tok: dict) -> bool:
+    """Byte-level BPE (a ByteLevel pre-tokenizer), else BPE over characters."""
+    node = tok.get("pre_tokenizer")
+    nodes = [] if node is None else (
+        node.get("pretokenizers", []) if node["type"] == "Sequence" else [node])
+    return any(child["type"] == "ByteLevel" for child in nodes)
+
+
+def _check_unsupported(tok: dict) -> _Norm:
+    """Raise for what is not supported; returns the normalizer."""
+    norm = _normalizer(tok.get("normalizer"))
     _special_ids(tok.get("post_processor"))
     for key in ("truncation", "padding"):
         if tok.get(key) is not None:
@@ -218,11 +284,22 @@ def _check_unsupported(tok: dict) -> bool:
         raise UnsupportedError(f"model {model.get('type')}")
     if model.get("dropout"):
         raise UnsupportedError("BPE dropout")
-    if model.get("byte_fallback"):
-        raise UnsupportedError("BPE byte_fallback")
     if model.get("continuing_subword_prefix") or model.get("end_of_word_suffix"):
         raise UnsupportedError("BPE continuing_subword_prefix / end_of_word_suffix")
-    return nfc
+    if _byte_level(tok):
+        if model.get("byte_fallback"):
+            raise UnsupportedError("byte-level BPE with byte_fallback")
+        if norm.charmap or norm.prefix:
+            raise UnsupportedError("byte-level BPE with normalizer Replace / Prepend")
+    else:
+        if norm.nfc:
+            raise UnsupportedError("BPE over characters with NFC")
+        if model.get("ignore_merges"):
+            raise UnsupportedError("BPE over characters with ignore_merges")
+        unk = model.get("unk_token")
+        if unk is not None and unk not in model["vocab"]:
+            raise UnsupportedError("unk_token not in the vocabulary")
+    return norm
 
 
 # --- C emission helpers ----------------------------------------------------
@@ -288,7 +365,8 @@ static size_t P_u8len(unsigned char c)
 """
 
 _RT_DECODE = r"""
-/* The code point at s[i], or 0xFFFFFFFF for invalid / truncated UTF-8. */
+/* The code point at s[i], or 0xFFFFFFFF for invalid / truncated UTF-8
+ * (also an overlong form, a surrogate or beyond U+10FFFF). */
 static uint32_t P_decode(const unsigned char *s, size_t n, size_t i, size_t *len)
 {
     size_t k, l = P_u8len(s[i]);
@@ -296,7 +374,7 @@ static uint32_t P_decode(const unsigned char *s, size_t n, size_t i, size_t *len
     *len = 1;
     if (l == 1)
         return s[i] < 0x80 ? s[i] : 0xFFFFFFFFu;
-    if (l > n - i)
+    if (l > n - i || s[i] > 0xF4)
         return 0xFFFFFFFFu;
     cp = s[i] & (0x7Fu >> l);
     for (k = 1; k < l; k++) {
@@ -304,6 +382,9 @@ static uint32_t P_decode(const unsigned char *s, size_t n, size_t i, size_t *len
             return 0xFFFFFFFFu;
         cp = cp << 6 | (s[i + k] & 0x3Fu);
     }
+    if (cp < (l == 2 ? 0x80u : l == 3 ? 0x800u : 0x10000u) || cp > 0x10FFFFu
+        || cp - 0xD800u < 0x800u)
+        return 0xFFFFFFFFu;
     *len = l;
     return cp;
 }
@@ -369,11 +450,12 @@ static size_t P_added_at(const struct P_added *g, const unsigned char *s, size_t
 """
 
 
-def _runtime(prefix: str, utf8_splits: bool, added: bool, nfc: bool) -> str:
+def _runtime(prefix: str, utf8_splits: bool, added: bool, decode: bool) -> str:
     """The helpers the pipeline uses (unused static functions are errors);
-    *utf8_splits*: a split before ByteLevel (steps by characters)."""
-    code = (_RT_BASE + (_RT_U8LEN if utf8_splits or added or nfc else "")
-            + (_RT_DECODE if added or nfc else "") + (_RT_ADDED if added else ""))
+    *utf8_splits*: a split over characters; *decode*: NFC or BPE over
+    characters decode code points."""
+    code = (_RT_BASE + (_RT_U8LEN if utf8_splits or added or decode else "")
+            + (_RT_DECODE if added or decode else "") + (_RT_ADDED if added else ""))
     return code.replace("P_NONE", f"{prefix.upper()}_NONE").replace("P_", f"{prefix}_")
 
 
@@ -459,6 +541,85 @@ static size_t {prefix}_{name}(const unsigned char *s, size_t n, uint32_t *ids, s
 """
 
 
+def _merges(prefix: str, model: dict, vocab: dict[str, int]) -> list[str]:
+    """The merge tables, the merge lookup and the merge rounds of BPE."""
+    merges: dict[tuple[int, int], tuple[int, int]] = {}
+    for rank, m in enumerate(model["merges"]):
+        a, b = m.split(" ") if isinstance(m, str) else m
+        if a not in vocab or b not in vocab or a + b not in vocab:
+            raise UnsupportedError("merge of a token not in the vocabulary")
+        merges[(vocab[a], vocab[b])] = (rank, vocab[a + b])  # the last one wins
+    keys = sorted(merges)
+    p = prefix
+    up = prefix.upper()
+    return [
+        f"#define {up}_NMERGES {len(keys)}u\n",
+        _c_array("uint64_t", f"{p}_mkey", [f"{(a << 32) | b}u" for a, b in keys], per_line=6),
+        # One entry more: the rank / new id of "no merge".
+        _c_array("uint32_t", f"{p}_mrank", [merges[k][0] for k in keys] + ["0xFFFFFFFFu"]),
+        _c_array("uint32_t", f"{p}_mnew", [merges[k][1] for k in keys] + [0]),
+        f"""
+/* The index of merge (l, r) in the sorted keys, {up}_NMERGES when there is
+ * none: a branchless binary search with a trip count fixed by the table. */
+static uint32_t {p}_merge(uint32_t l, uint32_t r)
+{{
+    uint64_t key = (uint64_t)l << 32 | r;
+    uint32_t base = 0, len = {up}_NMERGES;
+    if (len == 0)
+        return {up}_NMERGES;
+    while (len > 1) {{
+        uint32_t half = len / 2;
+        base = {p}_mkey[base + half] <= key ? base + half : base;
+        len -= half;
+    }}
+    return {p}_mkey[base] == key ? base : {up}_NMERGES;
+}}
+
+/* The merges of BPE over the symbols a[0, m), in place; returns their new
+ * number.  In rounds: the minimum rank over all adjacent pairs (a
+ * reduction), then every occurrence of that pair merged from left to right
+ * (a compaction).  A round stops early where a merge makes a pair of lower
+ * rank, so the result is the one of tokenizers' priority queue (lowest
+ * rank, then leftmost). */
+static size_t {p}_bpe(uint32_t *a, size_t m)
+{{
+    size_t i;
+    while (m > 1) {{
+        uint32_t best = {up}_NMERGES, rank = 0xFFFFFFFFu, x, y, z;
+        size_t j = 0;
+        bool stop = false;
+        for (i = 0; i + 1 < m; i++) {{
+            uint32_t k = {p}_merge(a[i], a[i + 1]);
+            if ({p}_mrank[k] < rank) {{
+                rank = {p}_mrank[k];
+                best = k;
+            }}
+        }}
+        if (best == {up}_NMERGES)
+            break;
+        x = (uint32_t)({p}_mkey[best] >> 32);
+        y = (uint32_t){p}_mkey[best];
+        z = {p}_mnew[best];
+        for (i = 0; i < m; i++) {{
+            if (!stop && i + 1 < m && a[i] == x && a[i + 1] == y) {{
+                a[j++] = z;
+                i++;
+                if (j >= 2 && {p}_mrank[{p}_merge(a[j - 2], z)] < rank)
+                    stop = true;
+                if (i + 1 < m && {p}_mrank[{p}_merge(z, a[i + 1])] < rank)
+                    stop = true;
+            }} else {{
+                a[j++] = a[i];
+            }}
+        }}
+        m = j;
+    }}
+    return m;
+}}
+""",
+    ]
+
+
 def _bpe(prefix: str, model: dict, vocab: dict[str, int]) -> str:
     """Byte-level BPE tables and the word function."""
     b2u = bytes_to_unicode()
@@ -468,24 +629,10 @@ def _bpe(prefix: str, model: dict, vocab: dict[str, int]) -> str:
     byte_id = [vocab.get(b2u[b], "0xFFFFFFFFu") for b in range(256)]
     if "0xFFFFFFFFu" in byte_id and model.get("unk_token") is not None:
         raise UnsupportedError("byte-level vocabulary without all 256 bytes, with unk_token")
-    merges: dict[tuple[int, int], tuple[int, int]] = {}
-    for rank, m in enumerate(model["merges"]):
-        a, b = m.split(" ") if isinstance(m, str) else m
-        if a not in vocab or b not in vocab or a + b not in vocab:
-            raise UnsupportedError("merge of a token not in the vocabulary")
-        merges[(vocab[a], vocab[b])] = (rank, vocab[a + b])  # the last one wins
-    keys = sorted(merges)
-    nm = len(keys)
     p = prefix
     up = prefix.upper()
-    parts = [
-        _c_array("uint32_t", f"{p}_byte_id", byte_id, per_line=16),
-        f"#define {up}_NMERGES {nm}u\n",
-        _c_array("uint64_t", f"{p}_mkey", [f"{(a << 32) | b}u" for a, b in keys], per_line=6),
-        # One entry more: the rank / new id of "no merge".
-        _c_array("uint32_t", f"{p}_mrank", [merges[k][0] for k in keys] + ["0xFFFFFFFFu"]),
-        _c_array("uint32_t", f"{p}_mnew", [merges[k][1] for k in keys] + [0]),
-    ]
+    parts = [_c_array("uint32_t", f"{p}_byte_id", byte_id, per_line=16),
+             *_merges(prefix, model, vocab)]
     ignore = bool(model.get("ignore_merges"))
     if ignore:
         words = []
@@ -505,24 +652,6 @@ def _bpe(prefix: str, model: dict, vocab: dict[str, int]) -> str:
             _c_array("uint32_t", f"{p}_woff", offs),
             _c_array("uint32_t", f"{p}_wid", [tid for _, tid in words]),
         ]
-    parts.append(f"""
-/* The index of merge (l, r) in the sorted keys, {up}_NMERGES when there is
- * none: a branchless binary search with a trip count fixed by the table. */
-static uint32_t {p}_merge(uint32_t l, uint32_t r)
-{{
-    uint64_t key = (uint64_t)l << 32 | r;
-    uint32_t base = 0, len = {up}_NMERGES;
-    if (len == 0)
-        return {up}_NMERGES;
-    while (len > 1) {{
-        uint32_t half = len / 2;
-        base = {p}_mkey[base + half] <= key ? base + half : base;
-        len -= half;
-    }}
-    return {p}_mkey[base] == key ? base : {up}_NMERGES;
-}}
-""")
-    if ignore:
         parts.append(f"""
 /* -1, 0, 1: the token w (vocabulary order) against s[0, n). */
 static int {p}_wcmp(uint32_t w, const unsigned char *s, size_t n)
@@ -559,11 +688,7 @@ static uint32_t {p}_word_id(const unsigned char *s, size_t n)
     }}
 """
     parts.append(f"""
-/* BPE of one pre-token s[0, n), in place in ids[out, out + n).  In rounds:
- * the minimum rank over all adjacent pairs (a reduction), then every
- * occurrence of that pair merged from left to right (a compaction).  A round
- * stops early where a merge makes a pair of lower rank, so the result is
- * the one of tokenizers' priority queue (lowest rank, then leftmost). */
+/* Byte-level BPE of one pre-token s[0, n), in place in ids[out, out + n). */
 static size_t {p}_word(const unsigned char *s, size_t n, uint32_t *ids, size_t cap,
                        size_t out)
 {{
@@ -575,37 +700,150 @@ static size_t {p}_word(const unsigned char *s, size_t n, uint32_t *ids, size_t c
         a[m] = {p}_byte_id[s[i]];
         m += a[m] != 0xFFFFFFFFu;
     }}
-    while (m > 1) {{
-        uint32_t best = {up}_NMERGES, rank = 0xFFFFFFFFu, x, y, z;
-        size_t j = 0;
-        bool stop = false;
-        for (i = 0; i + 1 < m; i++) {{
-            uint32_t k = {p}_merge(a[i], a[i + 1]);
-            if ({p}_mrank[k] < rank) {{
-                rank = {p}_mrank[k];
-                best = k;
-            }}
-        }}
-        if (best == {up}_NMERGES)
-            break;
-        x = (uint32_t)({p}_mkey[best] >> 32);
-        y = (uint32_t){p}_mkey[best];
-        z = {p}_mnew[best];
-        for (i = 0; i < m; i++) {{
-            if (!stop && i + 1 < m && a[i] == x && a[i + 1] == y) {{
-                a[j++] = z;
-                i++;
-                if (j >= 2 && {p}_mrank[{p}_merge(a[j - 2], z)] < rank)
-                    stop = true;
-                if (i + 1 < m && {p}_mrank[{p}_merge(z, a[i + 1])] < rank)
-                    stop = true;
-            }} else {{
-                a[j++] = a[i];
-            }}
-        }}
-        m = j;
+    return out + {p}_bpe(a, m);
+}}
+""")
+    return "".join(parts)
+
+
+def _char_ids(model: dict, vocab: dict[str, int], text: str) -> int:
+    """The most symbols the characters of *text* become before the merges."""
+    fallback = model.get("byte_fallback")
+    return sum(1 if c in vocab else len(c.encode()) if fallback else 1 for c in text)
+
+
+def _char_bound(model: dict, vocab: dict[str, int], norm: _Norm) -> int:
+    """Symbols per input byte (a segment has at least one byte, so the
+    prefix of the segments counts per byte as well)."""
+    per_byte = max([1] + [-(-_char_ids(model, vocab, dst) // len(chr(c).encode()))
+                          for c, dst in norm.charmap.items()])
+    return per_byte + _char_ids(model, vocab, norm.prefix)
+
+
+def _char_bpe(prefix: str, model: dict, vocab: dict[str, int], norm: _Norm) -> str:
+    """BPE over characters (Llama-2 / SentencePiece style) with the
+    Replace / Prepend normalizer: tables and the word function."""
+    p = prefix
+    up = prefix.upper()
+    chars = {ord(t): i + 1 for t, i in vocab.items() if len(t) == 1}  # 0: none
+    fallback = bool(model.get("byte_fallback"))
+    fb = [vocab.get(f"<0x{b:02X}>", "0xFFFFFFFFu") for b in range(256)]
+    unk = model.get("unk_token")
+    parts = [_nfc._trie(p, "cid", "uint32_t", chars)]
+    if fallback:
+        parts.append(_c_array("uint32_t", f"{p}_fb", fb, per_line=16))
+    pmap = sorted(norm.charmap.items())
+    blob = b"".join(dst.encode() for _, dst in pmap) + norm.prefix.encode()
+    offs = [0]
+    for _, dst in pmap:
+        offs.append(offs[-1] + len(dst.encode()))
+    if pmap or norm.prefix:
+        parts.append(_c_bytes(f"{p}_nblob", blob))
+    if pmap:
+        parts += [
+            f"#define {up}_NMAP {len(pmap)}u\n",
+            _c_array("uint32_t", f"{p}_mapc", [f"0x{c:X}u" for c, _ in pmap]),
+            _c_array("uint32_t", f"{p}_mapo", offs),
+        ]
+    parts += _merges(prefix, model, vocab)
+
+    def push(x: str, indent: str) -> str:
+        return (f"{indent}if (m >= room)\n{indent}    return {up}_NONE;\n"
+                f"{indent}a[m++] = {x};\n")
+
+    body = f"""    uint32_t id = c < 0x110000u
+        ? {p}_cid_blk[(uint32_t){p}_cid_idx[c >> 7] << 7 | (c & 127u)] : 0;
+"""
+    if fallback:
+        body += f"""    bool fb = id == 0;
+    size_t k;
+    for (k = 0; k < l; k++)
+        fb = fb && {p}_fb[u[k]] != 0xFFFFFFFFu;
+"""
+    body += """    if (id != 0) {
+"""
+    if unk is not None:
+        body += "        if (*pend) {\n" + push(f"{vocab[unk]}u", "            ") + \
+            "            *pend = false;\n        }\n"
+    body += push("id - 1", "        ") + "    }"
+    if fallback:
+        body += " else if (fb) {\n        for (k = 0; k < l; k++) {\n" + \
+            push(f"{p}_fb[u[k]]", "            ") + "        }\n    }"
+    if unk is not None:
+        body += " else {\n"
+        if not model.get("fuse_unk"):
+            body += "        if (*pend) {\n" + push(f"{vocab[unk]}u", "            ") + \
+                "        }\n"
+        body += "        *pend = true;\n    }"
+    else:
+        body += " /* else: a character without a token is dropped */"
+    unused = "" if unk is not None else "    (void)pend;\n"
+    unused += "" if fallback else "    (void)u;\n    (void)l;\n"
+    parts.append(f"""
+/* Append the symbol(s) of character c (UTF-8 u[0, l), or one invalid byte
+ * with c >= 0x110000) to a[0, m) like tokenizers' BPE::merge_word: its
+ * token, else its bytes as <0xXX> tokens (byte_fallback), else the unknown
+ * token (pending in *pend: consecutive ones fuse with fuse_unk; byte
+ * fallback tokens do not end a pending one).  Returns the new m. */
+static size_t {p}_sym(uint32_t c, const unsigned char *u, size_t l, uint32_t *a, size_t m,
+                      size_t room, bool *pend)
+{{
+{unused}{body}
+    return m;
+}}
+""")
+    if pmap or norm.prefix:
+        parts.append(f"""
+/* The symbols of the valid UTF-8 string u[0, n) appended to a[0, m). */
+static size_t {p}_syms(const unsigned char *u, size_t n, uint32_t *a, size_t m, size_t room,
+                       bool *pend)
+{{
+    size_t i, l;
+    for (i = 0; i < n && m != {up}_NONE; i += l) {{
+        uint32_t c = {p}_decode(u, n, i, &l); /* sets l before the call reads it */
+        m = {p}_sym(c, u + i, l, a, m, room, pend);
     }}
-    return out + m;
+    return m;
+}}
+""")
+    pre = len(norm.prefix.encode())
+    lines = ["    uint32_t *a = ids + out;",
+             "    size_t room = cap - out, m = 0, i, l;",
+             "    bool pend = false;"]
+    if pre:
+        lines += [f"    m = {p}_syms({p}_nblob + {offs[-1]}u, {pre}u, a, m, room, &pend);"
+                  " /* Prepend */"]
+    lines += [f"    for (i = 0; i < n && m != {up}_NONE; i += l) {{",
+              f"        uint32_t c = {p}_decode(s, n, i, &l);"]
+    if pmap:
+        lines += [f"        uint32_t k, hit = {up}_NMAP;",
+                  f"        for (k = 0; k < {up}_NMAP; k++) /* Replace */",
+                  f"            hit = {p}_mapc[k] == c ? k : hit;",
+                  f"        if (hit != {up}_NMAP)",
+                  f"            m = {p}_syms({p}_nblob + {p}_mapo[hit],"
+                  f" {p}_mapo[hit + 1] - {p}_mapo[hit], a, m,",
+                  "                        room, &pend);",
+                  "        else",
+                  f"            m = {p}_sym(c, s + i, l, a, m, room, &pend);"]
+    else:
+        lines += [f"        m = {p}_sym(c, s + i, l, a, m, room, &pend);"]
+    lines += ["    }",
+              f"    if (m == {up}_NONE)",
+              "        return m;"]
+    if unk is not None:
+        lines += ["    if (pend) {", push(f"{vocab[unk]}u", "        ").rstrip("\n"), "    }"]
+    lines += [f"    return out + {p}_bpe(a, m);"]
+    nl = "\n"
+    parts.append(f"""
+/* BPE over the characters of one pre-token s[0, n) (normalized here: the
+ * Replace map and the Prepend prefix), in place in ids[out, cap).  The
+ * symbols are appended one character after the other: how many a character
+ * becomes and whether an unknown one fuses depends on the ones before, so
+ * this step is serial. */
+static size_t {p}_word(const unsigned char *s, size_t n, uint32_t *ids, size_t cap,
+                       size_t out)
+{{
+{nl.join(lines)}
 }}
 """)
     return "".join(parts)
@@ -642,13 +880,20 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
     or its text).  Raises :class:`UnsupportedError` for features not
     supported yet."""
     tok = json.loads(tokenizer) if isinstance(tokenizer, str) else tokenizer
-    nfc = _check_unsupported(tok)
-    levels = _pre_tokenizer_levels(tok.get("pre_tokenizer"))
+    norm = _check_unsupported(tok)
+    nfc = norm.nfc
+    byte_level = _byte_level(tok)
+    levels = (_pre_tokenizer_levels(tok.get("pre_tokenizer")) if byte_level
+              else _char_levels(tok.get("pre_tokenizer"), norm))
     model = tok["model"]
     vocab = model["vocab"]
     added = [t for t in tok.get("added_tokens", []) if t["content"]]
+    if (norm.charmap or norm.prefix) and any(_normalized(t) for t in added):
+        # Replace / Prepend run in the word function, after the normalized
+        # added tokens would have been split off.
+        raise UnsupportedError("normalized added tokens with normalizer Replace / Prepend")
     if nfc:  # tokenizers matches normalized tokens by their normalized content
-        added = [{**t, "content": _nfc.nfc(t["content"])} if _normalized(t) else t
+        added = [{**t, "content": norm.apply(t["content"])} if _normalized(t) else t
                  for t in added]
     if any(t.get("single_word") for t in added):
         raise UnsupportedError("added token single_word")
@@ -665,7 +910,8 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
         "",
         *(f"#include <{i}>" for i in includes),
         "",
-        _runtime(p, any(not lv.byte_level for lv in levels), bool(groups), nfc),
+        _runtime(p, any(not lv.byte_level for lv in levels), bool(groups),
+                 nfc or not byte_level),
     ]
     for i, level in enumerate(levels):
         options = ({"encoding": "bytes"} if level.byte_level
@@ -686,7 +932,7 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
         out += [code.globals, match]
     for name, toks in groups:
         out.append(_added_group(p, name, toks))
-    out.append(_bpe(p, model, vocab))
+    out.append(_bpe(p, model, vocab) if byte_level else _char_bpe(p, model, vocab, norm))
     if nfc:
         out.append(_nfc.c_tables(p))
 
@@ -710,7 +956,9 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
         stages.append(f"{p}_nfc")
     before, after = _special_ids(tok.get("post_processor"))
     nspecial = len(before) + len(after)
-    bound = ("4 * len" if nfc else "len") + (f" + {nspecial}" if nspecial else "")
+    per_byte = 4 if nfc else 1 if byte_level else _char_bound(model, vocab, norm)
+    bound = (f"{per_byte} * len" if per_byte > 1 else "len") + (
+        f" + {nspecial}" if nspecial else "")
     if nspecial:
         # The post-processor's special tokens around those of the text.
         out.append(_c_array("uint32_t", f"{p}_special", before + after))
