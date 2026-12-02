@@ -865,7 +865,11 @@ static size_t tok_word(const unsigned char *s, size_t n, uint32_t *ids, size_t c
     uint32_t *a = ids + out;
     size_t room = cap - out, m = 0, i, l;
     bool pend = false;
-    if (n > 0) { /* Metaspace */
+    /* Metaspace: the replacement in front unless the segment starts with it;
+     * only at the start of the text: the segment there finds just the
+     * post-processor's leading ids in front of it, every later one
+     * follows an added token */
+    if (n > 0) {
         size_t l0;
         uint32_t c0 = tok_decode(s, n, 0, &l0);
         if (c0 != 0x20u && c0 != 0x2581u && out == 0u)

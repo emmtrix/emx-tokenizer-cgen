@@ -856,7 +856,11 @@ static size_t {p}_syms(const unsigned char *u, size_t n, uint32_t *a, size_t m, 
                                             if d.startswith(norm.meta)})
         cond = " && ".join(f"c0 != 0x{c:X}u" for c in starts)
         first = f" && out == {before}u" if norm.meta_first else ""
-        lines += ["    if (n > 0) { /* Metaspace */",
+        lines += ["    /* Metaspace: the replacement in front unless the segment starts with it"
+                  + (";\n     * only at the start of the text: the segment there finds just the\n"
+                     "     * post-processor's leading ids in front of it, every later one\n"
+                     "     * follows an added token */" if norm.meta_first else ". */"),
+                  "    if (n > 0) {",
                   "        size_t l0;",
                   f"        uint32_t c0 = {p}_decode(s, n, 0, &l0);",
                   f"        if ({cond}{first})",

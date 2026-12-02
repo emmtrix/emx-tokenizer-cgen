@@ -513,6 +513,19 @@ def test_invalid_utf8_is_safe(encoder):
         assert isinstance(encode(text), list)
 
 
+def test_invalid_utf8_metaspace(encoder):
+    """Metaspace with any bytes, also an invalid or truncated first one: no
+    out-of-bounds access (sanitizers), always an answer."""
+    encode = encoder(_metaspace_tokenizer("first", bos=True),
+                     ["-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all"])
+    assert encode(b"\xe2\x96") == [262, 259, 227, 151]
+    rnd = random.Random(2)
+    pieces = [b"<s>", b"<m>", b" ", b"\xe2\x96\x81", b"\xe2\x96", b"\xff", b"a", b"b"]
+    for _ in range(40):
+        text = b"".join(rnd.choice(pieces) for _ in range(rnd.randrange(12)))
+        assert isinstance(encode(text), list)
+
+
 def test_invalid_utf8_char_bpe(encoder):
     """BPE over characters: an invalid byte is one character of its own
     (byte fallback), also an overlong form, a surrogate and a lead byte
