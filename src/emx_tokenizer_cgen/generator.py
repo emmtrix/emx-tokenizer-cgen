@@ -1,0 +1,594 @@
+"""Generate C code that encodes text like a Hugging Face ``tokenizer.json``.
+
+Supported so far: byte-level BPE (GPT-2 style) without a normalizer, with
+``Split`` and ``ByteLevel`` pre-tokenizers and added tokens.  Everything else
+raises :class:`UnsupportedError` with the reason.
+
+The generated code follows the C code requirements of ``AGENTS.md``: no
+dynamic memory, a constant stack, ``static const`` tables, no C library calls
+and algorithms that can be vectorized.  Its one external symbol is::
+
+    size_t <prefix>_encode(const char *text, size_t len, uint32_t *ids, size_t cap);
+
+It returns the number of ids, or ``(size_t)-1`` when *cap* is too small;
+``cap >= len`` always suffices (*ids* is also the workspace of BPE).
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+
+import emx_regex_cgen
+
+__all__ = ["UnsupportedError", "generate"]
+
+# The pre-tokenizer regex of ByteLevel with use_regex (GPT-2).
+BYTE_LEVEL_REGEX = (
+    r"'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+"
+)
+
+_REGEX_META = set("\\.^$|?*+()[]{}")
+
+
+class UnsupportedError(NotImplementedError):
+    """The tokenizer uses a feature the generator does not support yet."""
+
+
+def bytes_to_unicode() -> dict[int, str]:
+    """The byte-to-character map of ByteLevel (GPT-2's ``bytes_to_unicode``)."""
+    keep = [*range(0x21, 0x7F), *range(0xA1, 0xAD), *range(0xAE, 0x100)]
+    out = {b: chr(b) for b in keep}
+    n = 0
+    for b in range(256):
+        if b not in out:
+            out[b] = chr(256 + n)
+            n += 1
+    return out
+
+
+@dataclass
+class _Level:
+    """One split of the pre-tokenizer: a regex, the parts it keeps."""
+
+    regex: str
+    keep_matches: bool
+    keep_gaps: bool
+
+
+def _split_level(node: dict) -> _Level:
+    pattern = node["pattern"]
+    if "Regex" in pattern:
+        regex = pattern["Regex"]
+    else:
+        literal = pattern["String"]
+        if not literal:
+            raise UnsupportedError("Split with an empty string pattern")
+        regex = "".join("\\" + c if c in _REGEX_META else c for c in literal)
+    behavior = node["behavior"]
+    invert = node.get("invert", False)
+    if behavior == "Isolated":
+        return _Level(regex, True, True)
+    if behavior == "Removed":  # keeps the parts whose flag is false
+        return _Level(regex, invert, not invert)
+    raise UnsupportedError(f"Split behavior {behavior}")
+
+
+def _pre_tokenizer_levels(node: dict | None) -> list[_Level]:
+    """The splits of the pre-tokenizer; ByteLevel must come last."""
+    if node is None:
+        raise UnsupportedError("BPE without a ByteLevel pre-tokenizer")
+    nodes = node.get("pretokenizers", []) if node["type"] == "Sequence" else [node]
+    for child in nodes:
+        if child["type"] not in ("Split", "ByteLevel"):
+            raise UnsupportedError(f"pre-tokenizer {child['type']}")
+    if not nodes or nodes[-1]["type"] != "ByteLevel":
+        raise UnsupportedError("BPE without a ByteLevel pre-tokenizer last")
+    if any(child["type"] == "ByteLevel" for child in nodes[:-1]):
+        raise UnsupportedError("ByteLevel pre-tokenizer twice")
+    levels = [_split_level(child) for child in nodes[:-1]]
+    byte_level = nodes[-1]
+    if byte_level.get("add_prefix_space", False):
+        raise UnsupportedError("ByteLevel add_prefix_space")
+    if byte_level.get("use_regex", True):
+        levels.append(_Level(BYTE_LEVEL_REGEX, True, True))
+    return levels
+
+
+def _check_unsupported(tok: dict) -> None:
+    normalizer = tok.get("normalizer")
+    if normalizer is not None:
+        if normalizer["type"] != "Sequence":
+            raise UnsupportedError(f"normalizer {normalizer['type']}")
+        for child in normalizer.get("normalizers", []):
+            raise UnsupportedError(f"normalizer {child['type']}")
+    post = tok.get("post_processor")
+    if post is not None:
+        posts = post.get("processors", []) if post["type"] == "Sequence" else [post]
+        for p in posts:
+            if p["type"] != "ByteLevel":  # ByteLevel only trims offsets
+                raise UnsupportedError(f"post-processor {p['type']}")
+    for key in ("truncation", "padding"):
+        if tok.get(key) is not None:
+            raise UnsupportedError(key)
+    model = tok["model"]
+    if model.get("type", "BPE") != "BPE" or "merges" not in model:
+        raise UnsupportedError(f"model {model.get('type')}")
+    if model.get("dropout"):
+        raise UnsupportedError("BPE dropout")
+    if model.get("byte_fallback"):
+        raise UnsupportedError("BPE byte_fallback")
+    if model.get("continuing_subword_prefix") or model.get("end_of_word_suffix"):
+        raise UnsupportedError("BPE continuing_subword_prefix / end_of_word_suffix")
+
+
+# --- C emission helpers ----------------------------------------------------
+
+
+def _c_array(ctype: str, name: str, values, per_line: int = 12) -> str:
+    values = list(values)
+    if not values:
+        values = [0]  # C has no empty arrays; the length constant says 0
+    rows = [
+        "    " + ", ".join(str(v) for v in values[i:i + per_line])
+        for i in range(0, len(values), per_line)
+    ]
+    return f"static const {ctype} {name}[{len(values)}] = {{\n" + ",\n".join(rows) + "\n};\n"
+
+
+def _c_bytes(name: str, data: bytes) -> str:
+    return _c_array("uint8_t", name, data, per_line=20)
+
+
+def _added_group(prefix: str, name: str, tokens: list[dict]) -> str:
+    """Tables of one group of added tokens: sorted by first byte, longest
+    first, so the first match at a position is the longest (leftmost-longest
+    like the Aho-Corasick automaton of ``tokenizers``)."""
+    toks = sorted(
+        (t["content"].encode("utf-8"), t["id"], t.get("lstrip", False), t.get("rstrip", False))
+        for t in tokens
+    )
+    toks.sort(key=lambda t: (t[0][0], -len(t[0])))
+    blob = b"".join(t[0] for t in toks)
+    offsets, pos = [], 0
+    for t in toks:
+        offsets.append(pos)
+        pos += len(t[0])
+    first = [0] * 257
+    for t in toks:
+        first[t[0][0] + 1] += 1
+    for i in range(256):
+        first[i + 1] += first[i]
+    p = f"{prefix}_{name}"
+    return "".join([
+        _c_bytes(f"{p}_blob", blob),
+        _c_array("uint32_t", f"{p}_off", offsets),
+        _c_array("uint32_t", f"{p}_len", [len(t[0]) for t in toks]),
+        _c_array("uint32_t", f"{p}_id", [t[1] for t in toks]),
+        _c_array("uint8_t", f"{p}_strip", [int(t[2]) | int(t[3]) << 1 for t in toks]),
+        _c_array("uint32_t", f"{p}_first", first),
+        f"static const struct {prefix}_added {p} = {{\n"
+        f"    {p}_blob, {p}_off, {p}_len, {p}_id, {p}_strip, {p}_first\n}};\n",
+    ])
+
+
+_RT_BASE = r"""
+#define P_NONE ((size_t)-1)
+"""
+
+_RT_U8LEN = r"""
+/* UTF-8 sequence length from its lead byte (1 for anything invalid). */
+static size_t P_u8len(unsigned char c)
+{
+    return c >= 0xF0 ? 4u : c >= 0xE0 ? 3u : c >= 0xC0 ? 2u : 1u;
+}
+"""
+
+_RT_ADDED = r"""
+/* The code point at s[i], or 0xFFFFFFFF for invalid / truncated UTF-8. */
+static uint32_t P_decode(const unsigned char *s, size_t n, size_t i, size_t *len)
+{
+    size_t k, l = P_u8len(s[i]);
+    uint32_t cp;
+    *len = 1;
+    if (l == 1)
+        return s[i] < 0x80 ? s[i] : 0xFFFFFFFFu;
+    if (l > n - i)
+        return 0xFFFFFFFFu;
+    cp = s[i] & (0x7Fu >> l);
+    for (k = 1; k < l; k++) {
+        if ((s[i + k] & 0xC0) != 0x80)
+            return 0xFFFFFFFFu;
+        cp = cp << 6 | (s[i + k] & 0x3Fu);
+    }
+    *len = l;
+    return cp;
+}
+
+/* Rust's char::is_whitespace. */
+static bool P_is_ws(uint32_t c)
+{
+    return (c >= 0x09 && c <= 0x0D) || c == 0x20 || c == 0x85 || c == 0xA0
+        || c == 0x1680 || (c >= 0x2000 && c <= 0x200A) || c == 0x2028
+        || c == 0x2029 || c == 0x202F || c == 0x205F || c == 0x3000;
+}
+
+/* The end of the whitespace that starts at s[i]. */
+static size_t P_ws_end(const unsigned char *s, size_t n, size_t i)
+{
+    size_t l;
+    while (i < n && P_is_ws(P_decode(s, n, i, &l)))
+        i += l;
+    return i;
+}
+
+/* The start of the whitespace that ends at s[i]. */
+static size_t P_ws_start(const unsigned char *s, size_t i)
+{
+    while (i > 0) {
+        size_t j = i - 1, l;
+        while (j > 0 && i - j < 4 && (s[j] & 0xC0) == 0x80)
+            j--;
+        if (!P_is_ws(P_decode(s, i, j, &l)) || j + l != i)
+            break;
+        i = j;
+    }
+    return i;
+}
+
+/* Added tokens of one group, sorted by first byte, longest first. */
+struct P_added {
+    const uint8_t *blob;
+    const uint32_t *off, *len, *id;
+    const uint8_t *strip; /* 1: lstrip, 2: rstrip */
+    const uint32_t *first; /* tokens with first byte b: [first[b], first[b+1]) */
+};
+
+/* The longest added token at s[pos], or P_NONE.  The positions are scanned
+ * one after the other like the Aho-Corasick automaton of tokenizers: a
+ * match decides where the next search starts, so this step is serial. */
+static size_t P_added_at(const struct P_added *g, const unsigned char *s, size_t n,
+                         size_t pos)
+{
+    uint32_t t, k;
+    for (t = g->first[s[pos]]; t < g->first[s[pos] + 1]; t++) {
+        uint32_t l = g->len[t];
+        bool eq = l <= n - pos;
+        for (k = 0; eq && k < l; k++)
+            eq = g->blob[g->off[t] + k] == s[pos + k];
+        if (eq)
+            return t;
+    }
+    return P_NONE;
+}
+"""
+
+
+def _runtime(prefix: str, splits: bool, added: bool) -> str:
+    """The helpers the pipeline uses (unused static functions are errors)."""
+    code = _RT_BASE + (_RT_U8LEN if splits or added else "") + (_RT_ADDED if added else "")
+    return code.replace("P_NONE", f"{prefix.upper()}_NONE").replace("P_", f"{prefix}_")
+
+
+def _added_split(prefix: str, name: str, group: str, nxt: str) -> str:
+    """Split s[0, n) at the added tokens of *group* like
+    ``AddedVocabulary::split_with_indices``; the text between goes to
+    *nxt*."""
+    return f"""
+static size_t {prefix}_{name}(const unsigned char *s, size_t n, uint32_t *ids, size_t cap,
+                         size_t out)
+{{
+    const struct {prefix}_added *g = &{prefix}_{group};
+    size_t pos = 0, start_off = 0;
+    while (pos < n) {{
+        size_t t = {prefix}_added_at(g, s, n, pos), start, stop;
+        if (t == {prefix.upper()}_NONE) {{
+            pos++;
+            continue;
+        }}
+        start = pos;
+        stop = pos + g->len[t];
+        pos = stop;
+        if (g->strip[t] & 1) {{
+            start = {prefix}_ws_start(s, start);
+            if (start < start_off)
+                start = start_off;
+        }}
+        if (g->strip[t] & 2)
+            stop = {prefix}_ws_end(s, n, stop);
+        if (start_off < start) {{
+            out = {nxt}(s + start_off, start - start_off, ids, cap, out);
+            if (out == {prefix.upper()}_NONE)
+                return out;
+        }}
+        if (out >= cap)
+            return {prefix.upper()}_NONE;
+        ids[out++] = g->id[t];
+        start_off = stop;
+    }}
+    if (start_off < n)
+        out = {nxt}(s + start_off, n - start_off, ids, cap, out);
+    return out;
+}}
+"""
+
+
+def _regex_split(prefix: str, name: str, regex_fn: str, level: _Level, nxt: str) -> str:
+    """Split s[0, n) at the matches of a regex like ``tokenizers`` (Oniguruma's
+    find_iter: an empty match right at the end of the last match skips one
+    character); the kept parts go to *nxt*."""
+    none = f"{prefix.upper()}_NONE"
+
+    def part(a: str, b: str, keep: bool, ind: str = "        ") -> str:
+        if not keep:
+            return ""
+        return (f"{ind}if ({a} != {b}) {{\n"
+                f"{ind}    out = {nxt}(s + {a}, {b} - {a}, ids, cap, out);\n"
+                f"{ind}    if (out == {none})\n"
+                f"{ind}        return out;\n"
+                f"{ind}}}\n")
+
+    tail = part("prev", "n", level.keep_gaps, "    ")
+    return f"""
+static size_t {prefix}_{name}(const unsigned char *s, size_t n, uint32_t *ids, size_t cap,
+                         size_t out)
+{{
+    size_t from = 0, prev = 0, ms, me;
+    bool had = false;
+    while (from <= n && {regex_fn}((const char *)s, n, from, &ms, &me)) {{
+        if (ms == me && had && me == prev) {{
+            from += from < n ? {prefix}_u8len(s[from]) : 1;
+            continue;
+        }}
+        from = me;
+        had = true;
+{part("prev", "ms", level.keep_gaps)}{part("ms", "me", level.keep_matches)}        prev = me;
+    }}
+{tail}    return out;
+}}
+"""
+
+
+def _bpe(prefix: str, model: dict, vocab: dict[str, int]) -> str:
+    """Byte-level BPE tables and the word function."""
+    b2u = bytes_to_unicode()
+    u2b = {c: b for b, c in b2u.items()}
+    # A byte without a token is dropped (tokenizers without unk_token);
+    # most of them never occur in UTF-8 (0xC0, 0xC1, 0xF5-0xFF).
+    byte_id = [vocab.get(b2u[b], "0xFFFFFFFFu") for b in range(256)]
+    if "0xFFFFFFFFu" in byte_id and model.get("unk_token") is not None:
+        raise UnsupportedError("byte-level vocabulary without all 256 bytes, with unk_token")
+    merges: dict[tuple[int, int], tuple[int, int]] = {}
+    for rank, m in enumerate(model["merges"]):
+        a, b = m.split(" ") if isinstance(m, str) else m
+        if a not in vocab or b not in vocab or a + b not in vocab:
+            raise UnsupportedError("merge of a token not in the vocabulary")
+        merges[(vocab[a], vocab[b])] = (rank, vocab[a + b])  # the last one wins
+    keys = sorted(merges)
+    nm = len(keys)
+    p = prefix
+    up = prefix.upper()
+    parts = [
+        _c_array("uint32_t", f"{p}_byte_id", byte_id, per_line=16),
+        f"#define {up}_NMERGES {nm}u\n",
+        _c_array("uint64_t", f"{p}_mkey", [f"{(a << 32) | b}u" for a, b in keys], per_line=6),
+        # One entry more: the rank / new id of "no merge".
+        _c_array("uint32_t", f"{p}_mrank", [merges[k][0] for k in keys] + ["0xFFFFFFFFu"]),
+        _c_array("uint32_t", f"{p}_mnew", [merges[k][1] for k in keys] + [0]),
+    ]
+    ignore = bool(model.get("ignore_merges"))
+    if ignore:
+        words = []
+        for token, tid in vocab.items():
+            if all(c in u2b for c in token):
+                words.append((bytes(u2b[c] for c in token), tid))
+        words.sort()
+        blob = b"".join(w for w, _ in words)
+        offs, pos = [], 0
+        for w, _ in words:
+            offs.append(pos)
+            pos += len(w)
+        offs.append(pos)
+        parts += [
+            f"#define {up}_NWORDS {len(words)}u\n",
+            _c_bytes(f"{p}_wblob", blob),
+            _c_array("uint32_t", f"{p}_woff", offs),
+            _c_array("uint32_t", f"{p}_wid", [tid for _, tid in words]),
+        ]
+    parts.append(f"""
+/* The index of merge (l, r) in the sorted keys, {up}_NMERGES when there is
+ * none: a branchless binary search with a trip count fixed by the table. */
+static uint32_t {p}_merge(uint32_t l, uint32_t r)
+{{
+    uint64_t key = (uint64_t)l << 32 | r;
+    uint32_t base = 0, len = {up}_NMERGES;
+    if (len == 0)
+        return {up}_NMERGES;
+    while (len > 1) {{
+        uint32_t half = len / 2;
+        base = {p}_mkey[base + half] <= key ? base + half : base;
+        len -= half;
+    }}
+    return {p}_mkey[base] == key ? base : {up}_NMERGES;
+}}
+""")
+    if ignore:
+        parts.append(f"""
+/* -1, 0, 1: the token w (vocabulary order) against s[0, n). */
+static int {p}_wcmp(uint32_t w, const unsigned char *s, size_t n)
+{{
+    uint32_t a = {p}_woff[w], l = {p}_woff[w + 1] - a, k;
+    for (k = 0; k < l && k < n; k++)
+        if ({p}_wblob[a + k] != s[k])
+            return {p}_wblob[a + k] < s[k] ? -1 : 1;
+    return l < n ? -1 : l > n ? 1 : 0;
+}}
+
+/* ignore_merges: the id of the word if it is a token, else (uint32_t)-1. */
+static uint32_t {p}_word_id(const unsigned char *s, size_t n)
+{{
+    uint32_t base = 0, len = {up}_NWORDS;
+    if (len == 0)
+        return 0xFFFFFFFFu;
+    while (len > 1) {{
+        uint32_t half = len / 2;
+        base = {p}_wcmp(base + half, s, n) <= 0 ? base + half : base;
+        len -= half;
+    }}
+    return {p}_wcmp(base, s, n) == 0 ? {p}_wid[base] : 0xFFFFFFFFu;
+}}
+""")
+    lookup = ""
+    if ignore:
+        lookup = f"""    {{
+        uint32_t w = {p}_word_id(s, n);
+        if (w != 0xFFFFFFFFu) {{
+            ids[out] = w;
+            return out + 1;
+        }}
+    }}
+"""
+    parts.append(f"""
+/* BPE of one pre-token s[0, n), in place in ids[out, out + n).  In rounds:
+ * the minimum rank over all adjacent pairs (a reduction), then every
+ * occurrence of that pair merged from left to right (a compaction).  A round
+ * stops early where a merge makes a pair of lower rank, so the result is
+ * the one of tokenizers' priority queue (lowest rank, then leftmost). */
+static size_t {p}_word(const unsigned char *s, size_t n, uint32_t *ids, size_t cap,
+                       size_t out)
+{{
+    uint32_t *a = ids + out;
+    size_t m, i;
+    if (n > cap - out)
+        return {up}_NONE;
+{lookup}    for (i = 0, m = 0; i < n; i++) {{ /* bytes without a token dropped */
+        a[m] = {p}_byte_id[s[i]];
+        m += a[m] != 0xFFFFFFFFu;
+    }}
+    while (m > 1) {{
+        uint32_t best = {up}_NMERGES, rank = 0xFFFFFFFFu, x, y, z;
+        size_t j = 0;
+        bool stop = false;
+        for (i = 0; i + 1 < m; i++) {{
+            uint32_t k = {p}_merge(a[i], a[i + 1]);
+            if ({p}_mrank[k] < rank) {{
+                rank = {p}_mrank[k];
+                best = k;
+            }}
+        }}
+        if (best == {up}_NMERGES)
+            break;
+        x = (uint32_t)({p}_mkey[best] >> 32);
+        y = (uint32_t){p}_mkey[best];
+        z = {p}_mnew[best];
+        for (i = 0; i < m; i++) {{
+            if (!stop && i + 1 < m && a[i] == x && a[i + 1] == y) {{
+                a[j++] = z;
+                i++;
+                if (j >= 2 && {p}_mrank[{p}_merge(a[j - 2], z)] < rank)
+                    stop = true;
+                if (i + 1 < m && {p}_mrank[{p}_merge(z, a[i + 1])] < rank)
+                    stop = true;
+            }} else {{
+                a[j++] = a[i];
+            }}
+        }}
+        m = j;
+    }}
+    return out + m;
+}}
+""")
+    return "".join(parts)
+
+
+_MAIN = r"""
+#include <stdio.h>
+
+/* Test driver: encode stdin, print the ids. */
+int main(void)
+{
+    static char text[1 << 20];
+    static uint32_t ids[1 << 20];
+    size_t len = fread(text, 1, sizeof text, stdin), n, i;
+    n = P_encode(text, len, ids, sizeof ids / sizeof ids[0]);
+    if (n == (size_t)-1)
+        return 1;
+    for (i = 0; i < n; i++)
+        printf(i ? " %lu" : "%lu", (unsigned long)ids[i]);
+    printf("\n");
+    return 0;
+}
+"""
+
+
+def _normalized(token: dict) -> bool:
+    """Whether an added token is matched in the normalized text: by default
+    the non-special ones (``tokenizers``' AddedToken)."""
+    return token.get("normalized", not token.get("special", False))
+
+
+def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False) -> str:
+    """C source encoding text like *tokenizer* (a parsed ``tokenizer.json``
+    or its text).  Raises :class:`UnsupportedError` for features not
+    supported yet."""
+    tok = json.loads(tokenizer) if isinstance(tokenizer, str) else tokenizer
+    _check_unsupported(tok)
+    levels = _pre_tokenizer_levels(tok.get("pre_tokenizer"))
+    model = tok["model"]
+    vocab = model["vocab"]
+    added = [t for t in tok.get("added_tokens", []) if t["content"]]
+    if any(t.get("single_word") for t in added):
+        raise UnsupportedError("added token single_word")
+    groups = [
+        ("added_raw", [t for t in added if not _normalized(t)]),
+        ("added_norm", [t for t in added if _normalized(t)]),
+    ]
+    groups = [(name, toks) for name, toks in groups if toks]
+
+    p = prefix
+    includes = ["stddef.h", "stdint.h", "stdbool.h"]
+    out = [
+        "/* Generated by emx-tokenizer-cgen - do not edit. */",
+        "",
+        *(f"#include <{i}>" for i in includes),
+        "",
+        _runtime(p, bool(levels), bool(groups)),
+    ]
+    for i, level in enumerate(levels):
+        code = emx_regex_cgen.generate(
+            level.regex, scan=True, syntax="oniguruma", prefix=f"{p}_re{i}"
+        )
+        fn = f"{p}_re{i}_find"
+        match = code.match_function.replace(f"\nbool {fn}(", f"\nstatic bool {fn}(")
+        if match == code.match_function:  # rule 7: only <prefix>_encode is external
+            raise RuntimeError(f"emx-regex-cgen: no 'bool {fn}(' to make static")
+        # The DFA scan is serial by nature (one state after the other); the
+        # requirements allow it as no data-parallel form exists.
+        out += [code.globals, match]
+    for name, toks in groups:
+        out.append(_added_group(p, name, toks))
+    out.append(_bpe(p, model, vocab))
+
+    # The pipeline, last stage first: added tokens, the splits, BPE.
+    stages = [f"{p}_word"]
+    for i in reversed(range(len(levels))):
+        name = f"split{i}"
+        out.append(_regex_split(p, name, f"{p}_re{i}_find", levels[i], stages[-1]))
+        stages.append(f"{p}_{name}")
+    for name, _ in reversed(groups):
+        stage = f"{name}_split"
+        out.append(_added_split(p, stage, name, stages[-1]))
+        stages.append(f"{p}_{stage}")
+    out.append(f"""
+/* Encode text[0, len) to token ids.  Returns their number, or (size_t)-1
+ * when cap is too small; cap >= len always suffices. */
+size_t {p}_encode(const char *text, size_t len, uint32_t *ids, size_t cap)
+{{
+    if (len == 0)
+        return 0;
+    return {stages[-1]}((const unsigned char *)text, len, ids, cap, 0);
+}}
+""")
+    if emit_main:
+        out.append(_MAIN.replace("P_encode", f"{p}_encode"))
+    return "\n".join(out)

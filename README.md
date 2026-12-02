@@ -10,10 +10,20 @@ replacements) are compiled to C by
 handles everything else in `tokenizer.json`: pre-tokenizer and normalizer
 pipelines, the vocabulary and the model (BPE, WordPiece, Unigram).
 
-Status: no generator yet.  [`tests/data/support_status.md`](tests/data/support_status.md)
+Status: encoding with byte-level BPE (GPT-2 style), `Split` and `ByteLevel`
+pre-tokenizers and added tokens.  [`tests/data/support_status.md`](tests/data/support_status.md)
 tracks, per model of a pinned set of popular Hugging Face models, whether
 the generated tokenizer encodes a text corpus to the same token ids as
 `tokenizers`, and which pipeline components each model needs.
+
+```python
+import json
+from emx_tokenizer_cgen import generate
+
+with open("tokenizer.json", encoding="utf-8") as f:
+    c_source = generate(json.load(f), prefix="tok")
+# size_t tok_encode(const char *text, size_t len, uint32_t *ids, size_t cap);
+```
 
 ## Development
 

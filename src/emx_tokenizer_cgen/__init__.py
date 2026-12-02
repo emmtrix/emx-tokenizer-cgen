@@ -9,9 +9,11 @@ from __future__ import annotations
 
 from importlib.metadata import PackageNotFoundError, version
 
+from .generator import UnsupportedError, generate
+
 try:
     __version__ = version("emx-tokenizer-cgen")
 except PackageNotFoundError:  # not installed
     __version__ = "0.0.0"
 
-__all__ = ["__version__"]
+__all__ = ["UnsupportedError", "__version__", "generate"]

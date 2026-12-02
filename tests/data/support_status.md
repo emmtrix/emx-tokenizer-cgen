@@ -11,17 +11,17 @@ the pre-tokenizer that emx-regex-cgen compiles (scan mode, syntax
 
 | Oracle | emx-regex-cgen | Texts | Supported | Models |
 |---|---|---:|---:|---:|
-| `tokenizers 0.23.3` | 0.3.0 | 18 | 0 | 35 |
+| `tokenizers 0.23.3` | 0.3.0 | 18 | 13 | 35 |
 
 ## Models
 
 | Model | Type | Normalizer | Pre-tokenizer | Post-processor | Regexes | |
 |---|---|---|---|---|---:|---|
-| openai-community/gpt2 | BPE | – | ByteLevel | ByteLevel | – | ❌ |
+| openai-community/gpt2 | BPE | – | ByteLevel | ByteLevel | – | ✅ |
 | EleutherAI/gpt-neox-20b | BPE | NFC | ByteLevel | ByteLevel | – | ❌ |
 | FacebookAI/roberta-base | BPE | – | ByteLevel | RobertaProcessing | – | ❌ |
-| microsoft/phi-2 | BPE | – | ByteLevel | ByteLevel | – | ❌ |
-| microsoft/phi-4 | BPE | – | Split, ByteLevel | – | 1 of 1 | ❌ |
+| microsoft/phi-2 | BPE | – | ByteLevel | ByteLevel | – | ✅ |
+| microsoft/phi-4 | BPE | – | Split, ByteLevel | – | 1 of 1 | ✅ |
 | microsoft/Phi-3-mini-4k-instruct | BPE | Prepend, Replace | – | TemplateProcessing | – | ❌ |
 | unsloth/Llama-3.2-1B-Instruct | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | 1 of 1 | ❌ |
 | unsloth/Meta-Llama-3.1-8B-Instruct | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | 1 of 1 | ❌ |
@@ -30,34 +30,42 @@ the pre-tokenizer that emx-regex-cgen compiles (scan mode, syntax
 | mistralai/Mistral-7B-v0.1 | BPE | – | Metaspace | TemplateProcessing | – | ❌ |
 | mistralai/Mistral-Small-24B-Instruct-2501 | BPE | – | Split, ByteLevel | TemplateProcessing | 1 of 1 | ❌ |
 | unsloth/Mistral-Nemo-Instruct-2407 | BPE | – | Split, ByteLevel | TemplateProcessing | 1 of 1 | ❌ |
-| deepseek-ai/DeepSeek-V3 | BPE | – | Split, Split, Split, ByteLevel | ByteLevel | 3 of 3 | ❌ |
+| deepseek-ai/DeepSeek-V3 | BPE | – | Split, Split, Split, ByteLevel | ByteLevel | 3 of 3 | ✅ |
 | deepseek-ai/deepseek-coder-6.7b-base | BPE | – | Split, Split, Split, Split, Digits, ByteLevel | ByteLevel | 4 of 4 | ❌ |
 | deepseek-ai/deepseek-llm-7b-base | BPE | – | Split, Split, Split, Split, Split, Digits, ByteLevel | ByteLevel | 5 of 5 | ❌ |
 | unsloth/gemma-2-2b | BPE | Replace | Split | TemplateProcessing | – | ❌ |
 | unsloth/gemma-3-1b-it | BPE | Replace | Split | TemplateProcessing | – | ❌ |
 | tiiuae/falcon-7b | BPE | – | Punctuation, ByteLevel, Digits, Split | – | 1 of 1 | ❌ |
 | tiiuae/Falcon3-7B-Instruct | BPE | – | Punctuation, ByteLevel, Digits | – | – | ❌ |
-| bigscience/bloom | BPE | – | Split, ByteLevel | ByteLevel | 1 of 1 | ❌ |
+| bigscience/bloom | BPE | – | Split, ByteLevel | ByteLevel | 1 of 1 | ✅ |
 | bigcode/starcoder2-7b | BPE | – | Digits, ByteLevel | – | – | ❌ |
-| allenai/OLMo-2-1124-7B | BPE | – | Split, ByteLevel | – | 1 of 1 | ❌ |
+| allenai/OLMo-2-1124-7B | BPE | – | Split, ByteLevel | – | 1 of 1 | ✅ |
 | HuggingFaceTB/SmolLM2-1.7B | BPE | – | Digits, ByteLevel | – | – | ❌ |
-| ibm-granite/granite-3.1-8b-instruct | BPE | – | ByteLevel | ByteLevel | – | ❌ |
-| openai/gpt-oss-20b | BPE | – | Split, ByteLevel | ByteLevel | 1 of 1 | ❌ |
-| Xenova/gpt-4o | BPE | – | Split, ByteLevel | – | 1 of 1 | ❌ |
-| Xenova/gpt-4 | BPE | – | Split, ByteLevel | – | 1 of 1 | ❌ |
-| zai-org/GLM-4.5 | BPE | – | Split, ByteLevel | ByteLevel | 1 of 1 | ❌ |
+| ibm-granite/granite-3.1-8b-instruct | BPE | – | ByteLevel | ByteLevel | – | ✅ |
+| openai/gpt-oss-20b | BPE | – | Split, ByteLevel | ByteLevel | 1 of 1 | ✅ |
+| Xenova/gpt-4o | BPE | – | Split, ByteLevel | – | 1 of 1 | ✅ |
+| Xenova/gpt-4 | BPE | – | Split, ByteLevel | – | 1 of 1 | ✅ |
+| zai-org/GLM-4.5 | BPE | – | Split, ByteLevel | ByteLevel | 1 of 1 | ✅ |
 | THUDM/glm-4-9b-chat-hf | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | 1 of 1 | ❌ |
-| stabilityai/stablelm-2-1_6b | BPE | – | Split, ByteLevel | – | 1 of 1 | ❌ |
+| stabilityai/stablelm-2-1_6b | BPE | – | Split, ByteLevel | – | 1 of 1 | ✅ |
 | MiniMaxAI/MiniMax-M1-80k | BPE | NFC | Split, ByteLevel | – | 1 of 1 | ❌ |
-| Salesforce/codegen-350M-mono | BPE | – | ByteLevel | ByteLevel | – | ❌ |
+| Salesforce/codegen-350M-mono | BPE | – | ByteLevel | ByteLevel | – | ✅ |
 | google-t5/t5-base | Unigram | Precompiled | WhitespaceSplit, Metaspace | TemplateProcessing | – | ❌ |
 | google-bert/bert-base-uncased | WordPiece | BertNormalizer | BertPreTokenizer | TemplateProcessing | – | ❌ |
 
-## Not supported (35)
+## Not supported (22)
 
 | Reason | Models |
 |---|---:|
-| `NotImplementedError: no generator yet` | 35 |
+| `UnsupportedError: post-processor TemplateProcessing` | 6 |
+| `UnsupportedError: normalizer NFC` | 4 |
+| `UnsupportedError: pre-tokenizer Digits` | 4 |
+| `UnsupportedError: normalizer Replace` | 2 |
+| `UnsupportedError: pre-tokenizer Punctuation` | 2 |
+| `UnsupportedError: post-processor RobertaProcessing` | 1 |
+| `UnsupportedError: normalizer Prepend` | 1 |
+| `UnsupportedError: normalizer Precompiled` | 1 |
+| `UnsupportedError: normalizer BertNormalizer` | 1 |
 
 ## Components
 
