@@ -214,6 +214,17 @@ def test_cap_nfc(encoder):
     encode = encoder(_nfc_tokenizer(["a b"]))
     for text in ["\u0390" * 5, "\U0001d1c0" * 5, "e\u0301" * 5]:
         assert encode(text, cap=4 * len(text.encode("utf-8"))) != -1, text
+    # Behind an added token, with the ids of earlier segments in the buffer.
+    encode = encoder(_nfc_tokenizer(["a b"], added=[("<s>", {})]))
+    text = "\U0001d1c0" * 3 + "<s>" + "\U0001d1c0" * 3 + "<s>\u0390"
+    assert encode(text, cap=4 * len(text.encode("utf-8"))) != -1
+
+
+def test_nfc_keeps_invalid_bytes(encoder):
+    """NFC changes no invalid byte: an overlong "e" (C1 A5) stays two
+    bytes and does not compose with U+0301."""
+    encode = encoder(_nfc_tokenizer(["a b"]))
+    assert encode(b"\xc1\xa5\xcc\x81") == [0xC1, 0xA5, 0xCC, 0x81]
 
 
 def test_invalid_utf8_is_safe(encoder):
@@ -226,7 +237,7 @@ def test_invalid_utf8_is_safe(encoder):
                                  "-fno-sanitize-recover=all"])
     rnd = random.Random(0)
     pieces = [b"<m>", b" ", b"\xe3\x80\x80", b"\xe3\x80", b"\xf0", b"\x80", b"ab", b"\xff",
-              b"\xcc\x81", b"\xcc", b"e", b"\xe1\x84\x80", b"\xe1\x85\xa1"]
+              b"\xcc\x81", b"\xcc", b"e", b"\xe1\x84\x80", b"\xe1\x85\xa1", b"\xc1\xa5"]
     for _ in range(40):
         text = b"".join(rnd.choice(pieces) if rnd.random() < 0.7 else bytes([rnd.randrange(256)])
                         for _ in range(rnd.randrange(30)))

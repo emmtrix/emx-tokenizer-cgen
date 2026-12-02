@@ -205,11 +205,15 @@ static size_t {p}_{name}(const unsigned char *s, size_t n, uint32_t *ids, size_t
     if (cap > {none} / 4)
         cap = {none} / 4;
     room = cap - out;
-    /* Decompose (Hangul algorithmically); an invalid byte passes through. */
+    /* Decompose (Hangul algorithmically); an invalid byte (also of an
+     * overlong form or beyond U+10FFFF) passes through as it is. */
     for (i = 0; i < n; i += l) {{
         uint32_t u = {p}_decode(s, n, i, &l), k;
-        if (u == 0xFFFFFFFFu)
+        if (u == 0xFFFFFFFFu || u > 0x10FFFFu || u < (l == 2 ? 0x80u : l == 3 ? 0x800u
+                                                       : l == 4 ? 0x10000u : 0u)) {{
             u = 0x80000000u | s[i];
+            l = 1;
+        }}
         k = {p}_dec(u);
         if (room - d < 4)
             return {none};
@@ -227,7 +231,8 @@ static size_t {p}_{name}(const unsigned char *s, size_t n, uint32_t *ids, size_t
             cp[d++] = u;
         }}
     }}
-    /* Canonical order: a stable insertion sort of every run of marks. */
+    /* Canonical order: a stable insertion sort of every run of marks;
+     * quadratic in the length of a run, which in real text is a few marks. */
     for (i = 1; i < d; i++) {{
         uint32_t u = cp[i], cc = {p}_ccc(u);
         size_t j = i;
