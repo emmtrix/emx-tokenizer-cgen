@@ -31,7 +31,12 @@ from models import MODELS  # noqa: E402
 OUT = ROOT / "tests" / "data" / "oracle_results.json"
 
 
+TOKENIZERS_VERSION = "0.23.3"  # the "oracle" extra of pyproject.toml
+
+
 def main() -> None:
+    if tokenizers.__version__ != TOKENIZERS_VERSION:
+        sys.exit(f"tokenizers {TOKENIZERS_VERSION} expected, {tokenizers.__version__} installed")
     models = {}
     for model, revision in MODELS.items():
         tok = tokenizers.Tokenizer.from_file(str(fetch(model)))
