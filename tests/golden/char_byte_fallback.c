@@ -43,6 +43,7 @@ static uint32_t tok_cp(const unsigned char *s, size_t n, size_t i, size_t *len)
 static size_t tok_run_end(unsigned char *t, size_t st, size_t w, size_t cap)
 {
     size_t i, l, k = w - st;
+    /* Sequence after sequence (each starts where the last ended): serial. */
     for (i = st; i < w; i += l)
         if (tok_cp(t, w, i, &l) == 0xFFFFFFFFu)
             break;

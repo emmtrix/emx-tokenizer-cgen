@@ -602,8 +602,10 @@ _SP_DEC = [_replace(_SP, " "), {"type": "ByteFallback"}, {"type": "Fuse"},
 
 
 def _sp_decoding(decoders=_SP_DEC):
-    """unk 0, <0xHH> 1 + HH, a 257, b 258, U+2581 259, <s> 260."""
-    return _decoding(_char_tokenizer("ab" + _SP, unk=True, fallback=True, added=[("<s>", {})]),
+    """unk 0, <0xHH> 1 + HH, a 257, b 258, U+2581 259, <s> 260, U+2581<e> 261
+    (special)."""
+    return _decoding(_char_tokenizer("ab" + _SP, unk=True, fallback=True,
+                                     added=[("<s>", {}), (_SP + "<e>", {})]),
                      {"type": "Sequence", "decoders": decoders})
 
 
@@ -646,6 +648,9 @@ DECODE_CASES = {
          ([1 + 0x20, 257], "a", None),
          ([1 + 0xC3, 260, 1 + 0xA9], "é", f"{_FFFD}<s>{_FFFD}"),
          ([9999, 259, 257], "a", None),
+         # Special by its content before Replace.
+         ([257, 261, 258], "ab", "a <e>b"),
+         ([261, 257], "a", "<e>a"),
          ([], "", None)],
     ),
     # gemma: no Strip.
@@ -700,7 +705,7 @@ def test_decode_any_ids_are_safe(decoder):
     for tokenizer in (_decoding(_tokenizer(["a b"]), _BYTE_LEVEL_DEC), _sp_decoding()):
         decode = decoder(tokenizer)
         for _ in range(30):
-            ids = [rnd.choice([rnd.randrange(262), rnd.randrange(1 << 32), 1 + 0xE0, 1 + 0x80])
+            ids = [rnd.choice([rnd.randrange(263), rnd.randrange(1 << 32), 1 + 0xE0, 1 + 0x80])
                    for _ in range(rnd.randrange(20))]
             text = decode(ids, skip=rnd.random() < 0.5, cap=rnd.randrange(64))
             assert text == -1 or isinstance(text, str)
@@ -763,6 +768,9 @@ def test_decode_any_ids_are_safe(decoder):
     (lambda t: t.update(decoder={"type": "Sequence", "decoders": [
         {"type": "Fuse"}, {"type": "Strip", "content": " ", "start": 0, "stop": 1}]}),
      "decoder Strip without Fuse or at the end"),
+    (lambda t: t.update(decoder={"type": "Sequence", "decoders": [
+        {"type": "Fuse"}, {"type": "Strip", "content": "ab", "start": 1, "stop": 0}]}),
+     "decoder Strip of no single character"),
 ])
 def test_unsupported(change, reason):
     tokenizer = _tokenizer(["a b"])

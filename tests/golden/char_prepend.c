@@ -100,6 +100,7 @@ static size_t tok_added_at(const struct tok_added *g, const unsigned char *s, si
 static size_t tok_run_end(unsigned char *t, size_t st, size_t w, size_t cap)
 {
     size_t i, l, k = w - st;
+    /* Sequence after sequence (each starts where the last ended): serial. */
     for (i = st; i < w; i += l)
         if (tok_cp(t, w, i, &l) == 0xFFFFFFFFu)
             break;

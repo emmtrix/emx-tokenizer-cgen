@@ -947,9 +947,11 @@ def _decoder(node: dict | None) -> _Decoder:
             dec.byte_fallback = True
         elif kind == "Fuse":
             fused = True
-        elif not fused or d["stop"] or len(d["content"]) != 1:
+        elif not fused or d["stop"]:
             # Without Fuse, Strip cuts every token; stop cuts the end.
             raise UnsupportedError("decoder Strip without Fuse or at the end")
+        elif len(d["content"]) != 1:
+            raise UnsupportedError("decoder Strip of no single character")
         else:
             dec.strip = (d["content"], d["start"])
     return dec
@@ -1030,6 +1032,7 @@ _RT_RUN = r"""
 static size_t P_run_end(unsigned char *t, size_t st, size_t w, size_t cap)
 {
     size_t i, l, k = w - st;
+    /* Sequence after sequence (each starts where the last ended): serial. */
     for (i = st; i < w; i += l)
         if (P_cp(t, w, i, &l) == 0xFFFFFFFFu)
             break;
@@ -1058,10 +1061,11 @@ def _decode(prefix: str, tok: dict, dec: _Decoder) -> str:
     special = {t["content"] for t in added.values() if t.get("special")}
     tokens.update((i, t["content"]) for i, t in added.items())
     b2u = {c: b for b, c in bytes_to_unicode().items()}
-    n = max(tokens, default=-1) + 1
+    n = max(tokens, default=0) + 1  # at least 1: `id >= 0` is a warning
     blob, off, flags, most = bytearray(), [0], [], 1
     for i in range(n):
-        token, flag = tokens.get(i), 0
+        token = original = tokens.get(i)
+        flag = 0
         if token is None:
             piece, flag = b"", _D_NONE
         elif dec.byte_level:
@@ -1075,7 +1079,7 @@ def _decode(prefix: str, tok: dict, dec: _Decoder) -> str:
             piece = token.encode("utf-8") if b is None else bytes([b])
             flag = 0 if b is None else _D_BYTE
             most = max(most, 3 if b is not None else len(piece) + len(dec.sep))
-        if token in special:
+        if original in special:  # tokenizers drops it before the decoders
             flag |= _D_SPECIAL
         blob += piece
         off.append(len(blob))
