@@ -36,4 +36,7 @@ TEXTS: list[str] = [
     "a" * 300,
     "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor "
     "incididunt ut labore et dolore magna aliqua.",
+    # Detokenized spacing, what transformers' clean_up_tokenization_spaces
+    # rewrites: " ." " ?" " !" " ," " ' " " n't" " 'm" " 's" " 've" " 're".
+    "I 'm sure it 's fine , is n't it ? They 've said we 're done . Wow ! a ' b",
 ]
