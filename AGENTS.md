@@ -65,7 +65,7 @@ management.  Every generator change keeps to these rules:
 5. **Portable C99.**  Fixed-width integer types for tables and data
    (`size_t` and `char` in the API); compiles without warnings
    under `gcc` and `clang` with `-std=c99 -Wall -Wextra -pedantic -Werror`.
-6. **API.**  One entry point per tokenizer,
+6. **API.**  Encoding,
    `size_t <prefix>_encode(const char *text, size_t len, uint32_t *ids, size_t cap)`:
    *text* is UTF-8 (not NUL-terminated), the return value is the number of
    ids written, or `(size_t)-1` when *cap* is too small.  *ids* is also
@@ -93,7 +93,19 @@ management.  Every generator change keeps to these rules:
 
    An inherently serial step (the DFA scan of a regex) is fine where no
    data-parallel form exists; a comment in the generator says why.
-10. **Scope.**  Encoding only: no decoding, no offsets.
+10. **Scope: what a chatbot needs.**
+    - encoding (rule 6);
+    - decoding, `size_t <prefix>_decode(const uint32_t *ids, size_t n, char *text, size_t cap)`,
+      optionally skipping special tokens;
+    - streaming decoding, one id at a time as the model emits it: an
+      incomplete UTF-8 sequence is held back in a state struct the caller
+      owns (rule 2: no static state);
+    - the ids of the special tokens (BOS, EOS, chat markers) as named
+      constants;
+    - the chat template (from `tokenizer_config.json`, not
+      `tokenizer.json`): a list of messages to the prompt text.
+
+    No offsets.
 
 ## Test first: support status
 
