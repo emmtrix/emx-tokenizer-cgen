@@ -76,7 +76,9 @@ management.  Every generator change keeps to these rules:
 9. **Vectorizable algorithms.**  The code is vectorized by emmtrix's own
    vectorizer, so what counts is that an algorithm *can* be vectorized,
    not whether `gcc` or `clang` auto-vectorize it today.  Plain scalar C,
-   no intrinsics; hot loops are countable `for` loops over arrays.  Pick
+   no target-specific intrinsics (SSE, NEON, ...); common compiler
+   builtins (`__builtin_clz`, `__builtin_ctz`, `__builtin_popcount`, ...)
+   are fine.  Hot loops are countable `for` loops over arrays.  Pick
    algorithms built from:
    - data-parallel steps over arrays: per-element table lookups (gathers),
      reductions (minimum, sum), stream compaction (prefix sums);
