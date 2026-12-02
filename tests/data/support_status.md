@@ -11,7 +11,7 @@ the pre-tokenizer that emx-regex-cgen compiles (scan mode, syntax
 
 | Oracle | emx-regex-cgen | Texts | Supported | Models |
 |---|---|---:|---:|---:|
-| `tokenizers 0.23.3` | 0.3.0 | 18 | 32 | 35 |
+| `tokenizers 0.23.3` | 0.3.0 | 18 | 33 | 35 |
 
 ## Models
 
@@ -27,7 +27,7 @@ the pre-tokenizer that emx-regex-cgen compiles (scan mode, syntax
 | unsloth/Meta-Llama-3.1-8B-Instruct | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | 1 of 1 | ✅ |
 | Qwen/Qwen2.5-7B-Instruct | BPE | NFC | Split, ByteLevel | ByteLevel | 1 of 1 | ✅ |
 | Qwen/Qwen3-8B | BPE | NFC | Split, ByteLevel | ByteLevel | 1 of 1 | ✅ |
-| mistralai/Mistral-7B-v0.1 | BPE | – | Metaspace | TemplateProcessing | – | ❌ |
+| mistralai/Mistral-7B-v0.1 | BPE | – | Metaspace | TemplateProcessing | – | ✅ |
 | mistralai/Mistral-Small-24B-Instruct-2501 | BPE | – | Split, ByteLevel | TemplateProcessing | 1 of 1 | ✅ |
 | unsloth/Mistral-Nemo-Instruct-2407 | BPE | – | Split, ByteLevel | TemplateProcessing | 1 of 1 | ✅ |
 | deepseek-ai/DeepSeek-V3 | BPE | – | Split, Split, Split, ByteLevel | ByteLevel | 3 of 3 | ✅ |
@@ -53,11 +53,10 @@ the pre-tokenizer that emx-regex-cgen compiles (scan mode, syntax
 | google-t5/t5-base | Unigram | Precompiled | WhitespaceSplit, Metaspace | TemplateProcessing | – | ❌ |
 | google-bert/bert-base-uncased | WordPiece | BertNormalizer | BertPreTokenizer | TemplateProcessing | – | ❌ |
 
-## Not supported (3)
+## Not supported (2)
 
 | Reason | Models |
 |---|---:|
-| `UnsupportedError: pre-tokenizer Metaspace` | 1 |
 | `UnsupportedError: normalizer Precompiled` | 1 |
 | `UnsupportedError: normalizer BertNormalizer` | 1 |
 

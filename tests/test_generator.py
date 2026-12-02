@@ -163,6 +163,21 @@ _PHI3_NORM = {"type": "Sequence", "normalizers": [{"type": "Prepend", "prepend":
                                                   _replace(" ", _SP)]}
 
 
+
+def _metaspace_tokenizer(scheme, bos=False):
+    """Metaspace (split false) as Mistral-7B; the template adds <s> if *bos*."""
+    pre = {"type": "Metaspace", "replacement": _SP, "prepend_scheme": scheme, "split": False}
+    tokenizer = _char_tokenizer("ab" + _SP, [f"{_SP} a", f"{_SP} {_SP}"], pre=pre,
+                                added=[("<s>", {}), ("<m>", {"normalized": True,
+                                                             "special": False})],
+                                unk=True, fuse=True, fallback=True)
+    if bos:
+        tokenizer["post_processor"] = _template("<s>", "$A")
+        tokenizer["post_processor"]["special_tokens"] = {
+            "<s>": {"id": "<s>", "ids": [262], "tokens": ["<s>"]}}
+    return tokenizer
+
+
 _DRIVER = r"""
 #include <stdio.h>
 #include <stdlib.h>
@@ -397,6 +412,31 @@ CASES = {
         {"a<s>b": [3, 5, 2, 1], " ": [4], "": [], "<s>": [5], "a b": [3, 2, 1],
          "<m>  a": [6, 3], "a <s> ": [3, 2, 5, 4]},
     ),
+    # Metaspace: spaces become U+2581, which is prepended to a segment not
+    # starting with it; with prepend_scheme first only at the start of the
+    # text (Mistral-7B) ...
+    "metaspace_first": (
+        lambda: _metaspace_tokenizer("first"),
+        {"a": [260], " a": [260], "a b": [260, 259, 258], "<s>a": [262, 257],
+         "a<s>b": [260, 262, 258], "a<s> b": [260, 262, 259, 258], f"{_SP}a": [260],
+         "  ": [261], "<m>a": [263, 257], "x": [259, 121]},
+    ),
+    # ... also behind the post-processor's <s> ...
+    "metaspace_first_bos": (
+        lambda: _metaspace_tokenizer("first", bos=True),
+        {"": [262], "a": [262, 260], "<s>a": [262, 262, 257], "a<s>b": [262, 260, 262, 258]},
+    ),
+    # ... or to every segment ...
+    "metaspace_always": (
+        lambda: _metaspace_tokenizer("always"),
+        {"a": [260], "<s>a": [262, 260], "a<s>b": [260, 262, 259, 258], "<m>a": [263, 260],
+         "a<s> b": [260, 262, 259, 258]},
+    ),
+    # ... or never.
+    "metaspace_never": (
+        lambda: _metaspace_tokenizer("never"),
+        {"a": [257], " a": [260], "a<s>b": [257, 262, 258], "x": [121]},
+    ),
 }
 
 
@@ -473,6 +513,19 @@ def test_invalid_utf8_is_safe(encoder):
         assert isinstance(encode(text), list)
 
 
+def test_invalid_utf8_metaspace(encoder):
+    """Metaspace with any bytes, also an invalid or truncated first one: no
+    out-of-bounds access (sanitizers), always an answer."""
+    encode = encoder(_metaspace_tokenizer("first", bos=True),
+                     ["-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all"])
+    assert encode(b"\xe2\x96") == [262, 259, 227, 151]
+    rnd = random.Random(2)
+    pieces = [b"<s>", b"<m>", b" ", b"\xe2\x96\x81", b"\xe2\x96", b"\xff", b"a", b"b"]
+    for _ in range(40):
+        text = b"".join(rnd.choice(pieces) for _ in range(rnd.randrange(12)))
+        assert isinstance(encode(text), list)
+
+
 def test_invalid_utf8_char_bpe(encoder):
     """BPE over characters: an invalid byte is one character of its own
     (byte fallback), also an overlong form, a surrogate and a lead byte
@@ -523,7 +576,15 @@ def test_invalid_utf8_char_bpe(encoder):
         _template("$A"), _template("$A")]}), "two post-processors"),
     (lambda t: t.update(post_processor={"type": "Custom"}), "post-processor Custom"),
     (lambda t: t["model"].update(byte_fallback=True), "byte-level BPE with byte_fallback"),
-    (lambda t: t["pre_tokenizer"].update(type="Metaspace"), "pre-tokenizer Metaspace"),
+    (lambda t: t.update(pre_tokenizer={"type": "Metaspace", "replacement": "_", "split": True}),
+     "Metaspace with split"),
+    (lambda t: t.update(pre_tokenizer={"type": "Metaspace", "replacement": "_", "split": False},
+                        normalizer=_replace("x", "y")), "Metaspace with a normalizer"),
+    (lambda t: t.update(pre_tokenizer=_seq(_split("x", "Isolated")["pretokenizers"][0], {
+        "type": "Metaspace", "replacement": "_", "split": False})),
+     "Metaspace with other pre-tokenizers"),
+    (lambda t: t.update(pre_tokenizer={"type": "WhitespaceSplit"}),
+     "pre-tokenizer WhitespaceSplit"),
     (lambda t: t.update(pre_tokenizer=_seq(_punct("MergedWithNext"), _byte_level())),
      "Punctuation behavior MergedWithNext"),
     (lambda t: t.update(pre_tokenizer=_seq(_byte_level(), _split(r"\s", "Isolated")[

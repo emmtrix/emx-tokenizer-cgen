@@ -5,7 +5,8 @@ Supported so far: BPE, byte-level (GPT-2 style) or over characters
 ``fuse_unk``), the NFC normalizer, the ``Replace`` (of one character) and
 ``Prepend`` normalizers of BPE over characters, ``Split``, ``Digits``,
 ``Punctuation`` and ``ByteLevel`` pre-tokenizers (splits also after
-ByteLevel), added tokens and the special tokens of ``TemplateProcessing``,
+ByteLevel), ``Metaspace`` (split false) for BPE over characters, added
+tokens and the special tokens of ``TemplateProcessing``,
 ``RobertaProcessing`` and ``BertProcessing``.  Everything else raises
 :class:`UnsupportedError` with the reason.
 
@@ -18,7 +19,7 @@ and algorithms that can be vectorized.  Its one external symbol is::
 It returns the number of ids, or ``(size_t)-1`` when *cap* is too small;
 ``cap >= len`` always suffices with byte-level BPE, ``cap >= 4 * len`` with
 NFC, ``cap >= k * len`` with BPE over characters (*k* from the byte fallback
-of Replace and Prepend, stated in the generated code), plus the number of
+of Replace, Prepend and Metaspace, stated in the generated code), plus the number of
 special tokens the post-processor adds (*ids* is also the workspace of BPE
 and NFC).
 """
@@ -162,6 +163,30 @@ def _char_levels(node: dict | None, norm: _Norm) -> list[_Level]:
     return levels
 
 
+def _metaspace(node: dict | None, norm: _Norm) -> _Norm | None:
+    """A Metaspace pre-tokenizer (alone, split false) as the normalization of
+    the word function, else None: spaces become the replacement, which is
+    prepended per prepend_scheme to a segment not starting with it."""
+    nodes = [] if node is None else (
+        node.get("pretokenizers", []) if node["type"] == "Sequence" else [node])
+    if not any(child["type"] == "Metaspace" for child in nodes):
+        return None
+    if len(nodes) != 1:
+        raise UnsupportedError("pre-tokenizer Metaspace with other pre-tokenizers")
+    meta = nodes[0]
+    if meta.get("split", True):
+        raise UnsupportedError("pre-tokenizer Metaspace with split")
+    if norm.nfc or norm.charmap or norm.prefix:
+        raise UnsupportedError("pre-tokenizer Metaspace with a normalizer")
+    rep = meta["replacement"]
+    scheme = meta.get("prepend_scheme") or (
+        "always" if meta.get("add_prefix_space", True) else "never")
+    if scheme not in ("always", "first", "never"):
+        raise UnsupportedError(f"Metaspace prepend_scheme {scheme}")
+    return _Norm(charmap={} if rep == " " else {ord(" "): rep},
+                 meta="" if scheme == "never" else rep, meta_first=scheme == "first")
+
+
 def _pre_tokenizer_levels(node: dict | None) -> list[_Level]:
     """The splits of the pre-tokenizer, in order; ByteLevel once (the
     levels after it see one character per byte)."""
@@ -190,11 +215,16 @@ def _pre_tokenizer_levels(node: dict | None) -> list[_Level]:
 @dataclass
 class _Norm:
     """The normalizer: NFC, or a map of characters to strings (Replace) and
-    a prefix of every non-empty segment (Prepend)."""
+    a prefix of every non-empty segment (Prepend).  For the word function of
+    BPE over characters also the Metaspace pre-tokenizer: *meta*, the
+    replacement prepended to a segment that does not start with it (only to
+    the one at the start of the text with *meta_first*)."""
 
     nfc: bool = False
     charmap: dict[int, str] = field(default_factory=dict)
     prefix: str = ""
+    meta: str = ""
+    meta_first: bool = False
 
     def apply(self, text: str) -> str:
         """*text* normalized (the content of a normalized added token)."""
@@ -717,12 +747,14 @@ def _char_bound(model: dict, vocab: dict[str, int], norm: _Norm) -> int:
     prefix of the segments counts per byte as well)."""
     per_byte = max([1] + [-(-_char_ids(model, vocab, dst) // len(chr(c).encode()))
                           for c, dst in norm.charmap.items()])
-    return per_byte + _char_ids(model, vocab, norm.prefix)
+    return per_byte + _char_ids(model, vocab, norm.prefix + norm.meta)
 
 
-def _char_bpe(prefix: str, model: dict, vocab: dict[str, int], norm: _Norm) -> str:
+def _char_bpe(prefix: str, model: dict, vocab: dict[str, int], norm: _Norm,
+              before: int) -> str:
     """BPE over characters (Llama-2 / SentencePiece style) with the
-    Replace / Prepend normalizer: tables and the word function."""
+    Replace / Prepend normalizer or Metaspace: tables and the word function;
+    *before*: the number of special ids in front of the text."""
     p = prefix
     up = prefix.upper()
     chars = {ord(t): i + 1 for t, i in vocab.items() if len(t) == 1}  # 0: none
@@ -733,11 +765,12 @@ def _char_bpe(prefix: str, model: dict, vocab: dict[str, int], norm: _Norm) -> s
     if fallback:
         parts.append(_c_array("uint32_t", f"{p}_fb", fb, per_line=16))
     pmap = sorted(norm.charmap.items())
-    blob = b"".join(dst.encode() for _, dst in pmap) + norm.prefix.encode()
+    blob = (b"".join(dst.encode() for _, dst in pmap) + norm.prefix.encode()
+            + norm.meta.encode())
     offs = [0]
     for _, dst in pmap:
         offs.append(offs[-1] + len(dst.encode()))
-    if pmap or norm.prefix:
+    if blob:
         parts.append(_c_bytes(f"{p}_nblob", blob))
     if pmap:
         parts += [
@@ -792,7 +825,7 @@ static size_t {p}_sym(uint32_t c, const unsigned char *u, size_t l, uint32_t *a,
     return m;
 }}
 """)
-    if pmap or norm.prefix:
+    if blob:
         parts.append(f"""
 /* The symbols of the valid UTF-8 string u[0, n) appended to a[0, m). */
 static size_t {p}_syms(const unsigned char *u, size_t n, uint32_t *a, size_t m, size_t room,
@@ -813,6 +846,27 @@ static size_t {p}_syms(const unsigned char *u, size_t n, uint32_t *a, size_t m, 
     if pre:
         lines += [f"    m = {p}_syms({p}_nblob + {offs[-1]}u, {pre}u, a, m, room, &pend);"
                   " /* Prepend */"]
+    if norm.meta:
+        # Metaspace prepends the replacement unless the segment starts with
+        # it after the space replacement (with prepend_scheme first: only to
+        # the segment at the start of the text, the one that finds just the
+        # post-processor's leading ids in front of it; every later segment
+        # follows an added token).
+        starts = sorted({ord(norm.meta)} | {c for c, d in norm.charmap.items()
+                                            if d.startswith(norm.meta)})
+        cond = " && ".join(f"c0 != 0x{c:X}u" for c in starts)
+        first = f" && out == {before}u" if norm.meta_first else ""
+        lines += ["    /* Metaspace: the replacement in front unless the segment starts with it"
+                  + (";\n     * only at the start of the text: the segment there finds just the\n"
+                     "     * post-processor's leading ids in front of it, every later one\n"
+                     "     * follows an added token */" if norm.meta_first else ". */"),
+                  "    if (n > 0) {",
+                  "        size_t l0;",
+                  f"        uint32_t c0 = {p}_decode(s, n, 0, &l0);",
+                  f"        if ({cond}{first})",
+                  f"            m = {p}_syms({p}_nblob + {offs[-1] + pre}u,"
+                  f" {len(norm.meta.encode())}u, a, m, room, &pend);",
+                  "    }"]
     lines += [f"    for (i = 0; i < n && m != {up}_NONE; i += l) {{",
               f"        uint32_t c = {p}_decode(s, n, i, &l);"]
     if pmap:
@@ -883,8 +937,14 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
     norm = _check_unsupported(tok)
     nfc = norm.nfc
     byte_level = _byte_level(tok)
-    levels = (_pre_tokenizer_levels(tok.get("pre_tokenizer")) if byte_level
-              else _char_levels(tok.get("pre_tokenizer"), norm))
+    pre_node = tok.get("pre_tokenizer")
+    word_norm = None if byte_level else _metaspace(pre_node, norm)
+    if word_norm is None:
+        word_norm = norm
+    else:
+        pre_node = None  # Metaspace runs in the word function
+    levels = (_pre_tokenizer_levels(pre_node) if byte_level
+              else _char_levels(pre_node, norm))
     model = tok["model"]
     vocab = model["vocab"]
     added = [t for t in tok.get("added_tokens", []) if t["content"]]
@@ -936,7 +996,9 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
         out += [code.globals, match]
     for name, toks in groups:
         out.append(_added_group(p, name, toks))
-    out.append(_bpe(p, model, vocab) if byte_level else _char_bpe(p, model, vocab, norm))
+    before, after = _special_ids(tok.get("post_processor"))
+    out.append(_bpe(p, model, vocab) if byte_level
+               else _char_bpe(p, model, vocab, word_norm, len(before)))
     if nfc:
         out.append(_nfc.c_tables(p))
 
@@ -958,9 +1020,8 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
     if nfc and stages[-1] != f"{p}_added_raw_split":
         out.append(_nfc.c_stage(p, "nfc", stages[-1]))
         stages.append(f"{p}_nfc")
-    before, after = _special_ids(tok.get("post_processor"))
     nspecial = len(before) + len(after)
-    per_byte = 4 if nfc else 1 if byte_level else _char_bound(model, vocab, norm)
+    per_byte = 4 if nfc else 1 if byte_level else _char_bound(model, vocab, word_norm)
     bound = (f"{per_byte} * len" if per_byte > 1 else "len") + (
         f" + {nspecial}" if nspecial else "")
     if nspecial:
