@@ -243,6 +243,12 @@ CASES = {
         lambda: _tokenizer(_BYTE_MERGES, pre=_FALCON),
         {"12345": [257, 52, 53], "x\u00b2y": [120, 194, 178, 121], "\u00bfcd": [260, 261]},
     ),
+    # An escaped ASCII punctuation character after ByteLevel.
+    "split_escaped_after_byte_level": (
+        lambda: _tokenizer(["a b"], pre=_seq(_byte_level(), _split(".", "Removed", kind="String")[
+            "pretokenizers"][0])),
+        {"ab.ab..a": [256, 256, 97]},
+    ),
     # Byte BF ("\u00bf") is punctuation, byte B2 is not.
     "punctuation_after_byte_level": (
         lambda: _tokenizer(_BYTE_MERGES, pre=_seq(_byte_level(), _punct("Isolated"))),
@@ -387,6 +393,8 @@ def test_invalid_utf8_is_safe(encoder):
     (lambda t: t.update(pre_tokenizer=_seq(_byte_level(), _split(r"\s", "Isolated")[
         "pretokenizers"][0])), "Split after ByteLevel"),
     (lambda t: t.update(pre_tokenizer=_seq(_byte_level(), _byte_level())), "ByteLevel .* twice"),
+    (lambda t: t.update(pre_tokenizer=_seq(_byte_level(), _split("*a", "Isolated")[
+        "pretokenizers"][0])), "Split after ByteLevel: "),
     (lambda t: t.update(pre_tokenizer=_split("x", "Isolated")["pretokenizers"][0]), "ByteLevel"),
     (lambda t: t.update(pre_tokenizer=_split("x", "Contiguous")), "Split behavior Contiguous"),
 ])

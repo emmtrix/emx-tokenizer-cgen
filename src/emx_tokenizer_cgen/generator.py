@@ -21,6 +21,7 @@ BPE and NFC).
 from __future__ import annotations
 
 import json
+import string
 from dataclasses import dataclass
 
 import emx_regex_cgen
@@ -72,6 +73,25 @@ class _Level:
 _BYTE_SAFE = set("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ[]-{},+*?|()")
 
 
+def _byte_safe(regex: str) -> bool:
+    """Whether *regex* matches the same over bytes as over the ByteLevel
+    characters: only _BYTE_SAFE and escaped ASCII punctuation (both map to
+    themselves), nothing Oniguruma reads differently."""
+    if "}?" in regex or "{," in regex or "(?" in regex:
+        return False
+    i = 0
+    while i < len(regex):
+        if regex[i] == "\\":
+            if i + 1 == len(regex) or regex[i + 1] not in string.punctuation:
+                return False
+            i += 2
+        elif regex[i] in _BYTE_SAFE:
+            i += 1
+        else:
+            return False
+    return True
+
+
 def _class_regex(ranges: list[tuple[int, int]], byte_level: bool, runs: bool) -> str:
     """A class of code points; after ByteLevel the class of the bytes whose
     ByteLevel character is in it."""
@@ -105,8 +125,7 @@ def _split_level(node: dict, byte_level: bool) -> _Level:
         if not literal:
             raise UnsupportedError("Split with an empty string pattern")
         regex = "".join("\\" + c if c in _REGEX_META else c for c in literal)
-    if byte_level and (not set(regex) <= _BYTE_SAFE or "}?" in regex or "{," in regex
-                       or "(?" in regex):
+    if byte_level and not _byte_safe(regex):
         raise UnsupportedError("Split after ByteLevel with a non-ASCII-alphanumeric pattern")
     behavior = node["behavior"]
     invert = node.get("invert", False)
@@ -651,7 +670,13 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
     for i, level in enumerate(levels):
         options = ({"encoding": "bytes"} if level.byte_level
                    else {"syntax": "oniguruma"})
-        code = emx_regex_cgen.generate(level.regex, scan=True, prefix=f"{p}_re{i}", **options)
+        try:
+            code = emx_regex_cgen.generate(level.regex, scan=True, prefix=f"{p}_re{i}",
+                                           **options)
+        except emx_regex_cgen.PatternError as e:
+            if not level.byte_level:
+                raise
+            raise UnsupportedError(f"Split after ByteLevel: {e}") from e
         fn = f"{p}_re{i}_find"
         match = code.match_function.replace(f"\nbool {fn}(", f"\nstatic bool {fn}(")
         if match == code.match_function:  # rule 7: only <prefix>_encode is external
