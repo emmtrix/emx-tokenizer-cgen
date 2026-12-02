@@ -8,7 +8,10 @@ replacements) are compiled to C by
 handles everything else in `tokenizer.json`: pre-tokenizer and normalizer
 pipelines, the vocabulary and the model (BPE, WordPiece, Unigram).
 
-Status: project skeleton, no generator yet.
+Status: no generator yet.  [`tests/data/support_status.md`](tests/data/support_status.md)
+tracks, per model of a pinned set of popular Hugging Face models, whether
+the generated tokenizer encodes a text corpus to the same token ids as
+`tokenizers`, and which pipeline components each model needs.
 
 ## Development
 
@@ -17,7 +20,11 @@ python -m venv .venv
 .venv/bin/pip install -e ".[dev]"
 .venv/bin/ruff check src/ tests/
 .venv/bin/python -m pytest
+.venv/bin/python tools/fetch_tokenizers.py    # ~300 MB, pinned revisions
+.venv/bin/python tools/support_status.py      # tests/data/support_status.md
 ```
+
+How the report is built and checked: [AGENTS.md](AGENTS.md#test-first-support-status).
 
 ## License
 
