@@ -133,7 +133,8 @@ CASES: dict[str, tuple[str, dict]] = {
         _byte_bpe(_MERGES, normalizer={"type": "NFC"}),
     ),
     "template_processing": (
-        "TemplateProcessing: `<s> $A </s>`",
+        "TemplateProcessing: `<s> $A </s>`; special token constants with the roles of a"
+        " tokenizer_config.json (CONFIGS)",
         _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {})], post={
             "type": "TemplateProcessing",
             "single": [{"SpecialToken": {"id": "<s>", "type_id": 0}},
@@ -179,4 +180,11 @@ CASES: dict[str, tuple[str, dict]] = {
                   added=[("<s>", {})], unk=True, fuse=True, fallback=True,
                   decoder=_decoders(*_SP_DECODERS, _STRIP)),
     ),
+}
+
+# The tokenizer_config.json of a case (its special token roles), if any.
+CONFIGS: dict[str, dict] = {
+    "template_processing": {"bos_token": "<s>",
+                            "eos_token": {"__type": "AddedToken", "content": "</s>"},
+                            "pad_token": None},
 }

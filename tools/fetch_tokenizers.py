@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Download the ``tokenizer.json`` of every model in ``tests/data/models.py``
-at its pinned revision into ``tests/data/hf_tokenizers/`` (not committed).
+"""Download the ``tokenizer.json`` and ``tokenizer_config.json`` of every
+model in ``tests/data/models.py`` at its pinned revision into
+``tests/data/hf_tokenizers/`` (not committed).  A model without a
+``tokenizer_config.json`` gets a file holding ``null``.
 
 Usage:
     python tools/fetch_tokenizers.py
@@ -30,17 +32,37 @@ def tokenizer_path(model: str) -> Path:
     return CACHE_DIR / f"{model.replace('/', '__')}@{MODELS[model][:12]}.json"
 
 
+def config_path(model: str) -> Path:
+    """The local file of *model*'s ``tokenizer_config.json`` (``null`` when
+    the model has none) at its pinned revision."""
+    return tokenizer_path(model).with_suffix(".config.json")
+
+
 def fetch(model: str) -> Path:
-    path = tokenizer_path(model)
+    """Download *model*'s ``tokenizer.json`` and ``tokenizer_config.json``;
+    the path of the former."""
+    _download(model, "tokenizer_config.json", config_path(model), missing=b"null")
+    return _download(model, "tokenizer.json", tokenizer_path(model))
+
+
+def _download(model: str, name: str, path: Path, missing: bytes | None = None) -> Path:
     if path.exists():
         return path
-    url = f"https://huggingface.co/{model}/resolve/{MODELS[model]}/tokenizer.json"
+    url = f"https://huggingface.co/{model}/resolve/{MODELS[model]}/{name}"
     print(f"Downloading {url}", file=sys.stderr)
     for attempt in range(4):  # Hugging Face answers 429 / 5xx now and then
         try:
             with urllib.request.urlopen(url, timeout=300) as resp:
                 data = resp.read()
             break
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404 and missing is not None:
+                data = missing
+                break
+            if attempt == 3:
+                raise
+            print(f"  retry after {exc}", file=sys.stderr)
+            time.sleep(5 * 2**attempt)
         except (urllib.error.URLError, TimeoutError) as exc:
             if attempt == 3:
                 raise
@@ -57,7 +79,7 @@ def main() -> None:
     for model in MODELS:
         fetch(model)
     # Drop the files of revisions no longer pinned (the CI cache keeps them).
-    wanted = {tokenizer_path(model) for model in MODELS}
+    wanted = {f(model) for model in MODELS for f in (tokenizer_path, config_path)}
     for path in CACHE_DIR.glob("*.json"):
         if path not in wanted:
             path.unlink()

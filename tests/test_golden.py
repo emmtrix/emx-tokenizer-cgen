@@ -13,7 +13,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from golden_cases import CASES, TEXTS
+from golden_cases import CASES, CONFIGS, TEXTS
 
 from emx_tokenizer_cgen import generate
 
@@ -28,7 +28,8 @@ def test_golden(name):
     stored = json.loads((GOLDEN / f"{name}.json").read_text(encoding="utf-8"))
     assert stored == tokenizer, f"{name}.json is stale; {_HINT}"
     code = (GOLDEN / f"{name}.c").read_text(encoding="utf-8")
-    assert code == generate(tokenizer), f"{name}.c differs from generate(); {_HINT}"
+    assert code == generate(tokenizer, config=CONFIGS.get(name)), \
+        f"{name}.c differs from generate(); {_HINT}"
 
 
 _DRIVER = r"""

@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
 
-from golden_cases import CASES, TEXTS  # noqa: E402
+from golden_cases import CASES, CONFIGS, TEXTS  # noqa: E402
 from tokenizers import Tokenizer  # noqa: E402
 from tokenizers.decoders import DecodeStream  # noqa: E402
 
@@ -36,7 +36,8 @@ def main() -> None:
     for name, (_, tokenizer) in CASES.items():
         (GOLDEN / f"{name}.json").write_text(
             json.dumps(tokenizer, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-        (GOLDEN / f"{name}.c").write_text(generate(tokenizer), encoding="utf-8")
+        (GOLDEN / f"{name}.c").write_text(generate(tokenizer, config=CONFIGS.get(name)),
+                                          encoding="utf-8")
         oracle = Tokenizer.from_str(json.dumps(tokenizer))
         expected = {}
         for text in TEXTS:

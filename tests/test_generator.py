@@ -9,6 +9,7 @@ The generated C is compiled with the flags of the C code requirements.
 from __future__ import annotations
 
 import random
+import re
 import shutil
 import subprocess
 
@@ -854,6 +855,55 @@ def test_prefix_with_placeholder(prefix, tmp_path):
     subprocess.run(["gcc", *CFLAGS, "-c", "-o", str(tmp_path / "p.o"), str(c)], check=True)
     assert f"return {prefix.upper()}_NONE;" in c.read_text(encoding="utf-8")
 
+
+def _constants(tmp_path, tokenizer, config, prefix="tok"):
+    """The special token constants of the generated code (name: value), the
+    code compiled and its driver's "<role> <id>" / "id <id>" lines checked."""
+    src = generate(tokenizer, prefix=prefix, emit_main=True, config=config)
+    found = dict(re.findall(rf"^#define ({prefix.upper()}_(?:[A-Z]+_ID|ID_\w+)) (\d+)u ",
+                            src, re.M))
+    c, exe = tmp_path / "s.c", tmp_path / "s"
+    c.write_text(src, encoding="utf-8")
+    subprocess.run(["gcc", *CFLAGS, "-o", str(exe), str(c)], check=True)
+    out = subprocess.run([str(exe), "special"], capture_output=True, text=True,
+                         check=True).stdout
+    roles = {f"{prefix.upper()}_{r.upper()}_ID": i for r, i in
+             (line.split() for line in out.splitlines()) if r != "id"}
+    assert roles == {k: v for k, v in found.items() if not k.startswith(f"{prefix.upper()}_ID_")}
+    assert sorted(line.split()[1] for line in out.splitlines() if line.startswith("id ")) == \
+        sorted(v for k, v in found.items() if k.startswith(f"{prefix.upper()}_ID_"))
+    return {k: int(v) for k, v in found.items()}
+
+
+# ab 256, then the added tokens from 257 on.
+_NAMED = _tokenizer(["a b"], added=[
+    ("<s>", {}), ("</s>", {}), ("[/INST]", {}), ("<|x|>", {}), ("<x>", {}),
+    ("\u20ac\u20ac", {}), ("*/??/", {}), ("xyz", {"special": False})])
+
+
+def test_special_constants(tmp_path):
+    config = {"bos_token": "<s>",
+              "eos_token": {"__type": "AddedToken", "content": "</s>", "special": True},
+              "unk_token": None,     # no token: no constant
+              "pad_token": "ab",     # a token of the model, not added
+              "mask_token": "<m>"}   # not in the tokenizer: no constant
+    assert _constants(tmp_path, _NAMED, config) == {
+        "TOK_BOS_ID": 257, "TOK_EOS_ID": 258, "TOK_PAD_ID": 256,
+        "TOK_ID_S": 257, "TOK_ID_END_S": 258, "TOK_ID_END_INST": 259, "TOK_ID_X": 260,
+        "TOK_ID_X_261": 261,      # the name of 260: the id appended
+        "TOK_ID_TOKEN_262": 262,  # no ASCII letter or digit
+        "TOK_ID_TOKEN_263": 263,  # comment end and trigraph in the comment are safe
+    }  # xyz is not special
+
+
+def test_special_constants_config_text_and_prefix(tmp_path):
+    assert _constants(tmp_path, _NAMED, '{"eos_token": "<x>"}', prefix="m") == {
+        "M_EOS_ID": 261, "M_ID_S": 257, "M_ID_END_S": 258, "M_ID_END_INST": 259,
+        "M_ID_X": 260, "M_ID_X_261": 261, "M_ID_TOKEN_262": 262, "M_ID_TOKEN_263": 263}
+
+
+def test_special_constants_without_config(tmp_path):
+    assert _constants(tmp_path, _tokenizer(["a b"]), None) == {}
 
 def test_decode_stream_any_ids_are_safe(streamer):
     rnd = random.Random(4)

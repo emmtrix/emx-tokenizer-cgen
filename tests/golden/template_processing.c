@@ -4,6 +4,12 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+/* The ids of the special tokens: per role of tokenizer_config.json,
+ * then per special added token. */
+#define TOK_BOS_ID 258u /* "<s>" */
+#define TOK_EOS_ID 259u /* "</s>" */
+#define TOK_ID_S 258u /* "<s>" */
+#define TOK_ID_END_S 259u /* "</s>" */
 
 #define TOK_NONE ((size_t)-1)
 

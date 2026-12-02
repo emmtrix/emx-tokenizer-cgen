@@ -26,10 +26,11 @@ tests/golden/                  # its <name>.json, generated <name>.c and the
                                # (<name>.oracle.json)
 tests/data/models.py           # models checked, each pinned to a revision
 tests/data/corpus.py           # texts every model encodes
-tests/data/oracle_results.json # ids and decoded texts from `tokenizers`
-                               # (record_oracle.py)
+tests/data/oracle_results.json # ids, decoded texts and special token ids
+                               # from `tokenizers` (record_oracle.py)
 tests/data/support_status.md   # generated report (support_status.py)
-tests/data/hf_tokenizers/      # downloaded tokenizer.json files, not committed
+tests/data/hf_tokenizers/      # downloaded tokenizer.json and
+                               # tokenizer_config.json files, not committed
 tools/fetch_tokenizers.py      # downloads them at the pinned revisions
 tools/record_oracle.py         # writes oracle_results.json (needs `tokenizers`)
 tools/support_status.py        # writes support_status.md (generates, compiles
@@ -103,6 +104,13 @@ management.  Every generator change keeps to these rules:
    none yet), `(size_t)-1` when *cap* or the caller's id buffer in *st* is
    too small (the id is not added), `(size_t)-2` where `DecodeStream`
    fails (invalid prefix).  The caller owns the state and its buffer.
+   Special tokens, from the model's `tokenizer_config.json` (optional
+   `config` of `generate`): `#define <PREFIX>_<ROLE>_ID` per role
+   (`bos`, `eos`, `unk`, `pad`, `sep`, `cls`, `mask`) that names a token of
+   the tokenizer, the id of `tokenizers`' `token_to_id`, and
+   `#define <PREFIX>_ID_<NAME>` per special added token, *NAME* its ASCII
+   letters and digits (`<|im_start|>` `IM_START`, `[/INST]` `END_INST`);
+   the id is appended to a name already taken.
 7. **Several tokenizers per translation unit.**  Every external symbol
    carries the prefix; everything else is `static`.
 8. **Any input is safe.**  On invalid UTF-8 the code reads and writes only
@@ -134,7 +142,7 @@ management.  Every generator change keeps to these rules:
     - streaming decoding, one id at a time as the model emits it (rule 6;
       rule 2: no static state);
     - the ids of the special tokens (BOS, EOS, chat markers) as named
-      constants;
+      constants (rule 6);
     - the chat template (from `tokenizer_config.json` or
       `chat_template.jinja`, not `tokenizer.json`): a list of messages to
       the prompt text.  The goal is the template's Jinja translated to C,
