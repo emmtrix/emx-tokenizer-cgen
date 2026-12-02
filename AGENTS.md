@@ -18,6 +18,9 @@ src/emx_tokenizer_cgen/        # the package
   nfc_data.py                  # Unicode 9.0 tables (unicode_nfc.py), as tokenizers
   category_data.py             # character classes of Digits / Punctuation
 tests/                         # pytest suite (feature tests compile with gcc)
+tests/golden_cases.py          # one small tokenizer.json per feature
+tests/golden/                  # its <name>.json, generated <name>.c and the
+                               # ids of `tokenizers` (<name>.ids.json)
 tests/data/models.py           # models checked, each pinned to a revision
 tests/data/corpus.py           # texts every model encodes
 tests/data/oracle_results.json # token ids from `tokenizers` (record_oracle.py)
@@ -27,6 +30,7 @@ tools/fetch_tokenizers.py      # downloads them at the pinned revisions
 tools/record_oracle.py         # writes oracle_results.json (needs `tokenizers`)
 tools/support_status.py        # writes support_status.md (generates, compiles
                                # with gcc and runs every model)
+tools/update_golden.py         # writes tests/golden/ (needs `tokenizers`)
 tools/unicode_nfc.py           # writes nfc_data.py from the UCD 9.0 files
 tools/unicode_categories.py    # writes category_data.py from the UCD files
 ```
@@ -40,6 +44,11 @@ ruff check src/ tests/ tools/   # line length 100
 python -m pytest
 python tools/fetch_tokenizers.py && python tools/support_status.py
 ```
+
+A change of the generated code shows in the golden files: run
+`python tools/update_golden.py` and check the diff of `tests/golden/*.c`
+(CI regenerates them as well, see rule 3 of the test-first support status).
+A new feature gets a golden case in `tests/golden_cases.py`.
 
 ## Conventions
 
@@ -143,11 +152,13 @@ pipeline components it uses, and why it is not supported yet.
    Regression tests for *features* do belong in pytest: a new component
    (a normalizer, a pre-tokenizer, a model type) or a bug fix gets focused
    tests of its semantics, with small inputs built in the test.
-3. **CI keeps the report current.**  The `test` job downloads the
-   `tokenizer.json` files (cached by `models.py`) and regenerates the
-   report.  In a pull request it commits it to the PR branch ("Regenerate
-   support status"): pull before pushing again.  On `main` the job fails
-   when regenerating changes any file.  An unsupported model never fails CI.
+3. **CI keeps the report and the goldens current.**  The `test` job
+   regenerates `tests/golden/` (before pytest) and, with the
+   `tokenizer.json` files downloaded (cached by `models.py`), the report.
+   In a pull request it commits both to the PR branch ("Regenerate goldens
+   and support status"): pull before pushing again.  On `main` the job
+   fails when regenerating changes any file.  An unsupported model never
+   fails CI.
 4. **Every change regenerates the report and you must check it.**  After
    any change to `src/` or the emx-regex-cgen version, run
    `python tools/support_status.py` and read

@@ -28,6 +28,29 @@ with open("tokenizer.json", encoding="utf-8") as f:
 # size_t tok_encode(const char *text, size_t len, uint32_t *ids, size_t cap);
 ```
 
+## Examples
+
+The generated code for one small `tokenizer.json` per feature (golden
+files, checked by `tests/test_golden.py`, rewritten by
+`tools/update_golden.py`); each also encodes a few texts to the ids of
+`tokenizers` (`tests/golden/<name>.ids.json`):
+
+| Feature | tokenizer.json | Generated C |
+|---|---|---|
+| Byte-level BPE with the GPT-2 regex of ByteLevel (use_regex) | [byte_level_bpe.json](tests/golden/byte_level_bpe.json) | [byte_level_bpe.c](tests/golden/byte_level_bpe.c) |
+| ignore_merges: a word in the vocabulary is one token | [ignore_merges.json](tests/golden/ignore_merges.json) | [ignore_merges.c](tests/golden/ignore_merges.c) |
+| Split before ByteLevel (regex, Isolated) | [split.json](tests/golden/split.json) | [split.c](tests/golden/split.c) |
+| Digits (individual_digits) before ByteLevel | [digits.json](tests/golden/digits.json) | [digits.c](tests/golden/digits.c) |
+| Punctuation (Isolated) before ByteLevel | [punctuation.json](tests/golden/punctuation.json) | [punctuation.c](tests/golden/punctuation.c) |
+| A Split after ByteLevel, compiled over bytes | [split_after_byte_level.json](tests/golden/split_after_byte_level.json) | [split_after_byte_level.c](tests/golden/split_after_byte_level.c) |
+| Added tokens: special (not normalized, lstrip / rstrip) and normalized | [added_tokens.json](tests/golden/added_tokens.json) | [added_tokens.c](tests/golden/added_tokens.c) |
+| The NFC normalizer (Unicode 9.0 tables) | [nfc.json](tests/golden/nfc.json) | [nfc.c](tests/golden/nfc.c) |
+| TemplateProcessing: `<s> $A </s>` | [template_processing.json](tests/golden/template_processing.json) | [template_processing.c](tests/golden/template_processing.c) |
+| BPE over characters: a character without a token is dropped | [char_bpe.json](tests/golden/char_bpe.json) | [char_bpe.c](tests/golden/char_bpe.c) |
+| BPE over characters with byte_fallback and a fused unknown token | [char_byte_fallback.json](tests/golden/char_byte_fallback.json) | [char_byte_fallback.c](tests/golden/char_byte_fallback.c) |
+| gemma: Replace ' ' by U+2581; the Split at ' ' never matches and is left out | [char_replace_split.json](tests/golden/char_replace_split.json) | [char_replace_split.c](tests/golden/char_replace_split.c) |
+| Phi-3: Prepend U+2581 to every segment, Replace ' ' by U+2581 | [char_prepend.json](tests/golden/char_prepend.json) | [char_prepend.c](tests/golden/char_prepend.c) |
+
 ## Development
 
 ```bash
@@ -37,6 +60,7 @@ python -m venv .venv
 .venv/bin/python -m pytest
 .venv/bin/python tools/fetch_tokenizers.py    # ~300 MB, pinned revisions
 .venv/bin/python tools/support_status.py      # tests/data/support_status.md
+.venv/bin/python tools/update_golden.py       # tests/golden/, needs `tokenizers`; review the diff
 ```
 
 How the report is built and checked: [AGENTS.md](AGENTS.md#test-first-support-status).

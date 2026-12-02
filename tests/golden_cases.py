@@ -1,0 +1,157 @@
+"""The golden files: one small tokenizer.json per feature and the C code
+generated from it, in ``tests/golden/``, with the ids ``tokenizers`` encodes
+:data:`TEXTS` to.  Shared by ``test_golden.py`` and
+``tools/update_golden.py`` (free of pytest so the updater runs without it)."""
+
+from __future__ import annotations
+
+from emx_tokenizer_cgen.generator import bytes_to_unicode
+
+_B2U = bytes_to_unicode()
+_SP = "▁"
+
+
+def _byte_bpe(merges, *, pre=None, normalizer=None, added=(), post=None,
+              ignore_merges=False):
+    """Byte-level BPE: byte b has id b, then the merges' tokens, then the
+    *added* tokens (content, overrides)."""
+    vocab = {_B2U[b]: b for b in range(256)}
+    for m in merges:
+        a, b = m.split(" ")
+        vocab.setdefault(a + b, len(vocab))
+    return _tokenizer(vocab, merges, pre=pre or _byte_level(True), normalizer=normalizer,
+                      added=added, post=post, ignore_merges=ignore_merges)
+
+
+def _char_bpe(chars, merges, *, pre=None, normalizer=None, added=(), post=None,
+              unk=False, fuse=False, fallback=False):
+    """BPE over characters: <unk> (id 0) if *unk*, the <0xXX> tokens if
+    *fallback*, the characters, the merges' tokens, the *added* tokens."""
+    vocab = {"<unk>": 0} if unk else {}
+    if fallback:
+        for b in range(256):
+            vocab[f"<0x{b:02X}>"] = len(vocab)
+    for c in chars:
+        vocab.setdefault(c, len(vocab))
+    for m in merges:
+        a, b = m.split(" ")
+        vocab.setdefault(a + b, len(vocab))
+    tokenizer = _tokenizer(vocab, merges, pre=pre, normalizer=normalizer, added=added,
+                           post=post)
+    tokenizer["model"].update(unk_token="<unk>" if unk else None, fuse_unk=fuse,
+                              byte_fallback=fallback)
+    return tokenizer
+
+
+def _tokenizer(vocab, merges, *, pre, normalizer, added, post, ignore_merges=False):
+    added_tokens = []
+    for i, (content, overrides) in enumerate(added):
+        token = {"id": len(vocab) + i, "content": content, "single_word": False,
+                 "lstrip": False, "rstrip": False, "normalized": False, "special": True}
+        token.update(overrides)
+        added_tokens.append(token)
+    return {
+        "version": "1.0", "truncation": None, "padding": None,
+        "added_tokens": added_tokens, "normalizer": normalizer, "pre_tokenizer": pre,
+        "post_processor": post, "decoder": None,
+        "model": {"type": "BPE", "dropout": None, "unk_token": None,
+                  "continuing_subword_prefix": None, "end_of_word_suffix": None,
+                  "fuse_unk": False, "byte_fallback": False, "ignore_merges": ignore_merges,
+                  "vocab": vocab, "merges": list(merges)},
+    }
+
+
+def _byte_level(use_regex=False):
+    return {"type": "ByteLevel", "add_prefix_space": False, "trim_offsets": True,
+            "use_regex": use_regex}
+
+
+def _seq(*pre):
+    return {"type": "Sequence", "pretokenizers": list(pre)}
+
+
+def _split(pattern, behavior, kind="Regex"):
+    return {"type": "Split", "pattern": {kind: pattern}, "behavior": behavior, "invert": False}
+
+
+def _replace(src, dst):
+    return {"type": "Replace", "pattern": {"String": src}, "content": dst}
+
+
+_MERGES = ["a b", "ab c"]
+
+# Every golden is run on these texts; tools/update_golden.py records the ids
+# of tokenizers in tests/golden/<name>.ids.json.
+TEXTS = ["ab c abc", "123 4567, x.y", "e\u0301 \u00e9 \u00b2", "<s>ab  <m> xyz</s>", "",
+         " a  b", "q\u00e9\U0001f600"]
+
+# name: (what it shows, the tokenizer.json)
+CASES: dict[str, tuple[str, dict]] = {
+    "byte_level_bpe": (
+        "Byte-level BPE with the GPT-2 regex of ByteLevel (use_regex)",
+        _byte_bpe(_MERGES),
+    ),
+    "ignore_merges": (
+        "ignore_merges: a word in the vocabulary is one token",
+        _byte_bpe(_MERGES, ignore_merges=True),
+    ),
+    "split": (
+        "Split before ByteLevel (regex, Isolated)",
+        _byte_bpe(_MERGES, pre=_seq(_split(r"\d", "Isolated"), _byte_level())),
+    ),
+    "digits": (
+        "Digits (individual_digits) before ByteLevel",
+        _byte_bpe(_MERGES, pre=_seq({"type": "Digits", "individual_digits": True},
+                                    _byte_level())),
+    ),
+    "punctuation": (
+        "Punctuation (Isolated) before ByteLevel",
+        _byte_bpe(_MERGES, pre=_seq({"type": "Punctuation", "behavior": "Isolated"},
+                                    _byte_level())),
+    ),
+    "split_after_byte_level": (
+        "A Split after ByteLevel, compiled over bytes",
+        _byte_bpe(_MERGES, pre=_seq(_byte_level(), _split("[0-9]{3}", "Isolated"))),
+    ),
+    "added_tokens": (
+        "Added tokens: special (not normalized, lstrip / rstrip) and normalized",
+        _byte_bpe(_MERGES, added=[("<s>", {}), ("<m>", {"lstrip": True, "rstrip": True}),
+                                  ("xyz", {"normalized": True, "special": False})]),
+    ),
+    "nfc": (
+        "The NFC normalizer (Unicode 9.0 tables)",
+        _byte_bpe(_MERGES, normalizer={"type": "NFC"}),
+    ),
+    "template_processing": (
+        "TemplateProcessing: `<s> $A </s>`",
+        _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {})], post={
+            "type": "TemplateProcessing",
+            "single": [{"SpecialToken": {"id": "<s>", "type_id": 0}},
+                       {"Sequence": {"id": "A", "type_id": 0}},
+                       {"SpecialToken": {"id": "</s>", "type_id": 0}}],
+            "pair": [{"Sequence": {"id": "A", "type_id": 0}}],
+            "special_tokens": {"<s>": {"id": "<s>", "ids": [258], "tokens": ["<s>"]},
+                               "</s>": {"id": "</s>", "ids": [259], "tokens": ["</s>"]}}}),
+    ),
+    "char_bpe": (
+        "BPE over characters: a character without a token is dropped",
+        _char_bpe("abc", _MERGES),
+    ),
+    "char_byte_fallback": (
+        "BPE over characters with byte_fallback and a fused unknown token",
+        _char_bpe("abc", _MERGES, unk=True, fuse=True, fallback=True),
+    ),
+    "char_replace_split": (
+        "gemma: Replace ' ' by U+2581; the Split at ' ' never matches and is left out",
+        _char_bpe("abc" + _SP, _MERGES + [f"{_SP} a"], normalizer=_replace(" ", _SP),
+                  pre=_split(" ", "MergedWithPrevious", kind="String"),
+                  unk=True, fallback=True),
+    ),
+    "char_prepend": (
+        "Phi-3: Prepend U+2581 to every segment, Replace ' ' by U+2581",
+        _char_bpe("abc" + _SP, _MERGES + [f"{_SP} a"],
+                  normalizer={"type": "Sequence", "normalizers": [
+                      {"type": "Prepend", "prepend": _SP}, _replace(" ", _SP)]},
+                  added=[("<s>", {})], unk=True, fallback=True),
+    ),
+}
