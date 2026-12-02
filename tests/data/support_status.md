@@ -11,7 +11,7 @@ the pre-tokenizer that emx-regex-cgen compiles (scan mode, syntax
 
 | Oracle | emx-regex-cgen | Texts | Supported | Models |
 |---|---|---:|---:|---:|
-| `tokenizers 0.23.3` | 0.3.0 | 18 | 27 | 35 |
+| `tokenizers 0.23.3` | 0.3.0 | 18 | 29 | 35 |
 
 ## Models
 
@@ -35,8 +35,8 @@ the pre-tokenizer that emx-regex-cgen compiles (scan mode, syntax
 | deepseek-ai/deepseek-llm-7b-base | BPE | – | Split, Split, Split, Split, Split, Digits, ByteLevel | ByteLevel | 5 of 5 | ✅ |
 | unsloth/gemma-2-2b | BPE | Replace | Split | TemplateProcessing | – | ❌ |
 | unsloth/gemma-3-1b-it | BPE | Replace | Split | TemplateProcessing | – | ❌ |
-| tiiuae/falcon-7b | BPE | – | Punctuation, ByteLevel, Digits, Split | – | 1 of 1 | ❌ |
-| tiiuae/Falcon3-7B-Instruct | BPE | – | Punctuation, ByteLevel, Digits | – | – | ❌ |
+| tiiuae/falcon-7b | BPE | – | Punctuation, ByteLevel, Digits, Split | – | 1 of 1 | ✅ |
+| tiiuae/Falcon3-7B-Instruct | BPE | – | Punctuation, ByteLevel, Digits | – | – | ✅ |
 | bigscience/bloom | BPE | – | Split, ByteLevel | ByteLevel | 1 of 1 | ✅ |
 | bigcode/starcoder2-7b | BPE | – | Digits, ByteLevel | – | – | ✅ |
 | allenai/OLMo-2-1124-7B | BPE | – | Split, ByteLevel | – | 1 of 1 | ✅ |
@@ -53,12 +53,11 @@ the pre-tokenizer that emx-regex-cgen compiles (scan mode, syntax
 | google-t5/t5-base | Unigram | Precompiled | WhitespaceSplit, Metaspace | TemplateProcessing | – | ❌ |
 | google-bert/bert-base-uncased | WordPiece | BertNormalizer | BertPreTokenizer | TemplateProcessing | – | ❌ |
 
-## Not supported (8)
+## Not supported (6)
 
 | Reason | Models |
 |---|---:|
 | `UnsupportedError: normalizer Replace` | 2 |
-| `UnsupportedError: pre-tokenizer Punctuation` | 2 |
 | `UnsupportedError: normalizer Prepend` | 1 |
 | `UnsupportedError: BPE byte_fallback` | 1 |
 | `UnsupportedError: normalizer Precompiled` | 1 |

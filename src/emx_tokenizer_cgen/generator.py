@@ -1,10 +1,10 @@
 """Generate C code that encodes text like a Hugging Face ``tokenizer.json``.
 
 Supported so far: byte-level BPE (GPT-2 style), the NFC normalizer, ``Split``,
-``Digits`` and ``ByteLevel`` pre-tokenizers, added tokens and the special
-tokens of ``TemplateProcessing``, ``RobertaProcessing`` and
-``BertProcessing``.  Everything else raises :class:`UnsupportedError` with
-the reason.
+``Digits``, ``Punctuation`` and ``ByteLevel`` pre-tokenizers (splits also
+after ByteLevel), added tokens and the special tokens of
+``TemplateProcessing``, ``RobertaProcessing`` and ``BertProcessing``.
+Everything else raises :class:`UnsupportedError` with the reason.
 
 The generated code follows the C code requirements of ``AGENTS.md``: no
 dynamic memory, a constant stack, ``static const`` tables, no C library calls
@@ -25,8 +25,8 @@ from dataclasses import dataclass
 
 import emx_regex_cgen
 
+from . import category_data
 from . import nfc as _nfc
-from . import numeric_data
 
 __all__ = ["UnsupportedError", "generate"]
 
@@ -56,24 +56,47 @@ def bytes_to_unicode() -> dict[int, str]:
 
 @dataclass
 class _Level:
-    """One split of the pre-tokenizer: a regex, the parts it keeps."""
+    """One split of the pre-tokenizer: a regex, the parts it keeps.  A level
+    after ByteLevel sees its characters, one per byte (*byte_level*): its
+    regex is compiled over bytes."""
 
     regex: str
     keep_matches: bool
     keep_gaps: bool
+    byte_level: bool = False
 
 
-def _digits_regex(individual: bool) -> str:
-    """Digits splits off numeric characters (Rust's char::is_numeric, Unicode
-    17.0): each alone, or runs of them (Contiguous: Isolated runs)."""
-    cls = "".join(f"\\x{{{a:X}}}" if a == b else f"\\x{{{a:X}}}-\\x{{{b:X}}}"
-                  for a, b in numeric_data.NUMERIC)
-    return f"[{cls}]" + ("" if individual else "+")
+# A Split pattern after ByteLevel is compiled over bytes as it is when it
+# has only these characters (ASCII alphanumerics map to themselves) and no
+# construct Oniguruma reads differently ("x{n}?" is optional, "{,n}" a range).
+_BYTE_SAFE = set("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ[]-{},+*?|()")
 
 
-def _split_level(node: dict) -> _Level:
-    if node["type"] == "Digits":
-        return _Level(_digits_regex(node.get("individual_digits", False)), True, True)
+def _class_regex(ranges: list[tuple[int, int]], byte_level: bool, runs: bool) -> str:
+    """A class of code points; after ByteLevel the class of the bytes whose
+    ByteLevel character is in it."""
+    if byte_level:
+        cps = {c for a, b in ranges for c in range(a, b + 1)}
+        b2u = bytes_to_unicode()
+        cls = "".join(f"\\x{b:02X}" for b in range(256) if ord(b2u[b]) in cps)
+    else:
+        cls = "".join(f"\\x{{{a:X}}}" if a == b else f"\\x{{{a:X}}}-\\x{{{b:X}}}"
+                      for a, b in ranges)
+    return f"[{cls}]" + ("+" if runs else "")
+
+
+def _split_level(node: dict, byte_level: bool) -> _Level:
+    kind = node["type"]
+    if kind == "Digits":  # each numeric character alone, or runs (Contiguous)
+        runs = not node.get("individual_digits", False)
+        return _Level(_class_regex(category_data.NUMERIC, byte_level, runs), True, True,
+                      byte_level)
+    if kind == "Punctuation":
+        behavior = node.get("behavior", "Isolated")
+        if behavior not in ("Isolated", "Contiguous", "Removed"):
+            raise UnsupportedError(f"Punctuation behavior {behavior}")
+        regex = _class_regex(category_data.PUNCTUATION, byte_level, behavior == "Contiguous")
+        return _Level(regex, behavior != "Removed", True, byte_level)
     pattern = node["pattern"]
     if "Regex" in pattern:
         regex = pattern["Regex"]
@@ -82,33 +105,40 @@ def _split_level(node: dict) -> _Level:
         if not literal:
             raise UnsupportedError("Split with an empty string pattern")
         regex = "".join("\\" + c if c in _REGEX_META else c for c in literal)
+    if byte_level and (not set(regex) <= _BYTE_SAFE or "}?" in regex or "{," in regex
+                       or "(?" in regex):
+        raise UnsupportedError("Split after ByteLevel with a non-ASCII-alphanumeric pattern")
     behavior = node["behavior"]
     invert = node.get("invert", False)
     if behavior == "Isolated":
-        return _Level(regex, True, True)
+        return _Level(regex, True, True, byte_level)
     if behavior == "Removed":  # keeps the parts whose flag is false
-        return _Level(regex, invert, not invert)
+        return _Level(regex, invert, not invert, byte_level)
     raise UnsupportedError(f"Split behavior {behavior}")
 
 
 def _pre_tokenizer_levels(node: dict | None) -> list[_Level]:
-    """The splits of the pre-tokenizer; ByteLevel must come last."""
+    """The splits of the pre-tokenizer, in order; ByteLevel once (the
+    levels after it see one character per byte)."""
     if node is None:
         raise UnsupportedError("BPE without a ByteLevel pre-tokenizer")
     nodes = node.get("pretokenizers", []) if node["type"] == "Sequence" else [node]
     for child in nodes:
-        if child["type"] not in ("Split", "Digits", "ByteLevel"):
+        if child["type"] not in ("Split", "Digits", "Punctuation", "ByteLevel"):
             raise UnsupportedError(f"pre-tokenizer {child['type']}")
-    if not nodes or nodes[-1]["type"] != "ByteLevel":
-        raise UnsupportedError("BPE without a ByteLevel pre-tokenizer last")
-    if any(child["type"] == "ByteLevel" for child in nodes[:-1]):
+    kinds = [child["type"] for child in nodes]
+    if "ByteLevel" not in kinds:
+        raise UnsupportedError("BPE without a ByteLevel pre-tokenizer")
+    if kinds.count("ByteLevel") > 1:
         raise UnsupportedError("ByteLevel pre-tokenizer twice")
-    levels = [_split_level(child) for child in nodes[:-1]]
-    byte_level = nodes[-1]
+    at = kinds.index("ByteLevel")
+    byte_level = nodes[at]
     if byte_level.get("add_prefix_space", False):
         raise UnsupportedError("ByteLevel add_prefix_space")
+    levels = [_split_level(child, False) for child in nodes[:at]]
     if byte_level.get("use_regex", True):
         levels.append(_Level(BYTE_LEVEL_REGEX, True, True))
+    levels += [_split_level(child, True) for child in nodes[at + 1:]]
     return levels
 
 
@@ -320,9 +350,10 @@ static size_t P_added_at(const struct P_added *g, const unsigned char *s, size_t
 """
 
 
-def _runtime(prefix: str, splits: bool, added: bool, nfc: bool) -> str:
-    """The helpers the pipeline uses (unused static functions are errors)."""
-    code = (_RT_BASE + (_RT_U8LEN if splits or added or nfc else "")
+def _runtime(prefix: str, utf8_splits: bool, added: bool, nfc: bool) -> str:
+    """The helpers the pipeline uses (unused static functions are errors);
+    *utf8_splits*: a split before ByteLevel (steps by characters)."""
+    code = (_RT_BASE + (_RT_U8LEN if utf8_splits or added or nfc else "")
             + (_RT_DECODE if added or nfc else "") + (_RT_ADDED if added else ""))
     return code.replace("P_NONE", f"{prefix.upper()}_NONE").replace("P_", f"{prefix}_")
 
@@ -386,6 +417,9 @@ def _regex_split(prefix: str, name: str, regex_fn: str, level: _Level, nxt: str)
                 f"{ind}}}\n")
 
     tail = part("prev", "n", level.keep_gaps, "    ")
+    # An empty match right after the last one skips a character: one byte
+    # after ByteLevel.
+    step = "1" if level.byte_level else f"from < n ? {prefix}_u8len(s[from]) : 1"
     return f"""
 static size_t {prefix}_{name}(const unsigned char *s, size_t n, uint32_t *ids, size_t cap,
                          size_t out)
@@ -394,7 +428,7 @@ static size_t {prefix}_{name}(const unsigned char *s, size_t n, uint32_t *ids, s
     bool had = false;
     while (from <= n && {regex_fn}((const char *)s, n, from, &ms, &me)) {{
         if (ms == me && had && me == prev) {{
-            from += from < n ? {prefix}_u8len(s[from]) : 1;
+            from += {step};
             continue;
         }}
         from = me;
@@ -612,12 +646,12 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
         "",
         *(f"#include <{i}>" for i in includes),
         "",
-        _runtime(p, bool(levels), bool(groups), nfc),
+        _runtime(p, any(not lv.byte_level for lv in levels), bool(groups), nfc),
     ]
     for i, level in enumerate(levels):
-        code = emx_regex_cgen.generate(
-            level.regex, scan=True, syntax="oniguruma", prefix=f"{p}_re{i}"
-        )
+        options = ({"encoding": "bytes"} if level.byte_level
+                   else {"syntax": "oniguruma"})
+        code = emx_regex_cgen.generate(level.regex, scan=True, prefix=f"{p}_re{i}", **options)
         fn = f"{p}_re{i}_find"
         match = code.match_function.replace(f"\nbool {fn}(", f"\nstatic bool {fn}(")
         if match == code.match_function:  # rule 7: only <prefix>_encode is external
