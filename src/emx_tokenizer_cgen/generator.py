@@ -1006,7 +1006,9 @@ def cleanup(tok: dict, config: dict | None, clean_up_bpe: bool = False) -> bool:
     asks for it (``clean_up_tokenization_spaces``), and the model is not BPE
     or the clean-up is forced for BPE (*clean_up_bpe* or the config's
     ``clean_up_tokenization_spaces_for_bpe_even_though_it_will_corrupt_output``;
-    transformers 4 cleaned up BPE as well)."""
+    transformers 4 cleaned up BPE as well).  Without the key, the base
+    class's default, False; some tokenizer classes default to True
+    (BertTokenizer): to settle with WordPiece support."""
     config = config or {}
     if config.get("clean_up_tokenization_spaces") is not True:
         return False

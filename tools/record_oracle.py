@@ -95,9 +95,11 @@ def main() -> None:
                 clean_up_tokenization_spaces_for_bpe_even_though_it_will_corrupt_output=True)
             for key, skip in (("decoded_cleanup", True), ("decoded_special_cleanup", False)):
                 models[model][key] = [hf.decode(i, skip_special_tokens=skip) for i in ids]
-    result = {"tokenizers": tokenizers.__version__, "texts": TEXTS, "models": models}
+    result = {"tokenizers": tokenizers.__version__, "transformers": transformers.__version__,
+              "texts": TEXTS, "models": models}
     # One line per model and text keeps the diff of a re-recording readable.
-    lines = ["{", f'  "tokenizers": {json.dumps(result["tokenizers"])},', '  "texts": [']
+    lines = ["{", f'  "tokenizers": {json.dumps(result["tokenizers"])},',
+             f'  "transformers": {json.dumps(result["transformers"])},', '  "texts": [']
     lines += [f"    {json.dumps(t, ensure_ascii=False)}," for t in TEXTS]
     lines[-1] = lines[-1].rstrip(",")
     lines += ["  ],", '  "models": {']

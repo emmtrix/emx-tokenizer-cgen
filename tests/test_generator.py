@@ -841,12 +841,15 @@ def test_only_the_api_is_external(tmp_path):
     b = _sp_decoding()
     b["pre_tokenizer"] = _split(" ", "Isolated", kind="String")["pretokenizers"][0]
     c = tmp_path / "two.c"
-    c.write_text(generate(a, prefix="a") + generate(b, prefix="b"), encoding="utf-8")
+    # c: with the clean-up (static decode_raw, clean and its tables).
+    c.write_text(generate(a, prefix="a") + generate(b, prefix="b")
+                 + generate(_BYTES, prefix="c", config=_CLEAN, clean_up_bpe=True),
+                 encoding="utf-8")
     subprocess.run(["gcc", *CFLAGS, "-c", "-o", str(tmp_path / "two.o"), str(c)], check=True)
     out = subprocess.run(["nm", "-g", "--defined-only", str(tmp_path / "two.o")],
                          capture_output=True, text=True, check=True).stdout
     assert sorted(line.split()[-1] for line in out.splitlines()) == sorted(
-        f"{p}_{f}" for p in "ab" for f in ("encode", "decode", "decode_step"))
+        f"{p}_{f}" for p in "abc" for f in ("encode", "decode", "decode_step"))
 
 
 @pytest.mark.parametrize("prefix", ["gguf", "most", "ntok"])

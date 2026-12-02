@@ -231,7 +231,8 @@ def main() -> None:
         "",
         "| Oracle | emx-regex-cgen | Texts | Supported | Models |",
         "|---|---|---:|---:|---:|",
-        f"| `tokenizers {oracle['tokenizers']}` | {version('emx-regex-cgen')} "
+        f"| `tokenizers {oracle['tokenizers']}`, `transformers {oracle['transformers']}` "
+        f"| {version('emx-regex-cgen')} "
         f"| {len(texts)} | {supported} | {len(rows)} |",
         "",
         "## Models",
