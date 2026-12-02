@@ -711,6 +711,136 @@ def test_decode_any_ids_are_safe(decoder):
             assert text == -1 or isinstance(text, str)
 
 
+_STREAM_DRIVER = r"""
+#include <stdio.h>
+#include <stdlib.h>
+
+/* argv: skip_special window cap id...; per id the text after its length,
+ * or "cap" / "invalid prefix". */
+int main(int argc, char **argv)
+{
+    static uint32_t win[64];
+    static char text[4096];
+    struct tok_stream st = {win, 0, 0, 0, false};
+    int i;
+    st.skip_special = atoi(argv[1]) != 0;
+    st.cap = (size_t)atoi(argv[2]);
+    for (i = 4; i < argc; i++) {
+        size_t m = tok_decode_step(&st, (uint32_t)strtoul(argv[i], NULL, 10), text,
+                                   (size_t)atoi(argv[3]));
+        if (m == (size_t)-1)
+            printf("cap\n");
+        else if (m == (size_t)-2)
+            printf("invalid prefix\n");
+        else {
+            printf("%lu\n", (unsigned long)m);
+            fwrite(text, 1, m, stdout);
+        }
+    }
+    return 0;
+}
+"""
+
+
+@pytest.fixture
+def streamer(tmp_path):
+    """Compile a tokenizer; returns stream(ids, skip=True, window=64, cap=4096)
+    -> per id the new text, None, "cap" or "invalid prefix"."""
+
+    def build(tokenizer):
+        c, exe = tmp_path / "stream.c", tmp_path / "stream"
+        c.write_text(generate(tokenizer) + _STREAM_DRIVER, encoding="utf-8")
+        subprocess.run(["gcc", *CFLAGS, "-o", str(exe), str(c)], check=True)
+
+        def stream(ids, skip=True, window=64, cap=4096):
+            out = subprocess.run([str(exe), str(int(skip)), str(window), str(cap),
+                                  *map(str, ids)], capture_output=True, check=True).stdout
+            steps = []
+            while out:
+                line, out = out.split(b"\n", 1)
+                if not line.isdigit():
+                    steps.append(line.decode())
+                    continue
+                steps.append(out[:int(line)].decode("utf-8") or None)
+                out = out[int(line):]
+            return steps
+
+        return stream
+
+    return build
+
+
+_INVALID = "invalid prefix"
+
+# name: (tokenizer, [(ids, steps without special tokens, steps with them)]),
+# recorded with DecodeStream of tokenizers 0.23.3.
+STREAM_CASES = {
+    # 256: "ab", 257: <s>, 9999: no token.
+    "byte_level": (
+        lambda: _decoding(_tokenizer(["a b"], added=[("<s>", {})]), _BYTE_LEVEL_DEC),
+        [([0xC3, 0xA9, 97], [None, "é", "a"], None),
+         # Text that ends in U+FFFD waits; <s> cuts the sequence only with it.
+         ([0xFF, 97, 0xF0, 0x9F, 257, 0x98, 0x80],
+          [None, _FFFD + "a", None, None, None, None, "\U0001f600"],
+          [None, _FFFD + "a", None, None, _FFFD + "<s>", None, None]),
+         ([257, 97, 9999, 98], [None, "a", None, "b"], ["<s>", "a", None, "b"]),
+         ([0xE2, 0x82, 0x41], [None, None, _FFFD + "A"], None)],
+    ),
+    # unk 0, <0xHH> 1 + HH, a 257, b 258, U+2581 259, <s> 260.
+    "sentencepiece": (
+        _sp_decoding,
+        # The Strip removes the first space; the context keeps it removed.
+        [([259, 257, 259, 258], [None, "a", " ", "b"], None),
+         ([259, 259, 257], [None, " ", "a"], None),
+         ([260, 259, 257], [None, None, "a"], ["<s>", " ", "a"]),
+         ([1 + 0xC3, 1 + 0xA9, 259, 1 + 0xC3, 257], [None, "é", " ", None, _FFFD + "a"], None),
+         # <0x41> joins the run of <0xFF>: "A" turns into U+FFFD, which
+         # DecodeStream reports from then on.
+         ([1 + 0x41, 1 + 0xFF, 257, 260, 258], ["A", None, _INVALID, _INVALID, _INVALID],
+          None)],
+    ),
+}
+
+
+@pytest.mark.parametrize("name", STREAM_CASES)
+def test_decode_stream(streamer, name):
+    build, cases = STREAM_CASES[name]
+    stream = streamer(build())
+    for ids, steps, special in cases:
+        assert stream(ids) == steps, (ids, "skip")
+        assert stream(ids, skip=False) == (steps if special is None else special), ids
+
+
+def test_decode_stream_cap(streamer):
+    stream = streamer(_sp_decoding())
+    # A step that does not fit adds nothing: the next one goes on as if it
+    # had not been made.  Bound: 2 * 3 * (window + 1).
+    assert stream([259, 257, 258], cap=1) == [None, "cap", "cap"]
+    assert stream([259, 257, 258], cap=2) == [None, "a", "cap"]
+    # The context "a" and the window " ab" before its Strip.
+    assert stream([259, 257, 258], cap=3) == [None, "a", "cap"]
+    assert stream([259, 257, 258], cap=4) == [None, "a", "b"]
+    # <0xC3> waits in the window; it stays full.
+    assert stream([1 + 0xC3, 1 + 0xA9, 257], window=1) == [None, "cap", "cap"]
+    # The context of "a" is the two ids of "é".
+    assert stream([1 + 0xC3, 1 + 0xA9, 257], window=2) == [None, "é", "cap"]
+    assert stream([1 + 0xC3, 1 + 0xA9, 257], window=3) == [None, "é", "a"]
+    # Skipped and unknown ids take no room in the window.
+    assert stream([260, 9999, 257], window=1) == [None, None, "a"]
+
+
+def test_decode_stream_any_ids_are_safe(streamer):
+    rnd = random.Random(4)
+    for tokenizer in (_decoding(_tokenizer(["a b"]), _BYTE_LEVEL_DEC), _sp_decoding()):
+        stream = streamer(tokenizer)
+        for _ in range(30):
+            ids = [rnd.choice([rnd.randrange(263), rnd.randrange(1 << 32), 1 + 0xE0, 0xE0])
+                   for _ in range(rnd.randrange(20))]
+            steps = stream(ids, skip=rnd.random() < 0.5, window=rnd.randrange(8),
+                           cap=rnd.randrange(64))
+            assert len(steps) == len(ids)
+
+
 @pytest.mark.parametrize("change, reason", [
     (lambda t: t.update(normalizer={"type": "NFD"}), "normalizer NFD"),
     (lambda t: t.update(normalizer={"type": "Sequence", "normalizers": [

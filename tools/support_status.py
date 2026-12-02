@@ -92,11 +92,11 @@ def regex_supported(pattern: str) -> bool:
 CFLAGS = ["-std=c99", "-O1", "-Wall", "-Wextra", "-pedantic", "-Werror"]
 
 
-def check(tokenizer: dict, texts: list[str], ids: list[list[int]],
-          decoded: list[str], decoded_special: list[str]) -> None:
-    """Raise when the generated tokenizer does not encode *texts* to *ids*
-    or does not decode *ids* to *decoded* (without special tokens) and
-    *decoded_special* (with them).
+def check(tokenizer: dict, texts: list[str], expected: dict) -> None:
+    """Raise when the generated tokenizer does not encode *texts* to the
+    oracle's ids or does not decode them to its texts: *expected* is the
+    model's entry of the oracle (``ids``, ``decoded``, ``decoded_special``,
+    ``stream``, ``stream_special``).
 
     The check is the generator's contract: generate C code from
     *tokenizer*, compile it with ``gcc -Werror`` and compare its token ids
@@ -111,25 +111,37 @@ def check(tokenizer: dict, texts: list[str], ids: list[list[int]],
         if cc.returncode:
             first = (cc.stderr.strip().splitlines() or [f"exit {cc.returncode}"])[0]
             raise RuntimeError(f"gcc: {first}")
-        cases = zip(texts, ids, decoded, decoded_special, strict=True)
-        for i, (text, want, dec, dec_special) in enumerate(cases):
+        for i, text in enumerate(texts):
             run = subprocess.run([str(exe)], input=text.encode("utf-8"), capture_output=True)
             if run.returncode:
                 raise AssertionError(f"text {i}: exit {run.returncode}")
             got, rest = run.stdout.split(b"\n", 1)
+            want = expected["ids"][i]
             if [int(v) for v in got.split()] != want:
                 raise AssertionError(f"text {i}: ids differ")
-            for skip, expected in (("without", dec), ("with", dec_special)):
-                size, rest = rest.split(b"\n", 1)
-                out, rest = rest[:int(size)], rest[int(size):]
-                if out != expected.encode("utf-8"):
-                    raise AssertionError(f"text {i}: decode {skip} special tokens differs")
+            for key in ("decoded", "decoded_special"):
+                out, rest = _chunk(rest)
+                if out != expected[key][i]:
+                    raise AssertionError(f"text {i}: {key} differs")
+            for key in ("stream", "stream_special"):
+                steps = []
+                for _ in want:
+                    out, rest = _chunk(rest)
+                    steps.append(out or None)  # "" is no text yet
+                if steps != expected[key][i]:
+                    raise AssertionError(f"text {i}: {key} differs")
+
+
+def _chunk(out: bytes) -> tuple[str, bytes]:
+    """The text after its length line at the start of *out*, and the rest."""
+    size, out = out.split(b"\n", 1)
+    return out[:int(size)].decode("utf-8"), out[int(size):]
 
 
 def _status(model: str, texts: list[str], entry: dict) -> tuple[str, str]:
     tok = json.loads(tokenizer_path(model).read_text(encoding="utf-8"))
     try:
-        check(tok, texts, entry["ids"], entry["decoded"], entry["decoded_special"])
+        check(tok, texts, entry)
     except Exception as exc:  # noqa: BLE001 - reported, not raised
         return "❌", f"{type(exc).__name__}: {exc}"
     return "✅", ""
@@ -179,7 +191,8 @@ def main() -> None:
         "[`corpus.py`](corpus.py) to the token ids that the oracle recorded in",
         "[`oracle_results.json`](oracle_results.json), special tokens of the",
         "post-processor included, and decodes the ids to the oracle's texts,",
-        "without and with the special tokens.  *Regexes*: the patterns of the",
+        "without and with the special tokens, at once and streaming (one id",
+        "after the other, as `DecodeStream`).  *Regexes*: the patterns of the",
         "normalizer and the pre-tokenizer that emx-regex-cgen compiles (scan",
         "mode, syntax `oniguruma`).  *Round trip*: the texts the oracle's",
         "`decode` of the ids (without special tokens) gives back unchanged.",

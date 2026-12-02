@@ -14,11 +14,12 @@ Status: encoding with BPE, byte-level (GPT-2 style) or over characters with
 byte fallback (Llama-2 style), the NFC, `Replace` and `Prepend` normalizers,
 `Split`, `Digits`, `Punctuation`, `ByteLevel` and `Metaspace` pre-tokenizers, added tokens and the
 special tokens of the `TemplateProcessing`, `RobertaProcessing` and
-`BertProcessing` post-processors; decoding with the `ByteLevel` decoder, the
-SentencePiece chain (`Replace`, `ByteFallback`, `Fuse`, `Strip`) or none.  [`tests/data/support_status.md`](tests/data/support_status.md)
+`BertProcessing` post-processors; decoding, at once or streaming (as
+`DecodeStream`), with the `ByteLevel` decoder, the SentencePiece chain
+(`Replace`, `ByteFallback`, `Fuse`, `Strip`) or none.  [`tests/data/support_status.md`](tests/data/support_status.md)
 tracks, per model of a pinned set of popular Hugging Face models, whether
 the generated tokenizer encodes a text corpus to the same token ids as
-`tokenizers` and decodes them to the same texts, and which pipeline components each model needs.
+`tokenizers` and decodes them to the same texts (also streaming), and which pipeline components each model needs.
 
 ```python
 import json
@@ -28,6 +29,7 @@ with open("tokenizer.json", encoding="utf-8") as f:
     c_source = generate(json.load(f), prefix="tok")
 # size_t tok_encode(const char *text, size_t len, uint32_t *ids, size_t cap);
 # size_t tok_decode(const uint32_t *ids, size_t n, bool skip_special, char *text, size_t cap);
+# size_t tok_decode_step(struct tok_stream *st, uint32_t id, char *text, size_t cap);
 ```
 
 ## Examples
@@ -35,7 +37,8 @@ with open("tokenizer.json", encoding="utf-8") as f:
 The generated code for one small `tokenizer.json` per feature (golden
 files, checked by `tests/test_golden.py`, rewritten by
 `tools/update_golden.py`); each also encodes a few texts to the ids of
-`tokenizers` and decodes them to its texts (`tests/golden/<name>.oracle.json`):
+`tokenizers` and decodes them to its texts, at once and streaming
+(`tests/golden/<name>.oracle.json`):
 
 | Feature | tokenizer.json | Generated C |
 |---|---|---|
