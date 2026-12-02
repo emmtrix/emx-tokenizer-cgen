@@ -11,22 +11,22 @@ the pre-tokenizer that emx-regex-cgen compiles (scan mode, syntax
 
 | Oracle | emx-regex-cgen | Texts | Supported | Models |
 |---|---|---:|---:|---:|
-| `tokenizers 0.23.3` | 0.3.0 | 18 | 13 | 35 |
+| `tokenizers 0.23.3` | 0.3.0 | 18 | 17 | 35 |
 
 ## Models
 
 | Model | Type | Normalizer | Pre-tokenizer | Post-processor | Regexes | |
 |---|---|---|---|---|---:|---|
 | openai-community/gpt2 | BPE | – | ByteLevel | ByteLevel | – | ✅ |
-| EleutherAI/gpt-neox-20b | BPE | NFC | ByteLevel | ByteLevel | – | ❌ |
+| EleutherAI/gpt-neox-20b | BPE | NFC | ByteLevel | ByteLevel | – | ✅ |
 | FacebookAI/roberta-base | BPE | – | ByteLevel | RobertaProcessing | – | ❌ |
 | microsoft/phi-2 | BPE | – | ByteLevel | ByteLevel | – | ✅ |
 | microsoft/phi-4 | BPE | – | Split, ByteLevel | – | 1 of 1 | ✅ |
 | microsoft/Phi-3-mini-4k-instruct | BPE | Prepend, Replace | – | TemplateProcessing | – | ❌ |
 | unsloth/Llama-3.2-1B-Instruct | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | 1 of 1 | ❌ |
 | unsloth/Meta-Llama-3.1-8B-Instruct | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | 1 of 1 | ❌ |
-| Qwen/Qwen2.5-7B-Instruct | BPE | NFC | Split, ByteLevel | ByteLevel | 1 of 1 | ❌ |
-| Qwen/Qwen3-8B | BPE | NFC | Split, ByteLevel | ByteLevel | 1 of 1 | ❌ |
+| Qwen/Qwen2.5-7B-Instruct | BPE | NFC | Split, ByteLevel | ByteLevel | 1 of 1 | ✅ |
+| Qwen/Qwen3-8B | BPE | NFC | Split, ByteLevel | ByteLevel | 1 of 1 | ✅ |
 | mistralai/Mistral-7B-v0.1 | BPE | – | Metaspace | TemplateProcessing | – | ❌ |
 | mistralai/Mistral-Small-24B-Instruct-2501 | BPE | – | Split, ByteLevel | TemplateProcessing | 1 of 1 | ❌ |
 | unsloth/Mistral-Nemo-Instruct-2407 | BPE | – | Split, ByteLevel | TemplateProcessing | 1 of 1 | ❌ |
@@ -48,17 +48,16 @@ the pre-tokenizer that emx-regex-cgen compiles (scan mode, syntax
 | zai-org/GLM-4.5 | BPE | – | Split, ByteLevel | ByteLevel | 1 of 1 | ✅ |
 | THUDM/glm-4-9b-chat-hf | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | 1 of 1 | ❌ |
 | stabilityai/stablelm-2-1_6b | BPE | – | Split, ByteLevel | – | 1 of 1 | ✅ |
-| MiniMaxAI/MiniMax-M1-80k | BPE | NFC | Split, ByteLevel | – | 1 of 1 | ❌ |
+| MiniMaxAI/MiniMax-M1-80k | BPE | NFC | Split, ByteLevel | – | 1 of 1 | ✅ |
 | Salesforce/codegen-350M-mono | BPE | – | ByteLevel | ByteLevel | – | ✅ |
 | google-t5/t5-base | Unigram | Precompiled | WhitespaceSplit, Metaspace | TemplateProcessing | – | ❌ |
 | google-bert/bert-base-uncased | WordPiece | BertNormalizer | BertPreTokenizer | TemplateProcessing | – | ❌ |
 
-## Not supported (22)
+## Not supported (18)
 
 | Reason | Models |
 |---|---:|
 | `UnsupportedError: post-processor TemplateProcessing` | 6 |
-| `UnsupportedError: normalizer NFC` | 4 |
 | `UnsupportedError: pre-tokenizer Digits` | 4 |
 | `UnsupportedError: normalizer Replace` | 2 |
 | `UnsupportedError: pre-tokenizer Punctuation` | 2 |

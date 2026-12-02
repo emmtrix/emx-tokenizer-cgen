@@ -53,6 +53,12 @@ def _tokenizer(merges, *, extra=(), pre=None, added=(), ignore_merges=False, dro
     }
 
 
+def _nfc_tokenizer(merges, **kwargs):
+    tokenizer = _tokenizer(merges, **kwargs)
+    tokenizer["normalizer"] = {"type": "NFC"}
+    return tokenizer
+
+
 def _byte_level(use_regex=False):
     return {"type": "ByteLevel", "add_prefix_space": False, "trim_offsets": True,
             "use_regex": use_regex}
@@ -160,6 +166,25 @@ CASES = {
                                    ("a<", {})]),
         {"aa<x": [97, 258, 120], "aaaa": [257, 257]},
     ),
+    # NFC: composes, reorders marks by class (Unicode 9.0: U+1DF6 is no mark
+    # yet and stays in front of U+0316), Hangul.
+    "nfc": (
+        lambda: _nfc_tokenizer(["a b"]),
+        {"e\u0301": [195, 169], "A\u030a\u0316": [195, 133, 204, 150],
+         "\u1100\u1161\u11a8": [234, 176, 129], "a\u1df6\u0316": [97, 225, 183, 182, 204, 150]},
+    ),
+    # A non-normalized added token splits the text before NFC: no composition
+    # across it.
+    "nfc_segments": (
+        lambda: _nfc_tokenizer(["a b"], added=[("<s>", {})]),
+        {"e<s>\u0301": [101, 257, 204, 129], "e\u0301<s>": [195, 169, 257]},
+    ),
+    # A normalized added token matches by its normalized content.
+    "nfc_added_content": (
+        lambda: _nfc_tokenizer(["a b"], added=[("e\u0301x", {"normalized": True,
+                                                              "special": False})]),
+        {"e\u0301x": [257], "\u00e9x": [257]},
+    ),
     # A byte without a token is dropped.
     "dropped_byte": (
         lambda: _tokenizer(["a b"], drop=[0x0B]),
@@ -183,16 +208,36 @@ def test_cap(encoder):
     assert encode("ab ab", cap=2) == -1
 
 
+def test_cap_nfc(encoder):
+    """With NFC, cap >= 4 * len suffices, also for the longest expansions
+    (U+0390: 1.5 code points per byte, U+1D1C0: 3 bytes per byte)."""
+    encode = encoder(_nfc_tokenizer(["a b"]))
+    for text in ["\u0390" * 5, "\U0001d1c0" * 5, "e\u0301" * 5]:
+        assert encode(text, cap=4 * len(text.encode("utf-8"))) != -1, text
+    # Behind an added token, with the ids of earlier segments in the buffer.
+    encode = encoder(_nfc_tokenizer(["a b"], added=[("<s>", {})]))
+    text = "\U0001d1c0" * 3 + "<s>" + "\U0001d1c0" * 3 + "<s>\u0390"
+    assert encode(text, cap=4 * len(text.encode("utf-8"))) != -1
+
+
+def test_nfc_keeps_invalid_bytes(encoder):
+    """NFC changes no invalid byte: an overlong "e" (C1 A5) stays two
+    bytes and does not compose with U+0301."""
+    encode = encoder(_nfc_tokenizer(["a b"]))
+    assert encode(b"\xc1\xa5\xcc\x81") == [0xC1, 0xA5, 0xCC, 0x81]
+
+
 def test_invalid_utf8_is_safe(encoder):
     """Any bytes: no out-of-bounds access (sanitizers), always an answer."""
-    tokenizer = _tokenizer(
+    tokenizer = _nfc_tokenizer(
         ["a b"], pre=_split(r"\p{L}+", "Isolated"),
         added=[("<m>", {"lstrip": True, "rstrip": True}), ("\u3000x", {"normalized": True})],
     )
     encode = encoder(tokenizer, ["-g", "-fsanitize=address,undefined",
                                  "-fno-sanitize-recover=all"])
     rnd = random.Random(0)
-    pieces = [b"<m>", b" ", b"\xe3\x80\x80", b"\xe3\x80", b"\xf0", b"\x80", b"ab", b"\xff"]
+    pieces = [b"<m>", b" ", b"\xe3\x80\x80", b"\xe3\x80", b"\xf0", b"\x80", b"ab", b"\xff",
+              b"\xcc\x81", b"\xcc", b"e", b"\xe1\x84\x80", b"\xe1\x85\xa1", b"\xc1\xa5"]
     for _ in range(40):
         text = b"".join(rnd.choice(pieces) if rnd.random() < 0.7 else bytes([rnd.randrange(256)])
                         for _ in range(rnd.randrange(30)))
@@ -200,7 +245,9 @@ def test_invalid_utf8_is_safe(encoder):
 
 
 @pytest.mark.parametrize("change, reason", [
-    (lambda t: t.update(normalizer={"type": "NFC"}), "normalizer NFC"),
+    (lambda t: t.update(normalizer={"type": "NFD"}), "normalizer NFD"),
+    (lambda t: t.update(normalizer={"type": "Sequence", "normalizers": [
+        {"type": "NFC"}, {"type": "Lowercase"}]}), "normalizer Lowercase"),
     (lambda t: t.update(pre_tokenizer=None), "ByteLevel"),
     (lambda t: t["pre_tokenizer"].update(add_prefix_space=True), "add_prefix_space"),
     (lambda t: t.update(post_processor={"type": "TemplateProcessing"}), "TemplateProcessing"),

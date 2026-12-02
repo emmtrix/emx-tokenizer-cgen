@@ -14,6 +14,8 @@ can change the report: regenerate it and check its diff.
 ```
 src/emx_tokenizer_cgen/        # the package
   generator.py                 # tokenizer.json -> C (generate, UnsupportedError)
+  nfc.py                       # NFC: Python reference and the C stage
+  nfc_data.py                  # Unicode 9.0 tables (unicode_nfc.py), as tokenizers
 tests/                         # pytest suite (feature tests compile with gcc)
 tests/data/models.py           # models checked, each pinned to a revision
 tests/data/corpus.py           # texts every model encodes
@@ -24,6 +26,7 @@ tools/fetch_tokenizers.py      # downloads them at the pinned revisions
 tools/record_oracle.py         # writes oracle_results.json (needs `tokenizers`)
 tools/support_status.py        # writes support_status.md (generates, compiles
                                # with gcc and runs every model)
+tools/unicode_nfc.py           # writes nfc_data.py from the UCD 9.0 files
 ```
 
 ## Checks
