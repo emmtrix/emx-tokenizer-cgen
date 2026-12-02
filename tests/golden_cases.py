@@ -154,4 +154,11 @@ CASES: dict[str, tuple[str, dict]] = {
                       {"type": "Prepend", "prepend": _SP}, _replace(" ", _SP)]},
                   added=[("<s>", {})], unk=True, fallback=True),
     ),
+    "metaspace": (
+        "Mistral-7B: Metaspace (prepend_scheme first, split false), byte fallback, fused unk",
+        _char_bpe("abc" + _SP, _MERGES + [f"{_SP} a"],
+                  pre={"type": "Metaspace", "replacement": _SP, "prepend_scheme": "first",
+                       "split": False},
+                  added=[("<s>", {})], unk=True, fuse=True, fallback=True),
+    ),
 }

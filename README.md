@@ -12,7 +12,7 @@ pipelines, the vocabulary and the model (BPE, WordPiece, Unigram).
 
 Status: encoding with BPE, byte-level (GPT-2 style) or over characters with
 byte fallback (Llama-2 style), the NFC, `Replace` and `Prepend` normalizers,
-`Split`, `Digits`, `Punctuation` and `ByteLevel` pre-tokenizers, added tokens and the
+`Split`, `Digits`, `Punctuation`, `ByteLevel` and `Metaspace` pre-tokenizers, added tokens and the
 special tokens of the `TemplateProcessing`, `RobertaProcessing` and
 `BertProcessing` post-processors.  [`tests/data/support_status.md`](tests/data/support_status.md)
 tracks, per model of a pinned set of popular Hugging Face models, whether
@@ -50,6 +50,7 @@ files, checked by `tests/test_golden.py`, rewritten by
 | BPE over characters with byte_fallback and a fused unknown token | [char_byte_fallback.json](tests/golden/char_byte_fallback.json) | [char_byte_fallback.c](tests/golden/char_byte_fallback.c) |
 | gemma: Replace ' ' by U+2581; the Split at ' ' never matches and is left out | [char_replace_split.json](tests/golden/char_replace_split.json) | [char_replace_split.c](tests/golden/char_replace_split.c) |
 | Phi-3: Prepend U+2581 to every segment, Replace ' ' by U+2581 | [char_prepend.json](tests/golden/char_prepend.json) | [char_prepend.c](tests/golden/char_prepend.c) |
+| Mistral-7B: Metaspace (prepend_scheme first, split false), byte fallback, fused unk | [metaspace.json](tests/golden/metaspace.json) | [metaspace.c](tests/golden/metaspace.c) |
 
 ## Development
 
