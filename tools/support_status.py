@@ -41,6 +41,7 @@ _SECTIONS = {
     "normalizer": "normalizers",
     "pre_tokenizer": "pretokenizers",
     "post_processor": "processors",
+    "decoder": "decoders",
 }
 
 
@@ -153,9 +154,11 @@ def main() -> None:
         status, reason = statuses[model]
         if reason:
             reasons[reason] += 1
-        rows.append((model, kind, sections, ok_pats, len(pats), status))
+        # The oracle's decode (without special tokens) gives the text back.
+        round_trip = sum(d == t for d, t in zip(entry["decoded"], texts, strict=True))
+        rows.append((model, kind, sections, ok_pats, len(pats), round_trip, status))
 
-    supported = sum(r[5] == "✅" for r in rows)
+    supported = sum(r[-1] == "✅" for r in rows)
     md = [
         "# Tokenizer support status",
         "",
@@ -166,7 +169,9 @@ def main() -> None:
         "[`oracle_results.json`](oracle_results.json), special tokens of the",
         "post-processor included.  *Regexes*: the patterns of the normalizer and",
         "the pre-tokenizer that emx-regex-cgen compiles (scan mode, syntax",
-        "`oniguruma`).",
+        "`oniguruma`).  *Round trip*: the texts the oracle's `decode` of the ids",
+        "(without special tokens) gives back unchanged; the decoder is not",
+        "generated yet.",
         "",
         "| Oracle | emx-regex-cgen | Texts | Supported | Models |",
         "|---|---|---:|---:|---:|",
@@ -175,15 +180,17 @@ def main() -> None:
         "",
         "## Models",
         "",
-        "| Model | Type | Normalizer | Pre-tokenizer | Post-processor | Regexes | |",
-        "|---|---|---|---|---|---:|---|",
+        "| Model | Type | Normalizer | Pre-tokenizer | Post-processor | Decoder | Regexes "
+        "| Round trip | |",
+        "|---|---|---|---|---|---|---:|---:|---|",
     ]
-    for model, kind, sections, ok_pats, n_pats, status in rows:
+    for model, kind, sections, ok_pats, n_pats, round_trip, status in rows:
         regex_cell = f"{ok_pats} of {n_pats}" if n_pats else "–"
         md.append(
             f"| {model} | {kind} | {_cell(sections['normalizer'])} "
             f"| {_cell(sections['pre_tokenizer'])} | {_cell(sections['post_processor'])} "
-            f"| {regex_cell} | {status} |"
+            f"| {_cell(sections['decoder'])} | {regex_cell} | {round_trip} of {len(texts)} "
+            f"| {status} |"
         )
     md += ["", f"## Not supported ({len(rows) - supported})", ""]
     if reasons:
