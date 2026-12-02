@@ -15,7 +15,7 @@ static size_t tok_u8len(unsigned char c)
 
 /* The code point at s[i], or 0xFFFFFFFF for invalid / truncated UTF-8
  * (also an overlong form, a surrogate or beyond U+10FFFF). */
-static uint32_t tok_decode(const unsigned char *s, size_t n, size_t i, size_t *len)
+static uint32_t tok_cp(const unsigned char *s, size_t n, size_t i, size_t *len)
 {
     size_t k, l = tok_u8len(s[i]);
     uint32_t cp;
@@ -49,7 +49,7 @@ static bool tok_is_ws(uint32_t c)
 static size_t tok_ws_end(const unsigned char *s, size_t n, size_t i)
 {
     size_t l;
-    while (i < n && tok_is_ws(tok_decode(s, n, i, &l)))
+    while (i < n && tok_is_ws(tok_cp(s, n, i, &l)))
         i += l;
     return i;
 }
@@ -61,7 +61,7 @@ static size_t tok_ws_start(const unsigned char *s, size_t i)
         size_t j = i - 1, l;
         while (j > 0 && i - j < 4 && (s[j] & 0xC0) == 0x80)
             j--;
-        if (!tok_is_ws(tok_decode(s, i, j, &l)) || j + l != i)
+        if (!tok_is_ws(tok_cp(s, i, j, &l)) || j + l != i)
             break;
         i = j;
     }
@@ -92,6 +92,57 @@ static size_t tok_added_at(const struct tok_added *g, const unsigned char *s, si
             return t;
     }
     return TOK_NONE;
+}
+
+/* Write U+FFFD at t[w]: the new w, or TOK_NONE when cap is too small. */
+static size_t tok_fffd(unsigned char *t, size_t w, size_t cap)
+{
+    if (cap - w < 3)
+        return TOK_NONE;
+    t[w] = 0xEF;
+    t[w + 1] = 0xBF;
+    t[w + 2] = 0xBD;
+    return w + 3;
+}
+
+/* The UTF-8 sequence being written: it starts at t[st] and needs 'need'
+ * more continuation bytes, the next one in [lo, hi]. */
+struct tok_seq {
+    size_t st, need;
+    unsigned char lo, hi;
+};
+
+/* Append byte c to t[0, w) like String::from_utf8_lossy over the whole
+ * output: a sequence cut short or a byte that starts none becomes U+FFFD
+ * (one per maximal subpart).  The new w, or TOK_NONE when cap is too small.
+ * Byte after byte by nature (a state machine), so this step is serial. */
+static size_t tok_lossy(struct tok_seq *q, unsigned char *t, size_t w, size_t cap,
+                      unsigned char c)
+{
+    if (q->need != 0 && c >= q->lo && c <= q->hi) {
+        q->need--;
+        q->lo = 0x80;
+        q->hi = 0xBF;
+    } else {
+        if (q->need != 0) {
+            q->need = 0;
+            w = tok_fffd(t, q->st, cap);
+            if (w == TOK_NONE)
+                return w;
+        }
+        q->st = w;
+        if (c >= 0xC2 && c <= 0xF4) {
+            q->need = c >= 0xF0 ? 3u : c >= 0xE0 ? 2u : 1u;
+            q->lo = c == 0xE0 ? 0xA0 : c == 0xF0 ? 0x90 : 0x80;
+            q->hi = c == 0xED ? 0x9F : c == 0xF4 ? 0x8F : 0xBF;
+        } else if (c >= 0x80) {
+            return tok_fffd(t, w, cap);
+        }
+    }
+    if (w == cap)
+        return TOK_NONE;
+    t[w] = c;
+    return w + 1;
 }
 
 /* code point classes:
@@ -870,4 +921,93 @@ size_t tok_encode(const char *text, size_t len, uint32_t *ids, size_t cap)
     for (i = 0; i < 1; i++)
         ids[n + i] = tok_special[1 + i];
     return n + 1;
+}
+
+/* The piece of id i: tok_dblob[tok_doff[i], tok_doff[i + 1]). */
+static const uint8_t tok_dblob[268] = {
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+    20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39,
+    40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59,
+    60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79,
+    80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99,
+    100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119,
+    120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139,
+    140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159,
+    160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179,
+    180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194, 195, 196, 197, 198, 199,
+    200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219,
+    220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 235, 236, 237, 238, 239,
+    240, 241, 242, 243, 244, 245, 246, 247, 248, 249, 250, 251, 252, 253, 254, 255, 97, 98, 97, 98,
+    99, 60, 115, 62, 60, 47, 115, 62
+};
+
+static const uint32_t tok_doff[261] = {
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
+    12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
+    24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35,
+    36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
+    48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59,
+    60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71,
+    72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83,
+    84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95,
+    96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107,
+    108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119,
+    120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131,
+    132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143,
+    144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155,
+    156, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167,
+    168, 169, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179,
+    180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 190, 191,
+    192, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202, 203,
+    204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215,
+    216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 227,
+    228, 229, 230, 231, 232, 233, 234, 235, 236, 237, 238, 239,
+    240, 241, 242, 243, 244, 245, 246, 247, 248, 249, 250, 251,
+    252, 253, 254, 255, 256, 258, 261, 264, 268
+};
+
+/* 1: special, 2: a <0xHH> token (the piece is its byte), 4: no token. */
+static const uint8_t tok_dflag[260] = {
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1
+};
+
+
+/* Decode ids[0, n) to UTF-8 text like tokenizers' decode, without the
+ * special added tokens if skip_special.  Returns the length of the text,
+ * or (size_t)-1 when cap is too small; cap >= 12 * n always suffices.
+ * Writing the text is serial (each id's piece starts where the last ended). */
+size_t tok_decode(const uint32_t *ids, size_t n, bool skip_special, char *text, size_t cap)
+{
+    unsigned char *t = (unsigned char *)text;
+    size_t i, k, w = 0;
+    struct tok_seq q = {0, 0, 0x80, 0xBF};
+    for (i = 0; i < n; i++) {
+        uint32_t id = ids[i];
+        uint8_t f;
+        if (id >= 260)
+            continue;
+        f = tok_dflag[id];
+        if (f & 4 || (skip_special && f & 1))
+            continue;
+        for (k = tok_doff[id]; k < tok_doff[id + 1]; k++) {
+            w = tok_lossy(&q, t, w, cap, tok_dblob[k]);
+            if (w == TOK_NONE)
+                return w;
+        }
+    }
+    if (q.need != 0) /* the text ends in a sequence cut short */
+        w = tok_fffd(t, q.st, cap);
+    return w;
 }

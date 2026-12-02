@@ -5,11 +5,11 @@
 A model is supported when the generated tokenizer encodes every text of
 [`corpus.py`](corpus.py) to the token ids that the oracle recorded in
 [`oracle_results.json`](oracle_results.json), special tokens of the
-post-processor included.  *Regexes*: the patterns of the normalizer and
-the pre-tokenizer that emx-regex-cgen compiles (scan mode, syntax
-`oniguruma`).  *Round trip*: the texts the oracle's `decode` of the ids
-(without special tokens) gives back unchanged; the decoder is not
-generated yet.
+post-processor included, and decodes the ids to the oracle's texts,
+without and with the special tokens.  *Regexes*: the patterns of the
+normalizer and the pre-tokenizer that emx-regex-cgen compiles (scan
+mode, syntax `oniguruma`).  *Round trip*: the texts the oracle's
+`decode` of the ids (without special tokens) gives back unchanged.
 
 | Oracle | emx-regex-cgen | Texts | Supported | Models |
 |---|---|---:|---:|---:|

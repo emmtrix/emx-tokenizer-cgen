@@ -46,7 +46,7 @@ def c_nfc(tmp_path):
     src = "\n".join([
         "#include <stddef.h>", "#include <stdint.h>", "#include <stdbool.h>",
         "#include <stdio.h>",
-        generator._runtime("t", False, False, True),
+        generator._runtime("t", False, False, True, generator._Decoder()),
         nfc.c_tables("t"),
         "static size_t put(const unsigned char *s, size_t n, uint32_t *ids, size_t cap,"
         " size_t out)\n{ (void)ids; (void)cap; fwrite(s, 1, n, stdout); return out; }",

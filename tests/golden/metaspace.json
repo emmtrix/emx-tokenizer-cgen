@@ -21,7 +21,30 @@
   "split": false
  },
  "post_processor": null,
- "decoder": null,
+ "decoder": {
+  "type": "Sequence",
+  "decoders": [
+   {
+    "type": "Replace",
+    "pattern": {
+     "String": "▁"
+    },
+    "content": " "
+   },
+   {
+    "type": "ByteFallback"
+   },
+   {
+    "type": "Fuse"
+   },
+   {
+    "type": "Strip",
+    "content": " ",
+    "start": 1,
+    "stop": 0
+   }
+  ]
+ },
  "model": {
   "type": "BPE",
   "dropout": null,

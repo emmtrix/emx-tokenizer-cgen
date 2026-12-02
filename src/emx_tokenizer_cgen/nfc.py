@@ -208,7 +208,7 @@ static size_t {p}_{name}(const unsigned char *s, size_t n, uint32_t *ids, size_t
     /* Decompose (Hangul algorithmically); an invalid byte (also of an
      * overlong form or beyond U+10FFFF) passes through as it is. */
     for (i = 0; i < n; i += l) {{
-        uint32_t u = {p}_decode(s, n, i, &l), k;
+        uint32_t u = {p}_cp(s, n, i, &l), k;
         if (u == 0xFFFFFFFFu || u > 0x10FFFFu || u < (l == 2 ? 0x80u : l == 3 ? 0x800u
                                                        : l == 4 ? 0x10000u : 0u)) {{
             u = 0x80000000u | s[i];

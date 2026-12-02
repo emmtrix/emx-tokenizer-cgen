@@ -14,10 +14,11 @@ Status: encoding with BPE, byte-level (GPT-2 style) or over characters with
 byte fallback (Llama-2 style), the NFC, `Replace` and `Prepend` normalizers,
 `Split`, `Digits`, `Punctuation`, `ByteLevel` and `Metaspace` pre-tokenizers, added tokens and the
 special tokens of the `TemplateProcessing`, `RobertaProcessing` and
-`BertProcessing` post-processors.  [`tests/data/support_status.md`](tests/data/support_status.md)
+`BertProcessing` post-processors; decoding with the `ByteLevel` decoder, the
+SentencePiece chain (`Replace`, `ByteFallback`, `Fuse`, `Strip`) or none.  [`tests/data/support_status.md`](tests/data/support_status.md)
 tracks, per model of a pinned set of popular Hugging Face models, whether
 the generated tokenizer encodes a text corpus to the same token ids as
-`tokenizers`, and which pipeline components each model needs.
+`tokenizers` and decodes them to the same texts, and which pipeline components each model needs.
 
 ```python
 import json
@@ -26,6 +27,7 @@ from emx_tokenizer_cgen import generate
 with open("tokenizer.json", encoding="utf-8") as f:
     c_source = generate(json.load(f), prefix="tok")
 # size_t tok_encode(const char *text, size_t len, uint32_t *ids, size_t cap);
+# size_t tok_decode(const uint32_t *ids, size_t n, bool skip_special, char *text, size_t cap);
 ```
 
 ## Examples
@@ -33,11 +35,11 @@ with open("tokenizer.json", encoding="utf-8") as f:
 The generated code for one small `tokenizer.json` per feature (golden
 files, checked by `tests/test_golden.py`, rewritten by
 `tools/update_golden.py`); each also encodes a few texts to the ids of
-`tokenizers` (`tests/golden/<name>.ids.json`):
+`tokenizers` and decodes them to its texts (`tests/golden/<name>.oracle.json`):
 
 | Feature | tokenizer.json | Generated C |
 |---|---|---|
-| Byte-level BPE with the GPT-2 regex of ByteLevel (use_regex) | [byte_level_bpe.json](tests/golden/byte_level_bpe.json) | [byte_level_bpe.c](tests/golden/byte_level_bpe.c) |
+| Byte-level BPE with the GPT-2 regex of ByteLevel (use_regex); decoder ByteLevel | [byte_level_bpe.json](tests/golden/byte_level_bpe.json) | [byte_level_bpe.c](tests/golden/byte_level_bpe.c) |
 | ignore_merges: a word in the vocabulary is one token | [ignore_merges.json](tests/golden/ignore_merges.json) | [ignore_merges.c](tests/golden/ignore_merges.c) |
 | Split before ByteLevel (regex, Isolated) | [split.json](tests/golden/split.json) | [split.c](tests/golden/split.c) |
 | Digits (individual_digits) before ByteLevel | [digits.json](tests/golden/digits.json) | [digits.c](tests/golden/digits.c) |
@@ -46,11 +48,11 @@ files, checked by `tests/test_golden.py`, rewritten by
 | Added tokens: special (not normalized, lstrip / rstrip) and normalized | [added_tokens.json](tests/golden/added_tokens.json) | [added_tokens.c](tests/golden/added_tokens.c) |
 | The NFC normalizer (Unicode 9.0 tables) | [nfc.json](tests/golden/nfc.json) | [nfc.c](tests/golden/nfc.c) |
 | TemplateProcessing: `<s> $A </s>` | [template_processing.json](tests/golden/template_processing.json) | [template_processing.c](tests/golden/template_processing.c) |
-| BPE over characters: a character without a token is dropped | [char_bpe.json](tests/golden/char_bpe.json) | [char_bpe.c](tests/golden/char_bpe.c) |
-| BPE over characters with byte_fallback and a fused unknown token | [char_byte_fallback.json](tests/golden/char_byte_fallback.json) | [char_byte_fallback.c](tests/golden/char_byte_fallback.c) |
-| gemma: Replace ' ' by U+2581; the Split at ' ' never matches and is left out | [char_replace_split.json](tests/golden/char_replace_split.json) | [char_replace_split.c](tests/golden/char_replace_split.c) |
-| Phi-3: Prepend U+2581 to every segment, Replace ' ' by U+2581 | [char_prepend.json](tests/golden/char_prepend.json) | [char_prepend.c](tests/golden/char_prepend.c) |
-| Mistral-7B: Metaspace (prepend_scheme first, split false), byte fallback, fused unk | [metaspace.json](tests/golden/metaspace.json) | [metaspace.c](tests/golden/metaspace.c) |
+| BPE over characters: a character without a token is dropped; no decoder: the tokens joined by ' ' | [char_bpe.json](tests/golden/char_bpe.json) | [char_bpe.c](tests/golden/char_bpe.c) |
+| BPE over characters with byte_fallback and a fused unknown token; decoders ByteFallback, Fuse | [char_byte_fallback.json](tests/golden/char_byte_fallback.json) | [char_byte_fallback.c](tests/golden/char_byte_fallback.c) |
+| gemma: Replace ' ' by U+2581; the Split at ' ' never matches and is left out; decoders Replace, ByteFallback, Fuse | [char_replace_split.json](tests/golden/char_replace_split.json) | [char_replace_split.c](tests/golden/char_replace_split.c) |
+| Phi-3: Prepend U+2581 to every segment, Replace ' ' by U+2581; decoders Replace, ByteFallback, Fuse, Strip | [char_prepend.json](tests/golden/char_prepend.json) | [char_prepend.c](tests/golden/char_prepend.c) |
+| Mistral-7B: Metaspace (prepend_scheme first, split false), byte fallback, fused unk; decoders Replace, ByteFallback, Fuse, Strip | [metaspace.json](tests/golden/metaspace.json) | [metaspace.c](tests/golden/metaspace.c) |
 
 ## Development
 

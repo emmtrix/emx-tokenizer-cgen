@@ -1,6 +1,6 @@
 """The golden files: one small tokenizer.json per feature and the C code
 generated from it, in ``tests/golden/``, with the ids ``tokenizers`` encodes
-:data:`TEXTS` to.  Shared by ``test_golden.py`` and
+:data:`TEXTS` to and the texts it decodes them to.  Shared by ``test_golden.py`` and
 ``tools/update_golden.py`` (free of pytest so the updater runs without it)."""
 
 from __future__ import annotations
@@ -13,18 +13,19 @@ _SP = "▁"
 
 def _byte_bpe(merges, *, pre=None, normalizer=None, added=(), post=None,
               ignore_merges=False):
-    """Byte-level BPE: byte b has id b, then the merges' tokens, then the
-    *added* tokens (content, overrides)."""
+    """Byte-level BPE with the ByteLevel decoder: byte b has id b, then the
+    merges' tokens, then the *added* tokens (content, overrides)."""
     vocab = {_B2U[b]: b for b in range(256)}
     for m in merges:
         a, b = m.split(" ")
         vocab.setdefault(a + b, len(vocab))
     return _tokenizer(vocab, merges, pre=pre or _byte_level(True), normalizer=normalizer,
-                      added=added, post=post, ignore_merges=ignore_merges)
+                      added=added, post=post, ignore_merges=ignore_merges,
+                      decoder=_byte_level(True))
 
 
 def _char_bpe(chars, merges, *, pre=None, normalizer=None, added=(), post=None,
-              unk=False, fuse=False, fallback=False):
+              unk=False, fuse=False, fallback=False, decoder=None):
     """BPE over characters: <unk> (id 0) if *unk*, the <0xXX> tokens if
     *fallback*, the characters, the merges' tokens, the *added* tokens."""
     vocab = {"<unk>": 0} if unk else {}
@@ -37,13 +38,13 @@ def _char_bpe(chars, merges, *, pre=None, normalizer=None, added=(), post=None,
         a, b = m.split(" ")
         vocab.setdefault(a + b, len(vocab))
     tokenizer = _tokenizer(vocab, merges, pre=pre, normalizer=normalizer, added=added,
-                           post=post)
+                           post=post, decoder=decoder)
     tokenizer["model"].update(unk_token="<unk>" if unk else None, fuse_unk=fuse,
                               byte_fallback=fallback)
     return tokenizer
 
 
-def _tokenizer(vocab, merges, *, pre, normalizer, added, post, ignore_merges=False):
+def _tokenizer(vocab, merges, *, pre, normalizer, added, post, decoder, ignore_merges=False):
     added_tokens = []
     for i, (content, overrides) in enumerate(added):
         token = {"id": len(vocab) + i, "content": content, "single_word": False,
@@ -53,7 +54,7 @@ def _tokenizer(vocab, merges, *, pre, normalizer, added, post, ignore_merges=Fal
     return {
         "version": "1.0", "truncation": None, "padding": None,
         "added_tokens": added_tokens, "normalizer": normalizer, "pre_tokenizer": pre,
-        "post_processor": post, "decoder": None,
+        "post_processor": post, "decoder": decoder,
         "model": {"type": "BPE", "dropout": None, "unk_token": None,
                   "continuing_subword_prefix": None, "end_of_word_suffix": None,
                   "fuse_unk": False, "byte_fallback": False, "ignore_merges": ignore_merges,
@@ -78,17 +79,26 @@ def _replace(src, dst):
     return {"type": "Replace", "pattern": {"String": src}, "content": dst}
 
 
+def _decoders(*decoders):
+    return {"type": "Sequence", "decoders": list(decoders)}
+
+
+# The decoders of gemma and (with the Strip) of Phi-3 and Mistral-7B.
+_SP_DECODERS = [_replace(_SP, " "), {"type": "ByteFallback"}, {"type": "Fuse"}]
+_STRIP = {"type": "Strip", "content": " ", "start": 1, "stop": 0}
+
+
 _MERGES = ["a b", "ab c"]
 
 # Every golden is run on these texts; tools/update_golden.py records the ids
-# of tokenizers in tests/golden/<name>.ids.json.
+# of tokenizers and their decoded texts in tests/golden/<name>.oracle.json.
 TEXTS = ["ab c abc", "123 4567, x.y", "e\u0301 \u00e9 \u00b2", "<s>ab  <m> xyz</s>", "",
          " a  b", "q\u00e9\U0001f600"]
 
 # name: (what it shows, the tokenizer.json)
 CASES: dict[str, tuple[str, dict]] = {
     "byte_level_bpe": (
-        "Byte-level BPE with the GPT-2 regex of ByteLevel (use_regex)",
+        "Byte-level BPE with the GPT-2 regex of ByteLevel (use_regex); decoder ByteLevel",
         _byte_bpe(_MERGES),
     ),
     "ignore_merges": (
@@ -134,31 +144,39 @@ CASES: dict[str, tuple[str, dict]] = {
                                "</s>": {"id": "</s>", "ids": [259], "tokens": ["</s>"]}}}),
     ),
     "char_bpe": (
-        "BPE over characters: a character without a token is dropped",
+        "BPE over characters: a character without a token is dropped; no decoder: the"
+        " tokens joined by ' '",
         _char_bpe("abc", _MERGES),
     ),
     "char_byte_fallback": (
-        "BPE over characters with byte_fallback and a fused unknown token",
-        _char_bpe("abc", _MERGES, unk=True, fuse=True, fallback=True),
+        "BPE over characters with byte_fallback and a fused unknown token; decoders"
+        " ByteFallback, Fuse",
+        _char_bpe("abc", _MERGES, unk=True, fuse=True, fallback=True,
+                  decoder=_decoders({"type": "ByteFallback"}, {"type": "Fuse"})),
     ),
     "char_replace_split": (
-        "gemma: Replace ' ' by U+2581; the Split at ' ' never matches and is left out",
+        "gemma: Replace ' ' by U+2581; the Split at ' ' never matches and is left out;"
+        " decoders Replace, ByteFallback, Fuse",
         _char_bpe("abc" + _SP, _MERGES + [f"{_SP} a"], normalizer=_replace(" ", _SP),
                   pre=_split(" ", "MergedWithPrevious", kind="String"),
-                  unk=True, fallback=True),
+                  unk=True, fallback=True, decoder=_decoders(*_SP_DECODERS)),
     ),
     "char_prepend": (
-        "Phi-3: Prepend U+2581 to every segment, Replace ' ' by U+2581",
+        "Phi-3: Prepend U+2581 to every segment, Replace ' ' by U+2581; decoders Replace,"
+        " ByteFallback, Fuse, Strip",
         _char_bpe("abc" + _SP, _MERGES + [f"{_SP} a"],
                   normalizer={"type": "Sequence", "normalizers": [
                       {"type": "Prepend", "prepend": _SP}, _replace(" ", _SP)]},
-                  added=[("<s>", {})], unk=True, fallback=True),
+                  added=[("<s>", {})], unk=True, fallback=True,
+                  decoder=_decoders(*_SP_DECODERS, _STRIP)),
     ),
     "metaspace": (
-        "Mistral-7B: Metaspace (prepend_scheme first, split false), byte fallback, fused unk",
+        "Mistral-7B: Metaspace (prepend_scheme first, split false), byte fallback, fused unk;"
+        " decoders Replace, ByteFallback, Fuse, Strip",
         _char_bpe("abc" + _SP, _MERGES + [f"{_SP} a"],
                   pre={"type": "Metaspace", "replacement": _SP, "prepend_scheme": "first",
                        "split": False},
-                  added=[("<s>", {})], unk=True, fuse=True, fallback=True),
+                  added=[("<s>", {})], unk=True, fuse=True, fallback=True,
+                  decoder=_decoders(*_SP_DECODERS, _STRIP)),
     ),
 }
