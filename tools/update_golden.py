@@ -26,6 +26,9 @@ GOLDEN = ROOT / "tests" / "golden"
 
 def main() -> None:
     GOLDEN.mkdir(exist_ok=True)
+    for path in GOLDEN.iterdir():  # files of removed cases
+        if path.name.split(".")[0] not in CASES:
+            path.unlink()
     for name, (_, tokenizer) in CASES.items():
         (GOLDEN / f"{name}.json").write_text(
             json.dumps(tokenizer, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")

@@ -46,7 +46,8 @@ python tools/fetch_tokenizers.py && python tools/support_status.py
 ```
 
 A change of the generated code shows in the golden files: run
-`python tools/update_golden.py` and check the diff of `tests/golden/*.c`.
+`python tools/update_golden.py` and check the diff of `tests/golden/*.c`
+(CI regenerates them as well, see rule 3 of the test-first support status).
 A new feature gets a golden case in `tests/golden_cases.py`.
 
 ## Conventions
@@ -151,11 +152,13 @@ pipeline components it uses, and why it is not supported yet.
    Regression tests for *features* do belong in pytest: a new component
    (a normalizer, a pre-tokenizer, a model type) or a bug fix gets focused
    tests of its semantics, with small inputs built in the test.
-3. **CI keeps the report current.**  The `test` job downloads the
-   `tokenizer.json` files (cached by `models.py`) and regenerates the
-   report.  In a pull request it commits it to the PR branch ("Regenerate
-   support status"): pull before pushing again.  On `main` the job fails
-   when regenerating changes any file.  An unsupported model never fails CI.
+3. **CI keeps the report and the goldens current.**  The `test` job
+   regenerates `tests/golden/` (before pytest) and, with the
+   `tokenizer.json` files downloaded (cached by `models.py`), the report.
+   In a pull request it commits both to the PR branch ("Regenerate goldens
+   and support status"): pull before pushing again.  On `main` the job
+   fails when regenerating changes any file.  An unsupported model never
+   fails CI.
 4. **Every change regenerates the report and you must check it.**  After
    any change to `src/` or the emx-regex-cgen version, run
    `python tools/support_status.py` and read
