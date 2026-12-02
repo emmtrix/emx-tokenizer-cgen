@@ -5,40 +5,68 @@
    4
   ],
   "decoded": "abc abc",
-  "decoded_special": "abc abc"
+  "decoded_special": "abc abc",
+  "stream": [
+   "abc",
+   " abc"
+  ],
+  "stream_special": [
+   "abc",
+   " abc"
+  ]
  },
  "123 4567, x.y": {
   "ids": [],
   "decoded": "",
-  "decoded_special": ""
+  "decoded_special": "",
+  "stream": [],
+  "stream_special": []
  },
  "é é ²": {
   "ids": [],
   "decoded": "",
-  "decoded_special": ""
+  "decoded_special": "",
+  "stream": [],
+  "stream_special": []
  },
  "<s>ab  <m> xyz</s>": {
   "ids": [
    3
   ],
   "decoded": "ab",
-  "decoded_special": "ab"
+  "decoded_special": "ab",
+  "stream": [
+   "ab"
+  ],
+  "stream_special": [
+   "ab"
+  ]
  },
  "": {
   "ids": [],
   "decoded": "",
-  "decoded_special": ""
+  "decoded_special": "",
+  "stream": [],
+  "stream_special": []
  },
  " a  b": {
   "ids": [
    3
   ],
   "decoded": "ab",
-  "decoded_special": "ab"
+  "decoded_special": "ab",
+  "stream": [
+   "ab"
+  ],
+  "stream_special": [
+   "ab"
+  ]
  },
  "qé😀": {
   "ids": [],
   "decoded": "",
-  "decoded_special": ""
+  "decoded_special": "",
+  "stream": [],
+  "stream_special": []
  }
 }

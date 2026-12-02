@@ -9,7 +9,23 @@
    262
   ],
   "decoded": "ab c abc",
-  "decoded_special": "ab c abc"
+  "decoded_special": "ab c abc",
+  "stream": [
+   null,
+   "ab",
+   " ",
+   "c",
+   " ",
+   "abc"
+  ],
+  "stream_special": [
+   null,
+   "ab",
+   " ",
+   "c",
+   " ",
+   "abc"
+  ]
  },
  "123 4567, x.y": {
   "ids": [
@@ -29,7 +45,39 @@
    122
   ],
   "decoded": "123 4567, x.y",
-  "decoded_special": "123 4567, x.y"
+  "decoded_special": "123 4567, x.y",
+  "stream": [
+   null,
+   "1",
+   "2",
+   "3",
+   " ",
+   "4",
+   "5",
+   "6",
+   "7",
+   ",",
+   " ",
+   "x",
+   ".",
+   "y"
+  ],
+  "stream_special": [
+   null,
+   "1",
+   "2",
+   "3",
+   " ",
+   "4",
+   "5",
+   "6",
+   "7",
+   ",",
+   " ",
+   "x",
+   ".",
+   "y"
+  ]
  },
  "é é ²": {
   "ids": [
@@ -45,7 +93,31 @@
    179
   ],
   "decoded": "é é ²",
-  "decoded_special": "é é ²"
+  "decoded_special": "é é ²",
+  "stream": [
+   null,
+   "e",
+   null,
+   "́",
+   " ",
+   null,
+   "é",
+   " ",
+   null,
+   "²"
+  ],
+  "stream_special": [
+   null,
+   "e",
+   null,
+   "́",
+   " ",
+   null,
+   "é",
+   " ",
+   null,
+   "²"
+  ]
  },
  "<s>ab  <m> xyz</s>": {
   "ids": [
@@ -66,12 +138,48 @@
    63
   ],
   "decoded": "ab  <m> xyz</s>",
-  "decoded_special": "<s>ab  <m> xyz</s>"
+  "decoded_special": "<s>ab  <m> xyz</s>",
+  "stream": [
+   null,
+   "ab",
+   " ",
+   " ",
+   "<",
+   "m",
+   ">",
+   " ",
+   "x",
+   "y",
+   "z",
+   "<",
+   "/",
+   "s",
+   ">"
+  ],
+  "stream_special": [
+   "<s>",
+   "ab",
+   " ",
+   " ",
+   "<",
+   "m",
+   ">",
+   " ",
+   "x",
+   "y",
+   "z",
+   "<",
+   "/",
+   "s",
+   ">"
+  ]
  },
  "": {
   "ids": [],
   "decoded": "",
-  "decoded_special": ""
+  "decoded_special": "",
+  "stream": [],
+  "stream_special": []
  },
  " a  b": {
   "ids": [
@@ -81,7 +189,19 @@
    258
   ],
   "decoded": "a  b",
-  "decoded_special": "a  b"
+  "decoded_special": "a  b",
+  "stream": [
+   "a",
+   " ",
+   " ",
+   "b"
+  ],
+  "stream_special": [
+   "a",
+   " ",
+   " ",
+   "b"
+  ]
  },
  "qé😀": {
   "ids": [
@@ -95,6 +215,26 @@
    129
   ],
   "decoded": "qé😀",
-  "decoded_special": "qé😀"
+  "decoded_special": "qé😀",
+  "stream": [
+   null,
+   "q",
+   null,
+   "é",
+   null,
+   null,
+   null,
+   "😀"
+  ],
+  "stream_special": [
+   null,
+   "q",
+   null,
+   "é",
+   null,
+   null,
+   null,
+   "😀"
+  ]
  }
 }

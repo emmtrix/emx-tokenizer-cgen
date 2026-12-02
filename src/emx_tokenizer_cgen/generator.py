@@ -1186,18 +1186,82 @@ size_t {p}_decode(const uint32_t *ids, size_t n, bool skip_special, char *text, 
 {chr(10).join(body)}
 }}
 """)
+    # The placeholders before the prefix, which may contain them.
+    out.append(_STREAM.replace("NTOK", str(n)).replace("MOST", str(2 * most))
+               .replace("F_NONE", str(_D_NONE)).replace("F_SPECIAL", str(_D_SPECIAL))
+               .replace("P_NONE", none).replace("P_", f"{p}_"))
     return "\n".join(out)
+
+
+# tokenizers' DecodeStream::step: the window ids[0, n) is decoded, and so is
+# its context ids[0, pi) (the ids of the last text); the text beyond the
+# context's is new once it is longer and does not end in U+FFFD.  Then the
+# window keeps only the ids since the context.  Ids decode drops (without a
+# token, special when skipped) do not enter the window as they change
+# neither text; the step still checks the window (after an InvalidPrefix it
+# fails again, as in tokenizers).
+_STREAM = r"""
+/* Streaming decoding (tokenizers' DecodeStream), one id at a time as a
+ * model emits them.  The caller owns the state and its id buffer, e.g.
+ *     uint32_t buf[64];
+ *     struct P_stream st = {buf, 64, 0, 0, true};   (skip_special: true)
+ * The window holds the ids since the last text but one; it grows while
+ * the text so far ends in U+FFFD or is empty. */
+struct P_stream {
+    uint32_t *ids;
+    size_t cap, n, pi; /* the window ids[0, n), its context ids[0, pi) */
+    bool skip_special;
+};
+
+/* Add id to the stream st.  Returns the length of the new text written to
+ * text, 0 if there is none yet; (size_t)-1 when st->cap or cap is too small
+ * (the id is not added: retry with more room); (size_t)-2 when the text
+ * would change what was returned before (DecodeStream's InvalidPrefix; the
+ * id stays added).  cap >= MOST * (st->n + 1) always suffices. */
+size_t P_decode_step(struct P_stream *st, uint32_t id, char *text, size_t cap)
+{
+    unsigned char *t = (unsigned char *)text;
+    size_t a, b, i;
+    bool keep = id < NTOK && !(P_dflag[id] & F_NONE)
+                && !(st->skip_special && P_dflag[id] & F_SPECIAL);
+    if (keep && st->n == st->cap)
+        return P_NONE;
+    if (keep)
+        st->ids[st->n++] = id;
+    a = P_decode(st->ids, st->pi, st->skip_special, text, cap);
+    b = a == P_NONE ? a : P_decode(st->ids, st->n, st->skip_special, text + a, cap - a);
+    if (b == P_NONE) {
+        st->n -= keep;
+        return P_NONE;
+    }
+    if (b <= a /* no new text, or it ends in U+FFFD: wait */
+        || (b >= 3 && t[a + b - 3] == 0xEF && t[a + b - 2] == 0xBF && t[a + b - 1] == 0xBD))
+        return 0;
+    for (i = 0; i < a; i++)
+        if (t[i] != t[a + i])
+            return P_NONE - 1;
+    for (i = 0; i < b - a; i++)
+        t[i] = t[2 * a + i];
+    for (i = st->pi; i < st->n; i++)
+        st->ids[i - st->pi] = st->ids[i];
+    st->n -= st->pi;
+    st->pi = st->n;
+    return b - a;
+}
+"""
 
 
 _MAIN = r"""
 #include <stdio.h>
 
 /* Test driver: encode stdin, print the ids; then decode them without and
- * with the special tokens, print each text's length and the text. */
+ * with the special tokens, print each text's length and the text; then the
+ * same per id with the streaming decoder (length 0: no text yet, -2:
+ * InvalidPrefix). */
 int main(void)
 {
     static char text[1 << 20], dec[1 << 23];
-    static uint32_t ids[1 << 20];
+    static uint32_t ids[1 << 20], win[1 << 20];
     size_t len = fread(text, 1, sizeof text, stdin), n, i, m;
     int skip;
     n = P_encode(text, len, ids, sizeof ids / sizeof ids[0]);
@@ -1212,6 +1276,24 @@ int main(void)
             return 1;
         printf("%lu\n", (unsigned long)m);
         fwrite(dec, 1, m, stdout);
+    }
+    for (skip = 1; skip >= 0; skip--) {
+        struct P_stream st;
+        st.ids = win;
+        st.cap = sizeof win / sizeof win[0];
+        st.n = st.pi = 0;
+        st.skip_special = skip;
+        for (i = 0; i < n; i++) {
+            m = P_decode_step(&st, ids[i], dec, sizeof dec);
+            if (m == (size_t)-1)
+                return 1;
+            if (m == (size_t)-2) {
+                printf("-2\n");
+                continue;
+            }
+            printf("%lu\n", (unsigned long)m);
+            fwrite(dec, 1, m, stdout);
+        }
     }
     return 0;
 }

@@ -766,3 +766,52 @@ size_t tok_decode(const uint32_t *ids, size_t n, bool skip_special, char *text, 
     }
     return w;
 }
+
+
+/* Streaming decoding (tokenizers' DecodeStream), one id at a time as a
+ * model emits them.  The caller owns the state and its id buffer, e.g.
+ *     uint32_t buf[64];
+ *     struct tok_stream st = {buf, 64, 0, 0, true};   (skip_special: true)
+ * The window holds the ids since the last text but one; it grows while
+ * the text so far ends in U+FFFD or is empty. */
+struct tok_stream {
+    uint32_t *ids;
+    size_t cap, n, pi; /* the window ids[0, n), its context ids[0, pi) */
+    bool skip_special;
+};
+
+/* Add id to the stream st.  Returns the length of the new text written to
+ * text, 0 if there is none yet; (size_t)-1 when st->cap or cap is too small
+ * (the id is not added: retry with more room); (size_t)-2 when the text
+ * would change what was returned before (DecodeStream's InvalidPrefix; the
+ * id stays added).  cap >= 8 * (st->n + 1) always suffices. */
+size_t tok_decode_step(struct tok_stream *st, uint32_t id, char *text, size_t cap)
+{
+    unsigned char *t = (unsigned char *)text;
+    size_t a, b, i;
+    bool keep = id < 5 && !(tok_dflag[id] & 4)
+                && !(st->skip_special && tok_dflag[id] & 1);
+    if (keep && st->n == st->cap)
+        return TOK_NONE;
+    if (keep)
+        st->ids[st->n++] = id;
+    a = tok_decode(st->ids, st->pi, st->skip_special, text, cap);
+    b = a == TOK_NONE ? a : tok_decode(st->ids, st->n, st->skip_special, text + a, cap - a);
+    if (b == TOK_NONE) {
+        st->n -= keep;
+        return TOK_NONE;
+    }
+    if (b <= a /* no new text, or it ends in U+FFFD: wait */
+        || (b >= 3 && t[a + b - 3] == 0xEF && t[a + b - 2] == 0xBF && t[a + b - 1] == 0xBD))
+        return 0;
+    for (i = 0; i < a; i++)
+        if (t[i] != t[a + i])
+            return TOK_NONE - 1;
+    for (i = 0; i < b - a; i++)
+        t[i] = t[2 * a + i];
+    for (i = st->pi; i < st->n; i++)
+        st->ids[i - st->pi] = st->ids[i];
+    st->n -= st->pi;
+    st->pi = st->n;
+    return b - a;
+}

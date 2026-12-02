@@ -95,7 +95,12 @@ management.  Every generator change keeps to these rules:
    tokens if *skip_special*; not NUL-terminated), the return value is its
    length, or `(size_t)-1` when *cap* is too small; the generated code
    states the *cap* that always suffices as a function of *n*.  An id
-   without a token is skipped, as `tokenizers` does.
+   without a token is skipped, as `tokenizers` does.  Streaming decoding,
+   `size_t <prefix>_decode_step(struct <prefix>_stream *st, uint32_t id, char *text, size_t cap)`:
+   the text `tokenizers`' `DecodeStream.step` returns for *id* (length 0:
+   none yet), `(size_t)-1` when *cap* or the caller's id buffer in *st* is
+   too small (the id is not added), `(size_t)-2` where `DecodeStream`
+   fails (invalid prefix).  The caller owns the state and its buffer.
 7. **Several tokenizers per translation unit.**  Every external symbol
    carries the prefix; everything else is `static`.
 8. **Any input is safe.**  On invalid UTF-8 the code reads and writes only
@@ -124,9 +129,8 @@ management.  Every generator change keeps to these rules:
     - decoding (rule 6), with the clean-up of
       `transformers` where the model's `tokenizer_config.json` asks for it
       (`clean_up_tokenization_spaces`);
-    - streaming decoding, one id at a time as the model emits it: an
-      incomplete UTF-8 sequence is held back in a state struct the caller
-      owns (rule 2: no static state);
+    - streaming decoding, one id at a time as the model emits it (rule 6;
+      rule 2: no static state);
     - the ids of the special tokens (BOS, EOS, chat markers) as named
       constants;
     - the chat template (from `tokenizer_config.json` or

@@ -11,7 +11,9 @@ texts of ``tests/data/corpus.py`` and, per model, its revision, the token
 ids of every text (``Tokenizer.encode(text)``: with the special tokens the
 post-processor adds) and the text ``Tokenizer.decode`` makes of them, without
 the special tokens (``decoded``, the default ``skip_special_tokens=True``)
-and with them (``decoded_special``).  ``tools/support_status.py`` checks the generator
+and with them (``decoded_special``), and what ``DecodeStream.step`` returns
+for one id after the other, ``null`` for no text yet (``stream`` without,
+``stream_special`` with the special tokens).  ``tools/support_status.py`` checks the generator
 against them; neither it nor the tests need ``tokenizers``.
 """
 
@@ -22,6 +24,7 @@ import sys
 from pathlib import Path
 
 import tokenizers
+from tokenizers.decoders import DecodeStream
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests" / "data"))
@@ -36,6 +39,12 @@ OUT = ROOT / "tests" / "data" / "oracle_results.json"
 TOKENIZERS_VERSION = "0.23.3"  # the "oracle" extra of pyproject.toml
 
 
+def stream(tok: tokenizers.Tokenizer, ids: list[int], skip: bool) -> list[str | None]:
+    """DecodeStream.step of every id."""
+    ds = DecodeStream(skip_special_tokens=skip)
+    return [ds.step(tok, i) for i in ids]
+
+
 def main() -> None:
     if tokenizers.__version__ != TOKENIZERS_VERSION:
         sys.exit(f"tokenizers {TOKENIZERS_VERSION} expected, {tokenizers.__version__} installed")
@@ -48,6 +57,8 @@ def main() -> None:
             "ids": ids,
             "decoded": [tok.decode(i) for i in ids],
             "decoded_special": [tok.decode(i, skip_special_tokens=False) for i in ids],
+            "stream": [stream(tok, i, True) for i in ids],
+            "stream_special": [stream(tok, i, False) for i in ids],
         }
     result = {"tokenizers": tokenizers.__version__, "texts": TEXTS, "models": models}
     # One line per model and text keeps the diff of a re-recording readable.
@@ -58,7 +69,7 @@ def main() -> None:
     for i, (model, entry) in enumerate(models.items()):
         lines.append(f"    {json.dumps(model)}: {{")
         lines.append(f'      "revision": {json.dumps(entry["revision"])},')
-        keys = ("ids", "decoded", "decoded_special")
+        keys = ("ids", "decoded", "decoded_special", "stream", "stream_special")
         for key in keys:
             lines.append(f'      "{key}": [')
             lines += [f"        {json.dumps(x, ensure_ascii=False)}," for x in entry[key]]
