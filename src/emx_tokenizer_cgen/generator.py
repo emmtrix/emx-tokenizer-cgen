@@ -1,8 +1,8 @@
 """Generate C code that encodes text like a Hugging Face ``tokenizer.json``.
 
-Supported so far: byte-level BPE (GPT-2 style) without a normalizer, with
-``Split`` and ``ByteLevel`` pre-tokenizers and added tokens.  Everything else
-raises :class:`UnsupportedError` with the reason.
+Supported so far: byte-level BPE (GPT-2 style), the NFC normalizer, ``Split``
+and ``ByteLevel`` pre-tokenizers and added tokens.  Everything else raises
+:class:`UnsupportedError` with the reason.
 
 The generated code follows the C code requirements of ``AGENTS.md``: no
 dynamic memory, a constant stack, ``static const`` tables, no C library calls
@@ -11,7 +11,8 @@ and algorithms that can be vectorized.  Its one external symbol is::
     size_t <prefix>_encode(const char *text, size_t len, uint32_t *ids, size_t cap);
 
 It returns the number of ids, or ``(size_t)-1`` when *cap* is too small;
-``cap >= len`` always suffices (*ids* is also the workspace of BPE).
+``cap >= len`` always suffices, ``cap >= 4 * len`` with NFC (*ids* is also
+the workspace of BPE and NFC).
 """
 
 from __future__ import annotations
@@ -20,6 +21,8 @@ import json
 from dataclasses import dataclass
 
 import emx_regex_cgen
+
+from . import nfc as _nfc
 
 __all__ = ["UnsupportedError", "generate"]
 
@@ -95,13 +98,20 @@ def _pre_tokenizer_levels(node: dict | None) -> list[_Level]:
     return levels
 
 
-def _check_unsupported(tok: dict) -> None:
-    normalizer = tok.get("normalizer")
-    if normalizer is not None:
-        if normalizer["type"] != "Sequence":
-            raise UnsupportedError(f"normalizer {normalizer['type']}")
-        for child in normalizer.get("normalizers", []):
+def _normalizer_nfc(node: dict | None) -> bool:
+    """Whether the normalizer is NFC (alone or in a Sequence); None or an
+    empty Sequence: no normalizer."""
+    nodes = [] if node is None else (
+        node.get("normalizers", []) if node["type"] == "Sequence" else [node])
+    for child in nodes:
+        if child["type"] != "NFC":
             raise UnsupportedError(f"normalizer {child['type']}")
+    return bool(nodes)
+
+
+def _check_unsupported(tok: dict) -> bool:
+    """Raise for what is not supported; returns whether the normalizer is NFC."""
+    nfc = _normalizer_nfc(tok.get("normalizer"))
     post = tok.get("post_processor")
     if post is not None:
         posts = post.get("processors", []) if post["type"] == "Sequence" else [post]
@@ -120,6 +130,7 @@ def _check_unsupported(tok: dict) -> None:
         raise UnsupportedError("BPE byte_fallback")
     if model.get("continuing_subword_prefix") or model.get("end_of_word_suffix"):
         raise UnsupportedError("BPE continuing_subword_prefix / end_of_word_suffix")
+    return nfc
 
 
 # --- C emission helpers ----------------------------------------------------
@@ -184,7 +195,7 @@ static size_t P_u8len(unsigned char c)
 }
 """
 
-_RT_ADDED = r"""
+_RT_DECODE = r"""
 /* The code point at s[i], or 0xFFFFFFFF for invalid / truncated UTF-8. */
 static uint32_t P_decode(const unsigned char *s, size_t n, size_t i, size_t *len)
 {
@@ -204,7 +215,9 @@ static uint32_t P_decode(const unsigned char *s, size_t n, size_t i, size_t *len
     *len = l;
     return cp;
 }
+"""
 
+_RT_ADDED = r"""
 /* Rust's char::is_whitespace. */
 static bool P_is_ws(uint32_t c)
 {
@@ -264,9 +277,10 @@ static size_t P_added_at(const struct P_added *g, const unsigned char *s, size_t
 """
 
 
-def _runtime(prefix: str, splits: bool, added: bool) -> str:
+def _runtime(prefix: str, splits: bool, added: bool, nfc: bool) -> str:
     """The helpers the pipeline uses (unused static functions are errors)."""
-    code = _RT_BASE + (_RT_U8LEN if splits or added else "") + (_RT_ADDED if added else "")
+    code = (_RT_BASE + (_RT_U8LEN if splits or added or nfc else "")
+            + (_RT_DECODE if added or nfc else "") + (_RT_ADDED if added else ""))
     return code.replace("P_NONE", f"{prefix.upper()}_NONE").replace("P_", f"{prefix}_")
 
 
@@ -532,11 +546,14 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
     or its text).  Raises :class:`UnsupportedError` for features not
     supported yet."""
     tok = json.loads(tokenizer) if isinstance(tokenizer, str) else tokenizer
-    _check_unsupported(tok)
+    nfc = _check_unsupported(tok)
     levels = _pre_tokenizer_levels(tok.get("pre_tokenizer"))
     model = tok["model"]
     vocab = model["vocab"]
     added = [t for t in tok.get("added_tokens", []) if t["content"]]
+    if nfc:  # tokenizers matches normalized tokens by their normalized content
+        added = [{**t, "content": _nfc.nfc(t["content"])} if _normalized(t) else t
+                 for t in added]
     if any(t.get("single_word") for t in added):
         raise UnsupportedError("added token single_word")
     groups = [
@@ -552,7 +569,7 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
         "",
         *(f"#include <{i}>" for i in includes),
         "",
-        _runtime(p, bool(levels), bool(groups)),
+        _runtime(p, bool(levels), bool(groups), nfc),
     ]
     for i, level in enumerate(levels):
         code = emx_regex_cgen.generate(
@@ -568,20 +585,31 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
     for name, toks in groups:
         out.append(_added_group(p, name, toks))
     out.append(_bpe(p, model, vocab))
+    if nfc:
+        out.append(_nfc.c_tables(p))
 
-    # The pipeline, last stage first: added tokens, the splits, BPE.
+    # The pipeline, last stage first: the non-normalized added tokens split
+    # the text, the rest is normalized, then the normalized added tokens,
+    # the splits and BPE (tokenizers' AddedVocabulary::extract_and_normalize).
     stages = [f"{p}_word"]
     for i in reversed(range(len(levels))):
         name = f"split{i}"
         out.append(_regex_split(p, name, f"{p}_re{i}_find", levels[i], stages[-1]))
         stages.append(f"{p}_{name}")
     for name, _ in reversed(groups):
+        if name == "added_raw" and nfc:
+            out.append(_nfc.c_stage(p, "nfc", stages[-1]))
+            stages.append(f"{p}_nfc")
         stage = f"{name}_split"
         out.append(_added_split(p, stage, name, stages[-1]))
         stages.append(f"{p}_{stage}")
+    if nfc and stages[-1] != f"{p}_added_raw_split":
+        out.append(_nfc.c_stage(p, "nfc", stages[-1]))
+        stages.append(f"{p}_nfc")
+    bound = "4 * len" if nfc else "len"
     out.append(f"""
 /* Encode text[0, len) to token ids.  Returns their number, or (size_t)-1
- * when cap is too small; cap >= len always suffices. */
+ * when cap is too small; cap >= {bound} always suffices. */
 size_t {p}_encode(const char *text, size_t len, uint32_t *ids, size_t cap)
 {{
     if (len == 0)
