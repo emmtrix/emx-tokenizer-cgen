@@ -151,7 +151,8 @@ def _char_levels(node: dict | None, norm: _Norm) -> list[_Level]:
     levels = []
     for child in nodes:
         literal = child.get("pattern", {}).get("String") if child["type"] == "Split" else None
-        if literal and ord(literal[0]) in norm.charmap and literal[0] not in left:
+        if (literal and not child.get("invert") and ord(literal[0]) in norm.charmap
+                and literal[0] not in left):
             continue
         if child["type"] not in ("Split", "Digits", "Punctuation"):
             raise UnsupportedError(f"pre-tokenizer {child['type']}")
@@ -373,7 +374,7 @@ static uint32_t P_decode(const unsigned char *s, size_t n, size_t i, size_t *len
     *len = 1;
     if (l == 1)
         return s[i] < 0x80 ? s[i] : 0xFFFFFFFFu;
-    if (l > n - i)
+    if (l > n - i || s[i] > 0xF4)
         return 0xFFFFFFFFu;
     cp = s[i] & (0x7Fu >> l);
     for (k = 1; k < l; k++) {

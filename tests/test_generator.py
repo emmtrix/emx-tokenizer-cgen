@@ -475,8 +475,8 @@ def test_invalid_utf8_is_safe(encoder):
 
 def test_invalid_utf8_char_bpe(encoder):
     """BPE over characters: an invalid byte is one character of its own
-    (byte fallback), also an overlong form and a surrogate; no out-of-bounds
-    access with any bytes."""
+    (byte fallback), also an overlong form, a surrogate and a lead byte
+    above F4; no out-of-bounds access with any bytes."""
     tokenizer = _char_tokenizer("ab" + _SP, [f"{_SP} a"], normalizer=_PHI3_NORM, unk=True,
                                 fuse=True, fallback=True, drop=[0xFF],
                                 added=[("<m>", {"lstrip": True, "rstrip": True})])
@@ -484,6 +484,7 @@ def test_invalid_utf8_char_bpe(encoder):
                                  "-fno-sanitize-recover=all"])
     assert encode(b"a\xc1\xa5\xed\xa0\x80\xffb") == [
         259, 194, 166, 238, 161, 129, 0, 257]
+    assert encode(b"\xf8\x90\x80\x80") == [258, 249, 145, 129, 129]
     rnd = random.Random(1)
     pieces = [b"<m>", b" ", b"\xe2\x96\x81", b"\xe2\x96", b"\xf0", b"\x80", b"ab", b"\xff",
               b"\xc1\xa5", b"\xed\xa0\x80", b"\xf4\x90\x80\x80"]
@@ -508,6 +509,10 @@ def test_invalid_utf8_char_bpe(encoder):
      "normalized added tokens with normalizer Replace"),
     (lambda t: t.update(pre_tokenizer=_split("x", "Isolated")["pretokenizers"][0],
                         normalizer=_replace(" ", "_")), "splits with normalizer Replace"),
+    # An inverted Split at a replaced-away string is no no-op (Removed: all).
+    (lambda t: t.update(normalizer=_replace(" ", "_"), pre_tokenizer={
+        **_split(" ", "Removed", invert=True, kind="String")["pretokenizers"][0]}),
+     "splits with normalizer Replace"),
     (lambda t: t.update(pre_tokenizer=None) or t["model"].update(unk_token="<u>"),
      "unk_token not in the vocabulary"),
     (lambda t: t["pre_tokenizer"].update(add_prefix_space=True), "add_prefix_space"),
