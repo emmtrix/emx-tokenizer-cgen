@@ -96,14 +96,19 @@ management.  Every generator change keeps to these rules:
 10. **Scope: what a chatbot needs.**
     - encoding (rule 6);
     - decoding, `size_t <prefix>_decode(const uint32_t *ids, size_t n, char *text, size_t cap)`,
-      optionally skipping special tokens;
+      optionally skipping special tokens, with the clean-up of
+      `transformers` where the model's `tokenizer_config.json` asks for it
+      (`clean_up_tokenization_spaces`);
     - streaming decoding, one id at a time as the model emits it: an
       incomplete UTF-8 sequence is held back in a state struct the caller
       owns (rule 2: no static state);
     - the ids of the special tokens (BOS, EOS, chat markers) as named
       constants;
-    - the chat template (from `tokenizer_config.json`, not
-      `tokenizer.json`): a list of messages to the prompt text.
+    - the chat template (from `tokenizer_config.json` or
+      `chat_template.jinja`, not `tokenizer.json`): a list of messages to
+      the prompt text.  The goal is the template's Jinja translated to C,
+      so tools and reasoning blocks work too; low priority, after encoding
+      and decoding.
 
     No offsets.
 
