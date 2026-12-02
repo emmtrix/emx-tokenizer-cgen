@@ -214,6 +214,10 @@ CASES = {
                        "trim_offsets": True, "add_prefix_space": False}),
         {"": [257, 258], "a<s>b": [257, 97, 257, 98, 258]},
     ),
+    "bert_processing": (
+        lambda: _post({"type": "BertProcessing", "sep": ["</s>", 258], "cls": ["<s>", 257]}),
+        {"": [257, 258], "ab ab": [257, 256, 32, 256, 258]},
+    ),
     # Digits: every numeric character (Rust's char::is_numeric, Unicode 17.0:
     # U+00B2, U+2167, U+11DE0) alone ...
     "digits_individual": (
