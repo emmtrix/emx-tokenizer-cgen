@@ -17,8 +17,11 @@ push to main when stale.
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
+import tempfile
 from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
 from importlib.metadata import version
 from pathlib import Path
 
@@ -85,6 +88,9 @@ def regex_supported(pattern: str) -> bool:
     return True
 
 
+CFLAGS = ["-std=c99", "-O1", "-Wall", "-Wextra", "-pedantic", "-Werror"]
+
+
 def check(tokenizer: dict, texts: list[str], ids: list[list[int]]) -> None:
     """Raise when the generated tokenizer does not encode *texts* to *ids*.
 
@@ -92,9 +98,28 @@ def check(tokenizer: dict, texts: list[str], ids: list[list[int]]) -> None:
     *tokenizer*, compile it with ``gcc -Werror`` and compare its token ids
     with the oracle's for every text.
     """
-    if not hasattr(emx_tokenizer_cgen, "generate"):
-        raise NotImplementedError("no generator yet")
-    raise NotImplementedError("generator check not wired up")
+    src = emx_tokenizer_cgen.generate(tokenizer, emit_main=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        c, exe = Path(tmp) / "tok.c", Path(tmp) / "tok"
+        c.write_text(src, encoding="utf-8")
+        cc = subprocess.run(["gcc", *CFLAGS, "-o", str(exe), str(c)],
+                            capture_output=True, text=True)
+        if cc.returncode:
+            raise RuntimeError(f"gcc: {cc.stderr.strip().splitlines()[0]}")
+        for i, (text, want) in enumerate(zip(texts, ids)):
+            run = subprocess.run([str(exe)], input=text.encode("utf-8"), capture_output=True)
+            got = [int(v) for v in run.stdout.split()]
+            if run.returncode or got != want:
+                raise AssertionError(f"text {i}: ids differ")
+
+
+def _status(model: str, texts: list[str], ids: list[list[int]]) -> tuple[str, str]:
+    tok = json.loads(tokenizer_path(model).read_text(encoding="utf-8"))
+    try:
+        check(tok, texts, ids)
+    except Exception as exc:  # noqa: BLE001 - reported, not raised
+        return "❌", f"{type(exc).__name__}: {exc}"
+    return "✅", ""
 
 
 def _cell(types: list[str]) -> str:
@@ -107,6 +132,10 @@ def main() -> None:
     rows = []
     reasons: Counter[str] = Counter()
     components: dict[tuple[str, str], int] = Counter()
+    # Generating and compiling takes seconds per model: in parallel.
+    pool = ProcessPoolExecutor()
+    statuses = {model: pool.submit(_status, model, texts, entry["ids"])
+                for model, entry in oracle["models"].items()}
     for model, entry in oracle["models"].items():
         path = tokenizer_path(model)
         tok = json.loads(path.read_text(encoding="utf-8"))
@@ -119,13 +148,11 @@ def main() -> None:
         pats = list(dict.fromkeys(regexes(tok.get("normalizer"), [])
                                   + regexes(tok.get("pre_tokenizer"), [])))
         ok_pats = sum(regex_supported(p) for p in pats)
-        try:
-            check(tok, texts, entry["ids"])
-            status, reason = "✅", ""
-        except Exception as exc:  # noqa: BLE001 - reported, not raised
-            status, reason = "❌", f"{type(exc).__name__}: {exc}"
+        status, reason = statuses[model].result()
+        if reason:
             reasons[reason] += 1
         rows.append((model, kind, sections, ok_pats, len(pats), status))
+    pool.shutdown()
 
     supported = sum(r[5] == "✅" for r in rows)
     md = [

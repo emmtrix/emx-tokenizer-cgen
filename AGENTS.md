@@ -13,7 +13,8 @@ can change the report: regenerate it and check its diff.
 
 ```
 src/emx_tokenizer_cgen/        # the package
-tests/                         # pytest suite
+  generator.py                 # tokenizer.json -> C (generate, UnsupportedError)
+tests/                         # pytest suite (feature tests compile with gcc)
 tests/data/models.py           # models checked, each pinned to a revision
 tests/data/corpus.py           # texts every model encodes
 tests/data/oracle_results.json # token ids from `tokenizers` (record_oracle.py)
@@ -21,7 +22,8 @@ tests/data/support_status.md   # generated report (support_status.py)
 tests/data/hf_tokenizers/      # downloaded tokenizer.json files, not committed
 tools/fetch_tokenizers.py      # downloads them at the pinned revisions
 tools/record_oracle.py         # writes oracle_results.json (needs `tokenizers`)
-tools/support_status.py        # writes support_status.md
+tools/support_status.py        # writes support_status.md (generates, compiles
+                               # with gcc and runs every model)
 ```
 
 ## Checks
