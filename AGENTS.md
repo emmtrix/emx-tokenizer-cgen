@@ -19,7 +19,8 @@ src/emx_tokenizer_cgen/        # the package
   category_data.py             # character classes of Digits / Punctuation
 tests/                         # pytest suite (feature tests compile with gcc)
 tests/golden_cases.py          # one small tokenizer.json per feature
-tests/golden/                  # its <name>.json and generated <name>.c
+tests/golden/                  # its <name>.json, generated <name>.c and the
+                               # ids of `tokenizers` (<name>.ids.json)
 tests/data/models.py           # models checked, each pinned to a revision
 tests/data/corpus.py           # texts every model encodes
 tests/data/oracle_results.json # token ids from `tokenizers` (record_oracle.py)
@@ -29,7 +30,7 @@ tools/fetch_tokenizers.py      # downloads them at the pinned revisions
 tools/record_oracle.py         # writes oracle_results.json (needs `tokenizers`)
 tools/support_status.py        # writes support_status.md (generates, compiles
                                # with gcc and runs every model)
-tools/update_golden.py         # writes tests/golden/ from golden_cases.py
+tools/update_golden.py         # writes tests/golden/ (needs `tokenizers`)
 tools/unicode_nfc.py           # writes nfc_data.py from the UCD 9.0 files
 tools/unicode_categories.py    # writes category_data.py from the UCD files
 ```

@@ -888,6 +888,10 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
     model = tok["model"]
     vocab = model["vocab"]
     added = [t for t in tok.get("added_tokens", []) if t["content"]]
+    if any(vocab.get(t["content"], t["id"]) != t["id"] for t in added):
+        # tokenizers gives such a token the model's id and renumbers the
+        # added tokens after it.
+        raise UnsupportedError("added token with another id than in the vocabulary")
     if (norm.charmap or norm.prefix) and any(_normalized(t) for t in added):
         # Replace / Prepend run in the word function, after the normalized
         # added tokens would have been split off.

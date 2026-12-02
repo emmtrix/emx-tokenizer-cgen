@@ -505,7 +505,7 @@ def test_invalid_utf8_char_bpe(encoder):
     (lambda t: t.update(pre_tokenizer=None, normalizer={"type": "NFC"}),
      "characters with NFC"),
     (lambda t: t.update(pre_tokenizer=None, normalizer=_replace(" ", "_"),
-                        added_tokens=[{"id": 300, "content": "x", "normalized": True}]),
+                        added_tokens=[{"id": 300, "content": "xyz", "normalized": True}]),
      "normalized added tokens with normalizer Replace"),
     (lambda t: t.update(pre_tokenizer=_split("x", "Isolated")["pretokenizers"][0],
                         normalizer=_replace(" ", "_")), "splits with normalizer Replace"),
@@ -513,6 +513,8 @@ def test_invalid_utf8_char_bpe(encoder):
     (lambda t: t.update(normalizer=_replace(" ", "_"), pre_tokenizer={
         **_split(" ", "Removed", invert=True, kind="String")["pretokenizers"][0]}),
      "splits with normalizer Replace"),
+    (lambda t: t.update(added_tokens=[{"id": 300, "content": "ab"}]),
+     "added token with another id than in the vocabulary"),
     (lambda t: t.update(pre_tokenizer=None) or t["model"].update(unk_token="<u>"),
      "unk_token not in the vocabulary"),
     (lambda t: t["pre_tokenizer"].update(add_prefix_space=True), "add_prefix_space"),

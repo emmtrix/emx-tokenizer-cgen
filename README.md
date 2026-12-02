@@ -32,7 +32,8 @@ with open("tokenizer.json", encoding="utf-8") as f:
 
 The generated code for one small `tokenizer.json` per feature (golden
 files, checked by `tests/test_golden.py`, rewritten by
-`tools/update_golden.py`):
+`tools/update_golden.py`); each also encodes a few texts to the ids of
+`tokenizers` (`tests/golden/<name>.ids.json`):
 
 | Feature | tokenizer.json | Generated C |
 |---|---|---|
@@ -59,7 +60,7 @@ python -m venv .venv
 .venv/bin/python -m pytest
 .venv/bin/python tools/fetch_tokenizers.py    # ~300 MB, pinned revisions
 .venv/bin/python tools/support_status.py      # tests/data/support_status.md
-.venv/bin/python tools/update_golden.py       # tests/golden/ (then review the diff)
+.venv/bin/python tools/update_golden.py       # tests/golden/, needs `tokenizers`; review the diff
 ```
 
 How the report is built and checked: [AGENTS.md](AGENTS.md#test-first-support-status).

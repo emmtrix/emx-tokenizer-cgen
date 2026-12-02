@@ -1,5 +1,6 @@
 """The golden files: one small tokenizer.json per feature and the C code
-generated from it, in ``tests/golden/``.  Shared by ``test_golden.py`` and
+generated from it, in ``tests/golden/``, with the ids ``tokenizers`` encodes
+:data:`TEXTS` to.  Shared by ``test_golden.py`` and
 ``tools/update_golden.py`` (free of pytest so the updater runs without it)."""
 
 from __future__ import annotations
@@ -79,6 +80,11 @@ def _replace(src, dst):
 
 _MERGES = ["a b", "ab c"]
 
+# Every golden is run on these texts; tools/update_golden.py records the ids
+# of tokenizers in tests/golden/<name>.ids.json.
+TEXTS = ["ab c abc", "123 4567, x.y", "e\u0301 \u00e9 \u00b2", "<s>ab  <m> xyz</s>", "",
+         " a  b", "q\u00e9\U0001f600"]
+
 # name: (what it shows, the tokenizer.json)
 CASES: dict[str, tuple[str, dict]] = {
     "byte_level_bpe": (
@@ -110,7 +116,7 @@ CASES: dict[str, tuple[str, dict]] = {
     "added_tokens": (
         "Added tokens: special (not normalized, lstrip / rstrip) and normalized",
         _byte_bpe(_MERGES, added=[("<s>", {}), ("<m>", {"lstrip": True, "rstrip": True}),
-                                  ("abc", {"normalized": True, "special": False})]),
+                                  ("xyz", {"normalized": True, "special": False})]),
     ),
     "nfc": (
         "The NFC normalizer (Unicode 9.0 tables)",
