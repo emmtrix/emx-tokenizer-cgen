@@ -14,7 +14,7 @@ mode, syntax `oniguruma`).  *Round trip*: the texts the oracle's
 
 | Oracle | emx-regex-cgen | Texts | Supported | Models |
 |---|---|---:|---:|---:|
-| `tokenizers 0.23.3` | 0.3.1 | 18 | 33 | 35 |
+| `tokenizers 0.23.3` | 0.3.2 | 18 | 33 | 35 |
 
 ## Models
 

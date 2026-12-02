@@ -1359,19 +1359,16 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
         options = ({"encoding": "bytes"} if level.byte_level
                    else {"syntax": "oniguruma"})
         try:
+            # linkage static: rule 7, only the API is external.
             code = emx_regex_cgen.generate(level.regex, scan=True, prefix=f"{p}_re{i}",
-                                           **options)
+                                           linkage="static", **options)
         except emx_regex_cgen.PatternError as e:
             if not level.byte_level:
                 raise
             raise UnsupportedError(f"Split after ByteLevel: {e}") from e
-        fn = f"{p}_re{i}_find"
-        match = code.match_function.replace(f"\nbool {fn}(", f"\nstatic bool {fn}(")
-        if match == code.match_function:  # rule 7: only the API is external
-            raise RuntimeError(f"emx-regex-cgen: no 'bool {fn}(' to make static")
         # The DFA scan is serial by nature (one state after the other); the
         # requirements allow it as no data-parallel form exists.
-        out += [code.globals, match]
+        out += [code.globals, code.match_function]
     for name, toks in groups:
         out.append(_added_group(p, name, toks))
     before, after = _special_ids(tok.get("post_processor"))

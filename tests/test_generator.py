@@ -829,6 +829,23 @@ def test_decode_stream_cap(streamer):
     assert stream([260, 9999, 257], window=1) == [None, None, "a"]
 
 
+@pytest.mark.skipif(shutil.which("nm") is None, reason="needs nm")
+def test_only_the_api_is_external(tmp_path):
+    # Rule 7: two tokenizers, each with regex splits over bytes and over
+    # characters, in one translation unit; only their API is external.
+    split = _seq(_split("x", "Isolated")["pretokenizers"][0], _byte_level())
+    a = _tokenizer(["a b"], pre=split)
+    b = _sp_decoding()
+    b["pre_tokenizer"] = _split(" ", "Isolated", kind="String")["pretokenizers"][0]
+    c = tmp_path / "two.c"
+    c.write_text(generate(a, prefix="a") + generate(b, prefix="b"), encoding="utf-8")
+    subprocess.run(["gcc", *CFLAGS, "-c", "-o", str(tmp_path / "two.o"), str(c)], check=True)
+    out = subprocess.run(["nm", "-g", "--defined-only", str(tmp_path / "two.o")],
+                         capture_output=True, text=True, check=True).stdout
+    assert sorted(line.split()[-1] for line in out.splitlines()) == sorted(
+        f"{p}_{f}" for p in "ab" for f in ("encode", "decode", "decode_step"))
+
+
 @pytest.mark.parametrize("prefix", ["gguf", "most", "ntok"])
 def test_prefix_with_placeholder(prefix, tmp_path):
     # Prefixes whose upper case contains a placeholder of the generator.

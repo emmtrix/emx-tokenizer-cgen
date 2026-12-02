@@ -6,8 +6,10 @@
 `tokenizer.json`.  Regex work (parsing, DFA construction, C emission of a
 pattern) belongs in [emx-regex-cgen](https://github.com/emmtrix/emx-regex-cgen),
 not here; this project only calls its API (`emx_regex_cgen.generate`,
-scan mode for pre-tokenizer splits).  A new emx-regex-cgen release
-can change the report: regenerate it and check its diff.
+scan mode for pre-tokenizer splits).  Its version is pinned exactly in
+`pyproject.toml` (`==`); a new release is taken by raising the pin in its
+own PR, as it can change the report and the goldens: regenerate both and
+check their diff.
 
 ## Layout
 

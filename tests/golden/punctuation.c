@@ -364,7 +364,7 @@ static bool tok_re0_match_at(const unsigned char *s, size_t len, size_t pos,
  * the whole input): the one a backtracking engine reports, e.g. the first
  * alternative that matches.  Returns false when there is none. */
 static bool tok_re0_find(const char *input, size_t len, size_t from,
-                  size_t *start, size_t *end) {
+                         size_t *start, size_t *end) {
     const unsigned char *s = (const unsigned char *)input;
     for (size_t pos = from; pos <= len; pos++) {
         /* Matches start on UTF-8 character boundaries (valid UTF-8 input). */
