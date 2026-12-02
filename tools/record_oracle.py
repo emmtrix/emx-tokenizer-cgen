@@ -58,11 +58,12 @@ def main() -> None:
     for i, (model, entry) in enumerate(models.items()):
         lines.append(f"    {json.dumps(model)}: {{")
         lines.append(f'      "revision": {json.dumps(entry["revision"])},')
-        for i_key, key in enumerate(("ids", "decoded", "decoded_special")):
+        keys = ("ids", "decoded", "decoded_special")
+        for key in keys:
             lines.append(f'      "{key}": [')
             lines += [f"        {json.dumps(x, ensure_ascii=False)}," for x in entry[key]]
             lines[-1] = lines[-1].rstrip(",")
-            lines.append("      ]" + ("," if i_key < 2 else ""))
+            lines.append("      ]" + ("," if key != keys[-1] else ""))
         lines.append("    }" + ("," if i < len(models) - 1 else ""))
     lines += ["  }", "}"]
     OUT.write_text("\n".join(lines) + "\n", encoding="utf-8")
