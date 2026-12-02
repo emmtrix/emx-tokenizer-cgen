@@ -51,12 +51,13 @@ management.  Every generator change keeps to these rules:
    `tokenizers` (rule 9), the generator checks, when generating, the
    conditions under which both agree (e.g. merge ranks for BPE in rounds)
    and rejects a tokenizer.json that breaks them; the report confirms it.
-2. **No dynamic memory.**  No `malloc`/`free`, `alloca` or recursion;
-   variable-length arrays (C99) are fine.  Tables are `static const` (they can live in
+2. **No dynamic memory.**  No `malloc`/`free` and no recursion.
+   Variable-length arrays and `alloca` (the same thing) are allowed but
+   avoided where possible.  Tables are `static const` (they can live in
    flash).  No mutable static or global data: the code is reentrant and
    thread-safe.
 3. **Bounded memory.**  The caller passes the input and output buffers.
-   Stack use is bounded: a compile-time constant plus the variable-length
+   Stack use is bounded: a compile-time constant plus any variable-length
    arrays, whose size the generated code states as a function of *len*.
 4. **Freestanding.**  Only `<stddef.h>`, `<stdint.h>` and `<stdbool.h>`;
    no C library calls.  The optional `main()` (for tests) may use
