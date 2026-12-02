@@ -10,7 +10,7 @@ dynamic = ["version"]
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
-dependencies = ["emx-regex-cgen>=0.3.0"]
+dependencies = ["emx-regex-cgen>=0.3.2"]
 
 [project.optional-dependencies]
 dev = ["pytest", "pytest-xdist", "ruff"]
