@@ -73,8 +73,11 @@ management.  Every generator change keeps to these rules:
    carries the prefix; everything else is `static`.
 8. **Any input is safe.**  On invalid UTF-8 the code reads and writes only
    within its buffers and terminates; the ids are then unspecified.
-9. **Vectorizable algorithms.**  Pick algorithms whose hot loops could be
-   vectorized, even where today's code is scalar:
+9. **Vectorizable algorithms.**  The code is vectorized by emmtrix's own
+   vectorizer, so what counts is that an algorithm *can* be vectorized,
+   not whether `gcc` or `clang` auto-vectorize it today.  Plain scalar C,
+   no intrinsics; hot loops are countable `for` loops over arrays.  Pick
+   algorithms built from:
    - data-parallel steps over arrays: per-element table lookups (gathers),
      reductions (minimum, sum), stream compaction (prefix sums);
    - searches with a fixed trip count and no data-dependent branches
