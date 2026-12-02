@@ -1,4 +1,5 @@
-"""Feature tests of the generator: byte-level BPE, NFC, Split, Digits, added tokens.
+"""Feature tests of the generator: byte-level BPE, NFC, Split, Digits, added
+tokens, post-processors.
 
 Each test builds a small tokenizer.json; the expected ids were recorded once
 with ``tokenizers`` 0.23.3 (``Tokenizer.from_str(...).encode(text).ids``).
@@ -74,6 +75,25 @@ def _digits(individual):
 # U+11DE1, "x" with the first byte of U+00B2, "z" with the first of U+0663.
 _DIGIT_MERGES = ["1 2", "a 1", f"{_B2U[0xB2]} {_B2U[0xE2]}", f"{_B2U[0xA0]} {_B2U[0xF0]}",
                  f"x {_B2U[0xC2]}", f"z {_B2U[0xD9]}"]
+
+
+_SPECIAL = {"<s>": {"id": "<s>", "ids": [257], "tokens": ["<s>"]},
+            "</s>": {"id": "</s>", "ids": [258, 257], "tokens": ["</s>", "<s>"]}}
+
+
+def _template(*items):
+    """TemplateProcessing; "$A" is the text, other items special tokens."""
+    single = [{"Sequence": {"id": i[1:], "type_id": 0}} if i.startswith("$")
+              else {"SpecialToken": {"id": i, "type_id": 0}} for i in items]
+    return {"type": "TemplateProcessing", "single": single, "pair": single,
+            "special_tokens": _SPECIAL}
+
+
+def _post(post):
+    """Added tokens <s> (257), </s> (258), and *post* as post-processor."""
+    tokenizer = _tokenizer(["a b"], added=[("<s>", {}), ("</s>", {})])
+    tokenizer["post_processor"] = post
+    return tokenizer
 
 
 def _split(pattern, behavior, invert=False, kind="Regex"):
@@ -178,6 +198,22 @@ CASES = {
                                    ("a<", {})]),
         {"aa<x": [97, 258, 120], "aaaa": [257, 257]},
     ),
+    # The post-processor's special tokens around the text, also around none.
+    "template_bos": (
+        lambda: _post(_template("<s>", "$A")),
+        {"": [257], "ab ab": [257, 256, 32, 256], "a<s>b": [257, 97, 257, 98]},
+    ),
+    # A special token of two ids; ByteLevel in a Sequence adds nothing.
+    "template_around": (
+        lambda: _post({"type": "Sequence", "processors": [
+            {**_byte_level(True), "trim_offsets": True}, _template("<s>", "$A", "</s>")]}),
+        {"": [257, 258, 257], "ab ab": [257, 256, 32, 256, 258, 257]},
+    ),
+    "roberta": (
+        lambda: _post({"type": "RobertaProcessing", "sep": ["</s>", 258], "cls": ["<s>", 257],
+                       "trim_offsets": True, "add_prefix_space": False}),
+        {"": [257, 258], "a<s>b": [257, 97, 257, 98, 258]},
+    ),
     # Digits: every numeric character (Rust's char::is_numeric, Unicode 17.0:
     # U+00B2, U+2167, U+11DE0) alone ...
     "digits_individual": (
@@ -235,6 +271,15 @@ def test_cap(encoder):
     assert encode("ab ab", cap=2) == -1
 
 
+def test_cap_special(encoder):
+    """cap >= len + the number of special tokens suffices."""
+    encode = encoder(_post(_template("<s>", "$A", "</s>")))
+    assert encode("ab ab", cap=5 + 3) == [257, 256, 32, 256, 258, 257]
+    assert encode("", cap=3) == [257, 258, 257]
+    assert encode("", cap=2) == -1
+    assert encode("ab ab", cap=3) == -1
+
+
 def test_cap_nfc(encoder):
     """With NFC, cap >= 4 * len suffices, also for the longest expansions
     (U+0390: 1.5 code points per byte, U+1D1C0: 3 bytes per byte)."""
@@ -277,7 +322,10 @@ def test_invalid_utf8_is_safe(encoder):
         {"type": "NFC"}, {"type": "Lowercase"}]}), "normalizer Lowercase"),
     (lambda t: t.update(pre_tokenizer=None), "ByteLevel"),
     (lambda t: t["pre_tokenizer"].update(add_prefix_space=True), "add_prefix_space"),
-    (lambda t: t.update(post_processor={"type": "TemplateProcessing"}), "TemplateProcessing"),
+    (lambda t: t.update(post_processor=_template("$A", "$B")), "single with"),
+    (lambda t: t.update(post_processor={"type": "Sequence", "processors": [
+        _template("$A"), _template("$A")]}), "two post-processors"),
+    (lambda t: t.update(post_processor={"type": "Custom"}), "post-processor Custom"),
     (lambda t: t["model"].update(byte_fallback=True), "byte_fallback"),
     (lambda t: t["pre_tokenizer"].update(type="Metaspace"), "pre-tokenizer Metaspace"),
     (lambda t: t.update(pre_tokenizer=_split("x", "Isolated")["pretokenizers"][0]), "ByteLevel"),
