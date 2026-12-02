@@ -40,6 +40,78 @@ python tools/fetch_tokenizers.py && python tools/support_status.py
 * Tests build their own inputs (pytest fixtures); no test depends on another
   test's output.
 
+## C code requirements
+
+The generated code targets embedded systems without dynamic memory
+management.  Every generator change keeps to these rules:
+
+1. **Exact.**  For every model the report marks ✅, the generated
+   tokenizer returns the same token ids as `tokenizers` (the oracle's
+   version), special tokens included.  When it uses another algorithm than
+   `tokenizers` (rule 9), the generator checks, when generating, the
+   conditions under which both agree (e.g. merge ranks for BPE in rounds)
+   and rejects a tokenizer.json that breaks them; the report confirms it.
+2. **No dynamic memory.**  No `malloc`/`free` and no recursion.
+   Variable-length arrays and `alloca` (the same thing) are allowed but
+   avoided where possible.  Tables are `static const` (they can live in
+   flash).  No mutable static or global data: the code is reentrant and
+   thread-safe.
+3. **Bounded memory.**  The caller passes the input and output buffers.
+   Stack use is bounded: a compile-time constant plus any variable-length
+   arrays, whose size the generated code states as a function of *len*.
+4. **Freestanding.**  Only `<stddef.h>`, `<stdint.h>` and `<stdbool.h>`;
+   no C library calls.  The optional `main()` (for tests) may use
+   `<stdio.h>`.
+5. **Portable C99.**  Fixed-width integer types for tables and data
+   (`size_t` and `char` in the API); compiles without warnings
+   under `gcc` and `clang` with `-std=c99 -Wall -Wextra -pedantic -Werror`.
+6. **API.**  Encoding,
+   `size_t <prefix>_encode(const char *text, size_t len, uint32_t *ids, size_t cap)`:
+   *text* is UTF-8 (not NUL-terminated), the return value is the number of
+   ids written, or `(size_t)-1` when *cap* is too small.  *ids* is also
+   the workspace (e.g. pair ranks of BPE); the generated code states the
+   *cap* that always suffices, workspace included, as a function of *len*.
+7. **Several tokenizers per translation unit.**  Every external symbol
+   carries the prefix; everything else is `static`.
+8. **Any input is safe.**  On invalid UTF-8 the code reads and writes only
+   within its buffers and terminates; the ids are then unspecified.
+9. **Vectorizable algorithms.**  The code is vectorized by emmtrix's own
+   vectorizer, so what counts is that an algorithm *can* be vectorized,
+   not whether `gcc` or `clang` auto-vectorize it today.  Plain scalar C,
+   no target-specific intrinsics (SSE, NEON, ...); common compiler
+   builtins (`__builtin_clz`, `__builtin_ctz`, `__builtin_popcount`, ...)
+   are fine.  Hot loops are countable `for` loops over arrays.  Pick
+   algorithms built from:
+   - data-parallel steps over arrays: per-element table lookups (gathers),
+     reductions (minimum, sum), stream compaction (prefix sums);
+   - searches with a fixed trip count and no data-dependent branches
+     (branchless binary search) instead of data-dependent loops;
+   - flat struct-of-arrays tables, no pointer chasing (no linked lists,
+     trees or heaps);
+   - e.g. BPE in rounds: the rank of every adjacent pair, the minimum
+     rank, merge all its occurrences, compact.
+
+   An inherently serial step (the DFA scan of a regex) is fine where no
+   data-parallel form exists; a comment in the generator says why.
+10. **Scope: what a chatbot needs.**
+    - encoding (rule 6);
+    - decoding, `size_t <prefix>_decode(const uint32_t *ids, size_t n, char *text, size_t cap)`,
+      optionally skipping special tokens, with the clean-up of
+      `transformers` where the model's `tokenizer_config.json` asks for it
+      (`clean_up_tokenization_spaces`);
+    - streaming decoding, one id at a time as the model emits it: an
+      incomplete UTF-8 sequence is held back in a state struct the caller
+      owns (rule 2: no static state);
+    - the ids of the special tokens (BOS, EOS, chat markers) as named
+      constants;
+    - the chat template (from `tokenizer_config.json` or
+      `chat_template.jinja`, not `tokenizer.json`): a list of messages to
+      the prompt text.  The goal is the template's Jinja translated to C,
+      so tools and reasoning blocks work too; low priority, after encoding
+      and decoding.
+
+    No offsets.
+
 ## Test first: support status
 
 Tokenizer support is built test first, and each step shows its effect in

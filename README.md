@@ -1,6 +1,8 @@
 # emx-tokenizer-cgen
 
-Generates portable, static C code from a Hugging Face `tokenizer.json`.
+Generates portable, static C code from a Hugging Face `tokenizer.json`, for
+embedded targets without dynamic memory management
+([requirements](AGENTS.md#c-code-requirements)).
 
 The regular expressions of a tokenizer (pre-tokenizer splits, normalizer
 replacements) are compiled to C by
