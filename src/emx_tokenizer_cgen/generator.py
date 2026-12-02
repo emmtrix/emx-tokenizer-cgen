@@ -1,8 +1,10 @@
 """Generate C code that encodes text like a Hugging Face ``tokenizer.json``.
 
 Supported so far: byte-level BPE (GPT-2 style), the NFC normalizer, ``Split``,
-``Digits`` and ``ByteLevel`` pre-tokenizers and added tokens.  Everything else raises
-:class:`UnsupportedError` with the reason.
+``Digits`` and ``ByteLevel`` pre-tokenizers, added tokens and the special
+tokens of ``TemplateProcessing``, ``RobertaProcessing`` and
+``BertProcessing``.  Everything else raises :class:`UnsupportedError` with
+the reason.
 
 The generated code follows the C code requirements of ``AGENTS.md``: no
 dynamic memory, a constant stack, ``static const`` tables, no C library calls
@@ -11,8 +13,9 @@ and algorithms that can be vectorized.  Its one external symbol is::
     size_t <prefix>_encode(const char *text, size_t len, uint32_t *ids, size_t cap);
 
 It returns the number of ids, or ``(size_t)-1`` when *cap* is too small;
-``cap >= len`` always suffices, ``cap >= 4 * len`` with NFC (*ids* is also
-the workspace of BPE and NFC).
+``cap >= len`` always suffices, ``cap >= 4 * len`` with NFC, plus the number
+of special tokens the post-processor adds (*ids* is also the workspace of
+BPE and NFC).
 """
 
 from __future__ import annotations
@@ -120,15 +123,44 @@ def _normalizer_nfc(node: dict | None) -> bool:
     return bool(nodes)
 
 
+def _special_ids(node: dict | None) -> tuple[list[int], list[int]]:
+    """The ids the post-processor puts before and after those of the text
+    (``encode`` adds special tokens: the single template).  ByteLevel only
+    trims offsets."""
+    nodes = [] if node is None else (
+        node.get("processors", []) if node["type"] == "Sequence" else [node])
+    for child in nodes:
+        if child["type"] not in ("ByteLevel", "TemplateProcessing", "RobertaProcessing",
+                                 "BertProcessing"):
+            raise UnsupportedError(f"post-processor {child['type']}")
+    adding = [child for child in nodes if child["type"] != "ByteLevel"]
+    if len(adding) > 1:
+        raise UnsupportedError("two post-processors that add special tokens")
+    if not adding:
+        return [], []
+    post = adding[0]
+    if post["type"] != "TemplateProcessing":  # [CLS] $A [SEP]
+        return [post["cls"][1]], [post["sep"][1]]
+    before: list[int] = []
+    after: list[int] = []
+    seqs = 0
+    for item in post["single"]:
+        if "Sequence" in item:
+            if item["Sequence"]["id"] != "A":
+                raise UnsupportedError("TemplateProcessing single with $B")
+            seqs += 1
+        else:
+            ids = post["special_tokens"][item["SpecialToken"]["id"]]["ids"]
+            (after if seqs else before).extend(ids)
+    if seqs != 1:
+        raise UnsupportedError("TemplateProcessing single without exactly one $A")
+    return before, after
+
+
 def _check_unsupported(tok: dict) -> bool:
     """Raise for what is not supported; returns whether the normalizer is NFC."""
     nfc = _normalizer_nfc(tok.get("normalizer"))
-    post = tok.get("post_processor")
-    if post is not None:
-        posts = post.get("processors", []) if post["type"] == "Sequence" else [post]
-        for p in posts:
-            if p["type"] != "ByteLevel":  # ByteLevel only trims offsets
-                raise UnsupportedError(f"post-processor {p['type']}")
+    _special_ids(tok.get("post_processor"))
     for key in ("truncation", "padding"):
         if tok.get(key) is not None:
             raise UnsupportedError(key)
@@ -617,15 +649,39 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
     if nfc and stages[-1] != f"{p}_added_raw_split":
         out.append(_nfc.c_stage(p, "nfc", stages[-1]))
         stages.append(f"{p}_nfc")
-    bound = "4 * len" if nfc else "len"
+    before, after = _special_ids(tok.get("post_processor"))
+    nspecial = len(before) + len(after)
+    bound = ("4 * len" if nfc else "len") + (f" + {nspecial}" if nspecial else "")
+    if nspecial:
+        # The post-processor's special tokens around those of the text.
+        out.append(_c_array("uint32_t", f"{p}_special", before + after))
+        none = f"{p.upper()}_NONE"
+        body = "\n".join([
+            f"    size_t i, n = {len(before)};",
+            f"    if (cap < {nspecial})",
+            f"        return {none};",
+            *([f"    for (i = 0; i < {len(before)}; i++)",
+               f"        ids[i] = {p}_special[i];"] if before else []),
+            "    if (len != 0)",
+            f"        n = {stages[-1]}((const unsigned char *)text, len, ids,"
+            f" cap - {len(after)}, n);",
+            f"    if (n == {none})",
+            "        return n;",
+            *([f"    for (i = 0; i < {len(after)}; i++)",
+               f"        ids[n + i] = {p}_special[{len(before)} + i];"] if after
+              else ["    (void)i;"]),
+            f"    return n + {len(after)};",
+        ])
+    else:
+        body = f"""    if (len == 0)
+        return 0;
+    return {stages[-1]}((const unsigned char *)text, len, ids, cap, 0);"""
     out.append(f"""
 /* Encode text[0, len) to token ids.  Returns their number, or (size_t)-1
  * when cap is too small; cap >= {bound} always suffices. */
 size_t {p}_encode(const char *text, size_t len, uint32_t *ids, size_t cap)
 {{
-    if (len == 0)
-        return 0;
-    return {stages[-1]}((const unsigned char *)text, len, ids, cap, 0);
+{body}
 }}
 """)
     if emit_main:
