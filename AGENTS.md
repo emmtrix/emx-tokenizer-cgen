@@ -112,7 +112,10 @@ management.  Every generator change keeps to these rules:
    letters and digits (`<|im_start|>` `IM_START`, `[/INST]` `END_INST`);
    the id is appended to a name already taken.
 7. **Several tokenizers per translation unit.**  Every external symbol
-   carries the prefix; everything else is `static`.
+   carries the prefix; everything else is `static`.  The macros carry it
+   in upper case (`<PREFIX>_...`), so the prefixes of one translation unit
+   must differ in upper case and none may be another's followed by `_ID`
+   (`a`, `a_id`: `A_ID_X`).
 8. **Any input is safe.**  On invalid UTF-8 the code reads and writes only
    within its buffers and terminates; the ids are then unspecified.  The
    same holds for decoding any ids.

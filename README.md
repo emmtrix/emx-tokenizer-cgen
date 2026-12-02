@@ -28,9 +28,14 @@ its special token constants are those ids, and which pipeline components each mo
 import json
 from emx_tokenizer_cgen import generate
 
-with open("tokenizer.json", encoding="utf-8") as f, \
-        open("tokenizer_config.json", encoding="utf-8") as g:  # optional
-    c_source = generate(json.load(f), prefix="tok", config=json.load(g))
+with open("tokenizer.json", encoding="utf-8") as f:
+    tokenizer = json.load(f)
+try:  # optional: the roles of the special tokens (BOS, EOS, ...)
+    with open("tokenizer_config.json", encoding="utf-8") as f:
+        config = json.load(f)
+except FileNotFoundError:
+    config = None
+c_source = generate(tokenizer, prefix="tok", config=config)
 # size_t tok_encode(const char *text, size_t len, uint32_t *ids, size_t cap);
 # size_t tok_decode(const uint32_t *ids, size_t n, bool skip_special, char *text, size_t cap);
 # size_t tok_decode_step(struct tok_stream *st, uint32_t id, char *text, size_t cap);
