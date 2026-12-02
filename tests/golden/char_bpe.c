@@ -15,7 +15,7 @@ static size_t tok_u8len(unsigned char c)
 
 /* The code point at s[i], or 0xFFFFFFFF for invalid / truncated UTF-8
  * (also an overlong form, a surrogate or beyond U+10FFFF). */
-static uint32_t tok_decode(const unsigned char *s, size_t n, size_t i, size_t *len)
+static uint32_t tok_cp(const unsigned char *s, size_t n, size_t i, size_t *len)
 {
     size_t k, l = tok_u8len(s[i]);
     uint32_t cp;
@@ -703,7 +703,7 @@ static size_t tok_word(const unsigned char *s, size_t n, uint32_t *ids, size_t c
     size_t room = cap - out, m = 0, i, l;
     bool pend = false;
     for (i = 0; i < n && m != TOK_NONE; i += l) {
-        uint32_t c = tok_decode(s, n, i, &l);
+        uint32_t c = tok_cp(s, n, i, &l);
         m = tok_sym(c, s + i, l, a, m, room, &pend);
     }
     if (m == TOK_NONE)
@@ -719,4 +719,50 @@ size_t tok_encode(const char *text, size_t len, uint32_t *ids, size_t cap)
     if (len == 0)
         return 0;
     return tok_word((const unsigned char *)text, len, ids, cap, 0);
+}
+
+/* The piece of id i: tok_dblob[tok_doff[i], tok_doff[i + 1]). */
+static const uint8_t tok_dblob[8] = {
+    97, 98, 99, 97, 98, 97, 98, 99
+};
+
+static const uint32_t tok_doff[6] = {
+    0, 1, 2, 3, 5, 8
+};
+
+/* 1: special, 2: a <0xHH> token (the piece is its byte), 4: no token. */
+static const uint8_t tok_dflag[5] = {
+    0, 0, 0, 0, 0
+};
+
+
+/* Decode ids[0, n) to UTF-8 text like tokenizers' decode, without the
+ * special added tokens if skip_special.  Returns the length of the text,
+ * or (size_t)-1 when cap is too small; cap >= 4 * n always suffices.
+ * Writing the text is serial (each id's piece starts where the last ended). */
+size_t tok_decode(const uint32_t *ids, size_t n, bool skip_special, char *text, size_t cap)
+{
+    unsigned char *t = (unsigned char *)text;
+    size_t i, k, w = 0;
+    bool first = true;
+    for (i = 0; i < n; i++) {
+        uint32_t id = ids[i];
+        uint8_t f;
+        if (id >= 5)
+            continue;
+        f = tok_dflag[id];
+        if (f & 4 || (skip_special && f & 1))
+            continue;
+        if (!first) {
+            if (w == cap)
+                return TOK_NONE;
+            t[w++] = 32;
+        }
+        first = false;
+        if (tok_doff[id + 1] - tok_doff[id] > cap - w)
+            return TOK_NONE;
+        for (k = tok_doff[id]; k < tok_doff[id + 1]; k++)
+            t[w++] = tok_dblob[k];
+    }
+    return w;
 }

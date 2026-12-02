@@ -547,6 +547,170 @@ def test_invalid_utf8_char_bpe(encoder):
         assert isinstance(encode(text), list)
 
 
+_DECODE_DRIVER = r"""
+#include <stdio.h>
+#include <stdlib.h>
+
+/* argv: skip_special cap id...; prints the text, exit 3 when cap is too small. */
+int main(int argc, char **argv)
+{
+    static uint32_t ids[64];
+    static char text[4096];
+    size_t n = 0, m;
+    int i;
+    for (i = 3; i < argc; i++)
+        ids[n++] = (uint32_t)strtoul(argv[i], NULL, 10);
+    m = tok_decode(ids, n, atoi(argv[1]) != 0, text, (size_t)atoi(argv[2]));
+    if (m == (size_t)-1)
+        return 3;
+    fwrite(text, 1, m, stdout);
+    return 0;
+}
+"""
+
+
+@pytest.fixture
+def decoder(tmp_path):
+    """Compile a tokenizer; returns decode(ids, skip=True, cap=4096) -> str or -1."""
+
+    def build(tokenizer):
+        c, exe = tmp_path / "dec.c", tmp_path / "dec"
+        c.write_text(generate(tokenizer) + _DECODE_DRIVER, encoding="utf-8")
+        subprocess.run(["gcc", *CFLAGS, "-o", str(exe), str(c)], check=True)
+
+        def decode(ids, skip=True, cap=4096):
+            run = subprocess.run([str(exe), str(int(skip)), str(cap), *map(str, ids)],
+                                 capture_output=True)
+            if run.returncode == 3:
+                return -1
+            assert run.returncode == 0
+            return run.stdout.decode("utf-8")
+
+        return decode
+
+    return build
+
+
+def _decoding(tokenizer, decoder):
+    return {**tokenizer, "decoder": decoder}
+
+
+_BYTE_LEVEL_DEC = {"type": "ByteLevel", "add_prefix_space": True, "trim_offsets": True,
+                   "use_regex": True}
+_SP_DEC = [_replace(_SP, " "), {"type": "ByteFallback"}, {"type": "Fuse"},
+           {"type": "Strip", "content": " ", "start": 1, "stop": 0}]
+
+
+def _sp_decoding(decoders=_SP_DEC):
+    """unk 0, <0xHH> 1 + HH, a 257, b 258, U+2581 259, <s> 260, U+2581<e> 261
+    (special)."""
+    return _decoding(_char_tokenizer("ab" + _SP, unk=True, fallback=True,
+                                     added=[("<s>", {}), (_SP + "<e>", {})]),
+                     {"type": "Sequence", "decoders": decoders})
+
+
+_FFFD = "�"
+
+# name: (tokenizer, [(ids, text without special tokens, text with them)]),
+# recorded with tokenizers 0.23.3.
+DECODE_CASES = {
+    # String::from_utf8_lossy over all bytes: U+FFFD per maximal subpart.
+    # 256: "ab", 257: <s>, 258: "x y" (not special; not all bytes mapped:
+    # its UTF-8 as is); 9999: no token.
+    "byte_level": (
+        lambda: _decoding(_tokenizer(["a b"], added=[("<s>", {}), ("x y", {"special": False})]),
+                          _BYTE_LEVEL_DEC),
+        [([0xC3, 0xA9, 257, 97], "éa", "é<s>a"),
+         ([0xE0, 0x80, 0x41], 2 * _FFFD + "A", None),
+         ([0xF0, 0x90, 0x80], _FFFD, None),
+         ([0xED, 0xA0, 0x80], 3 * _FFFD, None),
+         ([0xC3, 257, 0xA9], "é", f"{_FFFD}<s>{_FFFD}"),
+         ([0xF4, 0x90], 2 * _FFFD, None),
+         ([0xFF, 0xC0, 0xF5], 3 * _FFFD, None),
+         ([9999, 97], "a", None),
+         ([258, 256], "x yab", None),
+         ([0xE2, 0x82], _FFFD, None),
+         ([0xF0, 0x9F, 0x98, 0x80], "\U0001f600", None),
+         ([0xE0, 0xA0, 0x80, 0xC2], "ࠀ" + _FFFD, None)],
+    ),
+    # Replace, ByteFallback (a run that is no UTF-8: U+FFFD per byte), Fuse,
+    # Strip of one leading space.
+    "sentencepiece": (
+        _sp_decoding,
+        [([259, 257, 259, 259, 258], "a  b", None),
+         ([259, 259, 257], " a", None),
+         ([1 + 0xC3, 1 + 0xA9, 257], "éa", None),
+         ([1 + 0xC3, 257], _FFFD + "a", None),
+         ([1 + 0xE0, 1 + 0x80], 2 * _FFFD, None),
+         ([1 + 0xC3], _FFFD, None),
+         ([260, 259, 257], "a", "<s> a"),
+         ([0, 257], "<unk>a", None),
+         ([1 + 0x20, 257], "a", None),
+         ([1 + 0xC3, 260, 1 + 0xA9], "é", f"{_FFFD}<s>{_FFFD}"),
+         ([9999, 259, 257], "a", None),
+         # Special by its content before Replace.
+         ([257, 261, 258], "ab", "a <e>b"),
+         ([261, 257], "a", "<e>a"),
+         ([], "", None)],
+    ),
+    # gemma: no Strip.
+    "sentencepiece_no_strip": (
+        lambda: _sp_decoding(_SP_DEC[:3]),
+        [([259, 257], " a", None), ([1 + 0xC3, 1 + 0xA9], "é", None),
+         ([260, 259], " ", "<s> ")],
+    ),
+    # No decoder: the tokens joined by " ".
+    "none": (
+        lambda: _char_tokenizer("ab" + _SP, unk=True, fallback=True, added=[("<s>", {})]),
+        [([257, 9999, 258], "a b", None), ([260, 257], "a", "<s> a"),
+         ([1 + 0x41, 259], f"<0x41> {_SP}", None), ([], "", None)],
+    ),
+    "none_byte_level": (
+        lambda: _tokenizer(["a b"]),
+        [([256, 32], f"ab {_B2U[32]}", None), ([97], "a", None)],
+    ),
+}
+
+
+@pytest.mark.parametrize("name", DECODE_CASES)
+def test_decode(decoder, name):
+    build, cases = DECODE_CASES[name]
+    decode = decoder(build())
+    for ids, text, special in cases:
+        assert decode(ids) == text, (ids, "skip")
+        assert decode(ids, skip=False) == (text if special is None else special), ids
+
+
+def test_decode_cap(decoder):
+    decode = decoder(_decoding(_tokenizer(["a b"]), _BYTE_LEVEL_DEC))
+    # The bound, 3 * max token bytes (2) * n, suffices; what the text needs too.
+    assert decode([0xFF, 256], cap=12) == _FFFD + "ab"
+    assert decode([0xFF, 256], cap=5) == _FFFD + "ab"
+    assert decode([0xFF, 256], cap=4) == -1
+    assert decode([0xE2, 0x82], cap=3) == _FFFD  # the cut sequence is overwritten
+    assert decode([0xE2, 0x82], cap=2) == -1
+    decode = decoder(_sp_decoding())
+    assert decode([1 + 0xE0, 1 + 0x80, 1 + 0x41], cap=9) == 3 * _FFFD  # U+FFFD per byte
+    assert decode([1 + 0xE0, 1 + 0x80, 1 + 0x41], cap=8) == -1
+    assert decode([259, 257], cap=2) == "a"  # before the Strip: " a"
+    assert decode([259, 257], cap=1) == -1
+    assert decode([260, 259, 257], skip=False, cap=4) == -1
+    decode = decoder(_char_tokenizer("ab", added=[("<s>", {})]))
+    assert decode([0, 1], cap=3) == "a b"
+    assert decode([0, 1], cap=2) == -1
+
+
+def test_decode_any_ids_are_safe(decoder):
+    rnd = random.Random(2)
+    for tokenizer in (_decoding(_tokenizer(["a b"]), _BYTE_LEVEL_DEC), _sp_decoding()):
+        decode = decoder(tokenizer)
+        for _ in range(30):
+            ids = [rnd.choice([rnd.randrange(263), rnd.randrange(1 << 32), 1 + 0xE0, 1 + 0x80])
+                   for _ in range(rnd.randrange(20))]
+            text = decode(ids, skip=rnd.random() < 0.5, cap=rnd.randrange(64))
+            assert text == -1 or isinstance(text, str)
+
+
 @pytest.mark.parametrize("change, reason", [
     (lambda t: t.update(normalizer={"type": "NFD"}), "normalizer NFD"),
     (lambda t: t.update(normalizer={"type": "Sequence", "normalizers": [
@@ -593,6 +757,20 @@ def test_invalid_utf8_char_bpe(encoder):
     (lambda t: t.update(pre_tokenizer=_seq(_byte_level(), _split("*a", "Isolated")[
         "pretokenizers"][0])), "Split after ByteLevel: "),
     (lambda t: t.update(pre_tokenizer=_split("x", "Contiguous")), "Split behavior Contiguous"),
+    (lambda t: t.update(decoder={"type": "WordPiece", "prefix": "##", "cleanup": True}),
+     "decoder WordPiece"),
+    (lambda t: t.update(decoder={"type": "Sequence", "decoders": [
+        {"type": "ByteFallback"}, _replace("_", " ")]}), "decoder Sequence order"),
+    (lambda t: t.update(decoder={"type": "Replace", "pattern": {"Regex": "_"}, "content": " "}),
+     "decoder Replace with a regex"),
+    (lambda t: t.update(decoder={"type": "Strip", "content": " ", "start": 1, "stop": 0}),
+     "decoder Strip without Fuse"),
+    (lambda t: t.update(decoder={"type": "Sequence", "decoders": [
+        {"type": "Fuse"}, {"type": "Strip", "content": " ", "start": 0, "stop": 1}]}),
+     "decoder Strip without Fuse or at the end"),
+    (lambda t: t.update(decoder={"type": "Sequence", "decoders": [
+        {"type": "Fuse"}, {"type": "Strip", "content": "ab", "start": 1, "stop": 0}]}),
+     "decoder Strip of no single character"),
 ])
 def test_unsupported(change, reason):
     tokenizer = _tokenizer(["a b"])

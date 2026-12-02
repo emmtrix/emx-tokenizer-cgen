@@ -27,6 +27,7 @@ and NFC).
 from __future__ import annotations
 
 import json
+import re
 import string
 from dataclasses import dataclass, field
 
@@ -397,7 +398,7 @@ static size_t P_u8len(unsigned char c)
 _RT_DECODE = r"""
 /* The code point at s[i], or 0xFFFFFFFF for invalid / truncated UTF-8
  * (also an overlong form, a surrogate or beyond U+10FFFF). */
-static uint32_t P_decode(const unsigned char *s, size_t n, size_t i, size_t *len)
+static uint32_t P_cp(const unsigned char *s, size_t n, size_t i, size_t *len)
 {
     size_t k, l = P_u8len(s[i]);
     uint32_t cp;
@@ -433,7 +434,7 @@ static bool P_is_ws(uint32_t c)
 static size_t P_ws_end(const unsigned char *s, size_t n, size_t i)
 {
     size_t l;
-    while (i < n && P_is_ws(P_decode(s, n, i, &l)))
+    while (i < n && P_is_ws(P_cp(s, n, i, &l)))
         i += l;
     return i;
 }
@@ -445,7 +446,7 @@ static size_t P_ws_start(const unsigned char *s, size_t i)
         size_t j = i - 1, l;
         while (j > 0 && i - j < 4 && (s[j] & 0xC0) == 0x80)
             j--;
-        if (!P_is_ws(P_decode(s, i, j, &l)) || j + l != i)
+        if (!P_is_ws(P_cp(s, i, j, &l)) || j + l != i)
             break;
         i = j;
     }
@@ -480,12 +481,14 @@ static size_t P_added_at(const struct P_added *g, const unsigned char *s, size_t
 """
 
 
-def _runtime(prefix: str, utf8_splits: bool, added: bool, decode: bool) -> str:
-    """The helpers the pipeline uses (unused static functions are errors);
-    *utf8_splits*: a split over characters; *decode*: NFC or BPE over
-    characters decode code points."""
-    code = (_RT_BASE + (_RT_U8LEN if utf8_splits or added or decode else "")
-            + (_RT_DECODE if added or decode else "") + (_RT_ADDED if added else ""))
+def _runtime(prefix: str, utf8_splits: bool, added: bool, cp: bool, dec: _Decoder) -> str:
+    """The helpers the pipeline and the decoder use (unused static functions
+    are errors); *utf8_splits*: a split over characters; *cp*: NFC or BPE
+    over characters decode code points."""
+    cp = cp or added or dec.byte_fallback
+    code = (_RT_BASE + (_RT_U8LEN if utf8_splits or cp else "")
+            + (_RT_DECODE if cp else "") + (_RT_ADDED if added else "")
+            + (_RT_LOSSY if dec.byte_level else "") + (_RT_RUN if dec.byte_fallback else ""))
     return code.replace("P_NONE", f"{prefix.upper()}_NONE").replace("P_", f"{prefix}_")
 
 
@@ -833,7 +836,7 @@ static size_t {p}_syms(const unsigned char *u, size_t n, uint32_t *a, size_t m, 
 {{
     size_t i, l;
     for (i = 0; i < n && m != {up}_NONE; i += l) {{
-        uint32_t c = {p}_decode(u, n, i, &l); /* sets l before the call reads it */
+        uint32_t c = {p}_cp(u, n, i, &l); /* sets l before the call reads it */
         m = {p}_sym(c, u + i, l, a, m, room, pend);
     }}
     return m;
@@ -862,13 +865,13 @@ static size_t {p}_syms(const unsigned char *u, size_t n, uint32_t *a, size_t m, 
                      "     * follows an added token */" if norm.meta_first else ". */"),
                   "    if (n > 0) {",
                   "        size_t l0;",
-                  f"        uint32_t c0 = {p}_decode(s, n, 0, &l0);",
+                  f"        uint32_t c0 = {p}_cp(s, n, 0, &l0);",
                   f"        if ({cond}{first})",
                   f"            m = {p}_syms({p}_nblob + {offs[-1] + pre}u,"
                   f" {len(norm.meta.encode())}u, a, m, room, &pend);",
                   "    }"]
     lines += [f"    for (i = 0; i < n && m != {up}_NONE; i += l) {{",
-              f"        uint32_t c = {p}_decode(s, n, i, &l);"]
+              f"        uint32_t c = {p}_cp(s, n, i, &l);"]
     if pmap:
         lines += [f"        uint32_t k, hit = {up}_NMAP;",
                   f"        for (k = 0; k < {up}_NMAP; k++) /* Replace */",
@@ -903,21 +906,313 @@ static size_t {p}_word(const unsigned char *s, size_t n, uint32_t *ids, size_t c
     return "".join(parts)
 
 
+# --- Decoder ---------------------------------------------------------------
+
+
+@dataclass
+class _Decoder:
+    """The decoder: *byte_level* (ByteLevel), else the String *replace*s of
+    every token, *byte_fallback* (runs of <0xHH> tokens) and *strip* (the
+    content and count of Strip after Fuse, at the start of the text); *sep*
+    joins the tokens (" " without a decoder)."""
+
+    byte_level: bool = False
+    replace: list[tuple[str, str]] = field(default_factory=list)
+    byte_fallback: bool = False
+    strip: tuple[str, int] | None = None
+    sep: str = ""
+
+
+def _decoder(node: dict | None) -> _Decoder:
+    """The decoders this generator supports: none, ByteLevel, or a Sequence
+    of String Replaces, ByteFallback, Fuse and Strip in that order (the
+    SentencePiece chain), Strip only after Fuse and only at the start."""
+    if node is None:
+        return _Decoder(sep=" ")
+    if node["type"] == "ByteLevel":
+        return _Decoder(byte_level=True)
+    dec, fused, stage = _Decoder(), False, 0
+    order = {"Replace": 0, "ByteFallback": 1, "Fuse": 2, "Strip": 3}
+    for d in node.get("decoders", []) if node["type"] == "Sequence" else [node]:
+        kind = d["type"]
+        if kind not in order or order[kind] < stage or dec.strip is not None:
+            raise UnsupportedError(f"decoder {kind}" if kind not in order
+                                   else f"decoder {node['type']} order")
+        stage = order[kind]
+        if kind == "Replace":
+            if "String" not in d["pattern"]:
+                raise UnsupportedError("decoder Replace with a regex")
+            dec.replace.append((d["pattern"]["String"], d["content"]))
+        elif kind == "ByteFallback":
+            dec.byte_fallback = True
+        elif kind == "Fuse":
+            fused = True
+        elif not fused or d["stop"]:
+            # Without Fuse, Strip cuts every token; stop cuts the end.
+            raise UnsupportedError("decoder Strip without Fuse or at the end")
+        elif len(d["content"]) != 1:
+            raise UnsupportedError("decoder Strip of no single character")
+        else:
+            dec.strip = (d["content"], d["start"])
+    return dec
+
+
+_HEX_BYTE = re.compile(r"\+?[0-9A-Fa-f]+")
+
+
+def _fallback_byte(token: str) -> int | None:
+    """The byte of a <0xHH> token as ByteFallback reads it (Rust's
+    ``u8::from_str_radix`` of the two bytes after "<0x")."""
+    raw = token.encode("utf-8")
+    if len(raw) != 6 or not raw.startswith(b"<0x") or not raw.endswith(b">"):
+        return None
+    hexa = raw[3:5].decode("utf-8", "replace")
+    return int(hexa, 16) if _HEX_BYTE.fullmatch(hexa) else None
+
+
+_D_SPECIAL, _D_BYTE, _D_NONE = 1, 2, 4
+
+_RT_LOSSY = r"""
+/* Write U+FFFD at t[w]: the new w, or P_NONE when cap is too small. */
+static size_t P_fffd(unsigned char *t, size_t w, size_t cap)
+{
+    if (cap - w < 3)
+        return P_NONE;
+    t[w] = 0xEF;
+    t[w + 1] = 0xBF;
+    t[w + 2] = 0xBD;
+    return w + 3;
+}
+
+/* The UTF-8 sequence being written: it starts at t[st] and needs 'need'
+ * more continuation bytes, the next one in [lo, hi]. */
+struct P_seq {
+    size_t st, need;
+    unsigned char lo, hi;
+};
+
+/* Append byte c to t[0, w) like String::from_utf8_lossy over the whole
+ * output: a sequence cut short or a byte that starts none becomes U+FFFD
+ * (one per maximal subpart).  The new w, or P_NONE when cap is too small.
+ * Byte after byte by nature (a state machine), so this step is serial. */
+static size_t P_lossy(struct P_seq *q, unsigned char *t, size_t w, size_t cap,
+                      unsigned char c)
+{
+    if (q->need != 0 && c >= q->lo && c <= q->hi) {
+        q->need--;
+        q->lo = 0x80;
+        q->hi = 0xBF;
+    } else {
+        if (q->need != 0) {
+            q->need = 0;
+            w = P_fffd(t, q->st, cap);
+            if (w == P_NONE)
+                return w;
+        }
+        q->st = w;
+        if (c >= 0xC2 && c <= 0xF4) {
+            q->need = c >= 0xF0 ? 3u : c >= 0xE0 ? 2u : 1u;
+            q->lo = c == 0xE0 ? 0xA0 : c == 0xF0 ? 0x90 : 0x80;
+            q->hi = c == 0xED ? 0x9F : c == 0xF4 ? 0x8F : 0xBF;
+        } else if (c >= 0x80) {
+            return P_fffd(t, w, cap);
+        }
+    }
+    if (w == cap)
+        return P_NONE;
+    t[w] = c;
+    return w + 1;
+}
+"""
+
+_RT_RUN = r"""
+/* The end of a run of <0xHH> tokens, written to t[st, w): the bytes if
+ * they are valid UTF-8, else U+FFFD per byte (ByteFallback).  P_NONE when
+ * cap is too small. */
+static size_t P_run_end(unsigned char *t, size_t st, size_t w, size_t cap)
+{
+    size_t i, l, k = w - st;
+    /* Sequence after sequence (each starts where the last ended): serial. */
+    for (i = st; i < w; i += l)
+        if (P_cp(t, w, i, &l) == 0xFFFFFFFFu)
+            break;
+    if (i == w)
+        return w;
+    if (k > (cap - st) / 3)
+        return P_NONE;
+    for (i = 0; i < k; i++) {
+        t[st + 3 * i] = 0xEF;
+        t[st + 3 * i + 1] = 0xBF;
+        t[st + 3 * i + 2] = 0xBD;
+    }
+    return st + 3 * k;
+}
+"""
+
+
+def _decode(prefix: str, tok: dict, dec: _Decoder) -> str:
+    """``<prefix>_decode``: ids to text like ``Tokenizer.decode``.  Every id
+    maps to its piece, the token after the per-token decoders: an added
+    token's content, else the model's token; ids without either are
+    dropped, special added tokens on request."""
+    p, none = prefix, f"{prefix.upper()}_NONE"
+    tokens = {i: t for t, i in tok["model"]["vocab"].items()}
+    added = {t["id"]: t for t in tok.get("added_tokens", [])}
+    special = {t["content"] for t in added.values() if t.get("special")}
+    tokens.update((i, t["content"]) for i, t in added.items())
+    b2u = {c: b for b, c in bytes_to_unicode().items()}
+    n = max(tokens, default=0) + 1  # at least 1: `id >= 0` is a warning
+    blob, off, flags, most = bytearray(), [0], [], 1
+    for i in range(n):
+        token = original = tokens.get(i)
+        flag = 0
+        if token is None:
+            piece, flag = b"", _D_NONE
+        elif dec.byte_level:
+            piece = (bytes(b2u[c] for c in token) if all(c in b2u for c in token)
+                     else token.encode("utf-8"))
+            most = max(most, 3 * len(piece))  # U+FFFD per byte at worst
+        else:
+            for src, dst in dec.replace:
+                token = token.replace(src, dst)
+            b = _fallback_byte(token) if dec.byte_fallback else None
+            piece = token.encode("utf-8") if b is None else bytes([b])
+            flag = 0 if b is None else _D_BYTE
+            most = max(most, 3 if b is not None else len(piece) + len(dec.sep))
+        if original in special:  # tokenizers drops it before the decoders
+            flag |= _D_SPECIAL
+        blob += piece
+        off.append(len(blob))
+        flags.append(flag)
+    flag_doc = (f"{_D_SPECIAL}: special, {_D_BYTE}: a <0xHH> token (the piece is its"
+                f" byte), {_D_NONE}: no token")
+    out = [
+        f"/* The piece of id i: {p}_dblob[{p}_doff[i], {p}_doff[i + 1]). */",
+        _c_bytes(f"{p}_dblob", bytes(blob)),
+        _c_array("uint32_t", f"{p}_doff", off),
+        f"/* {flag_doc}. */",
+        _c_array("uint8_t", f"{p}_dflag", flags, per_line=20),
+    ]
+    decl = ["    unsigned char *t = (unsigned char *)text;",
+            "    size_t i, k, w = 0;"]
+    if dec.byte_level:
+        decl.append("    struct P_seq q = {0, 0, 0x80, 0xBF};".replace("P_", f"{p}_"))
+    if dec.byte_fallback:
+        decl.append(f"    size_t run = {none}; /* start of a run of <0xHH> tokens */")
+    if dec.sep:
+        decl.append("    bool first = true;")
+    body = [
+        "    for (i = 0; i < n; i++) {",
+        "        uint32_t id = ids[i];",
+        "        uint8_t f;",
+        f"        if (id >= {n})",
+        "            continue;",
+        f"        f = {p}_dflag[id];",
+        f"        if (f & {_D_NONE} || (skip_special && f & {_D_SPECIAL}))",
+        "            continue;",
+    ]
+    if dec.byte_fallback:
+        body += [
+            f"        if (f & {_D_BYTE}) {{",
+            f"            if (run == {none})",
+            "                run = w;",
+            "            if (w == cap)",
+            f"                return {none};",
+            f"            t[w++] = {p}_dblob[{p}_doff[id]];",
+            "            continue;",
+            "        }",
+            f"        if (run != {none}) {{",
+            f"            w = {p}_run_end(t, run, w, cap);",
+            f"            if (w == {none})",
+            "                return w;",
+            f"            run = {none};",
+            "        }",
+        ]
+    if dec.sep:
+        body += [
+            "        if (!first) {",
+            "            if (w == cap)",
+            f"                return {none};",
+            f"            t[w++] = {dec.sep.encode()[0]};",
+            "        }",
+            "        first = false;",
+        ]
+    if dec.byte_level:
+        body += [
+            f"        for (k = {p}_doff[id]; k < {p}_doff[id + 1]; k++) {{",
+            f"            w = {p}_lossy(&q, t, w, cap, {p}_dblob[k]);",
+            f"            if (w == {none})",
+            "                return w;",
+            "        }",
+            "    }",
+            "    if (q.need != 0) /* the text ends in a sequence cut short */",
+            f"        w = {p}_fffd(t, q.st, cap);",
+        ]
+    else:
+        body += [
+            f"        if ({p}_doff[id + 1] - {p}_doff[id] > cap - w)",
+            f"            return {none};",
+            f"        for (k = {p}_doff[id]; k < {p}_doff[id + 1]; k++)",
+            f"            t[w++] = {p}_dblob[k];",
+            "    }",
+        ]
+        if dec.byte_fallback:
+            body += [f"    if (run != {none})",
+                     f"        w = {p}_run_end(t, run, w, cap);"]
+    if dec.strip:
+        content, count = dec.strip
+        raw = content.encode("utf-8")
+        match = " && ".join(f"t[s + {j}] == {b}" for j, b in enumerate(raw))
+        decl.append("    size_t s = 0;")
+        body += [
+            f"    if (w == {none})",
+            "        return w;",
+            f"    /* Strip: up to {count} leading U+{ord(content):04X} */",
+            f"    for (i = 0; i < {count} && w - s >= {len(raw)} && {match}; i++)",
+            f"        s += {len(raw)};",
+            "    for (i = s; i < w; i++)",
+            "        t[i - s] = t[i];",
+            "    w -= s;",
+        ]
+    body.append("    return w;")
+    out.append(f"""
+/* Decode ids[0, n) to UTF-8 text like tokenizers' decode, without the
+ * special added tokens if skip_special.  Returns the length of the text,
+ * or (size_t)-1 when cap is too small; cap >= {most} * n always suffices.
+ * Writing the text is serial (each id's piece starts where the last ended). */
+size_t {p}_decode(const uint32_t *ids, size_t n, bool skip_special, char *text, size_t cap)
+{{
+{chr(10).join(decl)}
+{chr(10).join(body)}
+}}
+""")
+    return "\n".join(out)
+
+
 _MAIN = r"""
 #include <stdio.h>
 
-/* Test driver: encode stdin, print the ids. */
+/* Test driver: encode stdin, print the ids; then decode them without and
+ * with the special tokens, print each text's length and the text. */
 int main(void)
 {
-    static char text[1 << 20];
+    static char text[1 << 20], dec[1 << 23];
     static uint32_t ids[1 << 20];
-    size_t len = fread(text, 1, sizeof text, stdin), n, i;
+    size_t len = fread(text, 1, sizeof text, stdin), n, i, m;
+    int skip;
     n = P_encode(text, len, ids, sizeof ids / sizeof ids[0]);
     if (n == (size_t)-1)
         return 1;
     for (i = 0; i < n; i++)
         printf(i ? " %lu" : "%lu", (unsigned long)ids[i]);
     printf("\n");
+    for (skip = 1; skip >= 0; skip--) {
+        m = P_decode(ids, n, skip, dec, sizeof dec);
+        if (m == (size_t)-1)
+            return 1;
+        printf("%lu\n", (unsigned long)m);
+        fwrite(dec, 1, m, stdout);
+    }
     return 0;
 }
 """
@@ -935,6 +1230,7 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
     supported yet."""
     tok = json.loads(tokenizer) if isinstance(tokenizer, str) else tokenizer
     norm = _check_unsupported(tok)
+    dec = _decoder(tok.get("decoder"))
     nfc = norm.nfc
     byte_level = _byte_level(tok)
     pre_node = tok.get("pre_tokenizer")
@@ -975,7 +1271,7 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
         *(f"#include <{i}>" for i in includes),
         "",
         _runtime(p, any(not lv.byte_level for lv in levels), bool(groups),
-                 nfc or not byte_level),
+                 nfc or not byte_level, dec),
     ]
     for i, level in enumerate(levels):
         options = ({"encoding": "bytes"} if level.byte_level
@@ -989,7 +1285,7 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
             raise UnsupportedError(f"Split after ByteLevel: {e}") from e
         fn = f"{p}_re{i}_find"
         match = code.match_function.replace(f"\nbool {fn}(", f"\nstatic bool {fn}(")
-        if match == code.match_function:  # rule 7: only <prefix>_encode is external
+        if match == code.match_function:  # rule 7: only the API is external
             raise RuntimeError(f"emx-regex-cgen: no 'bool {fn}(' to make static")
         # The DFA scan is serial by nature (one state after the other); the
         # requirements allow it as no data-parallel form exists.
@@ -1056,6 +1352,7 @@ size_t {p}_encode(const char *text, size_t len, uint32_t *ids, size_t cap)
 {body}
 }}
 """)
+    out.append(_decode(p, tok, dec))
     if emit_main:
-        out.append(_MAIN.replace("P_encode", f"{p}_encode"))
+        out.append(_MAIN.replace("P_", f"{p}_"))
     return "\n".join(out)

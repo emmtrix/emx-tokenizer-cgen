@@ -92,12 +92,15 @@ def regex_supported(pattern: str) -> bool:
 CFLAGS = ["-std=c99", "-O1", "-Wall", "-Wextra", "-pedantic", "-Werror"]
 
 
-def check(tokenizer: dict, texts: list[str], ids: list[list[int]]) -> None:
-    """Raise when the generated tokenizer does not encode *texts* to *ids*.
+def check(tokenizer: dict, texts: list[str], ids: list[list[int]],
+          decoded: list[str], decoded_special: list[str]) -> None:
+    """Raise when the generated tokenizer does not encode *texts* to *ids*
+    or does not decode *ids* to *decoded* (without special tokens) and
+    *decoded_special* (with them).
 
     The check is the generator's contract: generate C code from
     *tokenizer*, compile it with ``gcc -Werror`` and compare its token ids
-    with the oracle's for every text.
+    and texts with the oracle's for every text.
     """
     src = emx_tokenizer_cgen.generate(tokenizer, emit_main=True)
     with tempfile.TemporaryDirectory() as tmp:
@@ -108,17 +111,25 @@ def check(tokenizer: dict, texts: list[str], ids: list[list[int]]) -> None:
         if cc.returncode:
             first = (cc.stderr.strip().splitlines() or [f"exit {cc.returncode}"])[0]
             raise RuntimeError(f"gcc: {first}")
-        for i, (text, want) in enumerate(zip(texts, ids, strict=True)):
+        cases = zip(texts, ids, decoded, decoded_special, strict=True)
+        for i, (text, want, dec, dec_special) in enumerate(cases):
             run = subprocess.run([str(exe)], input=text.encode("utf-8"), capture_output=True)
-            got = [int(v) for v in run.stdout.split()]
-            if run.returncode or got != want:
+            if run.returncode:
+                raise AssertionError(f"text {i}: exit {run.returncode}")
+            got, rest = run.stdout.split(b"\n", 1)
+            if [int(v) for v in got.split()] != want:
                 raise AssertionError(f"text {i}: ids differ")
+            for skip, expected in (("without", dec), ("with", dec_special)):
+                size, rest = rest.split(b"\n", 1)
+                out, rest = rest[:int(size)], rest[int(size):]
+                if out != expected.encode("utf-8"):
+                    raise AssertionError(f"text {i}: decode {skip} special tokens differs")
 
 
-def _status(model: str, texts: list[str], ids: list[list[int]]) -> tuple[str, str]:
+def _status(model: str, texts: list[str], entry: dict) -> tuple[str, str]:
     tok = json.loads(tokenizer_path(model).read_text(encoding="utf-8"))
     try:
-        check(tok, texts, ids)
+        check(tok, texts, entry["ids"], entry["decoded"], entry["decoded_special"])
     except Exception as exc:  # noqa: BLE001 - reported, not raised
         return "❌", f"{type(exc).__name__}: {exc}"
     return "✅", ""
@@ -136,7 +147,7 @@ def main() -> None:
     components: dict[tuple[str, str], int] = Counter()
     # Generating and compiling takes seconds per model: in parallel.
     with ProcessPoolExecutor() as pool:
-        statuses = {model: pool.submit(_status, model, texts, entry["ids"])
+        statuses = {model: pool.submit(_status, model, texts, entry)
                     for model, entry in oracle["models"].items()}
         statuses = {model: f.result() for model, f in statuses.items()}
     for model, entry in oracle["models"].items():
@@ -167,11 +178,11 @@ def main() -> None:
         "A model is supported when the generated tokenizer encodes every text of",
         "[`corpus.py`](corpus.py) to the token ids that the oracle recorded in",
         "[`oracle_results.json`](oracle_results.json), special tokens of the",
-        "post-processor included.  *Regexes*: the patterns of the normalizer and",
-        "the pre-tokenizer that emx-regex-cgen compiles (scan mode, syntax",
-        "`oniguruma`).  *Round trip*: the texts the oracle's `decode` of the ids",
-        "(without special tokens) gives back unchanged; the decoder is not",
-        "generated yet.",
+        "post-processor included, and decodes the ids to the oracle's texts,",
+        "without and with the special tokens.  *Regexes*: the patterns of the",
+        "normalizer and the pre-tokenizer that emx-regex-cgen compiles (scan",
+        "mode, syntax `oniguruma`).  *Round trip*: the texts the oracle's",
+        "`decode` of the ids (without special tokens) gives back unchanged.",
         "",
         "| Oracle | emx-regex-cgen | Texts | Supported | Models |",
         "|---|---|---:|---:|---:|",

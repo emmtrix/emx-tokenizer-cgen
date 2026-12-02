@@ -20,7 +20,8 @@ src/emx_tokenizer_cgen/        # the package
 tests/                         # pytest suite (feature tests compile with gcc)
 tests/golden_cases.py          # one small tokenizer.json per feature
 tests/golden/                  # its <name>.json, generated <name>.c and the
-                               # ids of `tokenizers` (<name>.ids.json)
+                               # ids and decoded texts of `tokenizers`
+                               # (<name>.oracle.json)
 tests/data/models.py           # models checked, each pinned to a revision
 tests/data/corpus.py           # texts every model encodes
 tests/data/oracle_results.json # ids and decoded texts from `tokenizers`
@@ -88,10 +89,18 @@ management.  Every generator change keeps to these rules:
    ids written, or `(size_t)-1` when *cap* is too small.  *ids* is also
    the workspace (e.g. pair ranks of BPE); the generated code states the
    *cap* that always suffices, workspace included, as a function of *len*.
+   Decoding,
+   `size_t <prefix>_decode(const uint32_t *ids, size_t n, bool skip_special, char *text, size_t cap)`:
+   the UTF-8 text of `tokenizers`' `decode` (without the special added
+   tokens if *skip_special*; not NUL-terminated), the return value is its
+   length, or `(size_t)-1` when *cap* is too small; the generated code
+   states the *cap* that always suffices as a function of *n*.  An id
+   without a token is skipped, as `tokenizers` does.
 7. **Several tokenizers per translation unit.**  Every external symbol
    carries the prefix; everything else is `static`.
 8. **Any input is safe.**  On invalid UTF-8 the code reads and writes only
-   within its buffers and terminates; the ids are then unspecified.
+   within its buffers and terminates; the ids are then unspecified.  The
+   same holds for decoding any ids.
 9. **Vectorizable algorithms.**  The code is vectorized by emmtrix's own
    vectorizer, so what counts is that an algorithm *can* be vectorized,
    not whether `gcc` or `clang` auto-vectorize it today.  Plain scalar C,
@@ -112,8 +121,7 @@ management.  Every generator change keeps to these rules:
    data-parallel form exists; a comment in the generator says why.
 10. **Scope: what a chatbot needs.**
     - encoding (rule 6);
-    - decoding, `size_t <prefix>_decode(const uint32_t *ids, size_t n, char *text, size_t cap)`,
-      optionally skipping special tokens, with the clean-up of
+    - decoding (rule 6), with the clean-up of
       `transformers` where the model's `tokenizer_config.json` asks for it
       (`clean_up_tokenization_spaces`);
     - streaming decoding, one id at a time as the model emits it: an

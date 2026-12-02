@@ -19,7 +19,24 @@
   "invert": false
  },
  "post_processor": null,
- "decoder": null,
+ "decoder": {
+  "type": "Sequence",
+  "decoders": [
+   {
+    "type": "Replace",
+    "pattern": {
+     "String": "▁"
+    },
+    "content": " "
+   },
+   {
+    "type": "ByteFallback"
+   },
+   {
+    "type": "Fuse"
+   }
+  ]
+ },
  "model": {
   "type": "BPE",
   "dropout": null,

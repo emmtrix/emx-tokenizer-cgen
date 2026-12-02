@@ -1,7 +1,7 @@
 """Golden tests: the committed tokenizer.json and C code of every case in
 ``golden_cases.py`` match what the generator writes now, and the C code,
 compiled with the flags of the C code requirements, encodes the golden
-texts to the ids ``tokenizers`` recorded.  After an intended
+texts to the ids ``tokenizers`` recorded and decodes them to its texts.  After an intended
 change of the generated code: ``python tools/update_golden.py``."""
 
 from __future__ import annotations
@@ -33,16 +33,28 @@ def test_golden(name):
 _DRIVER = r"""
 #include <stdio.h>
 
+/* The ids, then the decoded texts without and with special tokens, each
+ * after its length. */
 int main(void)
 {
-    static char text[4096];
+    static char text[4096], dec[4096];
     static uint32_t ids[4096];
-    size_t len = fread(text, 1, sizeof text, stdin), n, i;
+    size_t len = fread(text, 1, sizeof text, stdin), n, i, m;
+    int skip;
     n = tok_encode(text, len, ids, sizeof ids / sizeof ids[0]);
-    for (i = 0; n != (size_t)-1 && i < n; i++)
+    if (n == (size_t)-1)
+        return 1;
+    for (i = 0; i < n; i++)
         printf(" %lu", (unsigned long)ids[i]);
     printf("\n");
-    return n == (size_t)-1;
+    for (skip = 1; skip >= 0; skip--) {
+        m = tok_decode(ids, n, skip, dec, sizeof dec);
+        if (m == (size_t)-1)
+            return 1;
+        printf("%lu\n", (unsigned long)m);
+        fwrite(dec, 1, m, stdout);
+    }
+    return 0;
 }
 """
 
@@ -50,13 +62,18 @@ int main(void)
 @pytest.mark.skipif(shutil.which("gcc") is None, reason="needs gcc")
 @pytest.mark.parametrize("name", CASES)
 def test_golden_encodes(name, tmp_path):
-    expected = json.loads((GOLDEN / f"{name}.ids.json").read_text(encoding="utf-8"))
-    assert list(expected) == TEXTS, f"{name}.ids.json is stale; {_HINT}"
+    expected = json.loads((GOLDEN / f"{name}.oracle.json").read_text(encoding="utf-8"))
+    assert list(expected) == TEXTS, f"{name}.oracle.json is stale; {_HINT}"
     c = tmp_path / "g.c"
     c.write_text((GOLDEN / f"{name}.c").read_text(encoding="utf-8") + _DRIVER,
                  encoding="utf-8")
     subprocess.run(["gcc", *CFLAGS, "-o", str(tmp_path / "g"), str(c)], check=True)
-    for text, ids in expected.items():
+    for text, want in expected.items():
         out = subprocess.run([str(tmp_path / "g")], input=text.encode("utf-8"),
                              capture_output=True, check=True).stdout
-        assert [int(v) for v in out.split()] == ids, (name, text)
+        ids, rest = out.split(b"\n", 1)
+        assert [int(v) for v in ids.split()] == want["ids"], (name, text)
+        for key in ("decoded", "decoded_special"):
+            size, rest = rest.split(b"\n", 1)
+            assert rest[:int(size)].decode("utf-8") == want[key], (name, text, key)
+            rest = rest[int(size):]
