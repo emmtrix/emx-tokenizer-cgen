@@ -17,14 +17,37 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install ruff
-      - run: ruff check src/ tests/
+      - run: ruff check src/ tests/ tools/
 
   test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write  # the support status step commits to the PR branch
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}  # not the merge commit
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
       - run: pip install -e ".[dev]"
       - run: pytest -n auto -q --tb=short --maxfail=1
+      # The tokenizer.json files (~300 MB) are not committed: downloaded at
+      # their pinned revisions, cached by the model list.
+      - uses: actions/cache@v4
+        with:
+          path: tests/data/hf_tokenizers
+          key: hf-tokenizers-${{ hashFiles('tests/data/models.py') }}
+          restore-keys: hf-tokenizers-
+      - run: python tools/fetch_tokenizers.py
+      # tests/data/support_status.md: committed to the PR branch, a failure
+      # on main when stale.
+      - run: python tools/support_status.py
+      - run: |
+          git diff --exit-code && exit 0
+          [ "$SAME_REPO_PR" = true ] || exit 1  # main or a fork PR: stale
+          git -c user.name=github-actions -c user.email=github-actions@github.com \
+            commit -am "Regenerate support status"
+          git push origin "HEAD:$GITHUB_HEAD_REF"
+        env:
+          SAME_REPO_PR: ${{ github.event.pull_request.head.repo.full_name == github.repository }}

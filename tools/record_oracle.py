@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Record how Hugging Face ``tokenizers`` encodes the corpus with every model.
+
+Usage:
+    pip install -e ".[oracle]"
+    python tools/fetch_tokenizers.py
+    python tools/record_oracle.py
+
+Writes ``tests/data/oracle_results.json``: the ``tokenizers`` version, the
+texts of ``tests/data/corpus.py`` and, per model, its revision and the token
+ids of every text (``Tokenizer.encode(text)``: with the special tokens the
+post-processor adds).  ``tools/support_status.py`` checks the generator
+against them; neither it nor the tests need ``tokenizers``.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import tokenizers
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tests" / "data"))
+sys.path.insert(0, str(ROOT / "tools"))
+from corpus import TEXTS  # noqa: E402
+from fetch_tokenizers import fetch  # noqa: E402
+from models import MODELS  # noqa: E402
+
+OUT = ROOT / "tests" / "data" / "oracle_results.json"
+
+
+def main() -> None:
+    models = {}
+    for model, revision in MODELS.items():
+        tok = tokenizers.Tokenizer.from_file(str(fetch(model)))
+        models[model] = {
+            "revision": revision,
+            "ids": [tok.encode(text).ids for text in TEXTS],
+        }
+    result = {"tokenizers": tokenizers.__version__, "texts": TEXTS, "models": models}
+    # One line per model and text keeps the diff of a re-recording readable.
+    lines = ["{", f'  "tokenizers": {json.dumps(result["tokenizers"])},', '  "texts": [']
+    lines += [f"    {json.dumps(t, ensure_ascii=False)}," for t in TEXTS]
+    lines[-1] = lines[-1].rstrip(",")
+    lines += ["  ],", '  "models": {']
+    for i, (model, entry) in enumerate(models.items()):
+        lines.append(f"    {json.dumps(model)}: {{")
+        lines.append(f'      "revision": {json.dumps(entry["revision"])},')
+        lines.append('      "ids": [')
+        lines += [f"        {json.dumps(ids)}," for ids in entry["ids"]]
+        lines[-1] = lines[-1].rstrip(",")
+        lines.append("      ]")
+        lines.append("    }" + ("," if i < len(models) - 1 else ""))
+    lines += ["  }", "}"]
+    OUT.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert json.loads(OUT.read_text(encoding="utf-8")) == result
+
+
+if __name__ == "__main__":
+    main()
