@@ -244,7 +244,9 @@ struct P_added {
     const uint32_t *first; /* tokens with first byte b: [first[b], first[b+1]) */
 };
 
-/* The longest added token at s[pos], or P_NONE. */
+/* The longest added token at s[pos], or P_NONE.  The positions are scanned
+ * one after the other like the Aho-Corasick automaton of tokenizers: a
+ * match decides where the next search starts, so this step is serial. */
 static size_t P_added_at(const struct P_added *g, const unsigned char *s, size_t n,
                          size_t pos)
 {
@@ -426,6 +428,8 @@ static int {p}_wcmp(uint32_t w, const unsigned char *s, size_t n)
 static uint32_t {p}_word_id(const unsigned char *s, size_t n)
 {{
     uint32_t base = 0, len = {up}_NWORDS;
+    if (len == 0)
+        return 0xFFFFFFFFu;
     while (len > 1) {{
         uint32_t half = len / 2;
         base = {p}_wcmp(base + half, s, n) <= 0 ? base + half : base;
@@ -555,7 +559,12 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
             level.regex, scan=True, syntax="oniguruma", prefix=f"{p}_re{i}"
         )
         fn = f"{p}_re{i}_find"
-        out += [code.globals, code.match_function.replace(f"\nbool {fn}(", f"\nstatic bool {fn}(")]
+        match = code.match_function.replace(f"\nbool {fn}(", f"\nstatic bool {fn}(")
+        if match == code.match_function:  # rule 7: only <prefix>_encode is external
+            raise RuntimeError(f"emx-regex-cgen: no 'bool {fn}(' to make static")
+        # The DFA scan is serial by nature (one state after the other); the
+        # requirements allow it as no data-parallel form exists.
+        out += [code.globals, match]
     for name, toks in groups:
         out.append(_added_group(p, name, toks))
     out.append(_bpe(p, model, vocab))

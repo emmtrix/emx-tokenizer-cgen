@@ -105,8 +105,9 @@ def check(tokenizer: dict, texts: list[str], ids: list[list[int]]) -> None:
         cc = subprocess.run(["gcc", *CFLAGS, "-o", str(exe), str(c)],
                             capture_output=True, text=True)
         if cc.returncode:
-            raise RuntimeError(f"gcc: {cc.stderr.strip().splitlines()[0]}")
-        for i, (text, want) in enumerate(zip(texts, ids)):
+            first = (cc.stderr.strip().splitlines() or [f"exit {cc.returncode}"])[0]
+            raise RuntimeError(f"gcc: {first}")
+        for i, (text, want) in enumerate(zip(texts, ids, strict=True)):
             run = subprocess.run([str(exe)], input=text.encode("utf-8"), capture_output=True)
             got = [int(v) for v in run.stdout.split()]
             if run.returncode or got != want:
@@ -133,9 +134,10 @@ def main() -> None:
     reasons: Counter[str] = Counter()
     components: dict[tuple[str, str], int] = Counter()
     # Generating and compiling takes seconds per model: in parallel.
-    pool = ProcessPoolExecutor()
-    statuses = {model: pool.submit(_status, model, texts, entry["ids"])
-                for model, entry in oracle["models"].items()}
+    with ProcessPoolExecutor() as pool:
+        statuses = {model: pool.submit(_status, model, texts, entry["ids"])
+                    for model, entry in oracle["models"].items()}
+        statuses = {model: f.result() for model, f in statuses.items()}
     for model, entry in oracle["models"].items():
         path = tokenizer_path(model)
         tok = json.loads(path.read_text(encoding="utf-8"))
@@ -148,11 +150,10 @@ def main() -> None:
         pats = list(dict.fromkeys(regexes(tok.get("normalizer"), [])
                                   + regexes(tok.get("pre_tokenizer"), [])))
         ok_pats = sum(regex_supported(p) for p in pats)
-        status, reason = statuses[model].result()
+        status, reason = statuses[model]
         if reason:
             reasons[reason] += 1
         rows.append((model, kind, sections, ok_pats, len(pats), status))
-    pool.shutdown()
 
     supported = sum(r[5] == "✅" for r in rows)
     md = [

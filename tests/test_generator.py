@@ -108,60 +108,61 @@ def encoder(tmp_path):
     return build
 
 
+# name: (a builder of the tokenizer, text -> expected ids)
 CASES = {
     # Lowest rank first, whatever the position.
     "merge_order": (
-        _tokenizer(["b c", "a b", "ab c"]),
+        lambda: _tokenizer(["b c", "a b", "ab c"]),
         {"abc": [97, 256], "abcabc": [97, 256, 97, 256], "aaa bc": [97, 97, 97, 32, 256]},
     ),
     # A run of one pair merges from the left.
     "leftmost_run": (
-        _tokenizer(["a a", "aa a"]),
+        lambda: _tokenizer(["a a", "aa a"]),
         {"aaaaa": [256, 257], "aaaa": [256, 256]},
     ),
     # A merge that makes a pair of lower rank ends the round: "ab a" (rank 0)
     # goes before the second "a b" (rank 1).
     "round_stops": (
-        _tokenizer(["ab a", "a b"]),
+        lambda: _tokenizer(["ab a", "a b"]),
         {"abab": [256, 98], "ababab": [256, 98, 257]},
     ),
     # ignore_merges: a word in the vocabulary is one token, merges or not.
     "ignore_merges": (
-        _tokenizer(["a b"], extra=["abc"], ignore_merges=True),
+        lambda: _tokenizer(["a b"], extra=["abc"], ignore_merges=True),
         {"abc": [257], "abcd": [256, 99, 100], "ab": [256]},
     ),
     "split_isolated": (
-        _tokenizer(["a b"], pre=_split(r"\d", "Isolated")),
+        lambda: _tokenizer(["a b"], pre=_split(r"\d", "Isolated")),
         {"ab1ab22b": [256, 49, 256, 50, 50, 98]},
     ),
     "split_removed_invert": (
-        _tokenizer(["a b"], pre=_split("[a-z]+", "Removed", invert=True)),
+        lambda: _tokenizer(["a b"], pre=_split("[a-z]+", "Removed", invert=True)),
         {"ab, ab!b": [256, 256, 98]},
     ),
     "split_removed_string": (
-        _tokenizer(["a b"], pre=_split("-", "Removed", kind="String")),
+        lambda: _tokenizer(["a b"], pre=_split("-", "Removed", kind="String")),
         {"ab-ab--a": [256, 256, 97]},
     ),
     # Leftmost, then longest: "b<" (259) starts before "<s>" (257).
     "added_leftmost_longest": (
-        _tokenizer(["a b"], added=[("<s>", {}), ("<s>x", {}), ("b<", {})]),
+        lambda: _tokenizer(["a b"], added=[("<s>", {}), ("<s>x", {}), ("b<", {})]),
         {"ab<s>xab<s>ab<": [97, 259, 115, 62, 120, 97, 259, 115, 62, 97, 259],
          "<s<s>": [60, 115, 257]},
     ),
     # lstrip / rstrip take Unicode whitespace (U+3000) along.
     "added_strip": (
-        _tokenizer(["a b"], added=[("<m>", {"lstrip": True, "rstrip": True})]),
+        lambda: _tokenizer(["a b"], added=[("<m>", {"lstrip": True, "rstrip": True})]),
         {"ab  <m>  ab": [256, 257, 256], " <m>　a": [257, 97]},
     ),
     # Tokens with normalized false are split off first.
     "added_raw_first": (
-        _tokenizer(["a b"], added=[("aa", {"normalized": True, "special": False}),
+        lambda: _tokenizer(["a b"], added=[("aa", {"normalized": True, "special": False}),
                                    ("a<", {})]),
         {"aa<x": [97, 258, 120], "aaaa": [257, 257]},
     ),
     # A byte without a token is dropped.
     "dropped_byte": (
-        _tokenizer(["a b"], drop=[0x0B]),
+        lambda: _tokenizer(["a b"], drop=[0x0B]),
         {"a\x0bb": [96, 97]},
     ),
 }
@@ -169,8 +170,8 @@ CASES = {
 
 @pytest.mark.parametrize("name", CASES)
 def test_encode(encoder, name):
-    tokenizer, expected = CASES[name]
-    encode = encoder(tokenizer)
+    build, expected = CASES[name]
+    encode = encoder(build())
     for text, ids in expected.items():
         assert encode(text) == ids, text
 
