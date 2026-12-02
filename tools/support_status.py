@@ -135,6 +135,8 @@ def check(tokenizer: dict, texts: list[str], expected: dict) -> None:
 def _chunk(out: bytes) -> tuple[str, bytes]:
     """The text after its length line at the start of *out*, and the rest."""
     size, out = out.split(b"\n", 1)
+    if size == b"-2":
+        raise AssertionError("stream: invalid prefix")
     return out[:int(size)].decode("utf-8"), out[int(size):]
 
 

@@ -829,6 +829,15 @@ def test_decode_stream_cap(streamer):
     assert stream([260, 9999, 257], window=1) == [None, None, "a"]
 
 
+@pytest.mark.parametrize("prefix", ["gguf", "most", "ntok"])
+def test_prefix_with_placeholder(prefix, tmp_path):
+    # Prefixes whose upper case contains a placeholder of the generator.
+    c = tmp_path / "p.c"
+    c.write_text(generate(_sp_decoding(), prefix=prefix), encoding="utf-8")
+    subprocess.run(["gcc", *CFLAGS, "-c", "-o", str(tmp_path / "p.o"), str(c)], check=True)
+    assert f"return {prefix.upper()}_NONE;" in c.read_text(encoding="utf-8")
+
+
 def test_decode_stream_any_ids_are_safe(streamer):
     rnd = random.Random(4)
     for tokenizer in (_decoding(_tokenizer(["a b"]), _BYTE_LEVEL_DEC), _sp_decoding()):

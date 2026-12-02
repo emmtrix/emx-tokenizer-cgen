@@ -1186,9 +1186,10 @@ size_t {p}_decode(const uint32_t *ids, size_t n, bool skip_special, char *text, 
 {chr(10).join(body)}
 }}
 """)
-    out.append(_STREAM.replace("P_NONE", none).replace("P_", f"{p}_")
-               .replace("NTOK", str(n)).replace("MOST", str(2 * most))
-               .replace("F_NONE", str(_D_NONE)).replace("F_SPECIAL", str(_D_SPECIAL)))
+    # The placeholders before the prefix, which may contain them.
+    out.append(_STREAM.replace("NTOK", str(n)).replace("MOST", str(2 * most))
+               .replace("F_NONE", str(_D_NONE)).replace("F_SPECIAL", str(_D_SPECIAL))
+               .replace("P_NONE", none).replace("P_", f"{p}_"))
     return "\n".join(out)
 
 

@@ -30,6 +30,8 @@ with open("tokenizer.json", encoding="utf-8") as f:
 # size_t tok_encode(const char *text, size_t len, uint32_t *ids, size_t cap);
 # size_t tok_decode(const uint32_t *ids, size_t n, bool skip_special, char *text, size_t cap);
 # size_t tok_decode_step(struct tok_stream *st, uint32_t id, char *text, size_t cap);
+# struct tok_stream (defined in the generated code, part of the API) is the
+# state of a stream: {ids, cap, n, pi, skip_special}, ids a buffer of cap ids.
 ```
 
 ## Examples
