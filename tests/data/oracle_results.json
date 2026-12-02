@@ -460,6 +460,48 @@
         ["aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa", "aaaa"],
         ["L", "orem", " ", "ips", "um", " d", "olor", " sit", " am", "et", ",", " con", "sect", "et", "ur", " adip", "is", "cing", " el", "it", ",", " sed", " do", " e", "ius", "mod", " tempor", " inc", "id", "id", "unt", " ut", " lab", "ore", " et", " d", "ol", "ore", " mag", "na", " al", "iqu", "a", "."],
         ["I", " '", "m", " sure", " it", " '", "s", " fine", " ,", " is", " n", "'t", " it", " ?", " They", " '", "ve", " said", " we", " '", "re", " done", " .", " Wow", " !", " a", " '", " b"]
+      ],
+      "decoded_cleanup": [
+        "",
+        " ",
+        "Hello world!",
+        "Hello world! It's 2026-12-01, we'll test THIS: don't, I'M, you'RE, they'Ve.",
+        "    def foo(x):\r\n        return x**2  # comment\n\n\tTabs\tand   spaces   \n",
+        "3.14159 1234567 0x1F 1,000,000 +49 (0)721",
+        "Ünïcödé façade naïve Straße ΑΒΓ αβγ Привет мир! ﬁ ﬀ Å Å Å",
+        "日本語のテキスト、カタカナ。中文测试，标点！한국어 텍스트",
+        "עברית العربية ١٢٣ हिन्दी पाठ। ภาษาไทย",
+        "emoji 🙂🚀 👍🏽 👨‍👩‍👧 ¿Qué? «quotes» — dash…",
+        "𝐀𝐁𝐂 bold 𝟙𝟚𝟛 𐐀𐐨 Deseret 𠀀𠀁 ext-B ✓ ≠ ∑ €100 £5 ½ ² Ⅻ",
+        "CamelCaseWord HTTPServer iPhone xmlHTTPRequest URL/path/to/file.c ++i; a->b; x!= y",
+        "nbsp here    two ideo　space ls ps nelthin x   zw​sp",
+        "   leading and trailing   ",
+        "\n\n\nnew\n\nlines\n",
+        " <s> </s> [CLS] [SEP] [MASK] <unk> <|im_start|>user<|im_end|>",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
+        "I'm sure it's fine, isn't it? They've said we're done. Wow! a'b"
+      ],
+      "decoded_special_cleanup": [
+        "",
+        " ",
+        "Hello world!",
+        "Hello world! It's 2026-12-01, we'll test THIS: don't, I'M, you'RE, they'Ve.",
+        "    def foo(x):\r\n        return x**2  # comment\n\n\tTabs\tand   spaces   \n",
+        "3.14159 1234567 0x1F 1,000,000 +49 (0)721",
+        "Ünïcödé façade naïve Straße ΑΒΓ αβγ Привет мир! ﬁ ﬀ Å Å Å",
+        "日本語のテキスト、カタカナ。中文测试，标点！한국어 텍스트",
+        "עברית العربية ١٢٣ हिन्दी पाठ। ภาษาไทย",
+        "emoji 🙂🚀 👍🏽 👨‍👩‍👧 ¿Qué? «quotes» — dash…",
+        "𝐀𝐁𝐂 bold 𝟙𝟚𝟛 𐐀𐐨 Deseret 𠀀𠀁 ext-B ✓ ≠ ∑ €100 £5 ½ ² Ⅻ",
+        "CamelCaseWord HTTPServer iPhone xmlHTTPRequest URL/path/to/file.c ++i; a->b; x!= y",
+        "nbsp here    two ideo　space ls ps nelthin x   zw​sp",
+        "   leading and trailing   ",
+        "\n\n\nnew\n\nlines\n",
+        "<|endoftext|> <s> </s> [CLS] [SEP] [MASK] <unk> <|im_start|>user<|im_end|>",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
+        "I'm sure it's fine, isn't it? They've said we're done. Wow! a'b"
       ]
     },
     "microsoft/phi-4": {
@@ -790,6 +832,48 @@
         ["<|begin_of_text|>", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaa"],
         ["<|begin_of_text|>", "Lorem", " ipsum", " dolor", " sit", " amet", ",", " consectetur", " adipiscing", " elit", ",", " sed", " do", " eiusmod", " tempor", " incididunt", " ut", " labore", " et", " dolore", " magna", " aliqua", "."],
         ["<|begin_of_text|>", "I", " '", "m", " sure", " it", " '", "s", " fine", " ,", " is", " n", "'t", " it", " ?", " They", " '", "ve", " said", " we", " '", "re", " done", " .", " Wow", " !", " a", " '", " b"]
+      ],
+      "decoded_cleanup": [
+        "",
+        " ",
+        "Hello world!",
+        "Hello world! It's 2026-12-01, we'll test THIS: don't, I'M, you'RE, they'Ve.",
+        "    def foo(x):\r\n        return x**2  # comment\n\n\tTabs\tand   spaces   \n",
+        "3.14159 1234567 0x1F 1,000,000 +49 (0)721",
+        "Ünïcödé façade naïve Straße ΑΒΓ αβγ Привет мир! ﬁ ﬀ Å Å Å",
+        "日本語のテキスト、カタカナ。中文测试，标点！한국어 텍스트",
+        "עברית العربية ١٢٣ हिन्दी पाठ। ภาษาไทย",
+        "emoji 🙂🚀 👍🏽 👨‍👩‍👧 ¿Qué? «quotes» — dash…",
+        "𝐀𝐁𝐂 bold 𝟙𝟚𝟛 𐐀𐐨 Deseret 𠀀𠀁 ext-B ✓ ≠ ∑ €100 £5 ½ ² Ⅻ",
+        "CamelCaseWord HTTPServer iPhone xmlHTTPRequest URL/path/to/file.c ++i; a->b; x!= y",
+        "nbsp here    two ideo　space ls ps nelthin x   zw​sp",
+        "   leading and trailing   ",
+        "\n\n\nnew\n\nlines\n",
+        "<|endoftext|> <s> </s> [CLS] [SEP] [MASK] <unk> <|im_start|>user<|im_end|>",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
+        "I'm sure it's fine, isn't it? They've said we're done. Wow! a'b"
+      ],
+      "decoded_special_cleanup": [
+        "<|begin_of_text|>",
+        "<|begin_of_text|> ",
+        "<|begin_of_text|>Hello world!",
+        "<|begin_of_text|>Hello world! It's 2026-12-01, we'll test THIS: don't, I'M, you'RE, they'Ve.",
+        "<|begin_of_text|>    def foo(x):\r\n        return x**2  # comment\n\n\tTabs\tand   spaces   \n",
+        "<|begin_of_text|>3.14159 1234567 0x1F 1,000,000 +49 (0)721",
+        "<|begin_of_text|>Ünïcödé façade naïve Straße ΑΒΓ αβγ Привет мир! ﬁ ﬀ Å Å Å",
+        "<|begin_of_text|>日本語のテキスト、カタカナ。中文测试，标点！한국어 텍스트",
+        "<|begin_of_text|>עברית العربية ١٢٣ हिन्दी पाठ। ภาษาไทย",
+        "<|begin_of_text|>emoji 🙂🚀 👍🏽 👨‍👩‍👧 ¿Qué? «quotes» — dash…",
+        "<|begin_of_text|>𝐀𝐁𝐂 bold 𝟙𝟚𝟛 𐐀𐐨 Deseret 𠀀𠀁 ext-B ✓ ≠ ∑ €100 £5 ½ ² Ⅻ",
+        "<|begin_of_text|>CamelCaseWord HTTPServer iPhone xmlHTTPRequest URL/path/to/file.c ++i; a->b; x!= y",
+        "<|begin_of_text|>nbsp here    two ideo　space ls ps nelthin x   zw​sp",
+        "<|begin_of_text|>   leading and trailing   ",
+        "<|begin_of_text|>\n\n\nnew\n\nlines\n",
+        "<|begin_of_text|><|endoftext|> <s> </s> [CLS] [SEP] [MASK] <unk> <|im_start|>user<|im_end|>",
+        "<|begin_of_text|>aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "<|begin_of_text|>Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
+        "<|begin_of_text|>I'm sure it's fine, isn't it? They've said we're done. Wow! a'b"
       ]
     },
     "unsloth/Meta-Llama-3.1-8B-Instruct": {
@@ -900,6 +984,48 @@
         ["<|begin_of_text|>", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaa"],
         ["<|begin_of_text|>", "Lorem", " ipsum", " dolor", " sit", " amet", ",", " consectetur", " adipiscing", " elit", ",", " sed", " do", " eiusmod", " tempor", " incididunt", " ut", " labore", " et", " dolore", " magna", " aliqua", "."],
         ["<|begin_of_text|>", "I", " '", "m", " sure", " it", " '", "s", " fine", " ,", " is", " n", "'t", " it", " ?", " They", " '", "ve", " said", " we", " '", "re", " done", " .", " Wow", " !", " a", " '", " b"]
+      ],
+      "decoded_cleanup": [
+        "",
+        " ",
+        "Hello world!",
+        "Hello world! It's 2026-12-01, we'll test THIS: don't, I'M, you'RE, they'Ve.",
+        "    def foo(x):\r\n        return x**2  # comment\n\n\tTabs\tand   spaces   \n",
+        "3.14159 1234567 0x1F 1,000,000 +49 (0)721",
+        "Ünïcödé façade naïve Straße ΑΒΓ αβγ Привет мир! ﬁ ﬀ Å Å Å",
+        "日本語のテキスト、カタカナ。中文测试，标点！한국어 텍스트",
+        "עברית العربية ١٢٣ हिन्दी पाठ। ภาษาไทย",
+        "emoji 🙂🚀 👍🏽 👨‍👩‍👧 ¿Qué? «quotes» — dash…",
+        "𝐀𝐁𝐂 bold 𝟙𝟚𝟛 𐐀𐐨 Deseret 𠀀𠀁 ext-B ✓ ≠ ∑ €100 £5 ½ ² Ⅻ",
+        "CamelCaseWord HTTPServer iPhone xmlHTTPRequest URL/path/to/file.c ++i; a->b; x!= y",
+        "nbsp here    two ideo　space ls ps nelthin x   zw​sp",
+        "   leading and trailing   ",
+        "\n\n\nnew\n\nlines\n",
+        "<|endoftext|> <s> </s> [CLS] [SEP] [MASK] <unk> <|im_start|>user<|im_end|>",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
+        "I'm sure it's fine, isn't it? They've said we're done. Wow! a'b"
+      ],
+      "decoded_special_cleanup": [
+        "<|begin_of_text|>",
+        "<|begin_of_text|> ",
+        "<|begin_of_text|>Hello world!",
+        "<|begin_of_text|>Hello world! It's 2026-12-01, we'll test THIS: don't, I'M, you'RE, they'Ve.",
+        "<|begin_of_text|>    def foo(x):\r\n        return x**2  # comment\n\n\tTabs\tand   spaces   \n",
+        "<|begin_of_text|>3.14159 1234567 0x1F 1,000,000 +49 (0)721",
+        "<|begin_of_text|>Ünïcödé façade naïve Straße ΑΒΓ αβγ Привет мир! ﬁ ﬀ Å Å Å",
+        "<|begin_of_text|>日本語のテキスト、カタカナ。中文测试，标点！한국어 텍스트",
+        "<|begin_of_text|>עברית العربية ١٢٣ हिन्दी पाठ। ภาษาไทย",
+        "<|begin_of_text|>emoji 🙂🚀 👍🏽 👨‍👩‍👧 ¿Qué? «quotes» — dash…",
+        "<|begin_of_text|>𝐀𝐁𝐂 bold 𝟙𝟚𝟛 𐐀𐐨 Deseret 𠀀𠀁 ext-B ✓ ≠ ∑ €100 £5 ½ ² Ⅻ",
+        "<|begin_of_text|>CamelCaseWord HTTPServer iPhone xmlHTTPRequest URL/path/to/file.c ++i; a->b; x!= y",
+        "<|begin_of_text|>nbsp here    two ideo　space ls ps nelthin x   zw​sp",
+        "<|begin_of_text|>   leading and trailing   ",
+        "<|begin_of_text|>\n\n\nnew\n\nlines\n",
+        "<|begin_of_text|><|endoftext|> <s> </s> [CLS] [SEP] [MASK] <unk> <|im_start|>user<|im_end|>",
+        "<|begin_of_text|>aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "<|begin_of_text|>Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
+        "<|begin_of_text|>I'm sure it's fine, isn't it? They've said we're done. Wow! a'b"
       ]
     },
     "Qwen/Qwen2.5-7B-Instruct": {
@@ -2220,6 +2346,48 @@
         ["aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaa", "aaaa"],
         ["Lorem", " ipsum", " dolor", " sit", " amet", ",", " consectetur", " adipiscing", " elit", ",", " sed", " do", " e", "ius", "mod", " tempor", " incid", "idunt", " ut", " lab", "ore", " et", " dolore", " magna", " aliqu", "a", "."],
         ["I", " ", "'", "m", " sure", " it", " ", "'", "s", " fine", " ", ",", " is", " n", "'", "t", " it", " ", "?", " They", " ", "'", "ve", " said", " we", " ", "'", "re", " done", " ", ".", " Wow", " ", "!", " a", " ", "'", " b"]
+      ],
+      "decoded_cleanup": [
+        "",
+        " ",
+        "Hello world!",
+        "Hello world! It's 2026-12-01, we'll test THIS: don't, I'M, you'RE, they'Ve.",
+        "    def foo(x):\r\n        return x**2  # comment\n\n\tTabs\tand   spaces   \n",
+        "3.14159 1234567 0x1F 1,000,000 +49 (0)721",
+        "Ünïcödé façade naïve Straße ΑΒΓ αβγ Привет мир! ﬁ ﬀ Å Å Å",
+        "日本語のテキスト、カタカナ。中文测试，标点！한국어 텍스트",
+        "עברית العربية ١٢٣ हिन्दी पाठ। ภาษาไทย",
+        "emoji 🙂🚀 👍🏽 👨‍👩‍👧 ¿Qué? «quotes» — dash…",
+        "𝐀𝐁𝐂 bold 𝟙𝟚𝟛 𐐀𐐨 Deseret 𠀀𠀁 ext-B ✓ ≠ ∑ €100 £5 ½ ² Ⅻ",
+        "CamelCaseWord HTTPServer iPhone xmlHTTPRequest URL/path/to/file.c ++i; a->b; x!= y",
+        "nbsp here    two ideo　space ls ps nelthin x   zw​sp",
+        "   leading and trailing   ",
+        "\n\n\nnew\n\nlines\n",
+        " <s> </s> [CLS] [SEP] [MASK] <unk> <|im_start|>user<|im_end|>",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
+        "I'm sure it's fine, isn't it? They've said we're done. Wow! a'b"
+      ],
+      "decoded_special_cleanup": [
+        "",
+        " ",
+        "Hello world!",
+        "Hello world! It's 2026-12-01, we'll test THIS: don't, I'M, you'RE, they'Ve.",
+        "    def foo(x):\r\n        return x**2  # comment\n\n\tTabs\tand   spaces   \n",
+        "3.14159 1234567 0x1F 1,000,000 +49 (0)721",
+        "Ünïcödé façade naïve Straße ΑΒΓ αβγ Привет мир! ﬁ ﬀ Å Å Å",
+        "日本語のテキスト、カタカナ。中文测试，标点！한국어 텍스트",
+        "עברית العربية ١٢٣ हिन्दी पाठ। ภาษาไทย",
+        "emoji 🙂🚀 👍🏽 👨‍👩‍👧 ¿Qué? «quotes» — dash…",
+        "𝐀𝐁𝐂 bold 𝟙𝟚𝟛 𐐀𐐨 Deseret 𠀀𠀁 ext-B ✓ ≠ ∑ €100 £5 ½ ² Ⅻ",
+        "CamelCaseWord HTTPServer iPhone xmlHTTPRequest URL/path/to/file.c ++i; a->b; x!= y",
+        "nbsp here    two ideo　space ls ps nelthin x   zw​sp",
+        "   leading and trailing   ",
+        "\n\n\nnew\n\nlines\n",
+        "<|endoftext|> <s> </s> [CLS] [SEP] [MASK] <unk> <|im_start|>user<|im_end|>",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
+        "I'm sure it's fine, isn't it? They've said we're done. Wow! a'b"
       ]
     },
     "bigscience/bloom": {
@@ -2440,6 +2608,48 @@
         ["aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaa", "aaaa"],
         ["Lorem", " ipsum", " dolor", " sit", " amet", ",", " consectetur", " adipiscing", " elit", ",", " sed", " do", " eiusmod", " tempor", " incididunt", " ut", " labore", " et", " dolore", " magna", " aliqua", "."],
         ["I", " '", "m", " sure", " it", " '", "s", " fine", " ,", " is", " n", "'t", " it", " ?", " They", " '", "ve", " said", " we", " '", "re", " done", " .", " W", "ow", " !", " a", " '", " b"]
+      ],
+      "decoded_cleanup": [
+        "",
+        " ",
+        "Hello world!",
+        "Hello world! It's 2026-12-01, we'll test THIS: don't, I'M, you'RE, they'Ve.",
+        "    def foo(x):\r\n        return x**2  # comment\n\n\tTabs\tand   spaces   \n",
+        "3.14159 1234567 0x1F 1,000,000 +49 (0)721",
+        "Ünïcödé façade naïve Straße ΑΒΓ αβγ Привет мир! ﬁ ﬀ Å Å Å",
+        "日本語のテキスト、カタカナ。中文测试，标点！한국어 텍스트",
+        "עברית العربية ١٢٣ हिन्दी पाठ। ภาษาไทย",
+        "emoji 🙂🚀 👍🏽 👨‍👩‍👧 ¿Qué? «quotes» — dash…",
+        "𝐀𝐁𝐂 bold 𝟙𝟚𝟛 𐐀𐐨 Deseret 𠀀𠀁 ext-B ✓ ≠ ∑ €100 £5 ½ ² Ⅻ",
+        "CamelCaseWord HTTPServer iPhone xmlHTTPRequest URL/path/to/file.c ++i; a->b; x!= y",
+        "nbsp here    two ideo　space ls ps nelthin x   zw​sp",
+        "   leading and trailing   ",
+        "\n\n\nnew\n\nlines\n",
+        " <s> </s> [CLS] [SEP] [MASK] <unk> <|im_start|>user<|im_end|>",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
+        "I'm sure it's fine, isn't it? They've said we're done. Wow! a'b"
+      ],
+      "decoded_special_cleanup": [
+        "",
+        " ",
+        "Hello world!",
+        "Hello world! It's 2026-12-01, we'll test THIS: don't, I'M, you'RE, they'Ve.",
+        "    def foo(x):\r\n        return x**2  # comment\n\n\tTabs\tand   spaces   \n",
+        "3.14159 1234567 0x1F 1,000,000 +49 (0)721",
+        "Ünïcödé façade naïve Straße ΑΒΓ αβγ Привет мир! ﬁ ﬀ Å Å Å",
+        "日本語のテキスト、カタカナ。中文测试，标点！한국어 텍스트",
+        "עברית العربية ١٢٣ हिन्दी पाठ। ภาษาไทย",
+        "emoji 🙂🚀 👍🏽 👨‍👩‍👧 ¿Qué? «quotes» — dash…",
+        "𝐀𝐁𝐂 bold 𝟙𝟚𝟛 𐐀𐐨 Deseret 𠀀𠀁 ext-B ✓ ≠ ∑ €100 £5 ½ ² Ⅻ",
+        "CamelCaseWord HTTPServer iPhone xmlHTTPRequest URL/path/to/file.c ++i; a->b; x!= y",
+        "nbsp here    two ideo　space ls ps nelthin x   zw​sp",
+        "   leading and trailing   ",
+        "\n\n\nnew\n\nlines\n",
+        "<|endoftext|> <s> </s> [CLS] [SEP] [MASK] <unk> <|im_start|>user<|im_end|>",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
+        "I'm sure it's fine, isn't it? They've said we're done. Wow! a'b"
       ]
     },
     "allenai/OLMo-2-1124-7B": {
@@ -2770,6 +2980,48 @@
         ["aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaa", "aaaa"],
         ["Lorem", " ipsum", " dolor", " sit", " amet", ",", " consectetur", " adipiscing", " elit", ",", " sed", " do", " eiusmod", " tempor", " incididunt", " ut", " labore", " et", " dolore", " magna", " aliqua", "."],
         ["I", " '", "m", " sure", " it", " '", "s", " fine", " ,", " is", " n", "'t", " it", " ?", " They", " '", "ve", " said", " we", " '", "re", " done", " .", " W", "ow", " !", " a", " '", " b"]
+      ],
+      "decoded_cleanup": [
+        "",
+        " ",
+        "Hello world!",
+        "Hello world! It's 2026-12-01, we'll test THIS: don't, I'M, you'RE, they'Ve.",
+        "    def foo(x):\r\n        return x**2  # comment\n\n\tTabs\tand   spaces   \n",
+        "3.14159 1234567 0x1F 1,000,000 +49 (0)721",
+        "Ünïcödé façade naïve Straße ΑΒΓ αβγ Привет мир! ﬁ ﬀ Å Å Å",
+        "日本語のテキスト、カタカナ。中文测试，标点！한국어 텍스트",
+        "עברית العربية ١٢٣ हिन्दी पाठ। ภาษาไทย",
+        "emoji 🙂🚀 👍🏽 👨‍👩‍👧 ¿Qué? «quotes» — dash…",
+        "𝐀𝐁𝐂 bold 𝟙𝟚𝟛 𐐀𐐨 Deseret 𠀀𠀁 ext-B ✓ ≠ ∑ €100 £5 ½ ² Ⅻ",
+        "CamelCaseWord HTTPServer iPhone xmlHTTPRequest URL/path/to/file.c ++i; a->b; x!= y",
+        "nbsp here    two ideo　space ls ps nelthin x   zw​sp",
+        "   leading and trailing   ",
+        "\n\n\nnew\n\nlines\n",
+        "<|endoftext|> <s> </s> [CLS] [SEP] [MASK] <unk> <|im_start|>user<|im_end|>",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
+        "I'm sure it's fine, isn't it? They've said we're done. Wow! a'b"
+      ],
+      "decoded_special_cleanup": [
+        "",
+        " ",
+        "Hello world!",
+        "Hello world! It's 2026-12-01, we'll test THIS: don't, I'M, you'RE, they'Ve.",
+        "    def foo(x):\r\n        return x**2  # comment\n\n\tTabs\tand   spaces   \n",
+        "3.14159 1234567 0x1F 1,000,000 +49 (0)721",
+        "Ünïcödé façade naïve Straße ΑΒΓ αβγ Привет мир! ﬁ ﬀ Å Å Å",
+        "日本語のテキスト、カタカナ。中文测试，标点！한국어 텍스트",
+        "עברית العربية ١٢٣ हिन्दी पाठ। ภาษาไทย",
+        "emoji 🙂🚀 👍🏽 👨‍👩‍👧 ¿Qué? «quotes» — dash…",
+        "𝐀𝐁𝐂 bold 𝟙𝟚𝟛 𐐀𐐨 Deseret 𠀀𠀁 ext-B ✓ ≠ ∑ €100 £5 ½ ² Ⅻ",
+        "CamelCaseWord HTTPServer iPhone xmlHTTPRequest URL/path/to/file.c ++i; a->b; x!= y",
+        "nbsp here    two ideo　space ls ps nelthin x   zw​sp",
+        "   leading and trailing   ",
+        "\n\n\nnew\n\nlines\n",
+        "<|endoftext|> <s> </s> [CLS] [SEP] [MASK] <unk> <|im_start|>user<|im_end|>",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
+        "I'm sure it's fine, isn't it? They've said we're done. Wow! a'b"
       ]
     },
     "openai/gpt-oss-20b": {
@@ -3430,6 +3682,48 @@
         ["aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaa"],
         ["Lorem", " ipsum", " dolor", " sit", " amet", ",", " consectetur", " adipiscing", " elit", ",", " sed", " do", " eiusmod", " tempor", " incididunt", " ut", " labore", " et", " dolore", " magna", " aliqua", "."],
         ["I", " '", "m", " sure", " it", " '", "s", " fine", " ,", " is", " n", "'t", " it", " ?", " They", " '", "ve", " said", " we", " '", "re", " done", " .", " Wow", " !", " a", " '", " b"]
+      ],
+      "decoded_cleanup": [
+        "",
+        " ",
+        "Hello world!",
+        "Hello world! It's 2026-12-01, we'll test THIS: don't, I'M, you'RE, they'Ve.",
+        "    def foo(x):\r\n        return x**2  # comment\n\n\tTabs\tand   spaces   \n",
+        "3.14159 1234567 0x1F 1,000,000 +49 (0)721",
+        "Ünïcödé façade naïve Straße ΑΒΓ αβγ Привет мир! ﬁ ﬀ Å Å Å",
+        "日本語のテキスト、カタカナ。中文测试，标点！한국어 텍스트",
+        "עברית العربية ١٢٣ हिन्दी पाठ। ภาษาไทย",
+        "emoji 🙂🚀 👍🏽 👨‍👩‍👧 ¿Qué? «quotes» — dash…",
+        "𝐀𝐁𝐂 bold 𝟙𝟚𝟛 𐐀𐐨 Deseret 𠀀𠀁 ext-B ✓ ≠ ∑ €100 £5 ½ ² Ⅻ",
+        "CamelCaseWord HTTPServer iPhone xmlHTTPRequest URL/path/to/file.c ++i; a->b; x!= y",
+        "nbsp here    two ideo　space ls ps nelthin x   zw​sp",
+        "   leading and trailing   ",
+        "\n\n\nnew\n\nlines\n",
+        " <s> </s> [CLS] [SEP] [MASK] <unk> user",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
+        "I'm sure it's fine, isn't it? They've said we're done. Wow! a'b"
+      ],
+      "decoded_special_cleanup": [
+        "",
+        " ",
+        "Hello world!",
+        "Hello world! It's 2026-12-01, we'll test THIS: don't, I'M, you'RE, they'Ve.",
+        "    def foo(x):\r\n        return x**2  # comment\n\n\tTabs\tand   spaces   \n",
+        "3.14159 1234567 0x1F 1,000,000 +49 (0)721",
+        "Ünïcödé façade naïve Straße ΑΒΓ αβγ Привет мир! ﬁ ﬀ Å Å Å",
+        "日本語のテキスト、カタカナ。中文测试，标点！한국어 텍스트",
+        "עברית العربية ١٢٣ हिन्दी पाठ। ภาษาไทย",
+        "emoji 🙂🚀 👍🏽 👨‍👩‍👧 ¿Qué? «quotes» — dash…",
+        "𝐀𝐁𝐂 bold 𝟙𝟚𝟛 𐐀𐐨 Deseret 𠀀𠀁 ext-B ✓ ≠ ∑ €100 £5 ½ ² Ⅻ",
+        "CamelCaseWord HTTPServer iPhone xmlHTTPRequest URL/path/to/file.c ++i; a->b; x!= y",
+        "nbsp here    two ideo　space ls ps nelthin x   zw​sp",
+        "   leading and trailing   ",
+        "\n\n\nnew\n\nlines\n",
+        "<|endoftext|> <s> </s> [CLS] [SEP] [MASK] <unk> <|im_start|>user<|im_end|>",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
+        "I'm sure it's fine, isn't it? They've said we're done. Wow! a'b"
       ]
     },
     "MiniMaxAI/MiniMax-M1-80k": {

@@ -1,7 +1,8 @@
 #!/usr/bin/env python
 """Write the golden files tests/golden/<name>.json, <name>.c and
 <name>.oracle.json (per text of golden_cases.TEXTS the ids of `tokenizers`
-and the texts it decodes them to, without and with special tokens, at once
+and the texts it decodes them to (transformers' decode: the clean-up of the
+case's config), without and with special tokens, at once
 and with DecodeStream one id after the other) from
 tests/golden_cases.py.  Run it when the generated code changes on purpose
 and review the diff of the .c files (needs the `oracle` extra)::
@@ -21,6 +22,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 from golden_cases import CASES, CONFIGS, TEXTS  # noqa: E402
 from tokenizers import Tokenizer  # noqa: E402
 from tokenizers.decoders import DecodeStream  # noqa: E402
+from transformers import PreTrainedTokenizerFast  # noqa: E402
 
 from emx_tokenizer_cgen import generate  # noqa: E402
 
@@ -39,11 +41,17 @@ def main() -> None:
         (GOLDEN / f"{name}.c").write_text(generate(tokenizer, config=CONFIGS.get(name)),
                                           encoding="utf-8")
         oracle = Tokenizer.from_str(json.dumps(tokenizer))
+        # With the clean-up of the case's config: decode as transformers.
+        config = CONFIGS.get(name) or {}
+        hf = oracle
+        if config.get("clean_up_tokenization_spaces"):
+            hf = PreTrainedTokenizerFast(tokenizer_object=oracle, **{
+                k: v for k, v in config.items() if k.startswith("clean_up_tokenization_spaces")})
         expected = {}
         for text in TEXTS:
             ids = oracle.encode(text).ids
-            expected[text] = {"ids": ids, "decoded": oracle.decode(ids),
-                              "decoded_special": oracle.decode(ids, skip_special_tokens=False)}
+            expected[text] = {"ids": ids, "decoded": hf.decode(ids, skip_special_tokens=True),
+                              "decoded_special": hf.decode(ids, skip_special_tokens=False)}
             for key, skip in (("stream", True), ("stream_special", False)):
                 stream = DecodeStream(skip_special_tokens=skip)
                 expected[text][key] = [stream.step(oracle, i) for i in ids]

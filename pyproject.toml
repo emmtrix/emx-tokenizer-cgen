@@ -14,7 +14,7 @@ dependencies = ["emx-regex-cgen==0.3.2"]
 
 [project.optional-dependencies]
 dev = ["pytest", "pytest-xdist", "ruff"]
-oracle = ["tokenizers==0.23.3"]  # tools/record_oracle.py
+oracle = ["tokenizers==0.23.3", "transformers==5.25.1"]  # tools/record_oracle.py
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -68,5 +68,18 @@
   "decoded_special": "",
   "stream": [],
   "stream_special": []
+ },
+ "x , y ! I 'm a ' b .": {
+  "ids": [
+   3
+  ],
+  "decoded": "ab",
+  "decoded_special": "ab",
+  "stream": [
+   "ab"
+  ],
+  "stream_special": [
+   "ab"
+  ]
  }
 }

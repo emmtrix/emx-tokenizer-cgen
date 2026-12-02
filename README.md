@@ -16,7 +16,9 @@ byte fallback (Llama-2 style), the NFC, `Replace` and `Prepend` normalizers,
 special tokens of the `TemplateProcessing`, `RobertaProcessing` and
 `BertProcessing` post-processors; decoding, at once or streaming (as
 `DecodeStream`), with the `ByteLevel` decoder, the SentencePiece chain
-(`Replace`, `ByteFallback`, `Fuse`, `Strip`) or none; the ids of the special
+(`Replace`, `ByteFallback`, `Fuse`, `Strip`) or none, and the clean-up of
+`transformers`' `decode` (`clean_up_tokenization_spaces`, for BPE only on
+request: `clean_up_bpe=True`); the ids of the special
 tokens as named constants (the roles BOS, EOS, ... of the model's
 `tokenizer_config.json` and every special added token).  [`tests/data/support_status.md`](tests/data/support_status.md)
 tracks, per model of a pinned set of popular Hugging Face models, whether

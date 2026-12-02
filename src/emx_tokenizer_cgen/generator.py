@@ -991,6 +991,70 @@ class _Decoder:
     byte_fallback: bool = False
     strip: tuple[str, int] | None = None
     sep: str = ""
+    cleanup: bool = False  # transformers' clean_up_tokenization after decode
+
+
+# transformers' clean_up_tokenization: these rewrites, each in turn over the
+# whole text (str.replace).
+CLEANUP = [(" .", "."), (" ?", "?"), (" !", "!"), (" ,", ","), (" ' ", "'"),
+           (" n't", "n't"), (" 'm", "'m"), (" 's", "'s"), (" 've", "'ve"), (" 're", "'re")]
+_FORCE_BPE = "clean_up_tokenization_spaces_for_bpe_even_though_it_will_corrupt_output"
+
+
+def cleanup(tok: dict, config: dict | None, clean_up_bpe: bool = False) -> bool:
+    """Whether ``decode`` of transformers (5) cleans up the text: the config
+    asks for it (``clean_up_tokenization_spaces``), and the model is not BPE
+    or the clean-up is forced for BPE (*clean_up_bpe* or the config's
+    ``clean_up_tokenization_spaces_for_bpe_even_though_it_will_corrupt_output``;
+    transformers 4 cleaned up BPE as well)."""
+    config = config or {}
+    if config.get("clean_up_tokenization_spaces") is not True:
+        return False
+    model = tok["model"]
+    bpe = model.get("type", "BPE" if "merges" in model else None) == "BPE"
+    return not bpe or clean_up_bpe or config.get(_FORCE_BPE) is True
+
+
+def _cleanup_c(prefix: str) -> str:
+    """``<prefix>_clean``: :data:`CLEANUP` over text[0, n) in place."""
+    pats = ", ".join(json.dumps(a) for a, _ in CLEANUP)
+    reps = ", ".join(json.dumps(b) for _, b in CLEANUP)
+    width = max(len(a) for a, _ in CLEANUP) + 1
+    plen = ", ".join(str(len(a)) for a, _ in CLEANUP)
+    rlen = ", ".join(str(len(b)) for _, b in CLEANUP)
+    return f"""
+/* transformers' clean_up_tokenization: each rewrite in turn over the whole
+ * text, left to right, a match not rescanned (Python's str.replace; the
+ * patterns are ASCII, so bytes match as code points).  In place: the text
+ * only shrinks.  Serial: each rewrite compacts the text, a match depends on
+ * where the last one ended. */
+static const char {prefix}_cpat[{len(CLEANUP)}][{width}] = {{{pats}}};
+static const char {prefix}_crep[{len(CLEANUP)}][{width}] = {{{reps}}};
+static const uint8_t {prefix}_cplen[{len(CLEANUP)}] = {{{plen}}};
+static const uint8_t {prefix}_crlen[{len(CLEANUP)}] = {{{rlen}}};
+
+static size_t {prefix}_clean(unsigned char *t, size_t n)
+{{
+    size_t r, i, j, k;
+    for (r = 0; r < {len(CLEANUP)}; r++) {{
+        size_t m = {prefix}_cplen[r];
+        for (i = j = 0; i < n;) {{
+            for (k = 0; k < m && i + k < n && t[i + k] == (unsigned char){prefix}_cpat[r][k]; k++)
+                ;
+            if (k < m) {{
+                t[j++] = t[i++];
+                continue;
+            }}
+            for (k = 0; k < {prefix}_crlen[r]; k++)
+                t[j + k] = (unsigned char){prefix}_crep[r][k];
+            j += {prefix}_crlen[r];
+            i += m;
+        }}
+        n = j;
+    }}
+    return n;
+}}
+"""
 
 
 def _decoder(node: dict | None) -> _Decoder:
@@ -1245,19 +1309,40 @@ def _decode(prefix: str, tok: dict, dec: _Decoder) -> str:
             "    w -= s;",
         ]
     body.append("    return w;")
+    # With the clean-up, the decode of tokenizers is a static function: the
+    # streaming decoder (DecodeStream, without the clean-up) uses it.
+    raw = f"{p}_decode_raw" if dec.cleanup else f"{p}_decode"
+    link = "static " if dec.cleanup else ""
     out.append(f"""
 /* Decode ids[0, n) to UTF-8 text like tokenizers' decode, without the
  * special added tokens if skip_special.  Returns the length of the text,
  * or (size_t)-1 when cap is too small; cap >= {most} * n always suffices.
  * Writing the text is serial (each id's piece starts where the last ended). */
-size_t {p}_decode(const uint32_t *ids, size_t n, bool skip_special, char *text, size_t cap)
+{link}size_t {raw}(const uint32_t *ids, size_t n, bool skip_special, char *text, size_t cap)
 {{
 {chr(10).join(decl)}
 {chr(10).join(body)}
 }}
 """)
+    if dec.cleanup:
+        out.append(_cleanup_c(p))
+        out.append(f"""
+/* Decode ids[0, n) to UTF-8 text like transformers' decode: tokenizers'
+ * decode, then the clean-up of the model's tokenizer_config.json
+ * (clean_up_tokenization_spaces).  Without the special added tokens if
+ * skip_special.  Returns the length of the text, or (size_t)-1 when cap is
+ * too small; cap >= {most} * n always suffices. */
+size_t {p}_decode(const uint32_t *ids, size_t n, bool skip_special, char *text, size_t cap)
+{{
+    size_t w = {raw}(ids, n, skip_special, text, cap);
+    if (w == {none})
+        return w;
+    return {p}_clean((unsigned char *)text, w);
+}}
+""")
     # The placeholders before the prefix, which may contain them.
-    out.append(_STREAM.replace("NTOK", str(n)).replace("MOST", str(2 * most))
+    stream = _STREAM.replace("P_decode(", "P_decode_raw(") if dec.cleanup else _STREAM
+    out.append(stream.replace("NTOK", str(n)).replace("MOST", str(2 * most))
                .replace("F_NONE", str(_D_NONE)).replace("F_SPECIAL", str(_D_SPECIAL))
                .replace("P_NONE", none).replace("P_", f"{p}_"))
     return "\n".join(out)
@@ -1384,16 +1469,20 @@ def _normalized(token: dict) -> bool:
 
 
 def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False,
-             config: dict | str | None = None) -> str:
+             config: dict | str | None = None, clean_up_bpe: bool = False) -> str:
     """C source encoding text like *tokenizer* (a parsed ``tokenizer.json``
     or its text).  *config*, the model's ``tokenizer_config.json`` (parsed
-    or its text), names the special tokens' roles (BOS, EOS, ...).  Raises
+    or its text), names the special tokens' roles (BOS, EOS, ...) and asks
+    for the clean-up of ``decode`` (``clean_up_tokenization_spaces``), done
+    as transformers 5 does: not for BPE unless *clean_up_bpe* (as
+    transformers 4).  Raises
     :class:`UnsupportedError` for features not supported yet."""
     tok = json.loads(tokenizer) if isinstance(tokenizer, str) else tokenizer
     if isinstance(config, str):
         config = json.loads(config)
     norm = _check_unsupported(tok)
     dec = _decoder(tok.get("decoder"))
+    dec.cleanup = cleanup(tok, config, clean_up_bpe)
     nfc = norm.nfc
     byte_level = _byte_level(tok)
     pre_node = tok.get("pre_tokenizer")

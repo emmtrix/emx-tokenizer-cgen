@@ -16,8 +16,12 @@ for one id after the other, ``null`` for no text yet (``stream`` without,
 ``stream_special`` with the special tokens), and the ids of the special
 tokens: ``Tokenizer.token_to_id`` of the token every ``<role>_token`` of the
 model's ``tokenizer_config.json`` names (``roles``) and the ids of the
-special added tokens (``special``).  ``tools/support_status.py`` checks the generator
-against them; neither it nor the tests need ``tokenizers``.
+special added tokens (``special``).  A model whose config asks for the
+clean-up of ``decode`` (``clean_up_tokenization_spaces``) also gets the texts
+of transformers' ``decode`` with it, forced for BPE (``decoded_cleanup``,
+``decoded_special_cleanup``), for ``generate(..., clean_up_bpe=True)``.
+``tools/support_status.py`` checks the generator against them; neither it
+nor the tests need ``tokenizers`` or ``transformers``.
 """
 
 from __future__ import annotations
@@ -27,7 +31,9 @@ import sys
 from pathlib import Path
 
 import tokenizers
+import transformers
 from tokenizers.decoders import DecodeStream
+from transformers import PreTrainedTokenizerFast
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests" / "data"))
@@ -40,6 +46,7 @@ OUT = ROOT / "tests" / "data" / "oracle_results.json"
 
 
 TOKENIZERS_VERSION = "0.23.3"  # the "oracle" extra of pyproject.toml
+TRANSFORMERS_VERSION = "5.25.1"
 
 
 def stream(tok: tokenizers.Tokenizer, ids: list[int], skip: bool) -> list[str | None]:
@@ -63,6 +70,9 @@ def roles(tok: tokenizers.Tokenizer, config: dict | None) -> dict[str, int]:
 def main() -> None:
     if tokenizers.__version__ != TOKENIZERS_VERSION:
         sys.exit(f"tokenizers {TOKENIZERS_VERSION} expected, {tokenizers.__version__} installed")
+    if transformers.__version__ != TRANSFORMERS_VERSION:
+        sys.exit(f"transformers {TRANSFORMERS_VERSION} expected,"
+                 f" {transformers.__version__} installed")
     models = {}
     for model, revision in MODELS.items():
         tok = tokenizers.Tokenizer.from_file(str(fetch(model)))
@@ -79,6 +89,12 @@ def main() -> None:
             "roles": roles(tok, config),
             "special": sorted(i for i, t in added.items() if t.special),
         }
+        if (config or {}).get("clean_up_tokenization_spaces") is True:
+            hf = PreTrainedTokenizerFast(
+                tokenizer_file=str(fetch(model)), clean_up_tokenization_spaces=True,
+                clean_up_tokenization_spaces_for_bpe_even_though_it_will_corrupt_output=True)
+            for key, skip in (("decoded_cleanup", True), ("decoded_special_cleanup", False)):
+                models[model][key] = [hf.decode(i, skip_special_tokens=skip) for i in ids]
     result = {"tokenizers": tokenizers.__version__, "texts": TEXTS, "models": models}
     # One line per model and text keeps the diff of a re-recording readable.
     lines = ["{", f'  "tokenizers": {json.dumps(result["tokenizers"])},', '  "texts": [']
@@ -90,7 +106,8 @@ def main() -> None:
         lines.append(f'      "revision": {json.dumps(entry["revision"])},')
         lines.append(f'      "roles": {json.dumps(entry["roles"])},')
         lines.append(f'      "special": {json.dumps(entry["special"])},')
-        keys = ("ids", "decoded", "decoded_special", "stream", "stream_special")
+        keys = [k for k in ("ids", "decoded", "decoded_special", "stream", "stream_special",
+                            "decoded_cleanup", "decoded_special_cleanup") if k in entry]
         for key in keys:
             lines.append(f'      "{key}": [')
             lines += [f"        {json.dumps(x, ensure_ascii=False)}," for x in entry[key]]
