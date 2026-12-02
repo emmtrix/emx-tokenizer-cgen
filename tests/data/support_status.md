@@ -11,7 +11,7 @@ the pre-tokenizer that emx-regex-cgen compiles (scan mode, syntax
 
 | Oracle | emx-regex-cgen | Texts | Supported | Models |
 |---|---|---:|---:|---:|
-| `tokenizers 0.23.3` | 0.3.0 | 18 | 29 | 35 |
+| `tokenizers 0.23.3` | 0.3.0 | 18 | 32 | 35 |
 
 ## Models
 
@@ -22,7 +22,7 @@ the pre-tokenizer that emx-regex-cgen compiles (scan mode, syntax
 | FacebookAI/roberta-base | BPE | – | ByteLevel | RobertaProcessing | – | ✅ |
 | microsoft/phi-2 | BPE | – | ByteLevel | ByteLevel | – | ✅ |
 | microsoft/phi-4 | BPE | – | Split, ByteLevel | – | 1 of 1 | ✅ |
-| microsoft/Phi-3-mini-4k-instruct | BPE | Prepend, Replace | – | TemplateProcessing | – | ❌ |
+| microsoft/Phi-3-mini-4k-instruct | BPE | Prepend, Replace | – | TemplateProcessing | – | ✅ |
 | unsloth/Llama-3.2-1B-Instruct | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | 1 of 1 | ✅ |
 | unsloth/Meta-Llama-3.1-8B-Instruct | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | 1 of 1 | ✅ |
 | Qwen/Qwen2.5-7B-Instruct | BPE | NFC | Split, ByteLevel | ByteLevel | 1 of 1 | ✅ |
@@ -33,8 +33,8 @@ the pre-tokenizer that emx-regex-cgen compiles (scan mode, syntax
 | deepseek-ai/DeepSeek-V3 | BPE | – | Split, Split, Split, ByteLevel | ByteLevel | 3 of 3 | ✅ |
 | deepseek-ai/deepseek-coder-6.7b-base | BPE | – | Split, Split, Split, Split, Digits, ByteLevel | ByteLevel | 4 of 4 | ✅ |
 | deepseek-ai/deepseek-llm-7b-base | BPE | – | Split, Split, Split, Split, Split, Digits, ByteLevel | ByteLevel | 5 of 5 | ✅ |
-| unsloth/gemma-2-2b | BPE | Replace | Split | TemplateProcessing | – | ❌ |
-| unsloth/gemma-3-1b-it | BPE | Replace | Split | TemplateProcessing | – | ❌ |
+| unsloth/gemma-2-2b | BPE | Replace | Split | TemplateProcessing | – | ✅ |
+| unsloth/gemma-3-1b-it | BPE | Replace | Split | TemplateProcessing | – | ✅ |
 | tiiuae/falcon-7b | BPE | – | Punctuation, ByteLevel, Digits, Split | – | 1 of 1 | ✅ |
 | tiiuae/Falcon3-7B-Instruct | BPE | – | Punctuation, ByteLevel, Digits | – | – | ✅ |
 | bigscience/bloom | BPE | – | Split, ByteLevel | ByteLevel | 1 of 1 | ✅ |
@@ -53,13 +53,11 @@ the pre-tokenizer that emx-regex-cgen compiles (scan mode, syntax
 | google-t5/t5-base | Unigram | Precompiled | WhitespaceSplit, Metaspace | TemplateProcessing | – | ❌ |
 | google-bert/bert-base-uncased | WordPiece | BertNormalizer | BertPreTokenizer | TemplateProcessing | – | ❌ |
 
-## Not supported (6)
+## Not supported (3)
 
 | Reason | Models |
 |---|---:|
-| `UnsupportedError: normalizer Replace` | 2 |
-| `UnsupportedError: normalizer Prepend` | 1 |
-| `UnsupportedError: BPE byte_fallback` | 1 |
+| `UnsupportedError: pre-tokenizer Metaspace` | 1 |
 | `UnsupportedError: normalizer Precompiled` | 1 |
 | `UnsupportedError: normalizer BertNormalizer` | 1 |
 
