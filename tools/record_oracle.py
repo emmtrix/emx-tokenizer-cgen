@@ -7,9 +7,11 @@ Usage:
     python tools/record_oracle.py
 
 Writes ``tests/data/oracle_results.json``: the ``tokenizers`` version, the
-texts of ``tests/data/corpus.py`` and, per model, its revision and the token
+texts of ``tests/data/corpus.py`` and, per model, its revision, the token
 ids of every text (``Tokenizer.encode(text)``: with the special tokens the
-post-processor adds).  ``tools/support_status.py`` checks the generator
+post-processor adds) and the text ``Tokenizer.decode`` makes of them, without
+the special tokens (``decoded``, the default ``skip_special_tokens=True``)
+and with them (``decoded_special``).  ``tools/support_status.py`` checks the generator
 against them; neither it nor the tests need ``tokenizers``.
 """
 
@@ -40,9 +42,12 @@ def main() -> None:
     models = {}
     for model, revision in MODELS.items():
         tok = tokenizers.Tokenizer.from_file(str(fetch(model)))
+        ids = [tok.encode(text).ids for text in TEXTS]
         models[model] = {
             "revision": revision,
-            "ids": [tok.encode(text).ids for text in TEXTS],
+            "ids": ids,
+            "decoded": [tok.decode(i) for i in ids],
+            "decoded_special": [tok.decode(i, skip_special_tokens=False) for i in ids],
         }
     result = {"tokenizers": tokenizers.__version__, "texts": TEXTS, "models": models}
     # One line per model and text keeps the diff of a re-recording readable.
@@ -53,10 +58,12 @@ def main() -> None:
     for i, (model, entry) in enumerate(models.items()):
         lines.append(f"    {json.dumps(model)}: {{")
         lines.append(f'      "revision": {json.dumps(entry["revision"])},')
-        lines.append('      "ids": [')
-        lines += [f"        {json.dumps(ids)}," for ids in entry["ids"]]
-        lines[-1] = lines[-1].rstrip(",")
-        lines.append("      ]")
+        keys = ("ids", "decoded", "decoded_special")
+        for key in keys:
+            lines.append(f'      "{key}": [')
+            lines += [f"        {json.dumps(x, ensure_ascii=False)}," for x in entry[key]]
+            lines[-1] = lines[-1].rstrip(",")
+            lines.append("      ]" + ("," if key != keys[-1] else ""))
         lines.append("    }" + ("," if i < len(models) - 1 else ""))
     lines += ["  }", "}"]
     OUT.write_text("\n".join(lines) + "\n", encoding="utf-8")

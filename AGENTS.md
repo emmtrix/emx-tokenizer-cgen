@@ -23,7 +23,8 @@ tests/golden/                  # its <name>.json, generated <name>.c and the
                                # ids of `tokenizers` (<name>.ids.json)
 tests/data/models.py           # models checked, each pinned to a revision
 tests/data/corpus.py           # texts every model encodes
-tests/data/oracle_results.json # token ids from `tokenizers` (record_oracle.py)
+tests/data/oracle_results.json # ids and decoded texts from `tokenizers`
+                               # (record_oracle.py)
 tests/data/support_status.md   # generated report (support_status.py)
 tests/data/hf_tokenizers/      # downloaded tokenizer.json files, not committed
 tools/fetch_tokenizers.py      # downloads them at the pinned revisions
