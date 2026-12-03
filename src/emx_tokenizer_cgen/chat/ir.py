@@ -174,9 +174,11 @@ class Namespace(Expr):
 
 @dataclass(eq=False)
 class Unsupported(Expr):
-    """A construct the translation does not know (yet): *reason*."""
+    """A construct the translation does not know (yet): *reason*; *jinja*:
+    the jinja2 node type it was lowered from (for messages)."""
 
     reason: str
+    jinja: str = ""
 
 
 # --- statements ----------------------------------------------------------

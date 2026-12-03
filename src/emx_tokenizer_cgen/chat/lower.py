@@ -17,6 +17,8 @@ translated.
 
 from __future__ import annotations
 
+import copy
+
 from jinja2 import nodes
 
 from . import ir
@@ -107,8 +109,8 @@ class Lowering:
             e = scope.own(name)
             if e is not None:
                 return e
-        if name in self.globals:
-            return self.globals[name]
+        if name in self.globals:  # a node per use
+            return copy.copy(self.globals[name])
         if name in SPECIAL_VARS or name in self.assigned:
             return ir.Undefined()
         return ir.Unsupported(f"variable {name}")
@@ -199,9 +201,10 @@ class Lowering:
         if type(node) in _BINOPS:
             return ir.BinOp(_BINOPS[type(node)], self.expr(node.left), self.expr(node.right))
         method = getattr(self, f"_expr_{type(node).__name__}", None)
-        if method is None:
-            return ir.Unsupported(f"expression {type(node).__name__}")
-        return method(node)
+        e = method(node) if method else ir.Unsupported(f"expression {type(node).__name__}")
+        if isinstance(e, ir.Unsupported) and not e.jinja:
+            e.jinja = type(node).__name__
+        return e
 
     def _expr_Const(self, node: nodes.Const) -> ir.Expr:
         if node.value is None or isinstance(node.value, (str, int, bool)):

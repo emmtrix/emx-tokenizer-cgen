@@ -42,6 +42,8 @@ def _jinja_type(e: ir.Expr) -> str:
         return "Name"
     if isinstance(e, ir.Namespace):
         return "Call"
+    if isinstance(e, ir.Unsupported):
+        return e.jinja
     return type(e).__name__
 
 
