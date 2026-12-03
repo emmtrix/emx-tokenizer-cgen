@@ -22,7 +22,7 @@ import math
 from dataclasses import dataclass, replace
 
 KINDS = frozenset({"undefined", "none", "bool", "int", "str", "msgs", "msg", "loop", "ns",
-                   "other"})
+                   "sel", "other"})
 SCALARS = frozenset({"undefined", "none", "bool", "int", "str"})
 
 # Most messages a conversation may have: each takes more than 16 bytes of
@@ -117,7 +117,7 @@ class V:
 TESTS = {"defined": lambda k: k != "undefined", "undefined": lambda k: k == "undefined",
          "none": lambda k: k == "none", "string": lambda k: k == "str",
          # (Jinja's undefined iterates as empty, a loop over itself)
-         "iterable": lambda k: k in ("str", "undefined", "msgs", "msg", "loop"),
+         "iterable": lambda k: k in ("str", "undefined", "msgs", "msg", "loop", "sel"),
          "mapping": lambda k: k == "msg"}  # (a namespace, loop: not)
 
 
