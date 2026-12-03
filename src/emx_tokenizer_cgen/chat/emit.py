@@ -109,8 +109,18 @@ def _has_add(e: ir.Expr) -> bool:
 _LONG_MAX = 2**31 - 1  # a long has 32 bits at least
 
 
+class _Rope(Exception):
+    """A variable set to a "cat" its translation took for a string (no
+    ``+`` at the top of its value: a filter, a macro's output, ...): it is
+    translated again with the variable a rope (see emit)."""
+
+    def __init__(self, name: str):
+        super().__init__(name)
+        self.name = name
+
+
 class _Compiler:
-    def __init__(self, prefix: str, values: dict[ir.Expr, V]):
+    def __init__(self, prefix: str, values: dict[ir.Expr, V], ropes: set[str] = frozenset()):
         self.p = prefix
         self.values = values  # of the analysis (.analyze)
         self.lines: list[str] = []
@@ -128,7 +138,7 @@ class _Compiler:
         # an if (a list per if level).
         self.frames: list[_Frame] = [_Frame(0)]
         self.decls: list[str] = []  # C declarations of the variables
-        self.ropes: set[str] = set()  # the names set to a "cat" somewhere
+        self.ropes: set[str] = set(ropes)  # the names set to a "cat" somewhere
         self.parts: dict[str, int] = {}  # per cat variable: most parts so far
         # Namespaces (set at the top level only): per name its attributes,
         # each a C variable (kind bool, int, str) or kind "acc", a string
@@ -950,6 +960,8 @@ class _Compiler:
         if sym.name in self.ropes:
             self._assign_cat(sym, t)
             return
+        if t.kind == "cat":  # a rope after all (see _Rope)
+            raise _Rope(sym.name)
         ctypes = {"str": (f"struct {self.p}_v", "{0, 0, 0}"), "bool": ("bool", "false"),
                   "int": ("long", "0"), "msgs": ("size_t", "0"), "msg": ("size_t", "0")}
         if t.kind not in ctypes:
@@ -1235,5 +1247,14 @@ class _Compiler:
 def emit(prefix: str, stmts: list[ir.Stmt], values: dict[ir.Expr, V]) -> str:
     """The C chat API of prefix *prefix* rendering the template *stmts*
     (*values*: of its expressions, from the analysis).  Raises
-    :class:`TemplateUnsupported`."""
-    return _Compiler(prefix, values).translate(stmts)
+    :class:`TemplateUnsupported`.  A variable is a rope (its value an
+    array of parts) where set to ``a + b`` (seen before translating) or to
+    another value translated as parts (found translating: translated again,
+    a fixpoint: at most once per variable)."""
+    ropes: set[str] = set()
+    while True:
+        try:
+            return _Compiler(prefix, values, ropes).translate(stmts)
+        except _Rope as r:
+            assert r.name not in ropes
+            ropes.add(r.name)

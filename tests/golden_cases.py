@@ -246,7 +246,7 @@ _CHAT_TEMPLATE = """\
     {%- if message is mapping and message['content'] is not mapping %}(dict){% endif %}
     {%- if role.startswith('u') and role.endswith('r') %}({{ role.strip('ru') }}){% endif %}
     {%- if loop.last %}<{{ role.split('s')[0] }}|{{ role.split('s')[-1] }}>{% endif %}
-    {%- if loop.last %}{{ visible(message.content, mark='>') }}{% endif %}
+    {%- if loop.last %}{% set vis = visible(message.content, mark='>') %}{{ vis }}{% endif %}
     {%- if message['content'] is not defined and loop.index0 > 0 %}
         {{- raise_exception('no content') }}
     {%- elif role == 'user' or role == 'system' %}
