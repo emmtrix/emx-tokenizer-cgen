@@ -757,13 +757,10 @@ class _Compiler:
             # written as escaped (no string of it kept).
             t = self.expr(s.expr.operand)
             if t.kind in ("str", "cat") and not json_options(s.expr):  # (a + b: one string)
-                self.helpers.add("put_json")
-                self.emit(f"{self.p}_put_json(&o, {self._array(t)});")
+                self._put_json(t)
                 return
             if t.kind == "bool":
-                self.helpers.add("put")
-                self.emit(f'if ({t.c}) {self.p}_put(&o, "true", 4); '
-                          f'else {self.p}_put(&o, "false", 5);')
+                self._put_json(t)
                 return
         if _is_add(s.expr):
             self._concat(s.expr)
@@ -787,15 +784,21 @@ class _Compiler:
 
     def _concat(self, e: ir.BinOp) -> None:
         """``a + b`` of strings: Python's ``+``; any other operand (none,
-        undefined) raises an error in Jinja."""
-        typed = [self.expr(x) for x in _operands(e)]
+        undefined) raises an error in Jinja.  An operand ``x | tojson`` (as
+        in an output of it alone) is a string: written escaped, its error
+        the error flag."""
+        typed = []
+        for x in _operands(e):
+            json = self._json_operand(x)
+            typed.append(json if json is not None else self.expr(x))
         for t in typed:
-            if t.kind not in ("str", "cat", "acc"):  # (a growing string: a string)
+            if t.kind not in ("str", "cat", "acc", "json"):  # (a growing string: a string)
                 raise TemplateUnsupported(f"+ of {t.kind}")
         # All operands are checked before anything is written, as Jinja
         # evaluates the whole expression first (of a "cat" its first part).
         checks = [(t.parts[0] if t.kind == "cat" else t).c for t in typed
-                  if t.kind != "acc" and (t.parts[0] if t.kind == "cat" else t).data is None]
+                  if t.kind not in ("acc", "json")
+                  and (t.parts[0] if t.kind == "cat" else t).data is None]
         if checks:
             cond = " || ".join(f"{c}.k != 2" for c in checks)
             self.emit(f"if ({cond})")
@@ -803,8 +806,35 @@ class _Compiler:
         for t in typed:
             if t.kind == "acc":
                 self._put_acc(t)
+            elif t.kind == "json":
+                self._put_json(t.parts[0])
             else:
                 self._put_parts(t.parts if t.kind == "cat" else [t])
+
+    def _json_operand(self, e: ir.Expr) -> _T | None:
+        """*e* if it is ``x | tojson`` the output writes (kind json, its
+        operand the part): of a string (none, undefined; ensure_ascii false)
+        or a bool; None if not ``tojson`` with known options; else refused."""
+        if not (isinstance(e, ir.Filter) and e.name == "tojson"):
+            return None
+        ensure_ascii = json_options(e)
+        if ensure_ascii is None:
+            return None
+        t = self.expr(e.operand)
+        if t.kind == "bool" or (t.kind in ("str", "cat") and not ensure_ascii):
+            return _T("json", "", parts=[t])
+        raise TemplateUnsupported(f"filter tojson of {t.kind}")
+
+    def _put_json(self, t: _T) -> None:
+        """Write transformers' tojson of *t* (a string, none, undefined or a
+        bool)."""
+        if t.kind == "bool":
+            self.helpers.add("put")
+            self.emit(f'if ({t.c}) {self.p}_put(&o, "true", 4); '
+                      f'else {self.p}_put(&o, "false", 5);')
+        else:
+            self.helpers.add("put_json")
+            self.emit(f"{self.p}_put_json(&o, {self._array(t)});")
 
     def _put_parts(self, parts: list[_T]) -> None:
         for t in parts:

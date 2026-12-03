@@ -1683,12 +1683,25 @@ def test_chat_tojson(chat):
                   "{% endfor %}{{ none | tojson(ensure_ascii=true) }}"
                   "{{ '\u00e9' | tojson(ensure_ascii=true) }}")
     assert render([("u", "")]) == 'truenull"\\u00e9"'
-    # Elsewhere than an output (+), other options, ensure_ascii true of a
+    # An operand of the output's a + b: a string, written escaped (the
+    # others' checks first; of undefined it fails).
+    render = chat("{% for m in messages %}{{ 'a' + m.content | tojson + (m.role == 'u') | tojson"
+                  " + m.role }}{% endfor %}")
+    assert render([("u", '"'), ("b", "")]) == 'a"\\""trueua""falseb'
+    assert render([("b", None)]) == -2
+    render = chat("{% for m in messages %}{{ m.content + m.role | tojson }}"
+                  "{{ '|' + (m.role == 'u') | tojson(ensure_ascii=true) }}{% endfor %}")
+    assert render([("u", "x")]) == 'x"u"|true'
+    assert render([("u", "x"), ("b", None)]) == -2
+    # Elsewhere than an output (a set), other options, ensure_ascii true of a
     # string: refused.
-    for template, reason in [("{% for m in messages %}{{ 'a' + m.role | tojson }}{% endfor %}",
-                              "filter tojson of str"),
+    for template, reason in [("{% for m in messages %}{% set v = 'a' + m.role | tojson %}{{ v }}"
+                              "{% endfor %}", "filter tojson of str"),
                              ("{% for m in messages %}{{ m.role | tojson(ensure_ascii=true) }}"
-                              "{% endfor %}", "filter tojson")]:
+                              "{% endfor %}", "filter tojson"),
+                             ("{% for m in messages %}{{ 'a' + m.role | tojson(ensure_ascii=true)"
+                              " }}{% endfor %}", "filter tojson of str"),
+                             ("{{ 'a' + (messages | length) | tojson }}", "filter tojson of int")]:
         with pytest.raises(UnsupportedError, match=reason):
             chat(template)
 
