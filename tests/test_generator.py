@@ -1339,6 +1339,34 @@ def test_chat_mod(chat):
     assert chat("{{ 7 % -3 == -2 and -7 % 3 == 2 }}")([]) == "True"
 
 
+def test_chat_neg(chat):
+    # -a of an int (of one checked at run time too: it fits).
+    render = chat("{% for m in messages %}{{ -loop.index % 3 == 2 }}"
+                  "{{ -(loop.index0 - 1) == 0 }}{{ -(loop.index0 - 1) < 0 }}|{% endfor %}")
+    assert render([("u", "")] * 3) == "TrueFalseFalse|FalseTrueFalse|FalseFalseTrue|"
+    render = chat("{% set ns = namespace(n=1) %}{% for m in messages %}"
+                  "{% set ns.n = ns.n + ns.n %}{% endfor %}{{ (-ns.n) < 0 }}")
+    assert render([("u", "")] * 2) == "True"
+    assert render([("u", "")] * 30) == "True"
+
+
+def test_chat_helper_unused(chat):
+    # A helper asked for by a translation done for its kind only (the
+    # branches of a conditional split per branch) is left out: an unused
+    # static function fails -Werror.
+    render = chat("{% set ns = namespace(s='') %}{% for m in messages %}"
+                  "{% set ns.s = ns.s + 'u' %}{% endfor %}"
+                  "{{ messages[0].role if add_generation_prompt else ns.s + messages[-1].role }}")
+    assert render([("a", "x"), ("b", "y")]) == "uub"
+    assert render([("a", "x")], agp=True) == "a"
+    assert render([], agp=True) == -2  # (an attribute of undefined)
+    # A literal naming one calls none.
+    render = chat("{% set ns = namespace(s='') %}{% for m in messages %}"
+                  "{% set ns.s = ns.s + 'u' %}{% endfor %}tok_s(\\\"tok_s(*/"
+                  "{{ messages[0].role if add_generation_prompt else ns.s + messages[-1].role }}")
+    assert render([("a", "x")]) == 'tok_s(\\"tok_s(*/ua'
+
+
 def test_chat_trim(chat):
     # Python's str.strip: its whitespace (Unicode's, in UTF-8) from both
     # ends; undefined: "", none: "None".

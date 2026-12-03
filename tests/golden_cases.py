@@ -237,6 +237,7 @@ _CHAT_TEMPLATE = """\
     {%- if (role == 'user') != (loop.index0 % 2 == 0) %}(turn){% endif %}
     {%- set count.n = count.n + 1 %}{% if count.n % 2 == 0 %}(even){% endif %}
     {%- set count.sum = count.sum + loop.index %}{% if count.sum % 3 == 0 %}(3){% endif %}
+    {%- if -count.n % 3 == 1 %}(-){% endif %}
     {%- if loop.index0 > 0 and messages[loop.index0 - 1].role == role %}(again){% endif %}
     {%- if loop.last %}<{{ role[0] }}{{ role[-1] }}{{ role.text is defined }}>{% endif %}
     {%- if message['content'] is none and sep %}(none){% endif %}

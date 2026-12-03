@@ -304,6 +304,14 @@ class _Compiler:
             return _T("int", f"({a.c} - {b.c})")
         return _T("int", self._checked("sub", a.c, b.c))
 
+    def _expr_Neg(self, e: ir.Neg) -> _T:
+        """``-a`` of an int: it fits (an int's value is within
+        [-_LONG_MAX, _LONG_MAX], see _fits)."""
+        a = self.expr(e.operand)
+        if a.kind != "int":
+            raise TemplateUnsupported(f"- of {a.kind}")
+        return _T("int", f"(-{a.c})")
+
     def _mod(self, e: ir.BinOp) -> _T:
         """``a % b`` of ints: Python's (the sign of b); of b 0 Jinja's
         error (the error flag)."""

@@ -4,6 +4,8 @@ render."""
 
 from __future__ import annotations
 
+import re
+
 # The message fields the C API stores, in order.
 FIELDS = ("role", "content", "reasoning_content")
 
@@ -835,9 +837,31 @@ static size_t {p}_from(const struct {p}_chat *st, size_t start, long k)
     return helpers
 
 
+def called(p: str, used: set[str], slots: int, body: str) -> set[str]:
+    """*used* less the helpers no one calls: neither *body* nor another
+    helper kept (a translation tried only for its kind, then dropped, may
+    have asked for one; an unused static function fails -Werror)."""
+    used = set(used)
+    while True:
+        # (the code only: a literal or comment naming a helper calls none)
+        text = re.sub(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|/\*.*?\*/', '""',
+                      "".join(helpers(p, used, slots)) + body, flags=re.DOTALL)
+        unused = set()
+        for name in used:
+            call = re.compile(rf"\b{re.escape(p)}_{name}\(")
+            defined = len(re.findall(rf"^static [^\n(]*\b{re.escape(p)}_{name}\(", text,
+                                     re.MULTILINE))
+            if defined and len(call.findall(text)) == defined:
+                unused.add(name)
+        if not unused:
+            return used
+        used -= unused
+
+
 def api(p: str, used: set[str], slots: int, body: str) -> str:
     """The chat API of prefix *p*: *slots* columns r[] per message, *body*
     the statements of the render (after ``struct <p>_out o;``)."""
+    used = called(p, used, slots, body)
     P = p.upper()
     n = len(FIELDS)
     fields = ", ".join(f"{i} {f}" for i, f in enumerate(FIELDS))
