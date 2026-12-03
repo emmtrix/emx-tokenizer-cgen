@@ -1065,8 +1065,8 @@ _CHAT_DRIVER = r"""
  * length (-1: cap too small, -2: the template's error) and the prompt. */
 int main(int argc, char **argv)
 {
-    static struct tok_chat_msg msgs[64];
-    static char text[4096], out[4096], buf[4096];
+    static struct tok_chat_msg msgs[65537];
+    static char text[1 << 17], out[4096], buf[4096];
     struct tok_chat st;
     struct tok_date date;
     unsigned long rl, k = 0;
@@ -1157,6 +1157,14 @@ def test_chat_add_full(chat):
     assert render([("user", "abc"), ("x", "defg"), ("y", "z")], text_cap=9) == \
         "full 1;<user>abc<y>z"
     assert render([("user", "a"), ("b", "c")], max_msgs=1) == "full 1;<user>a"
+
+
+def test_chat_add_max_messages(chat):
+    # chat_add refuses the 2^16 + 1st message, room or not: the analysis
+    # bounds the int arithmetic over the message count by that.
+    render = chat("{{ messages | length == 65536 }}")
+    assert render([("u", "")] * 65537, text_cap=1 << 17, max_msgs=65537) == \
+        "full 65536;True"
 
 
 def test_chat_undefined_field(chat):

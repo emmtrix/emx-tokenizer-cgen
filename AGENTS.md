@@ -142,8 +142,8 @@ management.  Every generator change keeps to these rules:
    `bool <prefix>_chat_add(st, role, role_len, content, content_len,
    reasoning, reasoning_len)` (the message's `role`, `content` and
    `reasoning_content`; the strings are copied; false, the state
-   unchanged, when full or at 2^16 messages; NULL: the field left out, as transformers drops
-   `None` fields), and renders it,
+   unchanged, when full or at 2^16 messages; NULL: the field left out,
+   as transformers drops `None` fields), and renders it,
    `size_t <prefix>_chat_render(st, add_generation_prompt, date, out, cap)`
    (*date*: the `struct <prefix>_date` strftime_now formats, NULL: none):
    the prompt of transformers' `apply_chat_template`, `(size_t)-1` when

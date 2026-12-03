@@ -1851,7 +1851,7 @@ static void tok_chat_set(struct tok_chat *st, struct tok_chat_msg *m, int f,
  * role_len, content_len and reasoning_len bytes; NULL: the field is left
  * out, undefined in the template, as transformers drops the keys whose
  * value is None).  Returns false, the state unchanged, when msgs or text
- * is full (or 2^16 messages are there). */
+ * is full (or 65536 messages are there). */
 bool tok_chat_add(struct tok_chat *st, const char *role, size_t role_len,
                   const char *content, size_t content_len,
                   const char *reasoning, size_t reasoning_len)
@@ -1860,7 +1860,7 @@ bool tok_chat_add(struct tok_chat *st, const char *role, size_t role_len,
     size_t need = (role ? role_len : 0), more = (content ? content_len : 0);
     size_t last = (reasoning ? reasoning_len : 0);
     int f;
-    /* At most 2^16 messages: the template's int arithmetic is bounded by
+    /* At most 65536 messages: the template's int arithmetic is bounded by
      * that (fits a long of 32 bits). */
     if (st->n >= st->max_msgs || st->n >= 65536UL || need > st->cap - st->used
         || more > st->cap - st->used - need || last > st->cap - st->used - need - more)
