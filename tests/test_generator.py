@@ -1350,6 +1350,16 @@ def test_chat_trim(chat):
     render = chat("{{ (none if add_generation_prompt else messages[0].content) | trim }}")
     assert render([("u", " a ")], agp=True) == "None"  # (at run time)
     assert render([("u", " a ")]) == "a"
+    # Of a + b: part by part, the strip of the whole (a part all
+    # whitespace, an empty one); of a variable maybe undefined.
+    render = chat("{% for m in messages %}[{{ ('\\n' + m.role + ' ' + m.content + '\\t') | trim }}|"
+                  "{% if m.role != 'x' %}{% set v = m.content + ' ' %}{% endif %}{{ v | trim }}]"
+                  "{% endfor %}")
+    for role in ["x", " ", "\u3000a "]:
+        for content in ["", " ", " a b ", "\u2028"]:
+            whole = ("\n" + role + " " + content + "\t").strip()
+            v = "" if role == "x" else content.strip()
+            assert render([(role, content)]) == "[" + whole + "|" + v + "]", (role, content)
 
 
 def test_chat_iterable(chat):

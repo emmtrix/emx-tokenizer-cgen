@@ -132,21 +132,22 @@ static struct {p}_v {p}_string(struct {p}_v v)
 """)
     if "trim" in used:
         helpers.append(f"""
-/* Jinja's trim: Python's str.strip of the string of v (undefined: "",
- * none: "None"), a part of v.  Serial (rule 9): scans from each end. */
-static struct {p}_v {p}_trim(struct {p}_v v)
+/* Python's str.lstrip (lead), rstrip (trail) of the string of v
+ * (undefined: "", none: "None"), a part of v.  Serial (rule 9): scans from
+ * each end. */
+static struct {p}_v {p}_trims(struct {p}_v v, bool lead, bool trail)
 {{
     static const struct {p}_v none = {{"None", 4, 2}}, empty = {{"", 0, 2}};
     size_t k;
     if (v.k == 1)
-        return none;
+        v = none;
     if (v.k != 2)
         return empty;
-    while ((k = {p}_space(v.p, v.n)) != 0) {{
+    while (lead && (k = {p}_space(v.p, v.n)) != 0) {{
         v.p += k;
         v.n -= k;
     }}
-    for (;;) {{
+    while (trail) {{
         if (v.n >= 1 && {p}_space(v.p + v.n - 1, 1) == 1)
             k = 1;
         else if (v.n >= 2 && {p}_space(v.p + v.n - 2, 2) == 2)
@@ -158,6 +159,33 @@ static struct {p}_v {p}_trim(struct {p}_v v)
         v.n -= k;
     }}
     return v;
+}}
+
+/* Jinja's trim: Python's str.strip of the string of v. */
+static struct {p}_v {p}_trim(struct {p}_v v)
+{{
+    return {p}_trims(v, true, true);
+}}
+""")
+    if "trimpart" in used:
+        helpers.append(f"""
+/* Jinja's trim of the string of parts a[0, n) (each as Jinja's str: none
+ * "None", undefined ""): its part i.  Python's str.strip of the whole: the
+ * part's leading whitespace where all before it is whitespace, its
+ * trailing where all after it is (a part is whole code points).  Serial
+ * (rule 9): scans the other parts once. */
+static struct {p}_v {p}_trimpart(const struct {p}_v *a, size_t n, size_t i)
+{{
+    size_t j;
+    bool lead = true, trail = true;
+    for (j = 0; j < n; j++)
+        if (j != i && {p}_trim(a[j]).n != 0) {{
+            if (j < i)
+                lead = false;
+            else
+                trail = false;
+        }}
+    return {p}_trims(a[i], lead, trail);
 }}
 """)
     if "strip" in used:
