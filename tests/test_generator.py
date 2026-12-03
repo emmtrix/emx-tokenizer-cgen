@@ -1566,6 +1566,11 @@ def test_chat_filter_string(chat):
                   "{{ u | string }}{{ 3 | string }}{{ ns.s | string }}")
     assert render([("u", "a"), ("v", None)]) == "[a|True|xa|u!][|False|x|v!]None3auv"
     assert render([]) == "None3a"
+    # Of a variable set to a + b or to a field (its first part maybe undefined).
+    render = chat("{% for m in messages %}{% set x = 'a' + m.role %}{% if m.role == 'b' %}"
+                  "{% set x = m.content %}{% endif %}{{ (x | string) + '!' }}"
+                  "{{ (x | string) == '' }}{% endfor %}")
+    assert render([("a", "x"), ("b", None), ("b", "y")]) == "aa!False!Truey!False"
     with pytest.raises(UnsupportedError, match="filter string of int"):
         chat("{{ (messages | length) | string }}")
 
