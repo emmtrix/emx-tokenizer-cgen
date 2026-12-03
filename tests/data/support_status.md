@@ -42,7 +42,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 | microsoft/phi-4 | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, pad; 96 | – | ✅ 7 of 7 | ✅ |
 | microsoft/Phi-3-mini-4k-instruct | BPE | Prepend, Replace | – | TemplateProcessing | Replace, ByteFallback, Fuse, Strip | – | 18 of 19 | bos, eos, unk, pad; 13 | – | ✅ 7 of 7 | ✅ |
 | unsloth/Llama-3.2-1B-Instruct | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | ByteLevel | 1 of 1 | 19 of 19 | bos, eos, pad; 256 | forced | ❌ | ✅ |
-| unsloth/Meta-Llama-3.1-8B-Instruct | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | ByteLevel | 1 of 1 | 19 of 19 | bos, eos, pad; 256 | forced | ❌ | ✅ |
+| unsloth/Meta-Llama-3.1-8B-Instruct | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | ByteLevel | 1 of 1 | 19 of 19 | bos, eos, pad; 256 | forced | ❌ 6 of 7 | ✅ |
 | Qwen/Qwen2.5-7B-Instruct | BPE | NFC | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 17 of 19 | eos, pad; 14 | – | ❌ 6 of 7 | ✅ |
 | Qwen/Qwen3-8B | BPE | NFC | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 17 of 19 | eos, pad; 14 | – | ❌ | ✅ |
 | mistralai/Mistral-7B-v0.1 | BPE | – | Metaspace | TemplateProcessing | Replace, ByteFallback, Fuse, Strip | – | 15 of 19 | bos, eos, unk; 3 | – | – | ✅ |
@@ -82,11 +82,10 @@ render counts as rendered); ✅ all of them.  It does not count for
 
 | Reason | Models |
 |---|---:|
-| `renders other prompts` | 2 |
+| `renders other prompts` | 3 |
 | `UnsupportedError: chat template: expression Call` | 2 |
 | `UnsupportedError: chat template: statement Macro` | 2 |
 | `UnsupportedError: chat template: variable strftime_now` | 1 |
-| `UnsupportedError: chat template: filter tojson of str` | 1 |
 | `UnsupportedError: chat template: slice of the messages other than [k:], k >= 0` | 1 |
 | `UnsupportedError: chat template: filter list` | 1 |
 | `UnsupportedError: chat template: [0] of str` | 1 |

@@ -1209,6 +1209,43 @@ static struct tok_v tok_field(const struct tok_chat *st, struct tok_out *o,
     return v;
 }
 
+/* transformers' tojson (json.dumps, ensure_ascii false) of a string of
+ * parts v[0, n): quoted, " \\ and the control characters escaped
+ * (Python's escapes, else \\u00xx); of none null; of undefined Jinja's
+ * error (the error flag).  Serial (rule 9): per part, the bytes between two
+ * escapes are written at once. */
+static void tok_put_json(struct tok_out *o, const struct tok_v *v, size_t n)
+{
+    static const char hex[] = "0123456789abcdef";
+    char e[6] = {'\\', 'u', '0', '0', 0, 0};
+    size_t i, k, s;
+    unsigned char c;
+    if (v[0].k != 2) {
+        if (v[0].k == 1)
+            tok_put(o, "null", 4);
+        else
+            o->err = true;
+        return;
+    }
+    tok_put(o, "\"", 1);
+    for (k = 0; k < n; k++) {
+        for (i = s = 0; i < v[k].n; i++) {
+            c = (unsigned char)v[k].p[i];
+            if (c >= 0x20 && c != '"' && c != '\\')
+                continue;
+            tok_put(o, v[k].p + s, i - s);
+            s = i + 1;
+            e[1] = c == '"' ? '"' : c == '\\' ? '\\' : c == '\n' ? 'n' : c == '\r' ? 'r'
+                 : c == '\t' ? 't' : c == '\b' ? 'b' : c == '\f' ? 'f' : 'u';
+            e[4] = hex[c >> 4];
+            e[5] = hex[c & 15];
+            tok_put(o, e, e[1] == 'u' ? 6 : 2);
+        }
+        tok_put(o, v[k].p + s, v[k].n - s);
+    }
+    tok_put(o, "\"", 1);
+}
+
 /* Python's key in a message (a dict): its field f set; of a message out
  * of range (undefined: no items) false. */
 static bool tok_has(const struct tok_chat *st, size_t m, int f)
@@ -1361,6 +1398,9 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             tok_put(&o, "<s>", 3);
         }
         v3 = tok_field(st, &o, i0, 0);
+        if ((i0 == s0)) {
+            tok_put_json(&o, (const struct tok_v[]){v3}, 1);
+        }
         tok_cat(v4, sizeof v4 / sizeof v4[0], (const struct tok_v[]){(struct tok_v){"<|im_start|>", 12, 2}, tok_s(&o, v3), (struct tok_v){"\012", 1, 2}, tok_s(&o, ((i0 == s0) ? (struct tok_v){"(first) ", 8, 2} : (struct tok_v){"", 0, 2}))}, 4);
         st->msgs[i0].r[0] = tok_s(&o, v3);
         st->msgs[i0].r[1] = (struct tok_v){" ", 1, 2};

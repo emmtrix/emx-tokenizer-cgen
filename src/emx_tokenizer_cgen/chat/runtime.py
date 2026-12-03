@@ -27,7 +27,7 @@ def c_string(data: bytes) -> str:
 def helpers(p: str, used: set[str]) -> list[str]:
     """The static functions named in *used* (without the prefix *p*)."""
     helpers = []
-    if used & {"put", "put_v"}:
+    if used & {"put", "put_v", "put_json"}:
         helpers.append(f"""
 static void {p}_put(struct {p}_out *o, const char *s, size_t n)
 {{
@@ -191,6 +191,45 @@ static struct {p}_v {p}_nofield(const struct {p}_chat *st, struct {p}_out *o, si
     if (m >= st->n)
         o->err = true;
     return v;
+}}
+""")
+    if "put_json" in used:
+        helpers.append(f"""
+/* transformers' tojson (json.dumps, ensure_ascii false) of a string of
+ * parts v[0, n): quoted, " \\\\ and the control characters escaped
+ * (Python's escapes, else \\\\u00xx); of none null; of undefined Jinja's
+ * error (the error flag).  Serial (rule 9): per part, the bytes between two
+ * escapes are written at once. */
+static void {p}_put_json(struct {p}_out *o, const struct {p}_v *v, size_t n)
+{{
+    static const char hex[] = "0123456789abcdef";
+    char e[6] = {{'\\\\', 'u', '0', '0', 0, 0}};
+    size_t i, k, s;
+    unsigned char c;
+    if (v[0].k != 2) {{
+        if (v[0].k == 1)
+            {p}_put(o, "null", 4);
+        else
+            o->err = true;
+        return;
+    }}
+    {p}_put(o, "\\"", 1);
+    for (k = 0; k < n; k++) {{
+        for (i = s = 0; i < v[k].n; i++) {{
+            c = (unsigned char)v[k].p[i];
+            if (c >= 0x20 && c != '"' && c != '\\\\')
+                continue;
+            {p}_put(o, v[k].p + s, i - s);
+            s = i + 1;
+            e[1] = c == '"' ? '"' : c == '\\\\' ? '\\\\' : c == '\\n' ? 'n' : c == '\\r' ? 'r'
+                 : c == '\\t' ? 't' : c == '\\b' ? 'b' : c == '\\f' ? 'f' : 'u';
+            e[4] = hex[c >> 4];
+            e[5] = hex[c & 15];
+            {p}_put(o, e, e[1] == 'u' ? 6 : 2);
+        }}
+        {p}_put(o, v[k].p + s, v[k].n - s);
+    }}
+    {p}_put(o, "\\"", 1);
 }}
 """)
     if "has" in used:

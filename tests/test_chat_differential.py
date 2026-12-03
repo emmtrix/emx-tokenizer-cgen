@@ -7,6 +7,7 @@ test does not pass by refusing all)."""
 
 from __future__ import annotations
 
+import json
 import random
 import shutil
 
@@ -29,6 +30,7 @@ CONVERSATIONS = [
     [("user", None)],
     [("a", "x"), ("a", "y"), ("b", "")],
     [("\u3000 u\x85", " \u2028a b\xa0\t"), ("v", "\u200b")],
+    [("a\"b\\", "\x01\n\r\t\b\f\x1f\x7f \u00e9"), ("x", None)],
 ]
 
 SEEDS = range(160)
@@ -46,6 +48,12 @@ def _reference(template: str, messages, agp: bool):
         raise jinja2.TemplateError(message)
 
     env.globals["raise_exception"] = raise_exception
+
+    def tojson(x, ensure_ascii=False, indent=None, separators=None, sort_keys=False):
+        return json.dumps(x, ensure_ascii=ensure_ascii, indent=indent, separators=separators,
+                          sort_keys=sort_keys)
+
+    env.filters["tojson"] = tojson  # transformers' (no HTML escapes)
     msgs = [{"role": r} | ({} if c is None else {"content": c}) for r, c in messages]
     try:
         return env.from_string(template).render(messages=msgs, add_generation_prompt=agp)
@@ -189,6 +197,10 @@ class _Gen:
         if kind == "text":
             return self.pick("A", " ", "\n", "<|x|>")
         if kind == "out":
+            if self.r.random() < 0.2:  # transformers' tojson (of an output's value only)
+                x = self.pick(self.string(1), self.boolean(1, plain=True), "none")
+                opts = self.pick("", "", "(indent=4)", "(sort_keys=true)")
+                return f"{{{{ ({x}) | tojson{opts} }}}}"
             return f"{{{{ {self.string()} }}}}"
         if kind == "raise":
             return f"{{% if {self.boolean()} %}}{{{{ raise_exception('no') }}}}{{% endif %}}"
