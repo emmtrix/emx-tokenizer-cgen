@@ -1466,6 +1466,12 @@ def test_chat_acc_in(chat):
     assert render([("a", "b"), ("b", "<"), ("a", ""), ("c", "x")]) == "PQSN;PS;DS;SN;E"
     assert render([("a", None)]) == -2
     assert render([]) == ""
+    # Of a reversed for: its columns from the last message down.
+    render = chat("{% set ns = namespace(s='') %}{% for m in messages[::-1] %}"
+                  "{% set ns.s = ns.s + m.role %}{% endfor %}"
+                  "{% if 'ba' in ns.s %}R{% endif %}{% if 'ab' in ns.s %}F{% endif %}")
+    assert render([("a", "x"), ("b", "y")]) == "R"
+    assert render([("b", "x"), ("a", "y")]) == "F"
 
 
 def test_chat_iterable(chat):
