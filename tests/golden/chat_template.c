@@ -1875,6 +1875,9 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         if ((tok_cmp(tok_mod(&o, v4, 3L), 0L) == 0)) {
             tok_put(&o, "(3)", 3);
         }
+        if ((tok_cmp(tok_mod(&o, (-v3), 3L), 1L) == 0)) {
+            tok_put(&o, "(-)", 3);
+        }
         if (((tok_cmp((long)(i0 - s0), 0L) > 0) && tok_eq(tok_field(st, &o, tok_at(st, 0, ((long)(i0 - s0) - 1L)), 0), v5))) {
             tok_put(&o, "(again)", 7);
         }
