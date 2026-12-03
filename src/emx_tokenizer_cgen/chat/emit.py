@@ -19,10 +19,12 @@ naming it.
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, field
 
 from . import ir, runtime
+from .domain import TOP, V
 from .ir import TemplateUnsupported
 from .runtime import FIELDS, LITERAL_MAX, c_string
 
@@ -83,9 +85,13 @@ def _is_add(e: ir.Expr) -> bool:
     return isinstance(e, ir.BinOp) and e.op == "add"
 
 
+_LONG_MAX = 2**31 - 1  # a long has 32 bits at least
+
+
 class _Compiler:
-    def __init__(self, prefix: str):
+    def __init__(self, prefix: str, values: dict[ir.Expr, V]):
         self.p = prefix
+        self.values = values  # of the analysis (.analyze)
         self.lines: list[str] = []
         self.helpers: set[str] = set()
         self.depth = 0  # nesting of for loops (names of their counters)
@@ -102,7 +108,6 @@ class _Compiler:
         self.frames: list[_Frame] = [_Frame(0)]
         self.decls: list[str] = []  # C declarations of the variables
         self.ropes: set[str] = set()  # the names set to a "cat" somewhere
-        self.ints: set[str] = set()  # the names set to int expressions only
         self.parts: dict[str, int] = {}  # per cat variable: most parts so far
         # Namespaces (set at the top level only): per name its attributes,
         # each a C variable (kind bool, int, str) or kind "acc", a string
@@ -211,19 +216,6 @@ class _Compiler:
             return self._literal(v)
         return self._none()  # none: only from the template (transformers drops None fields)
 
-    def _intlike(self, e: ir.Expr) -> bool:
-        """*e* is of ints only: int constants, loop counters, lengths,
-        variables set to such only (self.ints), sums of them."""
-        if isinstance(e, ir.BinOp) and e.op in ("add", "sub"):
-            return self._intlike(e.left) and self._intlike(e.right)
-        if isinstance(e, ir.Const):
-            return type(e.value) is int
-        if isinstance(e, ir.Name):
-            return e.sym.name in self.ints
-        if isinstance(e, ir.Getattr):
-            return isinstance(e.obj, ir.LoopVar)
-        return isinstance(e, ir.Filter) and e.name == "length"
-
     def _expr_BinOp(self, e: ir.BinOp) -> _T:
         if e.op == "add":
             return self._add(e)
@@ -231,16 +223,23 @@ class _Compiler:
             return self._sub(e)
         raise TemplateUnsupported(f"expression {_jinja_type(e)}")
 
+    def _fits(self, *intervals: tuple[float, float]) -> None:
+        """Refuse an int computation whose values (*intervals*: of each
+        step, from the analysis) may not fit a long."""
+        for lo, hi in intervals:
+            if not -_LONG_MAX <= lo <= hi <= _LONG_MAX:
+                raise TemplateUnsupported("int arithmetic maybe beyond 32 bits")
+
+    def _bounds(self, e: ir.Expr) -> tuple[float, float]:
+        v = self.values.get(e)
+        return (v.lo, v.hi) if v is not None else (-math.inf, math.inf)
+
     def _sub(self, e: ir.BinOp) -> _T:
-        """``a - b`` of ints: each a count or a literal below 2^28 (no + or
-        -), so the difference stays below 2^29 (see _add)."""
-        operands = [e.left, e.right]
-        a, b = (self.expr(x) for x in operands)
+        """``a - b`` of ints."""
+        a, b = self.expr(e.left), self.expr(e.right)
         if a.kind != "int" or b.kind != "int":
             raise TemplateUnsupported(f"- of {a.kind} and {b.kind}")
-        if any(isinstance(x, ir.BinOp) and x.op in ("add", "sub") or isinstance(x, ir.Neg)
-               or isinstance(x, ir.Const) and abs(x.value) >= 2**28 for x in operands):
-            raise TemplateUnsupported("- of ints other than counts and literals below 2^28")
+        self._fits(self._bounds(e))
         return _T("int", f"({a.c} - {b.c})")
 
     def _add(self, e: ir.BinOp) -> _T:
@@ -249,12 +248,14 @@ class _Compiler:
         operands = _operands(e)
         typed = [self.expr(x) for x in operands]
         if all(t.kind == "int" for t in typed):
-            # No overflow of a long (32 bits at least): a count of messages
-            # is below 2^28 (each takes more than 16 bytes), so are the
-            # literals, at most 4 operands (a difference: below 2^29).
-            if len(typed) > 4 or any(isinstance(a, ir.Const) and abs(a.value) >= 2**28
-                                     for a in operands):
-                raise TemplateUnsupported("+ of ints beyond 4 operands below 2^28")
+            # C adds left to right: each partial sum must fit.
+            lo = hi = 0
+            sums = []
+            for x in operands:
+                xlo, xhi = self._bounds(x)
+                lo, hi = lo + xlo, hi + xhi
+                sums.append((lo, hi))
+            self._fits(*sums)
             return _T("int", "(" + " + ".join(t.c for t in typed) + ")")
         return _T("cat", "", parts=self._string_parts(typed))
 
@@ -616,8 +617,8 @@ class _Compiler:
             t = self.expr(value)
             if (name, key) in self.accs:
                 if t.kind == "int":
-                    raise TemplateUnsupported(f"namespace attribute {key} of int set other "
-                                              "than to counts")
+                    raise TemplateUnsupported(f"growing namespace attribute {key} "
+                                              "starting with an int")
                 if t.data is None:
                     raise TemplateUnsupported(f"growing namespace attribute {key} "
                                               "starting other than with a string")
@@ -655,9 +656,6 @@ class _Compiler:
         if t.kind != var.kind:
             raise TemplateUnsupported(f"namespace attribute {attr} set to {var.kind} "
                                       f"and {t.kind}")
-        if t.kind == "int" and not self._intlike(s.expr):  # a count: not from itself
-            raise TemplateUnsupported(f"namespace attribute {attr} of int set other than "
-                                      "to counts")
         self.emit(f"{var.c} = {t.c};")
 
     @staticmethod
@@ -785,25 +783,19 @@ class _Compiler:
 
     def translate(self, stmts: list[ir.Stmt]) -> str:
         sets = [s for s in ir.walk(stmts) if isinstance(s, ir.Set)]
-        # A variable set to ints only (literals, loop counters, lengths and
-        # their sums, such variables), the greatest such set; then a
-        # variable set to another a + b (a "cat"; refused when it turns out
-        # to be of ints), or to such a variable.
-        self.ints = {s.sym.name for s in sets}
-        while True:
-            fewer = {s.sym.name for s in sets if not self._intlike(s.expr)}
-            if not fewer & self.ints:
-                break
-            self.ints -= fewer
+        # A variable set to a + b of strings somewhere is a "cat" (its
+        # kinds from the analysis), or set to such a variable.
         while True:
             more = {s.sym.name for s in sets
-                    if _is_add(s.expr) and not self._intlike(s.expr)
+                    if _is_add(s.expr) and self.values.get(s.expr) is not None
+                    and self.values[s.expr].kinds != {"int"}
                     or isinstance(s.expr, ir.Name) and s.expr.sym.name in self.ropes}
             if more <= self.ropes:
                 break
             self.ropes |= more
         for s in ir.walk(stmts):
-            if isinstance(s, ir.SetAttr) and self._appends(s.name, s.attr, s.expr):
+            if isinstance(s, ir.SetAttr) and self._appends(s.name, s.attr, s.expr) \
+                    and self.values.get(s.expr, TOP).kinds != {"int"}:  # a string
                 self.accs.add((s.name, s.attr))
         for s in stmts:
             self.stmt(s)
@@ -840,7 +832,8 @@ class _Compiler:
         return runtime.api(p, self.helpers, self.slots, body)
 
 
-def emit(prefix: str, stmts: list[ir.Stmt]) -> str:
-    """The C chat API of prefix *prefix* rendering the template *stmts*.
-    Raises :class:`TemplateUnsupported`."""
-    return _Compiler(prefix).translate(stmts)
+def emit(prefix: str, stmts: list[ir.Stmt], values: dict[ir.Expr, V]) -> str:
+    """The C chat API of prefix *prefix* rendering the template *stmts*
+    (*values*: of its expressions, from the analysis).  Raises
+    :class:`TemplateUnsupported`."""
+    return _Compiler(prefix, values).translate(stmts)
