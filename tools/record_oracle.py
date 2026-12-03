@@ -40,6 +40,7 @@ import shutil
 import sys
 import tempfile
 from pathlib import Path
+from typing import Any
 
 import jinja2
 import tokenizers
@@ -71,13 +72,14 @@ def stream(tok: tokenizers.Tokenizer, ids: list[int], skip: bool) -> list[str | 
 
 def roles(tok: tokenizers.Tokenizer, config: dict | None) -> dict[str, int]:
     """The id of the token of every role of tokenizer_config.json."""
-    out = {}
+    out: dict[str, int] = {}
     for role in ("bos", "eos", "unk", "pad", "sep", "cls", "mask"):
         value = (config or {}).get(f"{role}_token")
         if isinstance(value, dict):
             value = value.get("content")
-        if isinstance(value, str) and value and tok.token_to_id(value) is not None:
-            out[role] = tok.token_to_id(value)
+        i = tok.token_to_id(value) if isinstance(value, str) and value else None
+        if i is not None:
+            out[role] = i
     return out
 
 
@@ -104,7 +106,7 @@ def chat(model: str) -> list | None:
         if template_path(model).read_bytes():
             shutil.copy(template_path(model), f"{tmp}/chat_template.jinja")
         hf = AutoTokenizer.from_pretrained(tmp)
-    if not hf.chat_template:
+    if hf is None or not hf.chat_template:
         return None
     out = []
     for conv in CHATS:
@@ -126,8 +128,8 @@ def main() -> None:
     if transformers.__version__ != TRANSFORMERS_VERSION:
         sys.exit(f"transformers {TRANSFORMERS_VERSION} expected,"
                  f" {transformers.__version__} installed")
-    chat_template_utils.datetime = _FixedDate  # strftime_now of the templates: DATE
-    models = {}
+    setattr(chat_template_utils, "datetime", _FixedDate)  # strftime_now of the templates: DATE
+    models: dict[str, dict[str, Any]] = {}
     for model, revision in MODELS.items():
         tok = tokenizers.Tokenizer.from_file(str(fetch(model)))
         ids = [tok.encode(text).ids for text in TEXTS]

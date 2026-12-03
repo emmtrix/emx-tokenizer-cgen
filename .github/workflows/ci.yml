@@ -31,6 +31,7 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install -e ".[dev,oracle]"
+      - run: ty check  # needs the dependencies installed (imports resolved)
       # tests/golden/ (generated C, ids of tokenizers) is rewritten before
       # the tests, which then run the goldens of this generator.
       - run: python tools/update_golden.py

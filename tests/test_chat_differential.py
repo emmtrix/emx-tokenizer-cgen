@@ -47,7 +47,8 @@ def _reference(template: str, messages, agp: bool):
     def raise_exception(message):
         raise jinja2.TemplateError(message)
 
-    env.globals["raise_exception"] = raise_exception
+    # (jinja2's stubs type the globals narrower than a dict of anything)
+    env.globals["raise_exception"] = raise_exception  # ty: ignore[invalid-assignment]
 
     def tojson(x, ensure_ascii=False, indent=None, separators=None, sort_keys=False):
         return json.dumps(x, ensure_ascii=ensure_ascii, indent=indent, separators=separators,

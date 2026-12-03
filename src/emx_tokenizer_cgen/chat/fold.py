@@ -34,12 +34,13 @@ from __future__ import annotations
 import dataclasses
 
 from . import ir
+from .analyze import Values
 from .domain import V
 from .runtime import LITERAL_MAX
 
 
 class Folding:
-    def __init__(self, values: dict[ir.Expr, V]):
+    def __init__(self, values: Values):
         self.values = values
         self.keep: set[ir.Expr] = set()  # not to be folded (see block)
 
@@ -166,14 +167,14 @@ class Folding:
 
     def _if(self, s: ir.If) -> list[ir.Stmt]:
         branches = []
-        orelse = s.orelse
+        orelse: list[ir.Stmt] = s.orelse
         for test, body in s.branches:
             if self._fails(test):  # the rest is not reached
                 orelse = [ir.Raise()]
                 break
             v = self.values.get(test)
             t = None if v is None else v.truth()
-            if t is not None and v.err:  # decided where it does not fail
+            if t is not None and v is not None and v.err:  # decided where it does not fail
                 branches.append((self.cond(test), self.block(body) if t else []))
                 if t:  # the rest is not taken
                     orelse = []
@@ -213,6 +214,7 @@ def _constant(v: V) -> ir.Expr | None:
         return ir.Undefined()
     if isinstance(v.value, str) and len(v.value.encode("utf-8")) > LITERAL_MAX:
         return None  # left to the C translation (it puts long text in pieces)
+    assert v.value is None or isinstance(v.value, (str, int))  # (exact: a scalar)
     return ir.Const(v.value)
 
 
@@ -221,7 +223,7 @@ def _exprs(e: ir.Expr):
     expressions of its body)."""
     yield e
     if isinstance(e, ir.MacroCall):  # (the parameters' initials: what the C reads)
-        for a in [*e.args, *(p.initial for p in e.params)]:
+        for a in [*e.args, *(p.initial for p in e.params if p.initial is not None)]:
             yield from _exprs(a)
         for s in ir.walk(e.body):
             for x in _stmt_exprs(s):
@@ -303,7 +305,7 @@ class _DeadStores:
         return out
 
 
-def fold(stmts: list[ir.Stmt], values: dict[ir.Expr, V]) -> list[ir.Stmt]:
+def fold(stmts: list[ir.Stmt], values: Values) -> list[ir.Stmt]:
     stmts = Folding(values).block(stmts)
     while True:  # a removed store may leave the stores to the symbols it read dead
         dead = _DeadStores(values, stmts)

@@ -64,6 +64,7 @@ Before every commit:
 
 ```bash
 ruff check src/ tests/ tools/   # line length 100
+ty check                        # types (src/, tests/, tools/: pyproject.toml)
 python -m pytest
 python tools/fetch_tokenizers.py && python tools/support_status.py
 ```

@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 import jinja2
 
@@ -56,7 +57,7 @@ def main() -> None:
         if config.get("clean_up_tokenization_spaces"):
             hf = PreTrainedTokenizerFast(tokenizer_object=oracle, **{
                 k: v for k, v in config.items() if k.startswith("clean_up_tokenization_spaces")})
-        expected = {}
+        expected: dict[str, dict[str, Any]] = {}
         for text in TEXTS:
             ids = oracle.encode(text).ids
             expected[text] = {"ids": ids, "decoded": hf.decode(ids, skip_special_tokens=True),

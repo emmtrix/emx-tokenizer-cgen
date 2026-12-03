@@ -1574,12 +1574,11 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
                  nfc or not byte_level, dec),
     ]
     for i, level in enumerate(levels):
-        options = ({"encoding": "bytes"} if level.byte_level
-                   else {"syntax": "oniguruma"})
+        encoding, syntax = ("bytes", "re2") if level.byte_level else ("utf8", "oniguruma")
         try:
             # linkage static: rule 7, only the API is external.
             code = emx_regex_cgen.generate(level.regex, scan=True, prefix=f"{p}_re{i}",
-                                           linkage="static", **options)
+                                           linkage="static", encoding=encoding, syntax=syntax)
         except emx_regex_cgen.PatternError as e:
             if not level.byte_level:
                 raise
