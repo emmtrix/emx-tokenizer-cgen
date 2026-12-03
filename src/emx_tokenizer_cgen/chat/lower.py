@@ -30,10 +30,12 @@ SPECIAL_VARS = ("bos_token", "eos_token", "unk_token", "sep_token", "pad_token",
 # The variables transformers always passes, none without tools (the C API
 # has none) or documents.
 PASSED_VARS = ("tools", "documents")
-# The globals of transformers' Jinja environment (functions and Jinja's own):
-# defined, not translated.  Every other name not set in the template is
-# undefined (transformers passes no more variables).
-ENV_GLOBALS = ("cycler", "dict", "joiner", "lipsum", "namespace", "range", "strftime_now")
+# The globals of transformers' Jinja environment (functions and Jinja's own)
+# and self (the template reference): defined, not translated.  Every other
+# name not set in the template is undefined (transformers passes no more
+# variables).
+ENV_GLOBALS = ("cycler", "dict", "joiner", "lipsum", "namespace", "range", "self",
+               "strftime_now")
 
 _BINOPS = {nodes.Add: "add", nodes.Sub: "sub", nodes.Mul: "mul", nodes.Div: "div",
            nodes.FloorDiv: "floordiv", nodes.Mod: "mod", nodes.Pow: "pow"}
@@ -89,12 +91,9 @@ class Lowering:
                 value = value.get("content")
             if isinstance(value, str):
                 self.globals[var] = ir.Const(value)
-        self.assigned: set[str] = set()
         self.scopes: list[_Scope] = []
 
     def lower(self, template: nodes.Template) -> list[ir.Stmt]:
-        self.assigned = {a.target.name for a in template.find_all(nodes.Assign)
-                         if isinstance(a.target, nodes.Name)}
         self.scopes = []
         top = _Scope({})
         top.syms = {name: self._local(name, top) for name in _sets(template.body)}

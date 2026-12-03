@@ -1449,6 +1449,7 @@ def test_chat_namespace_append(chat):
 @pytest.mark.parametrize("template, reason", [
     ("{{ strftime_now }}", "variable strftime_now"),
     ("{% if range is defined %}{{ range }}{% endif %}", "variable range"),
+    ("{% if self is defined %}A{% endif %}", "variable self"),
     ("{% set x, y = 1, 2 %}", "set of Tuple"),
     ("{% for m in messages %}{% set ns = namespace(a=1) %}{% set ns.a = loop.index %}"
      "{{ ns.a == 1 }}{% endfor %}",
