@@ -5,8 +5,8 @@ of :mod:`.analyze`.
   constant (its operands are not evaluated: they cannot fail either).
 * ``a and b`` / ``a or b`` whose left operand decides (and cannot fail)
   become the operand Jinja returns; as a condition (only its truth value
-  used: an ``if``'s test, ``not``'s operand) ``a and b`` with *b* known
-  true (``a or b``: false) becomes *a*.
+  used: an ``if``'s test, and the ``and`` / ``or`` / ``not`` operands in
+  it) ``a and b`` with *b* known true (``a or b``: false) becomes *a*.
 * An ``if`` branch whose test is known false is removed; known true, it
   becomes the else and the branches after it are removed.
 * A ``for`` over undefined is removed (no items), over none it becomes a

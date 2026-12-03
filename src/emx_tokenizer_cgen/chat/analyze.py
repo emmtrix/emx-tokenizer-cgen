@@ -7,7 +7,10 @@ does not rule out: a branch not taken is not analyzed, its expressions get
 no value); ``for`` runs its body to a fixpoint, each iteration with fresh
 body symbols (Jinja's scoping: only namespace attributes carry over), and
 joins the states it may leave by (no item, the end of an iteration,
-``continue``, ``break``).  ``raise`` leaves no state.
+``continue``, ``break``).  ``raise`` leaves no state; the statements after
+it are analyzed with the state before it (they never run: any value is
+sound there, and so they fold as the reached ones), without adding to the
+state after their block.
 
 What the analysis does not know is :data:`~.domain.TOP`: the passes after
 it leave such an expression to the C translation (which may refuse it).
@@ -36,6 +39,7 @@ class Analysis:
     def __init__(self):
         self.values: dict[ir.Expr, V] = {}  # per reached expression: its value
         self.loops: list[_Loop] = []
+        self.dead = 0  # analyzing statements that never run
 
     def run(self, stmts: list[ir.Stmt]) -> dict[ir.Expr, V]:
         self.block(stmts, {})
@@ -201,10 +205,16 @@ class Analysis:
     # --- statements ----------------------------------------------------
 
     def block(self, stmts: list[ir.Stmt], env: Env | None) -> Env | None:
-        for s in stmts:
-            if env is None:
-                break
-            env = getattr(self, f"_stmt_{type(s).__name__}")(s, env)
+        if env is None:
+            return None
+        for i, s in enumerate(stmts):
+            after = getattr(self, f"_stmt_{type(s).__name__}")(s, env)
+            if after is None:  # the rest never runs
+                self.dead += 1
+                self.block(stmts[i + 1:], env)
+                self.dead -= 1
+                return None
+            env = after
         return env
 
     def _stmt_Text(self, s: ir.Text, env: Env) -> Env | None:
@@ -233,9 +243,13 @@ class Analysis:
     def _stmt_SetAttr(self, s: ir.SetAttr, env: Env) -> Env | None:
         ns = self.read(s.sym, env) if s.sym is not None else TOP
         value = self.expr(s.expr, env)
+        env = dict(env)
         if ns.kinds == {"ns"} and ns.value is not ANY:
-            env = dict(env)
             env[(ns.value, s.attr)] = value
+        else:  # maybe any namespace: its attribute is not known any more
+            for key in env:
+                if isinstance(key, tuple) and key[1] == s.attr:
+                    env[key] = TOP
         return env
 
     def _join(self, envs: list[Env | None]) -> Env | None:
@@ -292,11 +306,13 @@ class Analysis:
             head = new
 
     def _stmt_Break(self, s: ir.Break, env: Env) -> Env | None:
-        self.loops[-1].breaks.append(env)
+        if not self.dead:
+            self.loops[-1].breaks.append(env)
         return None
 
     def _stmt_Continue(self, s: ir.Continue, env: Env) -> Env | None:
-        self.loops[-1].continues.append(env)
+        if not self.dead:
+            self.loops[-1].continues.append(env)
         return None
 
 

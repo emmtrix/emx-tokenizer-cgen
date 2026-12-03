@@ -1268,6 +1268,17 @@ def test_chat_no_tools(chat):
     assert chat("{% for m in messages %}{{ m.x | tojson }}{% endfor %}")([("u", "")]) == -2
 
 
+def test_chat_folding(chat):
+    # Folded by the analysis: through variables and and / or; the C API
+    # has no none field; after a raise (never runs: not translated).
+    assert chat("{% set x = none %}{% for m in messages %}{% if x is none and m.content "
+                "is not none %}{{ m.role }}{% endif %}{% if m.content is none %}{{ x | first }}"
+                "{% endif %}{% endfor %}")([("u", "1")]) == "u"
+    assert chat("{% for m in messages %}{% if m.role == 'x' %}{{ raise_exception('no') }}"
+                "{% if false and foo() %}{% endif %}{% endif %}{{ m.role }}{% endfor %}")(
+        [("u", "")]) == "u"
+
+
 def test_chat_message_field_out_of_range_prefix_i():
     # A prefix starting with "i" is not a for's message index.
     src = generate(_tokenizer(["a b"]), prefix="id",
