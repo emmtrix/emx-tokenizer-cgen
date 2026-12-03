@@ -615,7 +615,7 @@ static bool {p}_eq_cat(const struct {p}_v *a, size_t na, const struct {p}_v *b, 
     }}
 }}
 """)
-    if used & {"eq_acc", "true_acc", "seg"}:
+    if used & {"eq_acc", "true_acc", "seg", "put_segs"}:
         helpers.append(f"""
 /* A segment of a growing string: parts a[0, n); or (a NULL) the columns
  * c[0, n) of every message (r: from the last one down, of a reversed for). */
@@ -648,6 +648,28 @@ static bool {p}_true_acc(const struct {p}_chat *st, const struct {p}_seg *s, siz
         }}{cols}
     }}
     return false;
+}}
+""")
+    if "put_segs" in used:
+        cols = """
+        for (m = 0; m < st->n; m++)
+            for (k = 0; k < s[i].n; k++)
+                {p}_put_v(o, st->msgs[s[i].r ? st->n - 1 - m : m].r[s[i].c[k]]);""".replace(
+            "{p}", p) if slots else """
+        (void)st;  /* (no loop appends) */"""
+        helpers.append(f"""
+/* Append the string of segments s[0, ns) (see {p}_seg). */
+static void {p}_put_segs(struct {p}_out *o, const struct {p}_chat *st,
+                         const struct {p}_seg *s, size_t ns)
+{{
+    size_t i, k{", m" if slots else ""};
+    for (i = 0; i < ns; i++) {{
+        if (s[i].a != 0) {{
+            for (k = 0; k < s[i].n; k++)
+                {p}_put_v(o, s[i].a[k]);
+            continue;
+        }}{cols}
+    }}
 }}
 """)
     if "eq_acc" in used:

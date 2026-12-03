@@ -317,7 +317,7 @@ class _Compiler:
         """``a + b``: of ints their sum; of strings a "cat" of their parts,
         each checked to be a string (else Jinja's error: the error flag)."""
         operands = _operands(e)
-        typed = [self.expr(x) for x in operands]
+        typed = [self._operand(x) for x in operands]
         if all(t.kind == "int" for t in typed):
             # C adds left to right: each partial sum must fit.
             lo = hi = 0
@@ -341,6 +341,12 @@ class _Compiler:
                     else self._seg_list(_T("cat", "", parts=self._string_parts([t])))
             return _T("segs", "", segs=segs)
         return _T("cat", "", parts=self._string_parts(typed))
+
+    def _operand(self, e: ir.Expr) -> _T:
+        """An operand of ``+``: a conditional split (see _split) its
+        segments, a branch not a string Jinja's error."""
+        cond = self._split(e)
+        return self.expr(e) if cond is None else self._cond_segs(cond, checked=True)
 
     def _string_parts(self, typed: list[_T]) -> list[_T]:
         """The parts of the operands of a ``+`` of strings, the first part
@@ -617,6 +623,10 @@ class _Compiler:
 
     def truth(self, e: ir.Expr) -> str:
         """C condition: *e*'s value is true in Jinja."""
+        cond = self._split(e)
+        if cond is not None:  # per branch
+            a, b = self.truth(cond.then), self.truth(cond.else_)
+            return f"({self.truth(cond.test)} ? {a} : {b})"
         t = self.expr(e)
         if t.kind in ("bool", "cond"):
             return t.c
@@ -656,6 +666,10 @@ class _Compiler:
         evaluated, as in Jinja), of two strings, ints or bools."""
         c = self.truth(e.test)
         a, b = self.expr(e.then), self.expr(e.else_)
+        if {a.kind, b.kind} & {"acc", "segs"}:
+            if self._split(e):  # (its users split it: see _split)
+                raise TemplateUnsupported(f"conditional of {a.kind} and {b.kind}")
+            return self._cond_segs(e, checked=False)
         if {a.kind, b.kind} <= {"str", "cat"} and "cat" in (a.kind, b.kind):
             # Part by part (the shorter one padded with empty strings; the
             # test evaluated per part: no side effect but the error flag).
@@ -669,10 +683,50 @@ class _Compiler:
             raise TemplateUnsupported(f"conditional of {a.kind} and {b.kind}")
         return _T(a.kind, f"({c} ? {a.c} : {b.c})")
 
+    def _split(self, e: ir.Expr) -> ir.CondExpr | None:
+        """*e* if a conditional of a growing string and a value maybe not a
+        string (none, undefined, ...): no value of segments (see
+        _cond_segs); its use is translated per branch instead (a case
+        split: the test, then the use of the branch taken)."""
+        if not isinstance(e, ir.CondExpr):
+            return None
+        typed = ((e.then, self.expr(e.then)), (e.else_, self.expr(e.else_)))
+        if not any(t.kind in ("acc", "segs") for _, t in typed):
+            return None
+        strings = all(t.kind in ("acc", "segs") or t.kind in ("str", "cat")
+                      and self.values.get(x, TOP).kinds == {"str"} for x, t in typed)
+        return None if strings else e
+
+    def _cond_segs(self, e: ir.CondExpr, checked: bool) -> _T:
+        """``a if c else b`` with a growing string as a branch: the segments
+        of both branches, each one empty where its branch is not taken
+        (only the branch taken evaluated; the test per segment: no side
+        effect but the error flag).  *checked*: an operand of ``+``, a
+        branch not a string Jinja's error (the error flag)."""
+        c = self.truth(e.test)
+        self.helpers.add("seg")
+        seg = f"struct {self.p}_seg"
+        empty = f"({seg}){{0, 0, 0, 0}}"
+        segs = []
+        for x, taken in ((e.then, True), (e.else_, False)):
+            t = self.expr(x)
+            if checked and t.kind not in ("acc", "segs"):
+                t = _T("cat", "", parts=self._string_parts([t]))
+            for s in self._seg_list(t):
+                pair = (f"({seg}){s}", empty) if taken else (empty, f"({seg}){s}")
+                segs.append(f"({c} ? {pair[0]} : {pair[1]})")
+        return _T("segs", "", segs=segs)
+
     def _expr_Compare(self, e: ir.Compare) -> _T:
         if len(e.ops) != 1:
             raise TemplateUnsupported("chained comparison")
         op, right = e.ops[0]
+        for cond in (self._split(e.left), self._split(right)):
+            if cond is not None:  # per branch
+                per = [ir.Compare(x, [(op, right)]) if cond is e.left
+                       else ir.Compare(e.left, [(op, x)]) for x in (cond.then, cond.else_)]
+                a, b = (self.truth(x) for x in per)
+                return _T("bool", f"({self.truth(cond.test)} ? {a} : {b})")
         a, b = self.expr(e.left), self.expr(right)
         if op in ("eq", "ne") and a.kind == b.kind == "str":
             self.helpers.add("eq")
@@ -773,6 +827,10 @@ class _Compiler:
     def _expr_Test(self, e: ir.Test) -> _T:
         if e.args or e.kwargs:
             raise TemplateUnsupported(f"test {e.name} with arguments")
+        cond = self._split(e.operand)
+        if cond is not None:  # per branch
+            a, b = (self.truth(ir.Test(e.name, x)) for x in (cond.then, cond.else_))
+            return _T("bool", f"({self.truth(cond.test)} ? {a} : {b})")
         t = self.expr(e.operand)
         if e.name == "iterable":
             return self._iterable(t)
@@ -838,6 +896,10 @@ class _Compiler:
 
     def _stmt_Out(self, s: ir.Out) -> None:
         """Append the expression's text (Jinja's ``str`` of its value)."""
+        cond = self._split(s.expr)
+        if cond is not None:  # per branch
+            self._stmt_If(ir.If([(cond.test, [ir.Out(cond.then)])], [ir.Out(cond.else_)]))
+            return
         if isinstance(s.expr, ir.Filter) and s.expr.name == "tojson" \
                 and json_options(s.expr) is not None:
             # transformers' tojson of a string, none, undefined, a bool:
@@ -862,6 +924,8 @@ class _Compiler:
             self._put_parts(t.pieces())
         elif t.kind == "acc":
             self._put_acc(t)
+        elif t.kind == "segs":
+            self._put_segs(t)
         elif t.kind == "bool":
             self.helpers.add("put")
             self.emit(f'if ({t.c}) {self.p}_put(&o, "True", 4); '
@@ -877,14 +941,14 @@ class _Compiler:
         typed = []
         for x in _operands(e):
             json = self._json_operand(x)
-            typed.append(json if json is not None else self.expr(x))
+            typed.append(json if json is not None else self._operand(x))
         for t in typed:
-            if t.kind not in ("str", "cat", "acc", "json"):  # (a growing string: a string)
+            if t.kind not in ("str", "cat", "acc", "segs", "json"):  # (a growing string: a string)
                 raise TemplateUnsupported(f"+ of {t.kind}")
         # All operands are checked before anything is written, as Jinja
         # evaluates the whole expression first (of a "cat" its first part).
         checks = [t.pieces()[0].c for t in typed
-                  if t.kind not in ("acc", "json")
+                  if t.kind not in ("acc", "segs", "json")
                   and t.pieces()[0].data is None]
         if checks:
             cond = " || ".join(f"{c}.k != 2" for c in checks)
@@ -893,6 +957,8 @@ class _Compiler:
         for t in typed:
             if t.kind == "acc":
                 self._put_acc(t)
+            elif t.kind == "segs":
+                self._put_segs(t)
             elif t.kind == "json":
                 assert t.parts is not None
                 self._put_json(t.parts[0])
@@ -948,6 +1014,11 @@ class _Compiler:
             self.helpers.add("put_v")
             self.emit(f"{_SEG}{id(seg)}")
             self.markers[id(seg)] = seg
+
+    def _put_segs(self, t: _T) -> None:
+        """Append a value of segments (kind segs; its parts strings)."""
+        self.helpers |= {"put_segs", "put_v"}
+        self.emit(f"{self.p}_put_segs(&o, st, {self._segments(t)});")
 
     def _segments(self, t: _T) -> str:
         """A growing string so far, as the C array of its segments and their

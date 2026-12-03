@@ -1539,6 +1539,23 @@ static bool tok_true_acc(const struct tok_chat *st, const struct tok_seg *s, siz
     return false;
 }
 
+/* Append the string of segments s[0, ns) (see tok_seg). */
+static void tok_put_segs(struct tok_out *o, const struct tok_chat *st,
+                         const struct tok_seg *s, size_t ns)
+{
+    size_t i, k, m;
+    for (i = 0; i < ns; i++) {
+        if (s[i].a != 0) {
+            for (k = 0; k < s[i].n; k++)
+                tok_put_v(o, s[i].a[k]);
+            continue;
+        }
+        for (m = 0; m < st->n; m++)
+            for (k = 0; k < s[i].n; k++)
+                tok_put_v(o, st->msgs[s[i].r ? st->n - 1 - m : m].r[s[i].c[k]]);
+    }
+}
+
 /* Compare part v to the string of parts b[0, nb) at the cursor (part j,
  * byte y), the cursor moved past it: false at a difference.  Serial
  * (rule 9): a cursor through both. */
@@ -1848,6 +1865,12 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     }
     if ((tok_true_acc(st, (const struct tok_seg[]){{(const struct tok_v[]){(struct tok_v){"", 0, 2}}, 1, 0, 0}, {0, 2, (const int[]){1, 2}, 0}}, 2) && !tok_eq_acc(st, (const struct tok_seg[]){{(const struct tok_v[]){(struct tok_v){"", 0, 2}}, 1, 0, 0}, {0, 2, (const int[]){1, 2}, 0}, {(const struct tok_v[]){(struct tok_v){"x", 1, 2}}, 1, 0, 0}}, 3, (const struct tok_v[]){(struct tok_v){"user x", 6, 2}}, 1))) {
         tok_put(&o, "(more)", 6);
+    }
+    tok_put(&o, "{", 1);
+    tok_put_segs(&o, st, (const struct tok_seg[]){((tok_cmp((long)(st->n - 0), 1L) > 0) ? (struct tok_seg){(const struct tok_v[]){(struct tok_v){"", 0, 2}}, 1, 0, 0} : (struct tok_seg){0, 0, 0, 0}), ((tok_cmp((long)(st->n - 0), 1L) > 0) ? (struct tok_seg){0, 2, (const int[]){1, 2}, 0} : (struct tok_seg){0, 0, 0, 0}), ((tok_cmp((long)(st->n - 0), 1L) > 0) ? (struct tok_seg){0, 0, 0, 0} : (struct tok_seg){(const struct tok_v[]){(struct tok_v){"-", 1, 2}}, 1, 0, 0})}, 3);
+    tok_put(&o, "}", 1);
+    if ((v2 ? (tok_field(st, &o, tok_at(st, 0, 0L), 1).k != 0) : true)) {
+        tok_put(&o, "(def)", 5);
     }
     if ((add_generation_prompt && !tok_eq(tok_field(st, &o, tok_at(st, 0, -1L), 0), (struct tok_v){"assistant", 9, 2}))) {
         if ((tok_cmp((long)(st->n - 0), 2L) > 0)) {

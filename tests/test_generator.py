@@ -1422,6 +1422,36 @@ def test_chat_acc_concat(chat):
     assert render([("a", "")]) == "Z"
 
 
+def test_chat_acc_cond(chat):
+    # a if c else b with a growing namespace string: its segments where its
+    # branch is taken; written, compared, a truth value, a part of a + b.
+    render = chat("{% set ns = namespace(s='') %}{% for m in messages %}"
+                  "{{ ns.s if loop.first else '<' + ns.s }}|"
+                  "{% if (m.role if m.content else ns.s) == 'a' %}=a{% endif %}"
+                  "{% if (ns.s if m.content else '') %}T{% endif %}"
+                  "{{ 'x' + (ns.s + '!' if m.content else m.role) }};"
+                  "{% set ns.s = ns.s + m.role %}{% endfor %}"
+                  "{{ ns.s if ns.s else 'empty' }}")
+    assert render([("a", "y"), ("b", ""), ("c", None)]) == "|=ax!;<a|=axb;<ab|xc;abc"
+    assert render([("a", None)]) == "|xa;a"
+    assert render([]) == "empty"
+    # A branch maybe not a string (content: undefined): its use per branch;
+    # an operand of + (its error).
+    render = chat("{% set ns = namespace(s='') %}{% for m in messages %}"
+                  "{{ ns.s if loop.index0 else m.content }}|"
+                  "{% if (m.content if loop.first else ns.s) %}T{% endif %}"
+                  "{% if (ns.s if m.role == 'b' else m.content) == 'a' %}=a{% endif %}"
+                  "{% if (ns.s if m.role == 'b' else m.content) is none %}N{% endif %}"
+                  "{{ (m.content if m.role == 'c' else ns.s) is string }};"
+                  "{% set ns.s = ns.s + m.role %}{% endfor %}"
+                  "{{ 'x' + (ns.s if messages else messages[0].content) }}")
+    assert render([("a", "y"), ("b", None), ("c", None), ("d", "a")]) \
+        == "y|TTrue;a|T=aTrue;ab|TFalse;abc|T=aTrue;xabcd"
+    assert render([("a", None)]) == "|True;xa"
+    assert render([("c", "")]) == "|True;xc"
+    assert render([]) == -2
+
+
 def test_chat_iterable(chat):
     # is iterable: a string, undefined (Jinja's iterates as empty), the
     # messages, a message, loop; not none, an int; the operand evaluated.
@@ -1952,6 +1982,9 @@ def test_chat_namespace_append_read(chat):
     ("{% set ns = namespace(s='') %}{% for m in messages %}{% for n in messages %}"
      "{% set ns.s = ns.s + 'a' %}{% endfor %}{% endfor %}",
      "growing namespace attribute s in a nested for"),
+    ("{% set ns = namespace(s='') %}{% for m in messages %}{% set ns.s = ns.s + 'a' %}"
+     "{% set w = ns.s if m.role else m.content %}{{ w }}{% endfor %}",
+     "conditional of acc and str"),
     ("{% for m in messages %}{% for t in m.tool_calls %}{% else %}E{% endfor %}{% endfor %}",
      "for with else"),
     ("{% for m in messages %}{{ messages[m.role].role }}{% endfor %}",
