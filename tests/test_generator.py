@@ -1396,6 +1396,32 @@ def test_chat_int_checked(chat):
     assert render([("a", "x")]) == -2
 
 
+def test_chat_acc_concat(chat):
+    # a + b with a growing namespace string as a value (its segments as of
+    # that point): compared, a truth value, tested; a part not a string
+    # (content none): Jinja's error.
+    render = chat("{% set ns = namespace(s='') %}{% for m in messages %}"
+                  "{% if ns.s %}[{{ ns.s }}]{% endif %}"
+                  "{% if (ns.s + m.role) == 'ab' %}=ab{% endif %}"
+                  "{% if ('x' + ns.s + m.content) != 'xay' %}!{% endif %}"
+                  "{% if (ns.s + m.content) %}T{% else %}F{% endif %}"
+                  "{{ (ns.s + m.role) is string }}{{ (ns.s + m.role) is mapping }}"
+                  "{% set ns.s = ns.s + m.role %}{% endfor %}"
+                  "{% if (ns.s + '') == 'ab' %}end{% endif %}")
+    assert render([("a", "y"), ("b", "")]) == "!TTrueFalse[a]=ab!TTrueFalseend"
+    assert render([("a", "")]) == "!FTrueFalse"
+    assert render([]) == ""
+    assert render([("a", None)]) == -2
+    # Appends at the top level (local segments), before and after the for.
+    render = chat("{% set ns = namespace(s='') %}{% if ns.s %}E{% endif %}"
+                  "{% set ns.s = ns.s + '' %}{% if ns.s %}E{% endif %}"
+                  "{% for m in messages %}{% set ns.s = ns.s + m.content %}{% endfor %}"
+                  "{% if ns.s %}T{% endif %}{% set ns.s = ns.s + 'z' %}"
+                  "{% if ns.s %}Z{% endif %}{% if (ns.s + 'q') == 'xzq' %}Q{% endif %}")
+    assert render([("a", "x")]) == "TZQ"
+    assert render([("a", "")]) == "Z"
+
+
 def test_chat_iterable(chat):
     # is iterable: a string, undefined (Jinja's iterates as empty), the
     # messages, a message, loop; not none, an int; the operand evaluated.
@@ -1926,9 +1952,6 @@ def test_chat_namespace_append_read(chat):
     ("{% set ns = namespace(s='') %}{% for m in messages %}{% for n in messages %}"
      "{% set ns.s = ns.s + 'a' %}{% endfor %}{% endfor %}",
      "growing namespace attribute s in a nested for"),
-    ("{% set ns = namespace(s='') %}{% for m in messages %}"
-     "{% set ns.s = ns.s + 'a' %}{% endfor %}{% if ns.s %}{% endif %}",
-     "truth value of acc"),
     ("{% for m in messages %}{% for t in m.tool_calls %}{% else %}E{% endfor %}{% endfor %}",
      "for with else"),
     ("{% for m in messages %}{{ messages[m.role].role }}{% endfor %}",

@@ -615,14 +615,7 @@ static bool {p}_eq_cat(const struct {p}_v *a, size_t na, const struct {p}_v *b, 
     }}
 }}
 """)
-    if "eq_acc" in used:
-        # Of a loop's segment: the columns c[0, n) of every message.
-        cols = f"""
-        for (m = 0; m < st->n; m++)
-            for (k = 0; k < s[i].n; k++)
-                if (!{p}_feed(b, nb, &j, &y, st->msgs[s[i].r ? st->n - 1 - m : m].r[s[i].c[k]]))
-                    return false;""" if slots else """
-        (void)st;  /* (no loop appends) */"""
+    if used & {"eq_acc", "true_acc", "seg"}:
         helpers.append(f"""
 /* A segment of a growing string: parts a[0, n); or (a NULL) the columns
  * c[0, n) of every message (r: from the last one down, of a reversed for). */
@@ -632,7 +625,40 @@ struct {p}_seg {{
     const int *c;
     int r;
 }};
-
+""")
+    if "true_acc" in used:
+        cols = """
+        for (m = 0; m < st->n; m++)
+            for (k = 0; k < s[i].n; k++)
+                if (st->msgs[m].r[s[i].c[k]].n != 0)
+                    return true;""" if slots else """
+        (void)st;  /* (no loop appends) */"""
+        helpers.append(f"""
+/* The truth value of a growing string (its segments s[0, ns)): one part
+ * not empty.  Serial (rule 9): a scan for the first part not empty. */
+static bool {p}_true_acc(const struct {p}_chat *st, const struct {p}_seg *s, size_t ns)
+{{
+    size_t i, k{", m" if slots else ""};
+    for (i = 0; i < ns; i++) {{
+        if (s[i].a != 0) {{
+            for (k = 0; k < s[i].n; k++)
+                if (s[i].a[k].n != 0)
+                    return true;
+            continue;
+        }}{cols}
+    }}
+    return false;
+}}
+""")
+    if "eq_acc" in used:
+        # Of a loop's segment: the columns c[0, n) of every message.
+        cols = f"""
+        for (m = 0; m < st->n; m++)
+            for (k = 0; k < s[i].n; k++)
+                if (!{p}_feed(b, nb, &j, &y, st->msgs[s[i].r ? st->n - 1 - m : m].r[s[i].c[k]]))
+                    return false;""" if slots else """
+        (void)st;  /* (no loop appends) */"""
+        helpers.append(f"""
 /* Compare part v to the string of parts b[0, nb) at the cursor (part j,
  * byte y), the cursor moved past it: false at a difference.  Serial
  * (rule 9): a cursor through both. */
