@@ -1279,6 +1279,16 @@ def test_chat_folding(chat):
         [("u", "")]) == "u"
 
 
+def test_chat_dead_stores(chat):
+    # A set never read is removed (the C translation would refuse these);
+    # one whose value may fail stays (it fails the render).
+    assert chat("{% set x = 1 %}{% set x = 'a' %}{% for m in messages %}"
+                "{% set ns = namespace(a=1) %}{% set ns.a = 'b' %}{{ m.role }}{% endfor %}")(
+        [("u", "")]) == "u"
+    assert chat("{% for m in messages %}{% set x = messages[5].role %}{% endfor %}x")(
+        [("u", "")]) == -2  # the render's error
+
+
 def test_chat_int_intervals(chat):
     # Int arithmetic is translated where the bounds of its values fit 32
     # bits: of the loop attributes, the message count, int attributes.
@@ -1345,9 +1355,11 @@ def test_chat_namespace_append(chat):
 @pytest.mark.parametrize("template, reason", [
     ("{{ custom_tools }}", "variable custom_tools"),
     ("{% set x, y = 1, 2 %}", "set of Tuple"),
-    ("{% for m in messages %}{% set ns = namespace(a=1) %}{% endfor %}",
+    ("{% for m in messages %}{% set ns = namespace(a=1) %}{% set ns.a = loop.index %}"
+     "{{ ns.a == 1 }}{% endfor %}",
      "namespace in a for or if"),
-    ("{% set ns = namespace() %}{% set ns = namespace() %}", "namespace ns set twice"),
+    ("{% set ns = namespace(n=1) %}{% set ns = namespace(n=1) %}{% for m in messages %}"
+     "{% set ns.n = loop.index %}{% endfor %}{{ ns.n == 1 }}", "namespace ns set twice"),
     ("{% set ns = namespace(s='') %}{% set ns.s = ns.s + 'a' %}{% set ns.s = 'b' %}",
      "growing namespace attribute s set other than by appending"),
     ("{% set ns = namespace(s=none) %}{% set ns.s = ns.s + 'a' %}",
@@ -1359,9 +1371,11 @@ def test_chat_namespace_append(chat):
      "int arithmetic maybe beyond 32 bits"),
     ("{% set ns = namespace(n=0) %}{% for m in messages %}{% set x = ns.n - 1 %}"
      "{% set ns.n = x %}{% endfor %}", "int arithmetic maybe beyond 32 bits"),
-    ("{% set ns = namespace(n=0) %}{% set ns.n = 'a' %}",
+    ("{% set ns = namespace(n=0) %}{% for m in messages %}{% set ns.n = m.role %}{% endfor %}"
+     "{{ ns.n == 'a' }}",
      "namespace attribute n set to int and str"),
-    ("{% set ns = namespace() %}{% set ns.n = 1 %}",
+    ("{% set ns = namespace() %}{% for m in messages %}{% set ns.n = loop.index %}"
+     "{% endfor %}{{ ns.n == 1 }}",
      "namespace attribute n not in its namespace"),
     ("{% set ns = namespace(s='') %}{% for m in messages %}{% for n in messages %}"
      "{% set ns.s = ns.s + 'a' %}{% endfor %}{% endfor %}",
@@ -1378,7 +1392,8 @@ def test_chat_namespace_append(chat):
      "{% endfor %}", "for over str"),
     ("{% for m in messages %}{{ (loop.index - 2147483000 - loop.length) > 0 }}{% endfor %}",
      "int arithmetic maybe beyond 32 bits"),
-    ("{% set x = 1 %}{% set x = 'a' %}", "variable x set to int and str"),
+    ("{% set x = 1 %}{% if messages %}{% set x = 'a' %}{% endif %}{{ x == 1 }}",
+     "variable x set to int and str"),
     ("{% if messages %}{% set x = 1 %}{% endif %}{% if x %}{% endif %}",
      "variable x maybe not set"),
     ("{% if messages %}{% if bos_token %}{% set x = 1 %}{% else %}{% set x = 2 %}{% endif %}"

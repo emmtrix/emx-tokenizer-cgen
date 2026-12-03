@@ -39,7 +39,9 @@ class _Loop:
 
 class Analysis:
     def __init__(self):
-        self.values: dict[ir.Expr, V] = {}  # per reached expression: its value
+        # Per reached expression its value; per reached SetAttr the value of
+        # its target (a namespace, or what else the name may be).
+        self.values: dict[ir.Expr | ir.SetAttr, V] = {}
         self.loops: list[_Loop] = []
         self.dead = 0  # analyzing statements that never run
 
@@ -247,6 +249,8 @@ class Analysis:
 
     def _stmt_SetAttr(self, s: ir.SetAttr, env: Env) -> Env | None:
         ns = self.read(s.sym, env) if s.sym is not None else TOP
+        old = self.values.get(s)
+        self.values[s] = ns if old is None else old.join(ns)  # what it sets in
         value = self.expr(s.expr, env)
         env = dict(env)
         if ns.kinds == {"ns"} and ns.value is not ANY:
