@@ -107,7 +107,9 @@ def _has_add(e: ir.Expr) -> bool:
     return _is_add(e)
 
 
-_LONG_MAX = 2**31 - 1  # a long has 32 bits at least
+# A long has 32 bits at least: every int is in [-_LONG_MAX, _LONG_MAX] (an
+# operation beyond: the error flag, see _fits), so - and % of it are defined.
+_LONG_MAX = 2**31 - 1
 
 
 class _Rope(Exception):
@@ -259,12 +261,18 @@ class _Compiler:
             return self._mod(e)
         raise TemplateUnsupported(f"expression {_jinja_type(e)}")
 
-    def _fits(self, *intervals: tuple[float, float]) -> None:
-        """Refuse an int computation whose values (*intervals*: of each
-        step, from the analysis) may not fit a long."""
-        for lo, hi in intervals:
-            if not -_LONG_MAX <= lo <= hi <= _LONG_MAX:
-                raise TemplateUnsupported("int arithmetic maybe beyond 32 bits")
+    @staticmethod
+    def _fits(*intervals: tuple[float, float]) -> bool:
+        """Whether the values of an int computation (*intervals*: of each
+        step, from the analysis) surely fit [-_LONG_MAX, _LONG_MAX]; else
+        the computation is checked at run time (beyond: the error flag,
+        where Python's ints are unbounded)."""
+        return all(-_LONG_MAX <= lo <= hi <= _LONG_MAX for lo, hi in intervals)
+
+    def _checked(self, op: str, a: str, b: str) -> str:
+        """``a op b`` (op "add" or "sub") of ints checked at run time."""
+        self.helpers.add(op)
+        return f"{self.p}_{op}(&o, {a}, {b})"
 
     def _bounds(self, e: ir.Expr) -> tuple[float, float]:
         v = self.values.get(e)
@@ -275,8 +283,9 @@ class _Compiler:
         a, b = self.expr(e.left), self.expr(e.right)
         if a.kind != "int" or b.kind != "int":
             raise TemplateUnsupported(f"- of {a.kind} and {b.kind}")
-        self._fits(self._bounds(e))
-        return _T("int", f"({a.c} - {b.c})")
+        if self._fits(self._bounds(e)):
+            return _T("int", f"({a.c} - {b.c})")
+        return _T("int", self._checked("sub", a.c, b.c))
 
     def _mod(self, e: ir.BinOp) -> _T:
         """``a % b`` of ints: Python's (the sign of b); of b 0 Jinja's
@@ -284,7 +293,6 @@ class _Compiler:
         a, b = self.expr(e.left), self.expr(e.right)
         if a.kind != "int" or b.kind != "int":
             raise TemplateUnsupported(f"% of {a.kind} and {b.kind}")
-        self._fits(self._bounds(e.left), self._bounds(e.right))
         self.helpers.add("mod")
         return _T("int", f"{self.p}_mod(&o, {a.c}, {b.c})")
 
@@ -301,8 +309,12 @@ class _Compiler:
                 xlo, xhi = self._bounds(x)
                 lo, hi = lo + xlo, hi + xhi
                 sums.append((lo, hi))
-            self._fits(*sums)
-            return _T("int", "(" + " + ".join(t.c for t in typed) + ")")
+            if self._fits(*sums):
+                return _T("int", "(" + " + ".join(t.c for t in typed) + ")")
+            c = typed[0].c
+            for t in typed[1:]:
+                c = self._checked("add", c, t.c)
+            return _T("int", c)
         return _T("cat", "", parts=self._string_parts(typed))
 
     def _string_parts(self, typed: list[_T]) -> list[_T]:

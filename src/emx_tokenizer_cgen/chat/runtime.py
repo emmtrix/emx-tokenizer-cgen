@@ -79,6 +79,32 @@ static int {p}_cmp(long a, long b)
     return (a > b) - (a < b);
 }}
 """)
+    if "add" in used:
+        helpers.append(f"""
+/* a + b of ints; beyond [-2147483647, 2147483647] (Python's ints are
+ * unbounded) the error flag and 0. */
+static long {p}_add(struct {p}_out *o, long a, long b)
+{{
+    if (b > 0 ? a > 2147483647L - b : a < -2147483647L - b) {{
+        o->err = true;
+        return 0;
+    }}
+    return a + b;
+}}
+""")
+    if "sub" in used:
+        helpers.append(f"""
+/* a - b of ints; beyond [-2147483647, 2147483647] (Python's ints are
+ * unbounded) the error flag and 0. */
+static long {p}_sub(struct {p}_out *o, long a, long b)
+{{
+    if (b < 0 ? a > 2147483647L + b : a < -2147483647L + b) {{
+        o->err = true;
+        return 0;
+    }}
+    return a - b;
+}}
+""")
     if "mod" in used:
         helpers.append(f"""
 /* a % b of Python: the sign of b (C's: of a); of b 0 Jinja's error (the

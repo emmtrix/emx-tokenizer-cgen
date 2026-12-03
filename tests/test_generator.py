@@ -1375,6 +1375,27 @@ def test_chat_rope_by_kind(chat):
     assert render([("a", None)]) == -2
 
 
+def test_chat_int_checked(chat):
+    # Int arithmetic the analysis cannot bound to 32 bits (a counter growing
+    # per message by 8: 2^28 messages; in a nested for; set through a
+    # variable) is checked at run time: within 32 bits Python's result.
+    render = chat("{% set ns = namespace(a=0, b=0, c=0) %}{% for m in messages %}"
+                  "{% set ns.a = 8 + ns.a %}{% for k in messages %}{% set ns.b = ns.b + 1 %}"
+                  "{% endfor %}{% set x = ns.c - 1 %}{% set ns.c = x %}{% endfor %}"
+                  "{{ ns.a == 16 }}{{ ns.b == 4 }}{{ ns.c == -2 }}"
+                  "{% for m in messages %}{{ (loop.index - 2147483000 - loop.length) < 0 }}"
+                  "{% endfor %}")
+    assert render([("a", "x"), ("b", "y")]) == "TrueTrueTrueTrueTrue"
+    # Beyond [-2^31 + 1, 2^31 - 1]: the error flag (Python's ints are
+    # unbounded), of + and of -.
+    render = chat("{% if messages | length + 2147483646 > 0 %}x{% endif %}")
+    assert render([("a", "x")]) == "x"
+    assert render([("a", "x")] * 2) == -2
+    render = chat("{{ (-2147483646 - (messages | length) - 1) < 0 }}")
+    assert render([]) == "True"
+    assert render([("a", "x")]) == -2
+
+
 def test_chat_iterable(chat):
     # is iterable: a string, undefined (Jinja's iterates as empty), the
     # messages, a message, loop; not none, an int; the operand evaluated.
@@ -1896,14 +1917,6 @@ def test_chat_namespace_append_read(chat):
      "growing namespace attribute s starting other than with a string"),
     ("{% set ns = namespace(n=0) %}{% for m in messages %}{% set ns.n = ns.n + m.content %}"
      "{% endfor %}", "growing namespace attribute n starting with an int"),
-    # A counter growing per message by too much (2^28 messages), in a nested for.
-    ("{% set ns = namespace(n=0) %}{% for m in messages %}{% set ns.n = 8 + ns.n %}{% endfor %}"
-     "{{ ns.n == 1 }}", "int arithmetic maybe beyond 32 bits"),
-    ("{% set ns = namespace(n=0) %}{% for m in messages %}{% for k in messages %}"
-     "{% set ns.n = ns.n + 1 %}{% endfor %}{% endfor %}{{ ns.n == 1 }}",
-     "int arithmetic maybe beyond 32 bits"),
-    ("{% set ns = namespace(n=0) %}{% for m in messages %}{% set x = ns.n - 1 %}"
-     "{% set ns.n = x %}{% endfor %}", "int arithmetic maybe beyond 32 bits"),
     ("{% set ns = namespace(n=0) %}{% for m in messages %}{% set ns.n = m.role %}{% endfor %}"
      "{{ ns.n == 'a' }}",
      "namespace attribute n set to int and str"),
@@ -1923,8 +1936,6 @@ def test_chat_namespace_append_read(chat):
     ("{% for m in messages %}{{ m | tojson }}{% endfor %}", "filter tojson of msg"),
     ("{% for m in messages %}{{ m.content is defined }}{% for c in m.content %}{% endfor %}"
      "{% endfor %}", "for over str"),
-    ("{% for m in messages %}{{ (loop.index - 2147483000 - loop.length) > 0 }}{% endfor %}",
-     "int arithmetic maybe beyond 32 bits"),
     ("{% set x = 1 %}{% if messages %}{% set x = 'a' %}{% endif %}{{ x == 1 }}",
      "variable x set to int and str"),
     ("{% if messages %}{% set x = 1 %}{% endif %}{% if x %}{% endif %}",
@@ -1936,8 +1947,6 @@ def test_chat_namespace_append_read(chat):
     ("{{ messages[:1] }}", "slice of the messages other than"),
     ("{{ messages[-1:] }}", "slice of the messages other than"),
     ("{{ messages | length }}", "output of int"),
-    ("{% if messages | length + 2147483000 > 0 %}{% endif %}",
-     "int arithmetic maybe beyond 32 bits"),
     ("{% macro f(n) %}{{ f(n) }}{% endmacro %}{{ f(1) }}", "recursive macro f"),
     ("{% set x = 'a' %}{% macro f() %}{{ x }}{% endmacro %}{{ f() }}",
      "macro f reading variable x"),
