@@ -1371,6 +1371,50 @@ static struct tok_v tok_noattr(struct tok_out *o, struct tok_v v)
     return u;
 }
 
+/* Jinja's v[a:b] of a string: its code points a to b (UTF-8; Python's
+ * slice: a bound negative from the end, clamped to the string; absent (ha,
+ * hb 0) its end); of none, undefined (Python's error) the error flag.
+ * Serial (rule 9): counts the lead bytes up to them. */
+static size_t tok_bound(long x, size_t n)
+{
+    if (x < 0)
+        return (unsigned long)-(x + 1) < n ? n - 1 - (size_t)-(x + 1) : 0;
+    return (unsigned long)x < n ? (size_t)x : n;
+}
+
+static struct tok_v tok_slice(struct tok_out *o, struct tok_v v, long a, int ha, long b,
+                             int hb)
+{
+    struct tok_v u = {0, 0, 0};
+    size_t i, k, n = 0, s, e, bs, be;
+    if (v.k != 2) {
+        o->err = true;
+        return u;
+    }
+    for (i = 0; i < v.n; i++)
+        n += ((unsigned char)v.p[i] & 0xC0) != 0x80;
+    s = ha ? tok_bound(a, n) : 0;
+    e = hb ? tok_bound(b, n) : n;
+    u.p = v.p;
+    u.k = 2;
+    if (e <= s)
+        return u;
+    bs = be = v.n;
+    for (i = 0, k = 0; i < v.n; i++)
+        if (((unsigned char)v.p[i] & 0xC0) != 0x80) {
+            if (k == s)
+                bs = i;
+            if (k == e) {
+                be = i;
+                break;
+            }
+            k++;
+        }
+    u.p = v.p + bs;
+    u.n = be - bs;
+    return u;
+}
+
 /* Jinja's v[k] of a string: its code point k (UTF-8; from the end if k is
  * negative); out of range, of none undefined; of undefined the error
  * flag.  Serial (rule 9): counts the lead bytes up to it. */
@@ -1627,6 +1671,12 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         }
         if ((i0 - s0 == 0)) {
             tok_put_v(&o, ((tok_eq(v4, (struct tok_v){"user", 4, 2})) ? (struct tok_v){"True", 4, 2} : (struct tok_v){"False", 5, 2}));
+        }
+        if ((st->n - 1 - i0 == 0)) {
+            tok_put(&o, "(", 1);
+            tok_put_v(&o, tok_slice(&o, v4, 1L, 1, -1L, 1));
+            tok_put_v(&o, tok_slice(&o, v4, 0L, 0, 2L, 1));
+            tok_put(&o, ")", 1);
         }
         tok_cat(v5, sizeof v5 / sizeof v5[0], (const struct tok_v[]){(struct tok_v){"<|im_start|>", 12, 2}, tok_s(&o, v4), (struct tok_v){"\012", 1, 2}, tok_s(&o, ((i0 - s0 == 0) ? (struct tok_v){"(first) ", 8, 2} : (struct tok_v){"", 0, 2}))}, 4);
         st->msgs[i0].r[0] = tok_s(&o, v4);
