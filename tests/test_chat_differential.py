@@ -31,6 +31,7 @@ CONVERSATIONS = [
     [("a", "x"), ("a", "y"), ("b", "")],
     [("\u3000 u\x85", " \u2028a b\xa0\t"), ("v", "\u200b")],
     [("a\"b\\", "\x01\n\r\t\b\f\x1f\x7f \u00e9"), ("x", None)],
+    [("user", "q"), ("assistant", "a", "r\n"), ("assistant", None, "")],
 ]
 
 SEEDS = range(160)
@@ -127,9 +128,10 @@ class _Gen:
         if kind == "unset":  # a name the template does not set: undefined
             return self.pick("custom_tools", "u")
         if kind == "item":
-            return f"m.{self.pick('role', 'content', 'role')}"
+            return f"m.{self.pick('role', 'content', 'role', 'reasoning_content')}"
         if kind == "field":
-            return f"messages[{self.pick(0, 1, -1)}].{self.pick('role', 'content')}"
+            return f"messages[{self.pick(0, 1, -1)}]." \
+                f"{self.pick('role', 'content', 'reasoning_content')}"
         if kind == "index":
             return f"messages[{self.integer(d + 1)}].role"
         if kind == "var":
