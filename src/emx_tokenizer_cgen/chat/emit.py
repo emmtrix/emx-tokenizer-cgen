@@ -372,8 +372,9 @@ class _Compiler:
         if t.kind == "str":
             self.helpers.add("true")
             return f"{self.p}_true({t.c})"
-        if t.kind == "cat":  # a string: one part not empty
-            return f"({t.parts[0].c}.k == 2 && ({' || '.join(f'{x.c}.n != 0' for x in t.parts)}))"
+        if t.kind == "cat":  # a string: one part not empty (each part evaluated)
+            self.helpers.add("true_cat")
+            return f"{self.p}_true_cat({self._array(t)})"
         if t.kind == "msgs":
             return f"(st->n > {t.c})"
         if t.kind == "msg":  # a dict, not empty; undefined out of range
@@ -407,7 +408,10 @@ class _Compiler:
             return _T("bool", c if op == "eq" else f"!{c}")
         ops = {"eq": "==", "ne": "!=", "lt": "<", "lteq": "<=", "gt": ">", "gteq": ">="}
         if op in ops and a.kind == b.kind == "int":
-            return _T("bool", f"({a.c} {ops[op]} {b.c})")
+            # Through a function: a comparison the C compiler sees to be
+            # always true or false (x == x, x != 1 || x != 2) is a warning.
+            self.helpers.add("cmp")
+            return _T("bool", f"({self.p}_cmp({a.c}, {b.c}) {ops[op]} 0)")
         if op in ("eq", "ne") and a.kind == b.kind == "bool":
             return _T("bool", f"({a.c} {ops[op]} {b.c})")
         raise TemplateUnsupported(f"comparison {op} of {a.kind} and {b.kind}")
@@ -423,7 +427,9 @@ class _Compiler:
                          "none": t.known == 1, "string": False}[e.name]
                 return _T("bool", "true" if value else "false")
             if e.name in kinds:
-                c = t.parts[0].c if t.kind == "cat" else t.c
+                # Of a "cat" every part is evaluated (one not a string: the
+                # error flag), its first part's kind the result.
+                c = f"(({self._array(t).rsplit(', ', 1)[0]})[0])" if t.kind == "cat" else t.c
                 return _T("bool", f"({c}.k {kinds[e.name]})")
         elif t.kind == "acc" and e.name in ("defined", "undefined", "none", "string"):
             # A growing string: always a string.
@@ -459,6 +465,8 @@ class _Compiler:
         self.emit(f"return {self.p.upper()}_CHAT_ERROR;")
 
     def _put(self, data: bytes) -> None:
+        if not data:
+            return
         self.helpers.add("put")
         for i in range(0, len(data), LITERAL_MAX):
             chunk = data[i:i + LITERAL_MAX]

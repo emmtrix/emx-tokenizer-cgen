@@ -54,6 +54,8 @@ class Folding:
 
     def cond(self, e: ir.Expr) -> ir.Expr:
         """*e* where only its truth value is used."""
+        if e not in self.values:  # not reached (a short-circuit's right operand)
+            return e
         if isinstance(e, (ir.And, ir.Or)) and self._decided(e.left) is None \
                 and self._decided(e.right) == isinstance(e, ir.And):
             return self.cond(e.left)

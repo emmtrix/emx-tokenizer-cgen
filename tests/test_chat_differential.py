@@ -1,0 +1,236 @@
+"""Differential tests of the chat template translation: random templates
+(of the constructs the translation knows) rendered by the generated C and by
+Jinja under transformers' settings must agree, on several conversations;
+a template Jinja fails on must fail the C render (-2).  A template the
+translation refuses is skipped (the share translated is checked, so the
+test does not pass by refusing all)."""
+
+from __future__ import annotations
+
+import random
+
+import jinja2
+import pytest
+from jinja2.ext import loopcontrols
+from jinja2.sandbox import ImmutableSandboxedEnvironment
+from test_generator import chat  # noqa: F401  (the fixture)
+
+from emx_tokenizer_cgen import UnsupportedError
+from emx_tokenizer_cgen.chat import TemplateUnsupported, _Generation, translate
+
+# Conversations: (role, content); content None: the field left out.
+CONVERSATIONS = [
+    [],
+    [("user", "Hi")],
+    [("system", "S"), ("user", "a"), ("assistant", "b")],
+    [("user", None)],
+    [("a", "x"), ("a", "y"), ("b", "")],
+]
+
+SEEDS = range(160)
+# What share of the random templates the translation must take (it takes
+# far more; a regression to refusing them all fails).
+MIN_TRANSLATED = 0.8
+
+
+def _reference(template: str, messages, agp: bool):
+    """Jinja's prompt as transformers renders it, -2 where Jinja fails."""
+    env = ImmutableSandboxedEnvironment(trim_blocks=True, lstrip_blocks=True,
+                                       extensions=[_Generation, loopcontrols])
+
+    def raise_exception(message):
+        raise jinja2.TemplateError(message)
+
+    env.globals["raise_exception"] = raise_exception
+    msgs = [{"role": r} | ({} if c is None else {"content": c}) for r, c in messages]
+    try:
+        return env.from_string(template).render(messages=msgs, add_generation_prompt=agp)
+    except Exception:  # noqa: BLE001  (any failure of Jinja: the render's error)
+        return -2
+
+
+class _Gen:
+    """A random template: statements over typed expressions (str, bool,
+    int), names and namespace attributes of known kinds."""
+
+    def __init__(self, seed: int):
+        self.r = random.Random(seed)
+        self.vars: dict[str, str] = {}  # top-level variable: kind
+        self.ns: dict[str, str] = {}  # attribute of the namespace ns: kind
+        self.depth = 0
+        self.loop = 0  # inside for bodies
+
+    def pick(self, *options):
+        return self.r.choice(options)
+
+    # --- expressions ---------------------------------------------------
+
+    def string(self, d: int = 0) -> str:
+        options = ["lit", "lit", "field", "index"]
+        if self.loop:
+            options += ["item", "item"]
+        if [v for v, k in self.vars.items() if k == "str"]:
+            options.append("var")
+        if [a for a, k in self.ns.items() if k == "str"]:
+            options.append("ns")
+        if d < 2:
+            options += ["add"]  # (a conditional expression: not translated yet)
+        kind = self.r.choice(options)
+        if kind == "lit":
+            return repr(self.pick("", "a", "<s>", " x ", "user"))
+        if kind == "item":
+            return f"m.{self.pick('role', 'content', 'role')}"
+        if kind == "field":
+            return f"messages[{self.pick(0, 1, -1)}].{self.pick('role', 'content')}"
+        if kind == "index":
+            return f"messages[{self.integer(d + 1)}].role"
+        if kind == "var":
+            return self.pick(*[v for v, k in self.vars.items() if k == "str"])
+        if kind == "ns":
+            return "ns." + self.pick(*[a for a, k in self.ns.items() if k == "str"])
+        return f"({self.string(d + 1)} + {self.string(d + 1)})"
+
+    def integer(self, d: int = 0) -> str:
+        options = ["lit", "len"]
+        if self.loop:
+            options += ["loop", "loop"]
+        if [a for a, k in self.ns.items() if k == "int"]:
+            options.append("ns")
+        if d < 2:
+            options += ["add", "sub"]
+        kind = self.r.choice(options)
+        if kind == "lit":
+            return str(self.pick(0, 1, 2, 3))
+        if kind == "len":
+            return "(messages | length)"
+        if kind == "loop":
+            return "loop." + self.pick("index0", "index", "length", "revindex0", "revindex")
+        if kind == "ns":
+            return "ns." + self.pick(*[a for a, k in self.ns.items() if k == "int"])
+        op = "+" if kind == "add" else "-"
+        return f"({self.integer(d + 1)} {op} {self.integer(d + 1)})"
+
+    def boolean(self, d: int = 0, plain: bool = False) -> str:
+        """A condition (*plain*: a bool, not and / or / a string's truth,
+        whose value is an operand)."""
+        options = ["streq", "streq", "intcmp", "test", "agp"]
+        if self.loop:
+            options += ["first"]
+        if [a for a, k in self.ns.items() if k == "bool"]:
+            options.append("ns")
+        if d < 2:
+            options += ["not"] if plain else ["and", "or", "not", "truth"]
+        kind = self.r.choice(options)
+        if kind == "streq":
+            return f"{self.string(d + 1)} {self.pick('==', '!=')} {self.string(d + 1)}"
+        if kind == "intcmp":
+            op = self.pick("==", "!=", "<", ">", "<=", ">=")
+            return f"{self.integer(d + 1)} {op} {self.integer(d + 1)}"
+        if kind == "test":
+            test = self.pick("defined", "not defined", "none", "string")
+            return f"{self.string(d + 1)} is {test}"
+        if kind == "agp":
+            return "add_generation_prompt"
+        if kind == "first":
+            return "loop." + self.pick("first", "last")
+        if kind == "ns":
+            return "ns." + self.pick(*[a for a, k in self.ns.items() if k == "bool"])
+        if kind == "not":
+            return f"not ({self.boolean(d + 1)})"
+        if kind == "truth":
+            return f"({self.string(d + 1)})"
+        return f"({self.boolean(d + 1)} {kind} {self.boolean(d + 1)})"
+
+    # --- statements ----------------------------------------------------
+
+    def block(self, n: int) -> str:
+        return "".join(self.stmt() for _ in range(n))
+
+    def stmt(self) -> str:
+        options = ["text", "out", "out", "if"]
+        if self.depth < 2 and not self.loop:
+            options += ["for", "for"]
+        if self.loop:
+            options += ["setattr", "ctl"]
+        if not self.loop and self.depth == 0:
+            options += ["set"]
+        if self.depth < 2:
+            options += ["raise"]
+        kind = self.r.choice(options)
+        if kind == "text":
+            return self.pick("A", " ", "\n", "<|x|>")
+        if kind == "out":
+            return f"{{{{ {self.string()} }}}}"
+        if kind == "raise":
+            return f"{{% if {self.boolean()} %}}{{{{ raise_exception('no') }}}}{{% endif %}}"
+        if kind == "set":
+            name = self.pick("v", "w")
+            if name in self.vars:
+                return ""
+            text = f"{{% set {name} = {self.string()} %}}"
+            self.vars[name] = "str"
+            return text
+        if kind == "setattr":
+            if not self.ns:
+                return ""
+            attr = self.pick(*self.ns)
+            kind = self.ns[attr]
+            if kind == "str":  # a string grows (the translation: by appending only)
+                value = f"ns.{attr} + {self.string(1)}"
+            else:
+                value = self.integer() if kind == "int" else self.boolean(plain=True)
+            return f"{{% set ns.{attr} = {value} %}}"
+        if kind == "ctl":
+            return f"{{% if {self.boolean()} %}}{{% {self.pick('break', 'continue')} %}}" \
+                   "{% endif %}"
+        self.depth += 1
+        try:
+            if kind == "if":
+                text = f"{{% if {self.boolean()} %}}{self.block(2)}"
+                if self.r.random() < 0.4:
+                    text += f"{{% elif {self.boolean()} %}}{self.block(1)}"
+                if self.r.random() < 0.5:
+                    text += f"{{% else %}}{self.block(1)}"
+                return text + "{% endif %}"
+            self.loop += 1
+            target = self.pick("messages", "messages", "messages[1:]")
+            text = f"{{% for m in {target} %}}{self.block(3)}{{% endfor %}}"
+            self.loop -= 1
+            return text
+        finally:
+            self.depth -= 1
+
+    def template(self) -> str:
+        head = ""
+        if self.r.random() < 0.7:
+            self.ns = {"s": "str", "n": "int", "f": "bool"}
+            head = "{% set ns = namespace(s='', n=0, f=false) %}"
+        return head + self.block(4)
+
+
+def test_generator_varies():
+    assert len({_Gen(s).template() for s in SEEDS}) == len(SEEDS)
+
+
+def test_translated_share():
+    taken = 0
+    for seed in SEEDS:
+        try:
+            translate("tok", _Gen(seed).template(), None)
+            taken += 1
+        except TemplateUnsupported:
+            pass
+    assert taken >= MIN_TRANSLATED * len(SEEDS)
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_chat_differential(chat, seed):  # noqa: F811  (the fixture)
+    template = _Gen(seed).template()
+    try:
+        render = chat(template)
+    except UnsupportedError:
+        pytest.skip("refused")
+    for messages in CONVERSATIONS:
+        for agp in (False, True):
+            assert render(messages, agp=agp) == _reference(template, messages, agp), \
+                (template, messages, agp)

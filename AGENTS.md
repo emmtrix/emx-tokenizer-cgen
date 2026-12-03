@@ -36,6 +36,8 @@ tests/golden/                  # its <name>.json, generated <name>.c and the
                                # (<name>.oracle.json); with a chat template
                                # the prompts of `transformers`
                                # (<name>.chat.json)
+tests/test_chat_differential.py # random chat templates: the generated C
+                               # against jinja2's render
 tests/data/models.py           # models checked, each pinned to a revision
 tests/data/corpus.py           # texts every model encodes
 tests/data/chat_corpus.py      # conversations every chat template renders

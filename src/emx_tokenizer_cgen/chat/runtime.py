@@ -70,6 +70,29 @@ static bool {p}_true(struct {p}_v v)
     return v.k == 2 && v.n != 0;
 }}
 """)
+    if "cmp" in used:
+        helpers.append(f"""
+/* The order of two ints: -1, 0, 1. */
+static int {p}_cmp(long a, long b)
+{{
+    return (a > b) - (a < b);
+}}
+""")
+    if "true_cat" in used:
+        helpers.append(f"""
+/* The truth value of a string of parts a[0, n): a string, one part not
+ * empty.  Serial (rule 9): a scan for the first part not empty. */
+static bool {p}_true_cat(const struct {p}_v *a, size_t n)
+{{
+    size_t i;
+    if (a[0].k != 2)
+        return false;
+    for (i = 0; i < n; i++)
+        if (a[i].n != 0)
+            return true;
+    return false;
+}}
+""")
     if "field" in used:
         helpers.append(f"""
 /* Field f of message m; of a message out of range (undefined in Jinja,
