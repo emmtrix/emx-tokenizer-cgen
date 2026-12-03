@@ -121,6 +121,15 @@ static size_t {p}_space(const char *s, size_t n)
     return 0;
 }}
 """)
+    if "string" in used:
+        helpers.append(f"""
+/* Jinja's string filter of v: a string itself, none "None", undefined "". */
+static struct {p}_v {p}_string(struct {p}_v v)
+{{
+    static const struct {p}_v none = {{"None", 4, 2}}, empty = {{"", 0, 2}};
+    return v.k == 2 ? v : v.k == 1 ? none : empty;
+}}
+""")
     if "trim" in used:
         helpers.append(f"""
 /* Jinja's trim: Python's str.strip of the string of v (undefined: "",

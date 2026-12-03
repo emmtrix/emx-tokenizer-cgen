@@ -304,6 +304,13 @@ class Analysis:
             if a.exact():
                 value = "" if a.kinds == {"undefined"} else str(a.value).strip()
             return of("str", value=value, err=a.err)
+        if e.name == "string" and not e.args and not e.kwargs and a.kinds \
+                and a.kinds <= {"str", "undefined", "none", "bool", "int"}:
+            # Jinja's string of it: Python's str (undefined: "").
+            value = ANY
+            if a.exact():
+                value = "" if a.kinds == {"undefined"} else str(a.value)
+            return of("str", value=value, err=a.err)
         ascii_ = json_options(e)
         if e.name == "tojson" and ascii_ is not None and a.kinds \
                 and a.kinds <= {"str", "none", "int", "bool", "undefined"} \

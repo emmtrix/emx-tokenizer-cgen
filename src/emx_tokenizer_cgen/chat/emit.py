@@ -435,6 +435,21 @@ class _Compiler:
                 self.helpers.add("s")
                 return _T("str", f"{self.p}_s(&o, {t.c})")
             raise TemplateUnsupported(f"filter tojson of {t.kind}")
+        if e.name == "string" and not e.args and not e.kwargs:
+            # Jinja's string: a string itself, none "None", undefined "", a
+            # bool "True" / "False" (an int: no decimal output yet).
+            t = self.expr(e.operand)
+            if t.kind in ("cat", "acc"):
+                return t
+            if t.kind == "bool":
+                yes, no = self._literal("True"), self._literal("False")
+                return _T("str", f"(({t.c}) ? {yes.c} : {no.c})")
+            if t.kind != "str":
+                raise TemplateUnsupported(f"filter string of {t.kind}")
+            if t.known is not None:
+                return self._literal("None" if t.known == 1 else "")
+            self.helpers.add("string")
+            return _T("str", f"{self.p}_string({t.c})")
         if e.name == "trim" and not e.args and not e.kwargs:
             t = self.expr(e.operand)
             if t.kind != "str":
