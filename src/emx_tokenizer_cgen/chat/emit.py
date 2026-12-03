@@ -85,6 +85,26 @@ class _T:
         return self.parts
 
 
+# The conversions of strftime_now (Python's, glibc's): the longest output.
+STRFTIME = {"Y": 4, "y": 2, "m": 2, "d": 2, "e": 2, "j": 3, "b": 3, "B": 9, "a": 3, "A": 9,
+            "%": 1}
+
+
+def _strftime_max(fmt: str) -> int:
+    """The longest output (bytes) of strftime of *fmt* (at least 1: an
+    array's size); another conversion than STRFTIME's refused."""
+    n, i, data = 0, 0, fmt.encode("utf-8")
+    while i < len(data):
+        if data[i] != ord("%"):
+            n, i = n + 1, i + 1
+            continue
+        conv = chr(data[i + 1]) if i + 1 < len(data) else ""
+        if conv not in STRFTIME:
+            raise TemplateUnsupported(f"strftime_now of format %{conv}")
+        n, i = n + STRFTIME[conv], i + 2
+    return max(n, 1)
+
+
 def _reversed(e: ir.Expr) -> bool:
     """*e* is ``x[::-1]``."""
     if not (isinstance(e, ir.Getitem) and isinstance(e.key, ir.Slice)):
@@ -172,6 +192,7 @@ class _Compiler:
         self.loop_id = 0  # the for loop over the messages at the top level
         self.j = False  # the counter j is used
         self.markers: dict[int, tuple] = {}  # a read of a segment: see _put_acc
+        self.dates: dict[str, str] = {}  # per strftime_now format: its C array
 
     # --- symbols -------------------------------------------------------
 
@@ -247,6 +268,22 @@ class _Compiler:
 
     def _expr_RaiseException(self, e: ir.RaiseException) -> _T:
         return _T("raise", "")
+
+    def _expr_Function(self, e: ir.Function) -> _T:
+        raise TemplateUnsupported(f"function {e.name} as a value")
+
+    def _expr_Strftime(self, e: ir.Strftime) -> _T:
+        """``strftime_now(fmt)``: the caller's date formatted into an array
+        of the render (one per format), as long as the longest output of
+        *fmt*; no date (NULL) or an invalid one: Jinja's error (the error
+        flag)."""
+        c = self.dates.get(e.fmt)
+        if c is None:
+            c = f"v{len(self.decls)}"
+            self.decls.append(f"char {c}[{_strftime_max(e.fmt)}];")
+            self.dates[e.fmt] = c
+        self.helpers.add("date")
+        return _T("str", f"{self.p}_date(&o, date, {c_string(e.fmt.encode())}, {c})")
 
     def _expr_Item(self, e: ir.Item) -> _T:
         return _T("msg", self.counters[e.loop]["i"])
@@ -1394,7 +1431,8 @@ class _Compiler:
             for c in range(self.slots)] + ["    }"] if self.slots else []
         body = "\n".join(decls + clear + ["    o.p = out;", "    o.cap = cap;", "    o.n = 0;",
                                           "    o.err = false;",
-                                          "    (void)st;", "    (void)add_generation_prompt;"]
+                                          "    (void)st;", "    (void)add_generation_prompt;",
+                                          "    (void)date;"]
                          + [f"    (void)v{i};" for i in range(len(self.decls))]  # set, not read
                          + lines)
         return runtime.api(p, self.helpers, self.slots, body)

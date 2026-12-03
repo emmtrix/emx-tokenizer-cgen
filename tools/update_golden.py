@@ -14,6 +14,7 @@ and review the diff of the .c files (needs the `oracle` extra)::
 
 from __future__ import annotations
 
+import datetime
 import json
 import sys
 from pathlib import Path
@@ -24,10 +25,19 @@ import jinja2
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
 
-from golden_cases import CASES, CHATS, CONFIGS, TEXTS  # noqa: E402
+from golden_cases import CASES, CHATS, CONFIGS, DATE, TEXTS  # noqa: E402
 from tokenizers import Tokenizer  # noqa: E402
 from tokenizers.decoders import DecodeStream  # noqa: E402
 from transformers import PreTrainedTokenizerFast  # noqa: E402
+from transformers.utils import chat_template_utils  # noqa: E402
+
+
+class _FixedDate(datetime.datetime):
+    """``datetime`` of the templates' ``strftime_now``: always ``DATE``."""
+
+    @classmethod
+    def now(cls, tz=None):
+        return cls(*DATE)
 
 from emx_tokenizer_cgen import generate  # noqa: E402
 from emx_tokenizer_cgen.chat import select_template  # noqa: E402
@@ -68,6 +78,7 @@ def main() -> None:
         (GOLDEN / f"{name}.oracle.json").write_text(
             json.dumps(expected, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         if template:
+            setattr(chat_template_utils, "datetime", _FixedDate)  # strftime_now: DATE
             chat = PreTrainedTokenizerFast(tokenizer_object=oracle, **config)
             rendered = []
             for conv in CHATS:

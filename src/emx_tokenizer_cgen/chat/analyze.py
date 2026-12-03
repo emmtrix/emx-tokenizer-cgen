@@ -104,6 +104,12 @@ class Analysis:
     def _expr_AddGenerationPrompt(self, e: ir.AddGenerationPrompt, env: Env) -> V:
         return of("bool")
 
+    def _expr_Function(self, e: ir.Function, env: Env) -> V:
+        return of("func")
+
+    def _expr_Strftime(self, e: ir.Strftime, env: Env) -> V:
+        return of("str", err=True)  # (no date: the render fails)
+
     def _expr_Name(self, e: ir.Name, env: Env) -> V:
         return self.read(e.sym, env)
 

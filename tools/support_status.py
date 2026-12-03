@@ -149,11 +149,14 @@ def check(tokenizer: dict, config: dict | None, texts: list[str], expected: dict
                     raise AssertionError(f"text {i}: {key} differs")
 
 
-def chat_input(conv: dict) -> bytes:
-    """A conversation for the generated ``main``'s chat mode: role, content
-    and reasoning_content of every message (the fields of the C API; -1:
-    left out, as transformers drops a None field)."""
-    out = f"{int(conv['add_generation_prompt'])} {len(conv['messages'])}\n".encode()
+def chat_input(conv: dict, date: str) -> bytes:
+    """A conversation for the generated ``main``'s chat mode: the date of
+    strftime_now (*date*, ISO), role, content and reasoning_content of every
+    message (the fields of the C API; -1: left out, as transformers drops a
+    None field)."""
+    year, month, day = (int(x) for x in date[:10].split("-"))
+    out = (f"{int(conv['add_generation_prompt'])} {year} {month} {day} "
+           f"{len(conv['messages'])}\n").encode()
     for msg in conv["messages"]:
         role = msg["role"].encode("utf-8")
         lens, data = [], b""
@@ -165,11 +168,12 @@ def chat_input(conv: dict) -> bytes:
 
 
 def check_chat(tokenizer: dict, config: dict | None, template: str, chats: list[dict],
-               expected: list) -> int:
+               expected: list, date: str) -> int:
     """The number of *chats* the generated ``<prefix>_chat_render`` renders
     as the oracle (*expected*: the model's ``chat``: the prompt, or
     ``{"error": ...}``, where it must fail likewise); a conversation the
-    template cannot render (``{"unsupported": ...}``) counts as rendered.
+    template cannot render (``{"unsupported": ...}``) counts as rendered;
+    strftime_now formats *date* (ISO), the oracle's.
     Raises when the template is not supported or the code does not
     compile."""
     src = emx_tokenizer_cgen.generate(tokenizer, emit_main=True, config=config,
@@ -187,7 +191,7 @@ def check_chat(tokenizer: dict, config: dict | None, template: str, chats: list[
             if isinstance(want, dict) and "unsupported" in want:
                 ok += 1
                 continue
-            run = subprocess.run([str(exe), "chat"], input=chat_input(conv),
+            run = subprocess.run([str(exe), "chat"], input=chat_input(conv, date),
                                  capture_output=True)
             if run.returncode:
                 continue
@@ -219,7 +223,7 @@ def _status(model: str, texts: list[str], entry: dict) -> tuple[str, str]:
     return "✅", ""
 
 
-def _chat_status(model: str, chats: list[dict], entry: dict) -> tuple[str, str]:
+def _chat_status(model: str, chats: list[dict], entry: dict, date: str) -> tuple[str, str]:
     """The report's chat template cell and the reason it is not supported."""
     if "chat" not in entry:
         return "–", ""
@@ -228,7 +232,7 @@ def _chat_status(model: str, chats: list[dict], entry: dict) -> tuple[str, str]:
     template = select_template(config, template_path(model).read_text(encoding="utf-8"))
     try:
         assert template is not None, "no chat template"
-        ok = check_chat(tok, config, template, chats, entry["chat"])
+        ok = check_chat(tok, config, template, chats, entry["chat"], date)
     except Exception as exc:  # noqa: BLE001 - reported, not raised
         return "❌", f"{type(exc).__name__}: {exc}"
     if ok < len(chats):
@@ -250,7 +254,8 @@ def main() -> None:
     with ProcessPoolExecutor() as pool:
         statuses = {model: pool.submit(_status, model, texts, entry)
                     for model, entry in oracle["models"].items()}
-        chat_statuses = {model: pool.submit(_chat_status, model, oracle["chats"], entry)
+        chat_statuses = {model: pool.submit(_chat_status, model, oracle["chats"], entry,
+                                            oracle["date"])
                          for model, entry in oracle["models"].items()}
         statuses = {model: f.result() for model, f in statuses.items()}
         chat_statuses = {model: f.result() for model, f in chat_statuses.items()}

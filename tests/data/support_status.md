@@ -41,7 +41,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 | microsoft/phi-2 | BPE | – | ByteLevel | ByteLevel | ByteLevel | – | 18 of 19 | bos, eos, unk; 1 | forced | – | ✅ |
 | microsoft/phi-4 | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, pad; 96 | – | ✅ 7 of 7 | ✅ |
 | microsoft/Phi-3-mini-4k-instruct | BPE | Prepend, Replace | – | TemplateProcessing | Replace, ByteFallback, Fuse, Strip | – | 18 of 19 | bos, eos, unk, pad; 13 | – | ✅ 7 of 7 | ✅ |
-| unsloth/Llama-3.2-1B-Instruct | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | ByteLevel | 1 of 1 | 19 of 19 | bos, eos, pad; 256 | forced | ❌ | ✅ |
+| unsloth/Llama-3.2-1B-Instruct | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | ByteLevel | 1 of 1 | 19 of 19 | bos, eos, pad; 256 | forced | ❌ 6 of 7 | ✅ |
 | unsloth/Meta-Llama-3.1-8B-Instruct | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | ByteLevel | 1 of 1 | 19 of 19 | bos, eos, pad; 256 | forced | ❌ 6 of 7 | ✅ |
 | Qwen/Qwen2.5-7B-Instruct | BPE | NFC | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 17 of 19 | eos, pad; 14 | – | ❌ 6 of 7 | ✅ |
 | Qwen/Qwen3-8B | BPE | NFC | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 17 of 19 | eos, pad; 14 | – | ❌ 6 of 7 | ✅ |
@@ -59,8 +59,8 @@ render counts as rendered); ✅ all of them.  It does not count for
 | bigcode/starcoder2-7b | BPE | – | Digits, ByteLevel | – | ByteLevel | – | 18 of 19 | bos, eos, unk; 38 | forced | – | ✅ |
 | allenai/OLMo-2-1124-7B | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk, pad; 8 | – | – | ✅ |
 | HuggingFaceTB/SmolLM2-1.7B | BPE | – | Digits, ByteLevel | – | ByteLevel | – | 18 of 19 | bos, eos, unk; 17 | – | – | ✅ |
-| ibm-granite/granite-3.1-8b-instruct | BPE | – | ByteLevel | ByteLevel | ByteLevel | – | 19 of 19 | bos, eos, unk, pad; 22 | forced | ❌ | ✅ |
-| openai/gpt-oss-20b | BPE | – | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, pad; 21 | – | ❌ | ✅ |
+| ibm-granite/granite-3.1-8b-instruct | BPE | – | ByteLevel | ByteLevel | ByteLevel | – | 19 of 19 | bos, eos, unk, pad; 22 | forced | ❌ 6 of 7 | ✅ |
+| openai/gpt-oss-20b | BPE | – | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, pad; 21 | – | ❌ 5 of 7 | ✅ |
 | Xenova/gpt-4o | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 2 | – | – | ✅ |
 | Xenova/gpt-4 | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 7 | – | ✅ 7 of 7 | ✅ |
 | zai-org/GLM-4.5 | BPE | – | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 18 of 19 | eos, pad; 22 | – | ❌ 6 of 7 | ✅ |
@@ -82,9 +82,8 @@ render counts as rendered); ✅ all of them.  It does not count for
 
 | Reason | Models |
 |---|---:|
-| `renders other prompts` | 6 |
-| `UnsupportedError: chat template: expression Call` | 3 |
-| `UnsupportedError: chat template: variable strftime_now` | 1 |
+| `renders other prompts` | 9 |
+| `UnsupportedError: chat template: filter int` | 1 |
 | `UnsupportedError: chat template: filter selectattr` | 1 |
 
 ## Components

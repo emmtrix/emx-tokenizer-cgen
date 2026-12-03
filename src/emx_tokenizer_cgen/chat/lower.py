@@ -87,7 +87,8 @@ class Lowering:
     def __init__(self, config: dict | None):
         self.globals: dict[str, ir.Expr] = {
             "messages": ir.Messages(), "add_generation_prompt": ir.AddGenerationPrompt(),
-            "raise_exception": ir.RaiseException()}
+            "raise_exception": ir.RaiseException(),
+            "strftime_now": ir.Function("strftime_now")}
         for var in PASSED_VARS:
             self.globals[var] = ir.Const(None)
         # From the config only: transformers' special_tokens_map is the
@@ -306,6 +307,13 @@ class Lowering:
         if isinstance(node.node, nodes.Name) and node.node.name == "namespace":
             bad = bool(node.args) or node.dyn_args is not None or node.dyn_kwargs is not None
             return ir.Namespace([(k.key, self.expr(k.value)) for k in node.kwargs], bad)
+        if isinstance(node.node, nodes.Name) \
+                and isinstance(self.name(node.node.name), ir.Function):
+            fmt = node.args[0] if len(node.args) == 1 else None
+            if node.kwargs or node.dyn_args is not None or node.dyn_kwargs is not None \
+                    or not (isinstance(fmt, nodes.Const) and isinstance(fmt.value, str)):
+                return ir.Unsupported(f"{node.node.name} of other than a constant format")
+            return ir.Strftime(fmt.value)
         if isinstance(node.node, nodes.Getattr):  # a method
             args = self._call_args(node)
             if args is not None:
