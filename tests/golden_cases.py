@@ -188,7 +188,7 @@ CASES: dict[str, tuple[str, dict]] = {
     "chat_template": (
         "Chat template (CONFIGS): for over the messages, if / elif / else, ==, !=, and, or,"
         " not, + of strings (of an undefined field: error), loop.first / last / index0,"
-        " is defined, bos_token / eos_token,"
+        " is defined, bos_token / eos_token, a if c else b (a part of a + b),"
         " add_generation_prompt, raise_exception, namespace (a flag, a string growing in"
         " the for); folded: a variable of a constant, a test the C API rules out (a field"
         " is none)",
@@ -212,7 +212,7 @@ _CHAT_TEMPLATE = """\
 {%- for message in loop_messages %}
     {%- if loop.first and system is not defined %}{{ bos_token }}{% endif %}
     {%- set role = message['role'] %}
-    {%- set head = '<|im_start|>' + role + '\n' %}
+    {%- set head = '<|im_start|>' + role + '\n' + ('(first) ' if loop.first else '') %}
     {%- set ns.roles = ns.roles + role + ' ' %}
     {%- if role == 'user' %}{% set ns.user = true %}{% endif %}
     {%- if loop.index0 > 0 and messages[loop.index0 - 1].role == role %}(again){% endif %}

@@ -190,6 +190,13 @@ class Analysis:
         # a (truthy) or b: truthy if b is.
         return a.join(b).with_truth(True if b.truth() is True else None)
 
+    def _expr_CondExpr(self, e: ir.CondExpr, env: Env) -> V:
+        test = self.expr(e.test, env)
+        t = test.truth()
+        if t is not None and not test.err:  # one branch evaluated
+            return self.expr(e.then if t else e.else_, env)
+        return self.expr(e.then, env).join(self.expr(e.else_, env)).failing(test.err)
+
     def _expr_Test(self, e: ir.Test, env: Env) -> V:
         a = self.expr(e.operand, env)
         for x in [*e.args, *e.kwargs.values()]:

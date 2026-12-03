@@ -3,6 +3,8 @@ of :mod:`.analyze`.
 
 * An expression with one known scalar value that cannot fail becomes a
   constant (its operands are not evaluated: they cannot fail either).
+* ``a if c else b`` with *c* known becomes the branch taken (*c* is a
+  condition: only its truth value used);
 * ``a and b`` / ``a or b`` whose left operand decides (and cannot fail)
   become the operand Jinja returns; as a condition (only its truth value
   used: an ``if``'s test, and the ``and`` / ``or`` / ``not`` operands in
@@ -46,6 +48,13 @@ class Folding:
             if c is not None:
                 self.values[c] = v
                 return c
+        if isinstance(e, ir.CondExpr):
+            t = self._decided(e.test)
+            if t is not None:  # one branch taken
+                return self.expr(e.then if t else e.else_)
+            new = ir.CondExpr(self.cond(e.test), self.expr(e.then), self.expr(e.else_))
+            self.values[new] = v
+            return new
         if isinstance(e, (ir.And, ir.Or)):
             t = self._decided(e.left)
             if t is not None:  # the left operand decides, or the right is the value
