@@ -1,8 +1,8 @@
 [
- "26 Jul(user last)u<s>[\"user\"]True(seus)[user]<urFalse>(dict)(se)<u|er>>Hi<Hi<|im_start|>user\n(first) Hi<|im_end|>\n[user ]{-}(def)<|im_start|>assistant \"??=\"\n",
+ "26 Jul(user last)u<s>[\"user\"]True(seus)[user]<urFalse>(dict)(se)<u|er>>Hi<Hi<|im_start|>user\n(first) Hi<|im_end|>\n[user ]{-}(def)(same)<|im_start|>assistant \"??=\"\n",
  "26 Jul<|im_start|>system: Be brief.<|im_end|>\n(assistant last)aus[\"user\"]True[user](dict)(se)<|im_start|>user\n(first) x\ny<|im_end|>\n(ssistanas)(even)(3)(-)<atFalse>(dict)<a|tant>>é 🙂 ??/<é 🙂 ??/<|im_start|>assistant → é 🙂 ??/</s><|im_end|>\n[<user assistant >](more){user assistant }(def)",
  "26 Jul(user last)uau<s>[\"user\"]True[user](dict)(se)<|im_start|>user\n(first) a<|im_end|>\n(even)(3)(-)(dict)<|im_start|>assistant → b<|im_end|>\n(seus)(3)<urFalse>(dict)(se)<u|er>><<|im_start|>user\n<|im_end|>\n[<user assistant user >](more){user assistant user }(def)(asst)<think>r</think>(long) <|im_start|>assistant \"??=\"\n",
- "26 Jul(user last)u<s>[\"user\"]True(seus)[user]<urFalse>(parts)(no content)(dict)(se)<u|er>(no text)(no text)<|im_start|>user\n(first) <|im_end|>\n[user ]{-}<|im_start|>assistant \"??=\"\n",
+ "26 Jul(user last)u<s>[\"user\"]True(seus)[user]<urFalse>(parts)(no content)(dict)(se)<u|er>(no text)(no text)<|im_start|>user\n(first) <|im_end|>\n[user ]{-}(same)<|im_start|>assistant \"??=\"\n",
  {
   "error": "TemplateError: no content"
  },

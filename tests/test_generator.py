@@ -1367,6 +1367,37 @@ def test_chat_helper_unused(chat):
     assert render([("a", "x")]) == 'tok_s(\\"tok_s(*/ua'
 
 
+def test_chat_eq_acc_acc(chat):
+    # == / != of two growing strings (or a conditional of them): byte by
+    # byte across their parts (the parts' boundaries differ), a top-level
+    # append, a loop's, a reversed loop's.
+    render = chat("{% set ns = namespace(a='', b='x', c='') %}"
+                  "{% for m in messages %}{% set ns.a = ns.a + m.role + m.content %}{% endfor %}"
+                  "{% for m in messages[::-1] %}{% set ns.c = ns.c + m.role %}{% endfor %}"
+                  "{% set ns.b = ns.b + 'y' %}"
+                  "{{ ns.a == ns.b }}{{ ns.a != ns.b }}{{ ns.c == ns.a }}"
+                  "{{ (ns.a if add_generation_prompt else ns.c) == ns.b }}|"
+                  "{% for m in messages %}{{ ns.a == ns.c }}{% set ns.c = ns.c + '' %}"
+                  "{% endfor %}")
+    for messages, agp, want in [
+            ([("x", "y")], False, "TrueFalseFalseFalse|False"),
+            ([("x", "y")], True, "TrueFalseFalseTrue|False"),
+            ([("xy", "")], True, "TrueFalseTrueTrue|True"),
+            ([("", "x"), ("y", "")], False, "TrueFalseFalseFalse|FalseFalse"),
+            ([("x", ""), ("x", "")], False, "FalseTrueTrueFalse|TrueTrue"),
+            ([], False, "FalseTrueTrueFalse|"),
+            ([("x", "yz")], True, "FalseTrueFalseFalse|False"),
+            ([("ab", "")], False, "FalseTrueTrueFalse|True")]:
+        assert render(messages, agp=agp) == want, (messages, agp)
+    # In the loop appending: before and after this message's append.
+    render = chat("{% set ns = namespace(a='', c='') %}"
+                  "{% for m in messages %}{% set ns.a = ns.a + m.role %}{% endfor %}"
+                  "{% for m in messages %}{{ ns.a == ns.c }}{% set ns.c = ns.c + m.role %}"
+                  "{{ ns.a == ns.c }}{{ ns.c == ns.a + '' }}|{% endfor %}")
+    assert render([("x", ""), ("y", "")]) == "FalseFalseFalse|FalseTrueTrue|"
+    assert render([("ab", ""), ("", "")]) == "FalseTrueTrue|TrueTrueTrue|"
+
+
 def test_chat_trim(chat):
     # Python's str.strip: its whitespace (Unicode's, in UTF-8) from both
     # ends; undefined: "", none: "None".
