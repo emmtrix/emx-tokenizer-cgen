@@ -1306,6 +1306,14 @@ def test_chat_namespace_append(chat):
                 "{% if loop.index0 == 1 %}{% break %}{% endif %}{% set ns.s = ns.s + m.content %}"
                 "{% endfor %}{% for m in messages[1:] %}{% set ns.s = ns.s + m.role %}{% endfor %}"
                 "{{ ns.s }}")([("u", "a"), ("v", "b"), ("w", "c")]) == "avw"
+    # Read before the append in the same loop; a loop that appends not run;
+    # a growing string is a string.
+    assert chat("{% set ns = namespace(s='') %}{% for m in messages %}{{ ns.s }}|"
+                "{% set ns.s = ns.s + m.content %}{% endfor %}{{ ns.s is string }}")(
+        [("u", "a"), ("v", "b")]) == "|a|True"
+    assert chat("{% set ns = namespace(s='x') %}{% if messages | length > 5 %}"
+                "{% for m in messages %}{% set ns.s = ns.s + m.content %}{% endfor %}{% endif %}"
+                "{{ ns.s }}")([("u", "a"), ("v", "b")]) == "x"
     # + of an undefined field: Jinja's error.
     assert chat("{% set ns = namespace(s='') %}{% for m in messages %}"
                 "{% set ns.s = ns.s + m.content %}{% endfor %}{{ ns.s }}")([("u", None)]) == -2
@@ -1322,9 +1330,11 @@ def test_chat_namespace_append(chat):
     ("{% set ns = namespace(s=none) %}{% set ns.s = ns.s + 'a' %}",
      "growing namespace attribute s starting other than with a string"),
     ("{% set ns = namespace(n=0) %}{% set ns.n = ns.n + 1 %}",
-     "namespace attribute n of int set from a namespace"),
+     "namespace attribute n of int set other than to counts"),
     ("{% set ns = namespace(n=0) %}{% set ns.n = 1 + ns.n %}",
-     "namespace attribute n of int set from a namespace"),
+     "namespace attribute n of int set other than to counts"),
+    ("{% set ns = namespace(n=0) %}{% for m in messages %}{% set x = ns.n - 1 %}"
+     "{% set ns.n = x %}{% endfor %}", "namespace attribute n of int set other than to counts"),
     ("{% set ns = namespace(n=0) %}{% set ns.n = 'a' %}",
      "namespace attribute n set to int and str"),
     ("{% set ns = namespace() %}{% set ns.n = 1 %}",

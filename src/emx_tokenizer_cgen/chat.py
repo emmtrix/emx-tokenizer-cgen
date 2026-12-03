@@ -77,6 +77,8 @@ def select_template(config: dict | None, jinja: str | None) -> str | None:
 # has none) or documents.
 PASSED_VARS = ("tools", "documents")
 
+_SEG = "\0seg "  # a line: the read of a segment of a growing string (see _put_acc)
+
 
 @dataclass
 class _Frame:
@@ -144,8 +146,8 @@ class _Compiler:
         self.segments: dict[tuple[str, str], list] = {}
         self.slots = 0  # columns r[] of a message (K)
         self.loop_id = 0  # the for loop over the messages at the top level
-        self.loop_cols: list[int] = []  # its columns: cleared before it
         self.j = False  # the counter j is used
+        self.markers: dict[int, tuple] = {}  # a read of a segment: see _put_acc
 
     # --- names ---------------------------------------------------------
 
@@ -239,7 +241,7 @@ class _Compiler:
     def _intlike(self, node: nodes.Node) -> bool:
         """*node* is of ints only: int constants, loop counters, lengths,
         variables set to such only (self.ints), sums of them."""
-        if isinstance(node, nodes.Add):
+        if isinstance(node, (nodes.Add, nodes.Sub)):
             return self._intlike(node.left) and self._intlike(node.right)
         if isinstance(node, nodes.Const):
             return type(node.value) is int
@@ -450,6 +452,9 @@ class _Compiler:
             if node.name in kinds:
                 c = t.parts[0].c if t.kind == "cat" else t.c
                 return _T("bool", f"({c}.k {kinds[node.name]})")
+        elif t.kind == "acc" and node.name in ("defined", "undefined", "none", "string"):
+            # A growing string: always a string.
+            return _T("bool", "true" if node.name in ("defined", "string") else "false")
         elif t.kind == "msg" and node.name in ("defined", "undefined"):
             return _T("bool", f"({t.c} {'<' if node.name == 'defined' else '>='} st->n)")
         elif t.kind != "cond" and node.name in ("defined", "undefined", "none", "string"):
@@ -551,12 +556,12 @@ class _Compiler:
             if seg[0] == "local":
                 self._put_parts([_T("str", f"{seg[1]}[{k}]") for k in range(seg[2])])
                 continue
+            # Its columns are known once its loop is translated (an append
+            # after this read): a marker, expanded by _source.
             self.j = True
             self.helpers.add("put_v")
-            self.emit("for (j = 0; j < st->n; j++) {")
-            for col in seg[2]:
-                self.emit(f"    {self.p}_put_v(&o, st->msgs[j].r[{col}]);")
-            self.emit("}")
+            self.emit(f"{_SEG}{id(seg)}")
+            self.markers[id(seg)] = seg
 
     def _array(self, t: _T) -> str:
         """A C array of *t*'s parts and their count (str: one)."""
@@ -666,8 +671,8 @@ class _Compiler:
             t = self.expr(kw.value)
             if (name, kw.key) in self.accs:
                 if t.kind == "int":
-                    raise TemplateUnsupported(f"namespace attribute {kw.key} of int set from "
-                                              "a namespace")
+                    raise TemplateUnsupported(f"namespace attribute {kw.key} of int set other "
+                                              "than to counts")
                 if t.data is None:
                     raise TemplateUnsupported(f"growing namespace attribute {kw.key} "
                                               "starting other than with a string")
@@ -704,10 +709,9 @@ class _Compiler:
         if t.kind != var.kind:
             raise TemplateUnsupported(f"namespace attribute {attr} set to {var.kind} "
                                       f"and {t.kind}")
-        if t.kind == "int" and any(isinstance(n.node, nodes.Name) and n.node.name in self.ns
-                                   for n in value.find_all(nodes.Getattr)):
-            raise TemplateUnsupported(f"namespace attribute {attr} of int set from a "
-                                      "namespace")
+        if t.kind == "int" and not self._intlike(value):  # a count: not from itself
+            raise TemplateUnsupported(f"namespace attribute {attr} of int set other than "
+                                      "to counts")
         self.emit(f"{var.c} = {t.c};")
 
     def _append(self, name: str, attr: str, value: nodes.Node) -> None:
@@ -748,11 +752,8 @@ class _Compiler:
             return
         cols = list(range(self.slots, self.slots + len(parts)))
         self.slots += len(parts)
-        self.loop_cols += cols
-        if segs and segs[-1][0] == "slots" and segs[-1][1] == self.loop_id:
-            segs[-1][2].extend(cols)
-        else:
-            segs.append(("slots", self.loop_id, cols))
+        self.j = True  # clears the columns
+        segs[-1][2].extend(cols)  # the loop's segment, from _stmt_For
         for col, part in zip(cols, parts):
             self.emit(f"st->msgs[i0].r[{col}] = {part.c};")
 
@@ -825,10 +826,14 @@ class _Compiler:
             raise TemplateUnsupported(f"for over {it.kind}")
         i = f"i{self.depth}"
         start = f"s{self.depth}"
-        top = len(self.lines)  # the columns of its appends are cleared here
-        if self.depth == 0:
+        if self.depth == 0:  # a segment per string it grows, before any read
             self.loop_id += 1
-            self.loop_cols = []
+            for a in node.find_all(nodes.Assign):
+                key = (a.target.name, a.target.attr) if isinstance(a.target, nodes.NSRef) \
+                    else None
+                if key in self.accs and not any(seg[0] == "slots" and seg[1] == self.loop_id
+                                                for seg in self.segments.get(key, [])):
+                    self.segments.setdefault(key, []).append(("slots", self.loop_id, []))
         self.depth += 1
         self.loops = max(self.loops, self.depth)
         self.emit(f"{start} = {it.c};")
@@ -841,16 +846,6 @@ class _Compiler:
         self.scopes.pop()
         self.depth -= 1
         self.emit("}")
-        if self.depth == 0 and self.loop_cols:
-            self.j = True
-            clear = ["for (j = 0; j < st->n; j++) {"] + [
-                f"    st->msgs[j].r[{c}] = (struct {self.p}_v){{0, 0, 0}};"
-                for c in self.loop_cols] + ["}"]
-            pad = "    " * self.indent
-            self.lines[top:top] = [pad + line for line in clear]
-            for f in self.frames:
-                if f.insert > top:
-                    f.insert += len(clear)
 
     def _stmt_Break(self, node: nodes.Break) -> None:
         self.emit("break;")
@@ -1050,11 +1045,26 @@ static size_t {p}_from(const struct {p}_chat *st, size_t start, long k)
     return (size_t)k < st->n - start ? start + (size_t)k : st->n;
 }}
 """)
-        body = "\n".join(decls + ["    o.p = out;", "    o.cap = cap;", "    o.n = 0;",
-                                  "    o.err = false;",
-                                  "    (void)st;", "    (void)add_generation_prompt;"]
+        lines = []
+        for line in self.lines:
+            pad, _, mark = line.partition(_SEG)
+            if not mark:
+                lines.append(line)
+                continue
+            cols = self.markers[int(mark)][2]
+            if cols:
+                lines += [pad + "for (j = 0; j < st->n; j++) {"] + [
+                    f"{pad}    {p}_put_v(&o, st->msgs[j].r[{c}]);" for c in cols] + [pad + "}"]
+        # The columns are cleared first: a loop that appends runs at most
+        # once (at the top level), maybe not at all.
+        clear = ["    for (j = 0; j < st->n; j++) {"] + [
+            f"        st->msgs[j].r[{c}] = (struct {p}_v){{0, 0, 0}};"
+            for c in range(self.slots)] + ["    }"] if self.slots else []
+        body = "\n".join(decls + clear + ["    o.p = out;", "    o.cap = cap;", "    o.n = 0;",
+                                          "    o.err = false;",
+                                          "    (void)st;", "    (void)add_generation_prompt;"]
                          + [f"    (void)v{i};" for i in range(len(self.decls))]  # set, not read
-                         + self.lines)
+                         + lines)
         fields = ", ".join(f"{i} {f}" for i, f in enumerate(FIELDS))
         # The strings a loop appends to (namespace), per message: written
         # by the render.

@@ -137,7 +137,8 @@ management.  Every generator change keeps to these rules:
    A string the template grows in its for over the messages (a
    `namespace` attribute) is kept as references in the caller's messages
    (`r[K]` of `struct <prefix>_chat_msg`, K from the template), which the
-   render writes: memory as many as the messages, no extra buffer.
+   render writes: K references per message, so the memory grows with
+   *max_msgs*, no extra buffer.
 7. **Several tokenizers per translation unit.**  Every external symbol
    carries the prefix; everything else is `static`.  The macros carry it
    in upper case (`<PREFIX>_...`), so the prefixes of one translation unit

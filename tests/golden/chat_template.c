@@ -1239,6 +1239,10 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     bool v2 = false;
     struct tok_v v3 = {0, 0, 0};
     struct tok_v v4[3] = {{0, 0, 0}};
+    for (j = 0; j < st->n; j++) {
+        st->msgs[j].r[0] = (struct tok_v){0, 0, 0};
+        st->msgs[j].r[1] = (struct tok_v){0, 0, 0};
+    }
     o.p = out;
     o.cap = cap;
     o.n = 0;
@@ -1262,10 +1266,6 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put(&o, "<|im_end|>\012", 11);
     }
     v2 = false;
-    for (j = 0; j < st->n; j++) {
-        st->msgs[j].r[0] = (struct tok_v){0, 0, 0};
-        st->msgs[j].r[1] = (struct tok_v){0, 0, 0};
-    }
     s0 = v1;
     for (i0 = s0; i0 < st->n; i0++) {
         v3 = (struct tok_v){0, 0, 0};
