@@ -18,8 +18,8 @@ replacements) are compiled to C by
 pinned set of popular Hugging Face models against `tokenizers` and
 `transformers`: encoding a text corpus to the same ids, decoding them to the
 same texts (at once and streaming), the special token ids, and rendering a
-few conversations to the prompts of `apply_chat_template`.  Today: **33 of
-35 tokenizers** supported, **4 of 17 chat templates**.
+few conversations to the prompts of `apply_chat_template`; its first
+table has the current numbers.
 
 | Part | Supported | Not yet |
 |---|---|---|
@@ -45,14 +45,20 @@ from emx_tokenizer_cgen.chat import select_template
 
 with open("tokenizer.json", encoding="utf-8") as f:
     tokenizer = json.load(f)
-with open("tokenizer_config.json", encoding="utf-8") as f:  # optional
-    config = json.load(f)
+try:  # optional: the roles of the special tokens, the chat template
+    with open("tokenizer_config.json", encoding="utf-8") as f:
+        config = json.load(f)
+except FileNotFoundError:
+    config = None
 template = select_template(config, None)  # or the text of chat_template.jinja
 
 try:
     c_source = generate(tokenizer, prefix="tok", config=config, chat_template=template)
 except UnsupportedError as e:  # a feature not supported yet
     print(e)
+    if not str(e).startswith("chat template:"):
+        raise
+    c_source = generate(tokenizer, prefix="tok", config=config)  # without the chat API
 ```
 
 `config` (optional) names the roles of the special tokens and asks for the
@@ -62,9 +68,6 @@ external.
 
 ## C API
 
-Every function returns `(size_t)-1` when a buffer of the caller is too
-small.
-
 ```c
 /* Text to token ids; cap >= len always suffices. */
 size_t tok_encode(const char *text, size_t len, uint32_t *ids, size_t cap);
@@ -72,27 +75,41 @@ size_t tok_encode(const char *text, size_t len, uint32_t *ids, size_t cap);
 /* Token ids to UTF-8 text, like tokenizers' decode. */
 size_t tok_decode(const uint32_t *ids, size_t n, bool skip_special, char *text, size_t cap);
 
-/* Streaming, like DecodeStream: one id at a time, the new text. */
-uint32_t buf[64];
-struct tok_stream st = {buf, 64, 0, 0, true};   /* skip_special: true */
+/* Streaming, like DecodeStream: adds one id, writes the new text. */
 size_t tok_decode_step(struct tok_stream *st, uint32_t id, char *text, size_t cap);
 
 /* Special token ids. */
 #define TOK_BOS_ID 128000u          /* per role of tokenizer_config.json */
 #define TOK_ID_IM_START 151644u     /* per special added token (<|im_start|>) */
 
-/* Chat template: the conversation in the caller's buffers, then the prompt. */
-struct tok_chat_msg msgs[8];
-char text[4096];
-struct tok_chat chat;
-tok_chat_init(&chat, msgs, 8, text, sizeof text);
-tok_chat_add(&chat, "user", 4, "Hi", 2);  /* false when full; NULL: no field */
-size_t n = tok_chat_render(&chat, true, out, cap);  /* add_generation_prompt */
-/* TOK_CHAT_ERROR where the template raises an error */
+/* Chat template: a conversation in the caller's buffers, rendered to a prompt. */
+void tok_chat_init(struct tok_chat *st, struct tok_chat_msg *msgs, size_t max_msgs,
+                   char *text, size_t cap);
+bool tok_chat_add(struct tok_chat *st, const char *role, size_t role_len,
+                  const char *content, size_t content_len);
+size_t tok_chat_render(const struct tok_chat *st, bool add_generation_prompt,
+                       char *out, size_t cap);
 ```
 
-Each function's comment in the generated code states its exact contract
-(the sizes that always suffice, the error returns).
+The `size_t` functions return `(size_t)-1` when a buffer of the caller is
+too small; `tok_chat_add` returns false when the conversation is full
+(`NULL`: the field is left out); `tok_chat_render` returns
+`TOK_CHAT_ERROR` where the template raises an error.  Each function's
+comment in the generated code states its exact contract (the sizes that
+always suffice, the other error returns).
+
+```c
+uint32_t buf[64];
+struct tok_stream stream = {buf, 64, 0, 0, true};  /* skip_special: true */
+
+struct tok_chat_msg msgs[8];
+char text[4096], prompt[8192];
+struct tok_chat chat;
+size_t n;
+tok_chat_init(&chat, msgs, 8, text, sizeof text);
+tok_chat_add(&chat, "user", 4, "Hi", 2);
+n = tok_chat_render(&chat, true, prompt, sizeof prompt);  /* add_generation_prompt */
+```
 
 ## Examples
 
