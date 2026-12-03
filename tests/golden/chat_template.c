@@ -1637,7 +1637,8 @@ bool tok_chat_add(struct tok_chat *st, const char *role, size_t role_len,
  * Returns the length of the prompt written to out (not NUL-terminated),
  * (size_t)-1 when cap is too small, TOK_CHAT_ERROR where the template
  * raises an error (raise_exception, + of an undefined field, a field of a
- * message out of range). */
+ * message out of range) and where an int + / - step leaves
+ * [-2147483647, 2147483647] (Python's ints are unbounded). */
 size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
                        char *out, size_t cap)
 {

@@ -311,9 +311,9 @@ class _Compiler:
                 sums.append((lo, hi))
             if self._fits(*sums):
                 return _T("int", "(" + " + ".join(t.c for t in typed) + ")")
-            c = typed[0].c
-            for t in typed[1:]:
-                c = self._checked("add", c, t.c)
+            c = typed[0].c  # checked only the partial sums that may not fit
+            for t, s in zip(typed[1:], sums[1:]):
+                c = f"({c} + {t.c})" if self._fits(s) else self._checked("add", c, t.c)
             return _T("int", c)
         return _T("cat", "", parts=self._string_parts(typed))
 
