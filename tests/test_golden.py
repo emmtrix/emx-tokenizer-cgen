@@ -109,7 +109,8 @@ _CHAT_DRIVER = r"""
 #include <stdio.h>
 
 /* argv[1]: add_generation_prompt; per message on stdin "<role length>
- * <content length, -1: no content>\n<role><content>"; prints the prompt's
+ * <content length> <reasoning_content length>\n<role><content><reasoning>"
+ * (-1: the field left out); prints the prompt's
  * length (-2: the template's error) and the prompt. */
 int main(int argc, char **argv)
 {
@@ -117,13 +118,14 @@ int main(int argc, char **argv)
     static char text[4096], out[4096], buf[4096];
     struct tok_chat st;
     unsigned long rl;
-    long cl;
+    long cl, tl;
     size_t m;
     tok_chat_init(&st, msgs, 16, text, sizeof text);
-    while (argc > 1 && scanf("%lu %ld", &rl, &cl) == 2 && getchar() == '\n') {
-        size_t n = rl + (cl > 0 ? (size_t)cl : 0);
+    while (argc > 1 && scanf("%lu %ld %ld", &rl, &cl, &tl) == 3 && getchar() == '\n') {
+        size_t c = cl > 0 ? (size_t)cl : 0, t = tl > 0 ? (size_t)tl : 0, n = rl + c + t;
         if (n > sizeof buf || fread(buf, 1, n, stdin) != n
-            || !tok_chat_add(&st, buf, rl, cl < 0 ? NULL : buf + rl, cl < 0 ? 0 : (size_t)cl))
+            || !tok_chat_add(&st, buf, rl, cl < 0 ? NULL : buf + rl, c,
+                             tl < 0 ? NULL : buf + rl + c, t))
             return 1;
     }
     m = tok_chat_render(&st, argv[1][0] == '1', out, sizeof out);
@@ -151,9 +153,11 @@ def test_golden_chat(name, tmp_path):
     for conv, want in zip(CHATS, expected):
         data = b""
         for msg in conv["messages"]:
-            role, content = msg["role"].encode(), msg["content"]
-            body = b"" if content is None else content.encode()
-            data += f"{len(role)} {-1 if content is None else len(body)}\n".encode() + role + body
+            role, lens, body = msg["role"].encode(), [], b""
+            for value in (msg.get("content"), msg.get("reasoning_content")):
+                lens.append(-1 if value is None else len(value.encode()))
+                body += b"" if value is None else value.encode()
+            data += f"{len(role)} {lens[0]} {lens[1]}\n".encode() + role + body
         out = subprocess.run([str(tmp_path / "g"), str(int(conv["add_generation_prompt"]))],
                              input=data, capture_output=True, check=True).stdout
         size, rest = out.split(b"\n", 1)

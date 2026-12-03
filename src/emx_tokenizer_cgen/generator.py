@@ -1414,16 +1414,22 @@ _CHAT_MAIN = r"""    if (argc > 1 && argv[1][0] == 'c') {
         static struct P_chat_msg msgs[1 << 12];
         struct P_chat st;
         unsigned long agp, nmsg, rl, k;
-        long cl;
+        long cl, tl;
         P_chat_init(&st, msgs, sizeof msgs / sizeof msgs[0], dec, sizeof dec);
         if (scanf("%lu %lu", &agp, &nmsg) != 2)
             return 1;
         for (k = 0; k < nmsg; k++) {
-            if (scanf("%lu %ld", &rl, &cl) != 2 || getchar() != '\n' || rl > sizeof text
-                || (cl > 0 && (unsigned long)cl > sizeof text - rl)
-                || fread(text, 1, rl + (cl > 0 ? cl : 0), stdin) != rl + (cl > 0 ? cl : 0))
+            unsigned long c, t;
+            if (scanf("%lu %ld %ld", &rl, &cl, &tl) != 3 || getchar() != '\n'
+                || rl > sizeof text)
                 return 1;
-            if (!P_chat_add(&st, text, rl, cl < 0 ? NULL : text + rl, cl < 0 ? 0 : cl))
+            c = cl > 0 ? (unsigned long)cl : 0;
+            t = tl > 0 ? (unsigned long)tl : 0;
+            if (c > sizeof text - rl || t > sizeof text - rl - c
+                || fread(text, 1, rl + c + t, stdin) != rl + c + t)
+                return 1;
+            if (!P_chat_add(&st, text, rl, cl < 0 ? NULL : text + rl, c,
+                            tl < 0 ? NULL : text + rl + c, t))
                 return 1;
         }
         m = P_chat_render(&st, agp != 0, text, sizeof text);
@@ -1438,8 +1444,9 @@ _CHAT_MAIN = r"""    if (argc > 1 && argv[1][0] == 'c') {
 """
 
 _CHAT_DOC = """With "chat": read "<add_generation_prompt> <messages>", then per
- * message "<role length> <content length, -1: no content>", a newline, the role
- * and the content; render the chat template, print the prompt's length and
+ * message "<role length> <content length> <reasoning_content length>" (-1:
+ * the field left out), a newline, the role, the content and the
+ * reasoning_content; render the chat template, print the prompt's length and
  * the prompt (-1: too long, -2: the template's error)."""
 
 

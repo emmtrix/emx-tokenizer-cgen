@@ -150,14 +150,17 @@ def check(tokenizer: dict, config: dict | None, texts: list[str], expected: dict
 
 
 def chat_input(conv: dict) -> bytes:
-    """A conversation for the generated ``main``'s chat mode: role and
-    content of every message (the fields of the C API; -1: no content, as
-    transformers drops a None field)."""
+    """A conversation for the generated ``main``'s chat mode: role, content
+    and reasoning_content of every message (the fields of the C API; -1:
+    left out, as transformers drops a None field)."""
     out = f"{int(conv['add_generation_prompt'])} {len(conv['messages'])}\n".encode()
     for msg in conv["messages"]:
-        role, content = msg["role"].encode("utf-8"), msg.get("content")
-        data = b"" if content is None else content.encode("utf-8")
-        out += f"{len(role)} {-1 if content is None else len(data)}\n".encode() + role + data
+        role = msg["role"].encode("utf-8")
+        lens, data = [], b""
+        for value in (msg.get("content"), msg.get("reasoning_content")):
+            lens.append(-1 if value is None else len(value.encode("utf-8")))
+            data += b"" if value is None else value.encode("utf-8")
+        out += f"{len(role)} {lens[0]} {lens[1]}\n".encode() + role + data
     return out
 
 

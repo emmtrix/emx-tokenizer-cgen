@@ -4,7 +4,8 @@ render."""
 
 from __future__ import annotations
 
-FIELDS = ("role", "content")  # the message fields the C API stores, in order
+# The message fields the C API stores, in order.
+FIELDS = ("role", "content", "reasoning_content")
 
 LITERAL_MAX = 4000  # bytes per C string literal (C99 guarantees 4095)
 
@@ -900,20 +901,23 @@ static void {p}_chat_set(struct {p}_chat *st, struct {p}_chat_msg *m, int f,
         st->used += len;
 }}
 
-/* Append a message: role and content (UTF-8, role_len and content_len
- * bytes; NULL: the field is left out, undefined in the template, as
- * transformers drops the keys whose value is None).  Returns false, the
- * state unchanged, when msgs or text is full (or 2^28 messages are there). */
+/* Append a message: role, content and reasoning_content (UTF-8,
+ * role_len, content_len and reasoning_len bytes; NULL: the field is left
+ * out, undefined in the template, as transformers drops the keys whose
+ * value is None).  Returns false, the state unchanged, when msgs or text
+ * is full (or 2^28 messages are there). */
 bool {p}_chat_add(struct {p}_chat *st, const char *role, size_t role_len,
-                  const char *content, size_t content_len)
+                  const char *content, size_t content_len,
+                  const char *reasoning, size_t reasoning_len)
 {{
     struct {p}_chat_msg *m;
     size_t need = (role ? role_len : 0), more = (content ? content_len : 0);
+    size_t last = (reasoning ? reasoning_len : 0);
     int f;
     /* At most 2^28 messages: the template's int arithmetic is bounded by
      * that (fits a long of 32 bits). */
     if (st->n >= st->max_msgs || st->n >= 268435456UL || need > st->cap - st->used
-        || more > st->cap - st->used - need)
+        || more > st->cap - st->used - need || last > st->cap - st->used - need - more)
         return false;
     m = &st->msgs[st->n];
     for (f = 0; f < {n}; f++) {{
@@ -922,6 +926,7 @@ bool {p}_chat_add(struct {p}_chat *st, const char *role, size_t role_len,
     }}
     {p}_chat_set(st, m, {FIELDS.index("role")}, role, role_len);
     {p}_chat_set(st, m, {FIELDS.index("content")}, content, content_len);
+    {p}_chat_set(st, m, {FIELDS.index("reasoning_content")}, reasoning, reasoning_len);
     st->n++;
     return true;
 }}
