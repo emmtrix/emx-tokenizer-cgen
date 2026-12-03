@@ -25,7 +25,7 @@ import math
 from dataclasses import dataclass, replace
 
 KINDS = frozenset({"undefined", "none", "bool", "int", "str", "msgs", "msg", "loop", "ns",
-                   "strs", "sel", "other"})
+                   "strs", "sel", "func", "other"})
 SCALARS = frozenset({"undefined", "none", "bool", "int", "str"})
 
 # Most messages a conversation may have: each takes more than 16 bytes of

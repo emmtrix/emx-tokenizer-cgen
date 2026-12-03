@@ -74,6 +74,21 @@ class RaiseException(Expr):
 
 
 @dataclass(eq=False)
+class Function(Expr):
+    """A function transformers passes (``strftime_now``) as a value."""
+
+    name: str
+
+
+@dataclass(eq=False)
+class Strftime(Expr):
+    """``strftime_now(fmt)`` of a constant format: the caller's date (see
+    the C API) formatted as Python's ``strftime``."""
+
+    fmt: str
+
+
+@dataclass(eq=False)
 class Name(Expr):
     sym: Sym
 

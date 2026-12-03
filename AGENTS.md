@@ -144,9 +144,11 @@ management.  Every generator change keeps to these rules:
    `reasoning_content`; the strings are copied; false, the state
    unchanged, when full; NULL: the field left out, as transformers drops
    `None` fields), and renders it,
-   `size_t <prefix>_chat_render(st, add_generation_prompt, out, cap)`: the
-   prompt of transformers' `apply_chat_template`, `(size_t)-1` when *cap*
-   is too small, `<PREFIX>_CHAT_ERROR` where the template raises an error
+   `size_t <prefix>_chat_render(st, add_generation_prompt, date, out, cap)`
+   (*date*: the `struct <prefix>_date` strftime_now formats, NULL: none):
+   the prompt of transformers' `apply_chat_template`, `(size_t)-1` when
+   *cap* is too small, `<PREFIX>_CHAT_ERROR` where the template raises an
+   error (also strftime_now without a valid date)
    (and where a step of an int `+` / `-` leaves [-2^31 + 1, 2^31 - 1]:
    Python's ints are unbounded, checked at run time where the analysis
    cannot bound them).

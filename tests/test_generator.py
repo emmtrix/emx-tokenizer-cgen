@@ -8,12 +8,14 @@ The generated C is compiled with the flags of the C code requirements.
 
 from __future__ import annotations
 
+import datetime
 import random
 import re
 import shutil
 import subprocess
 
 import pytest
+from golden_cases import DATE
 
 from emx_tokenizer_cgen import UnsupportedError, generate, generator
 from emx_tokenizer_cgen.generator import bytes_to_unicode
@@ -1055,7 +1057,8 @@ _CHAT_DRIVER = r"""
 #include <stdio.h>
 #include <stdlib.h>
 
-/* argv: add_generation_prompt, cap, text cap, max messages; per message on
+/* argv: add_generation_prompt, cap, text cap, max messages, the date
+ * "<year> <month> <day>" of strftime_now (year 0: none); per message on
  * stdin "<role length> <content length> <reasoning_content length>\n<role>
  * <content><reasoning>" (-1: the field left out).
  * Prints "full <k>" per message k tok_chat_add rejects, then the prompt's
@@ -1065,11 +1068,15 @@ int main(int argc, char **argv)
     static struct tok_chat_msg msgs[64];
     static char text[4096], out[4096], buf[4096];
     struct tok_chat st;
+    struct tok_date date;
     unsigned long rl, k = 0;
     long cl, tl;
     size_t m;
-    if (argc < 5)
+    if (argc < 8)
         return 1;
+    date.year = atoi(argv[5]);
+    date.month = atoi(argv[6]);
+    date.day = atoi(argv[7]);
     tok_chat_init(&st, msgs, (size_t)atol(argv[4]), text, (size_t)atol(argv[3]));
     while (scanf("%lu %ld %ld", &rl, &cl, &tl) == 3 && getchar() == '\n') {
         size_t c = cl > 0 ? (size_t)cl : 0, t = tl > 0 ? (size_t)tl : 0, n = rl + c + t;
@@ -1080,7 +1087,8 @@ int main(int argc, char **argv)
             printf("full %lu\n", k);
         k++;
     }
-    m = tok_chat_render(&st, argv[1][0] == '1', out, (size_t)atol(argv[2]));
+    m = tok_chat_render(&st, argv[1][0] == '1', date.year ? &date : NULL, out,
+                        (size_t)atol(argv[2]));
     if (m >= TOK_CHAT_ERROR) {
         printf("%d\n", m == TOK_CHAT_ERROR ? -2 : -1);
         return 0;
@@ -1095,8 +1103,9 @@ int main(int argc, char **argv)
 @pytest.fixture
 def chat(tmp_path):
     """Compile a chat template (keyword arguments: of generate); returns
-    render(messages, agp=False, cap=4096, text_cap=4096, max_msgs=64): the
-    prompt, -1 or -2, after "full <k>" lines for rejected messages."""
+    render(messages, agp=False, cap=4096, text_cap=4096, max_msgs=64,
+    date=DATE): the prompt, -1 or -2, after "full <k>" lines for rejected
+    messages (date: (year, month, day) of strftime_now, None: NULL)."""
 
     def build(template, **kwargs):
         c, exe = tmp_path / "chat.c", tmp_path / "chat"
@@ -1104,7 +1113,7 @@ def chat(tmp_path):
                      encoding="utf-8")
         subprocess.run(["gcc", *CFLAGS, "-o", str(exe), str(c)], check=True)
 
-        def render(messages, agp=False, cap=4096, text_cap=4096, max_msgs=64):
+        def render(messages, agp=False, cap=4096, text_cap=4096, max_msgs=64, date=DATE):
             data = b""
             for role, *fields in messages:  # content[, reasoning_content]
                 fields = (fields + [None])[:2]
@@ -1113,8 +1122,8 @@ def chat(tmp_path):
                 data += (f"{len(role.encode())} {lens[0]} {lens[1]}\n".encode()
                          + role.encode() + body)  # (lengths in bytes)
             out = subprocess.run([str(exe), str(int(agp)), str(cap), str(text_cap),
-                                  str(max_msgs)], input=data, capture_output=True,
-                                 check=True).stdout
+                                  str(max_msgs), *map(str, date or (0, 0, 0))],
+                                 input=data, capture_output=True, check=True).stdout
             full = ""
             while out.startswith(b"full"):
                 line, out = out.split(b"\n", 1)
@@ -1396,6 +1405,28 @@ def test_chat_eq_acc_acc(chat):
                   "{{ ns.a == ns.c }}{{ ns.c == ns.a + '' }}|{% endfor %}")
     assert render([("x", ""), ("y", "")]) == "FalseFalseFalse|FalseTrueTrue|"
     assert render([("ab", ""), ("", "")]) == "FalseTrueTrue|TrueTrueTrue|"
+
+
+def test_chat_strftime(chat):
+    # strftime_now(fmt) of the caller's date as Python's strftime (glibc's:
+    # %Y unpadded); defined; no date (NULL) or an invalid one: the render
+    # fails.
+    fmt = "%Y|%y|%m|%d|%e|%j|%b|%B|%a|%A|%%|é"
+    render = chat("{% if strftime_now is defined %}{{ strftime_now('" + fmt + "') }}"
+                  "{% endif %};{{ strftime_now('%d %b %Y') + '!' }}")
+    for date in [(2024, 2, 29), (2026, 1, 2), (2100, 12, 31), (1, 1, 1), (999, 3, 7),
+                 (9999, 12, 31), (2000, 3, 1)]:
+        d = datetime.date(*date)
+        assert render([], date=date) == d.strftime(fmt) + ";" + d.strftime("%d %b %Y") + "!"
+    for date in [None, (2023, 2, 29), (1900, 2, 29), (0, 1, 1), (10000, 1, 1), (2024, 13, 1),
+                 (2024, 4, 31), (2024, 1, 0)]:
+        assert render([], date=date) == -2, date
+    assert chat("{{ 'x' }}")([], date=None) == "x"  # (no call: no date needed)
+    for template in ["{{ strftime_now('%H') }}", "{{ strftime_now('%') }}",
+                     "{{ strftime_now('a\\x00%Y') }}",
+                     "{{ strftime_now(fmt) }}", "{{ strftime_now }}"]:
+        with pytest.raises(UnsupportedError):
+            chat(template)
 
 
 def test_chat_trim(chat):
@@ -2054,7 +2085,7 @@ def test_chat_namespace_append_read(chat):
 
 
 @pytest.mark.parametrize("template, reason", [
-    ("{{ strftime_now }}", "variable strftime_now"),
+    ("{{ strftime_now }}", "function strftime_now as a value"),
     ("{% if range is defined %}{{ range }}{% endif %}", "variable range"),
     ("{% if self is defined %}A{% endif %}", "variable self"),
     ("{{ (messages[0].role and messages[0].content) is mapping }}", "test mapping of cond"),

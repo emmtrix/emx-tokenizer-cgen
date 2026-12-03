@@ -7,12 +7,14 @@ test does not pass by refusing all)."""
 
 from __future__ import annotations
 
+import datetime
 import json
 import random
 import shutil
 
 import jinja2
 import pytest
+from golden_cases import DATE
 from jinja2.ext import loopcontrols
 from jinja2.sandbox import ImmutableSandboxedEnvironment
 from test_generator import chat  # noqa: F401  (the fixture)
@@ -50,6 +52,11 @@ def _reference(template: str, messages, agp: bool):
 
     # (jinja2's stubs type the globals narrower than a dict of anything)
     env.globals["raise_exception"] = raise_exception  # ty: ignore[invalid-assignment]
+
+    def strftime_now(fmt: str) -> str:
+        return datetime.date(*DATE).strftime(fmt)
+
+    env.globals["strftime_now"] = strftime_now  # ty: ignore[invalid-assignment]
 
     def tojson(x, ensure_ascii=False, indent=None, separators=None, sort_keys=False):
         return json.dumps(x, ensure_ascii=ensure_ascii, indent=indent, separators=separators,

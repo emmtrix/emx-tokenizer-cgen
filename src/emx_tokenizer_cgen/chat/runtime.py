@@ -851,6 +851,90 @@ static bool {p}_eq_acc(const struct {p}_chat *st, const struct {p}_seg *s, size_
     return j == nb;
 }}
 """)
+    if "date" in used:
+        helpers.append(f"""
+/* strftime_now(f): the date *d* formatted as Python's strftime (glibc's:
+ * %Y unpadded) into buf (long enough: see the translation), f's
+ * conversions %Y %y %m %d %e %j %b %B %a %A %% only.  No date (NULL) or no
+ * valid one (year 1..9999): Jinja's error (the error flag). */
+static struct {p}_v {p}_date(struct {p}_out *o, const struct {p}_date *d, const char *f,
+                             char *buf)
+{{
+    static const char *const month[12] = {{"January", "February", "March", "April",
+        "May", "June", "July", "August", "September", "October", "November",
+        "December"}};
+    static const char *const day[7] = {{"Sunday", "Monday", "Tuesday", "Wednesday",
+        "Thursday", "Friday", "Saturday"}};
+    static const int before[12] = {{0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304,
+        334}};
+    static const int shift[12] = {{0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4}};
+    struct {p}_v v;
+    long y, m, dd, leap, w, val, width;
+    size_t n = 0, k, len;
+    const char *s;
+    char pad, digits[4];
+    int i;
+    v.p = buf;
+    v.n = 0;
+    v.k = 2;
+    if (!d || d->year < 1 || d->year > 9999 || d->month < 1 || d->month > 12
+        || d->day < 1) {{
+        o->err = true;
+        return v;
+    }}
+    y = d->year;
+    m = d->month;
+    dd = d->day;
+    leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    if (dd > (m == 2 ? 28 + leap : m == 4 || m == 6 || m == 9 || m == 11 ? 30 : 31)) {{
+        o->err = true;
+        return v;
+    }}
+    /* The weekday (0: Sunday), of the proleptic Gregorian calendar. */
+    w = y - (m < 3);
+    w = (w + w / 4 - w / 100 + w / 400 + shift[m - 1] + dd) % 7;
+    for (; *f; f++) {{
+        if (*f != '%') {{
+            buf[n++] = *f;
+            continue;
+        }}
+        f++;
+        s = 0;
+        len = (size_t)-1;
+        val = width = 0;
+        pad = '0';
+        switch (*f) {{
+        case 'Y': val = y; width = 1; break;
+        case 'y': val = y % 100; width = 2; break;
+        case 'm': val = m; width = 2; break;
+        case 'd': val = dd; width = 2; break;
+        case 'e': val = dd; width = 2; pad = ' '; break;
+        case 'j': val = before[m - 1] + dd + (m > 2 && leap); width = 3; break;
+        case 'b': s = month[m - 1]; len = 3; break;
+        case 'B': s = month[m - 1]; break;
+        case 'a': s = day[w]; len = 3; break;
+        case 'A': s = day[w]; break;
+        default: s = "%"; break;
+        }}
+        if (s) {{
+            for (k = 0; s[k] && k < len; k++)
+                buf[n++] = s[k];
+            continue;
+        }}
+        i = 0;
+        do {{
+            digits[i++] = (char)('0' + val % 10);
+            val /= 10;
+        }} while (val);
+        for (; width > i; width--)
+            buf[n++] = pad;
+        while (i)
+            buf[n++] = digits[--i];
+    }}
+    v.n = n;
+    return v;
+}}
+""")
     if "at" in used:
         helpers.append(f"""
 /* messages[k] of the messages from start on: its index, st->n when out of
@@ -917,6 +1001,11 @@ struct {p}_v {{
     const char *p;
     size_t n;
     int k;
+}};
+
+/* The date strftime_now formats (proleptic Gregorian; year 1..9999). */
+struct {p}_date {{
+    int year, month, day;
 }};
 
 struct {p}_chat_msg {{
@@ -992,14 +1081,15 @@ bool {p}_chat_add(struct {p}_chat *st, const char *role, size_t role_len,
     return true;
 }}
 
-/* Render the conversation as transformers' apply_chat_template does.
+/* Render the conversation as transformers' apply_chat_template does,
+ * date strftime_now's (NULL: none, its call the template's error).
  * Returns the length of the prompt written to out (not NUL-terminated),
  * (size_t)-1 when cap is too small, {P}_CHAT_ERROR where the template
  * raises an error (raise_exception, + of an undefined field, a field of a
  * message out of range) and where an int + / - step leaves
  * [-2147483647, 2147483647] (Python's ints are unbounded). */
 size_t {p}_chat_render(struct {p}_chat *st, bool add_generation_prompt,
-                       char *out, size_t cap)
+                       const struct {p}_date *date, char *out, size_t cap)
 {{
     struct {p}_out o;
 {body}

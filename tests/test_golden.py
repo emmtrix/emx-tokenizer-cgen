@@ -13,7 +13,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from golden_cases import CASES, CHATS, CONFIGS, TEXTS
+from golden_cases import CASES, CHATS, CONFIGS, DATE, TEXTS
 
 from emx_tokenizer_cgen import generate
 from emx_tokenizer_cgen.chat import select_template
@@ -107,8 +107,10 @@ def _chunk(out):
 
 _CHAT_DRIVER = r"""
 #include <stdio.h>
+#include <stdlib.h>
 
-/* argv[1]: add_generation_prompt; per message on stdin "<role length>
+/* argv[1]: add_generation_prompt, argv[2..4]: the date (year, month, day);
+ * per message on stdin "<role length>
  * <content length> <reasoning_content length>\n<role><content><reasoning>"
  * (-1: the field left out); prints the prompt's
  * length (-2: the template's error) and the prompt. */
@@ -117,6 +119,7 @@ int main(int argc, char **argv)
     static struct tok_chat_msg msgs[16];
     static char text[4096], out[4096], buf[4096];
     struct tok_chat st;
+    struct tok_date date;
     unsigned long rl;
     long cl, tl;
     size_t m;
@@ -128,7 +131,12 @@ int main(int argc, char **argv)
                              tl < 0 ? NULL : buf + rl + c, t))
             return 1;
     }
-    m = tok_chat_render(&st, argv[1][0] == '1', out, sizeof out);
+    if (argc < 5)
+        return 1;
+    date.year = atoi(argv[2]);
+    date.month = atoi(argv[3]);
+    date.day = atoi(argv[4]);
+    m = tok_chat_render(&st, argv[1][0] == '1', &date, out, sizeof out);
     if (m == (size_t)-1)
         return 1;
     printf("%ld\n", m == TOK_CHAT_ERROR ? -2L : (long)m);
@@ -158,7 +166,8 @@ def test_golden_chat(name, tmp_path):
                 lens.append(-1 if value is None else len(value.encode()))
                 body += b"" if value is None else value.encode()
             data += f"{len(role)} {lens[0]} {lens[1]}\n".encode() + role + body
-        out = subprocess.run([str(tmp_path / "g"), str(int(conv["add_generation_prompt"]))],
+        out = subprocess.run([str(tmp_path / "g"), str(int(conv["add_generation_prompt"])),
+                              *map(str, DATE)],
                              input=data, capture_output=True, check=True).stdout
         size, rest = out.split(b"\n", 1)
         if isinstance(want, dict):

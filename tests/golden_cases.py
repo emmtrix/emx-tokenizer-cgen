@@ -90,6 +90,9 @@ _STRIP = {"type": "Strip", "content": " ", "start": 1, "stop": 0}
 
 _MERGES = ["a b", "ab c"]
 
+# The date of strftime_now in the chats (a leap day: %j after February).
+DATE = (2024, 2, 29)
+
 # Every golden is run on these texts; tools/update_golden.py records the ids
 # of tokenizers and their decoded texts in tests/golden/<name>.oracle.json.
 TEXTS = ["ab c abc", "123 4567, x.y", "e\u0301 \u00e9 \u00b2", "<s>ab  <m> xyz</s>", "",
@@ -201,6 +204,7 @@ _CHAT_TEMPLATE = """\
 {%- if custom_tools is defined %}{% set tools = custom_tools %}{% endif %}
 {%- if date_string is not defined %}{% set date_string = '26 Jul' %}{% endif %}
 {{- date_string }}
+{%- if strftime_now is defined %} ({{ strftime_now('%A %d %B %Y, day %j') }}){% endif %}
 {%- set sep = ': ' %}
 {%- if messages[0]['role'] == 'system' %}
     {%- if messages[0]['content'] is string %}{% set system = messages[0]['content'] %}
