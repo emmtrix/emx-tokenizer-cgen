@@ -3,6 +3,8 @@ of :mod:`.analyze`.
 
 * An expression with one known scalar value that cannot fail becomes a
   constant (its operands are not evaluated: they cannot fail either).
+* An output of a constant becomes text (Jinja's str() of it: ``True``,
+  ``None``, ``3``).
 * ``a if c else b`` with *c* known becomes the branch taken (*c* is a
   condition: only its truth value used);
 * ``a and b`` / ``a or b`` whose left operand decides (and cannot fail)

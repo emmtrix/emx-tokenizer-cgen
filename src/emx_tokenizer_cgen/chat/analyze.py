@@ -16,7 +16,9 @@ An ``if`` narrows: in a branch the outcomes of the tests before it are
 known, and a test (``is string`` / ``defined`` / ``none``, under ``not``,
 ``and``, ``or``) of a variable or a path (the messages, a for's message,
 an item of one by a constant key) restricts its kinds there (the state
-holds a path's kinds; a for's message's end with the iteration).  An
+holds a path's kinds; a for's message's end with the iteration);
+``'content' in m`` makes the field defined, false (of a for's message,
+in range) undefined.  An
 expression that always fails (an item of undefined, an operand of it) is
 :data:`~.domain.FAILS`; a statement of one leaves no state, as ``raise``.
 
