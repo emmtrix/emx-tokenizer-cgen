@@ -1556,6 +1556,25 @@ def test_chat_namespace_counter(chat):
     assert render([]) == "True1"
 
 
+def test_chat_filter_string(chat):
+    # Jinja's string: a string itself (a + b, a growing one), none "None",
+    # undefined "", a bool "True" / "False"; of an int a constant only.
+    render = chat("{% set ns = namespace(s='a') %}{% for m in messages %}"
+                  "[{{ m.content | string }}|{{ (m.role == 'u') | string }}|"
+                  "{{ 'x' + m.content | string }}|{{ (m.role + '!') | string }}]"
+                  "{% set ns.s = ns.s + m.role %}{% endfor %}{{ none | string }}"
+                  "{{ u | string }}{{ 3 | string }}{{ ns.s | string }}")
+    assert render([("u", "a"), ("v", None)]) == "[a|True|xa|u!][|False|x|v!]None3auv"
+    assert render([]) == "None3a"
+    # Of a variable set to a + b or to a field (its first part maybe undefined).
+    render = chat("{% for m in messages %}{% set x = 'a' + m.role %}{% if m.role == 'b' %}"
+                  "{% set x = m.content %}{% endif %}{{ (x | string) + '!' }}"
+                  "{{ (x | string) == '' }}{% endfor %}")
+    assert render([("a", "x"), ("b", None), ("b", "y")]) == "aa!False!Truey!False"
+    with pytest.raises(UnsupportedError, match="filter string of int"):
+        chat("{{ (messages | length) | string }}")
+
+
 def test_chat_mapping(chat):
     # is mapping: a message (a dict) in range; not the messages, a string,
     # undefined, none, an int, loop, a namespace.  The operand evaluated.

@@ -1615,6 +1615,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         v4 = tok_field(st, &o, i0, 0);
         if ((i0 - s0 == 0)) {
             tok_put_json(&o, (const struct tok_v[]){v4}, 1);
+            tok_put_v(&o, ((tok_eq(v4, (struct tok_v){"user", 4, 2})) ? (struct tok_v){"True", 4, 2} : (struct tok_v){"False", 5, 2}));
         }
         tok_cat(v5, sizeof v5 / sizeof v5[0], (const struct tok_v[]){(struct tok_v){"<|im_start|>", 12, 2}, tok_s(&o, v4), (struct tok_v){"\012", 1, 2}, tok_s(&o, ((i0 - s0 == 0) ? (struct tok_v){"(first) ", 8, 2} : (struct tok_v){"", 0, 2}))}, 4);
         st->msgs[i0].r[0] = tok_s(&o, v4);

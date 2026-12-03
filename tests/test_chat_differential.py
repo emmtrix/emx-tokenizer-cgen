@@ -86,7 +86,7 @@ class _Gen:
         if [a for a, k in self.ns.items() if k == "str"]:
             options.append("ns")
         if d < 2:
-            options += ["add", "cond", "trim", "char", "strip", "split"]
+            options += ["add", "cond", "trim", "char", "strip", "split", "tostr"]
         kind = self.r.choice(options)
         if kind == "char":  # of a string its code point, an attribute (undefined)
             base = self.pick(*(["m.content", "m.role"] if self.loop else []),
@@ -104,6 +104,9 @@ class _Gen:
                              "m.content.split(' ')[-1]" if self.loop else "'xax'")
             sep = self.pick("'a'", "' '", "'\\n'", "'aa'")
             return f"{base}.split({sep})[{self.pick(0, -1, 1, -2, self.integer(d + 1))}]"
+        if kind == "tostr":  # Jinja's string filter (of a string, none, undefined, a bool)
+            x = self.pick(self.string(d + 1), self.string(d + 1), f"({self.boolean(d + 1, True)})")
+            return f"({x} | string)"
         if kind == "trim":
             return f"({self.string(d + 1)} | trim)"
         if kind == "lit":
