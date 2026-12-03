@@ -1,18 +1,18 @@
 [
- "26 Jul<s>\"user\"<urFalse>(dict)<|im_start|>user\n(first) Hi<|im_end|>\n[user ]<|im_start|>assistant \"??=\"\n",
- "26 Jul<|im_start|>system: Be brief.<|im_end|>\n\"user\"(dict)<|im_start|>user\n(first) x\ny<|im_end|>\n<atFalse>(dict)<|im_start|>assistant → é 🙂 ??/</s><|im_end|>\n[user assistant ]",
- "26 Jul<s>\"user\"(dict)<|im_start|>user\n(first) a<|im_end|>\n(dict)<|im_start|>assistant → b<|im_end|>\n<urFalse>(dict)<|im_start|>user\n<|im_end|>\n[user assistant user ](long) <|im_start|>assistant \"??=\"\n",
- "26 Jul<s>\"user\"<urFalse>(parts)(no content)(dict)<|im_start|>user\n(first) <|im_end|>\n[user ]<|im_start|>assistant \"??=\"\n",
+ "26 Jul<s>\"user\"<urFalse>(dict)<|im_start|>user\n(first) Hi<|im_end|>\n<|im_start|>assistant \"??=\"\n",
+ "26 Jul<|im_start|>system: Be brief.<|im_end|>\n\"user\"(dict)<|im_start|>user\n(first) x\ny<|im_end|>\n<atFalse>(dict)<|im_start|>assistant → é 🙂 ??/</s><|im_end|>\n[<user assistant >]",
+ "26 Jul<s>\"user\"(dict)<|im_start|>user\n(first) a<|im_end|>\n(dict)<|im_start|>assistant → b<|im_end|>\n<urFalse>(dict)<|im_start|>user\n<|im_end|>\n[<user assistant user >](long) <|im_start|>assistant \"??=\"\n",
+ "26 Jul<s>\"user\"<urFalse>(parts)(no content)(dict)<|im_start|>user\n(first) <|im_end|>\n<|im_start|>assistant \"??=\"\n",
  {
   "error": "TemplateError: no content"
  },
  {
   "error": "TemplateError: unknown role"
  },
- "26 Jul<s>\"user\"(dict)<|im_start|>user\n(first) a<|im_end|>\n<atFalse>(dict)<|im_start|>assistant → b</s><|im_end|>\n[user assistant ]",
+ "26 Jul<s>\"user\"(dict)<|im_start|>user\n(first) a<|im_end|>\n<atFalse>(dict)<|im_start|>assistant → b</s><|im_end|>\n[<user assistant >]",
  "26 Jul<|im_start|>system: s<|im_end|>\n<|im_start|>assistant \"??=\"\n",
  {
   "error": "UndefinedError: 'dict object' has no attribute 'content'"
  },
- "26 Jul<s>\"user\"(dict)<|im_start|>user\n(first) a<|im_end|>\n(turn)(again)<urFalse>(dict)<|im_start|>user\nb<|im_end|>\n[user user ]"
+ "26 Jul<s>\"user\"(dict)<|im_start|>user\n(first) a<|im_end|>\n(turn)(again)<urFalse>(dict)<|im_start|>user\nb<|im_end|>\n[<user user >]"
 ]

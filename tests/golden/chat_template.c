@@ -1315,6 +1315,60 @@ static void tok_cat(struct tok_v *dst, size_t n, const struct tok_v *src, size_t
         dst[i] = i < k ? src[i] : empty;
 }
 
+/* A segment of a growing string: parts a[0, n); or (a NULL) the columns
+ * c[0, n) of every message. */
+struct tok_seg {
+    const struct tok_v *a;
+    size_t n;
+    const int *c;
+};
+
+/* Compare part v to the string of parts b[0, nb) at the cursor (part j,
+ * byte y), the cursor moved past it: false at a difference.  Serial
+ * (rule 9): a cursor through both. */
+static bool tok_feed(const struct tok_v *b, size_t nb, size_t *j, size_t *y, struct tok_v v)
+{
+    size_t x;
+    for (x = 0; x < v.n; x++) {
+        while (*j < nb && *y == b[*j].n) {
+            ++*j;
+            *y = 0;
+        }
+        if (*j == nb || b[*j].p[*y] != v.p[x])
+            return false;
+        ++*y;
+    }
+    return true;
+}
+
+/* Python's == of a growing string (its segments s[0, ns), in order) and a
+ * string of parts b[0, nb) (not a string: false).  Serial (rule 9): its
+ * parts in order against one cursor. */
+static bool tok_eq_acc(const struct tok_chat *st, const struct tok_seg *s, size_t ns,
+                       const struct tok_v *b, size_t nb)
+{
+    size_t i, k, j = 0, y = 0, m;
+    if (b[0].k != 2)
+        return false;
+    for (i = 0; i < ns; i++) {
+        if (s[i].a != 0) {
+            for (k = 0; k < s[i].n; k++)
+                if (!tok_feed(b, nb, &j, &y, s[i].a[k]))
+                    return false;
+            continue;
+        }
+        for (m = 0; m < st->n; m++)
+            for (k = 0; k < s[i].n; k++)
+                if (!tok_feed(b, nb, &j, &y, st->msgs[m].r[s[i].c[k]]))
+                    return false;
+    }
+    while (j < nb && y == b[j].n) {
+        j++;
+        y = 0;
+    }
+    return j == nb;
+}
+
 /* messages[k] of the messages from start on: its index, st->n when out of
  * range (k < 0: from the end, as Python). */
 static size_t tok_at(const struct tok_chat *st, size_t start, long k)
@@ -1490,12 +1544,14 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             tok_put(&o, "<|im_end|>\012", 11);
         }
     }
-    if (v2) {
+    if ((v2 && !tok_eq_acc(st, (const struct tok_seg[]){{(const struct tok_v[]){(struct tok_v){"", 0, 2}}, 1, 0}, {0, 2, (const int[]){0, 1}}}, 2, (const struct tok_v[]){(struct tok_v){"user ", 5, 2}}, 1))) {
         tok_put(&o, "[", 1);
+        tok_put(&o, "<", 1);
         for (j = 0; j < st->n; j++) {
             tok_put_v(&o, st->msgs[j].r[0]);
             tok_put_v(&o, st->msgs[j].r[1]);
         }
+        tok_put(&o, ">", 1);
         tok_put(&o, "]", 1);
     }
     if ((add_generation_prompt && !tok_eq(tok_field(st, &o, tok_at(st, 0, -1L), 0), (struct tok_v){"assistant", 9, 2}))) {

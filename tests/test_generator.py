@@ -1546,6 +1546,27 @@ def test_chat_namespace_append(chat):
                 "{% set ns.s = ns.s + m.content %}{% endfor %}{{ ns.s }}")([("u", None)]) == -2
 
 
+def test_chat_namespace_append_read(chat):
+    # A growing string compared (==, != of a string, a + b; read in its loop
+    # before the append: the later messages' parts empty yet) and a part of
+    # a + b in an output.
+    render = chat("{% set ns = namespace(s='x') %}{% set ns.s = ns.s + 'y' %}"
+                  "{{ ns.s == 'xy' }}{% for m in messages %}{{ ns.s != 'xy' + m.role }}"
+                  "{% set ns.s = ns.s + m.role %}{% endfor %}"
+                  "{{ ns.s + '|' + ns.s }}{{ ('xy' + 'ab') == ns.s }}{{ ns.s == none }}")
+    assert render([("a", ""), ("b", "x")]) == "TrueTrueTruexyab|xyabTrueFalse"
+    assert render([]) == "Truexy|xyFalseFalse"
+    # As MiniMax: the system messages gathered, then tested for empty.
+    render = chat("{% set ns = namespace(s='') %}{% for m in messages %}"
+                  "{% if m.role == 'system' %}{% set ns.s = ns.s + m.content %}{% endif %}"
+                  "{% endfor %}{% if ns.s != '' %}{{ '<' + ns.s + '>' }}{% endif %}")
+    assert render([("system", "a"), ("u", "q"), ("system", "b")]) == "<ab>"
+    assert render([("system", ""), ("u", "q")]) == ""
+    # Without a loop that appends (no columns).
+    assert chat("{% set ns = namespace(s='a') %}{% set ns.s = ns.s + 'b' %}"
+                "{{ ns.s == 'ab' }}")([]) == "True"
+
+
 @pytest.mark.parametrize("template, reason", [
     ("{{ strftime_now }}", "variable strftime_now"),
     ("{% if range is defined %}{{ range }}{% endif %}", "variable range"),

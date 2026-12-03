@@ -240,7 +240,7 @@ _CHAT_TEMPLATE = """\
         {%- endif %}<|im_end|>
     {% endif %}
 {%- endfor %}
-{%- if ns.user %}[{{ ns.roles }}]{% endif %}
+{%- if ns.user and ns.roles != 'user ' %}[{{ '<' + ns.roles + '>' }}]{% endif %}
 {%- if add_generation_prompt and messages[-1].role != 'assistant' %}
     {%- if messages | length > 2 %}(long) {% endif %}<|im_start|>assistant "??="
 {% endif %}

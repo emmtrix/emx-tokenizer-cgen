@@ -24,8 +24,9 @@ def c_string(data: bytes) -> str:
     return '"' + "".join(out) + '"'
 
 
-def helpers(p: str, used: set[str]) -> list[str]:
-    """The static functions named in *used* (without the prefix *p*)."""
+def helpers(p: str, used: set[str], slots: int = 0) -> list[str]:
+    """The static functions named in *used* (without the prefix *p*;
+    *slots*: the columns r[] of a message)."""
     helpers = []
     if used & {"put", "put_v", "put_json"}:
         helpers.append(f"""
@@ -388,6 +389,65 @@ static bool {p}_eq_cat(const struct {p}_v *a, size_t na, const struct {p}_v *b, 
     }}
 }}
 """)
+    if "eq_acc" in used:
+        # Of a loop's segment: the columns c[0, n) of every message.
+        cols = f"""
+        for (m = 0; m < st->n; m++)
+            for (k = 0; k < s[i].n; k++)
+                if (!{p}_feed(b, nb, &j, &y, st->msgs[m].r[s[i].c[k]]))
+                    return false;""" if slots else """
+        (void)st;  /* (no loop appends) */"""
+        helpers.append(f"""
+/* A segment of a growing string: parts a[0, n); or (a NULL) the columns
+ * c[0, n) of every message. */
+struct {p}_seg {{
+    const struct {p}_v *a;
+    size_t n;
+    const int *c;
+}};
+
+/* Compare part v to the string of parts b[0, nb) at the cursor (part j,
+ * byte y), the cursor moved past it: false at a difference.  Serial
+ * (rule 9): a cursor through both. */
+static bool {p}_feed(const struct {p}_v *b, size_t nb, size_t *j, size_t *y, struct {p}_v v)
+{{
+    size_t x;
+    for (x = 0; x < v.n; x++) {{
+        while (*j < nb && *y == b[*j].n) {{
+            ++*j;
+            *y = 0;
+        }}
+        if (*j == nb || b[*j].p[*y] != v.p[x])
+            return false;
+        ++*y;
+    }}
+    return true;
+}}
+
+/* Python's == of a growing string (its segments s[0, ns), in order) and a
+ * string of parts b[0, nb) (not a string: false).  Serial (rule 9): its
+ * parts in order against one cursor. */
+static bool {p}_eq_acc(const struct {p}_chat *st, const struct {p}_seg *s, size_t ns,
+                       const struct {p}_v *b, size_t nb)
+{{
+    size_t i, k, j = 0, y = 0{", m" if slots else ""};
+    if (b[0].k != 2)
+        return false;
+    for (i = 0; i < ns; i++) {{
+        if (s[i].a != 0) {{
+            for (k = 0; k < s[i].n; k++)
+                if (!{p}_feed(b, nb, &j, &y, s[i].a[k]))
+                    return false;
+            continue;
+        }}{cols}
+    }}
+    while (j < nb && y == b[j].n) {{
+        j++;
+        y = 0;
+    }}
+    return j == nb;
+}}
+""")
     if "at" in used:
         helpers.append(f"""
 /* messages[k] of the messages from start on: its index, st->n when out of
@@ -451,7 +511,7 @@ struct {p}_out {{
     size_t cap, n;
     bool err;
 }};
-{"".join(helpers(p, used))}
+{"".join(helpers(p, used, slots))}
 /* An empty conversation in the caller's buffers. */
 void {p}_chat_init(struct {p}_chat *st, struct {p}_chat_msg *msgs, size_t max_msgs,
                    char *text, size_t cap)
