@@ -429,7 +429,7 @@ class _Compiler:
             if e.name in kinds:
                 # Of a "cat" every part is evaluated (one not a string: the
                 # error flag), its first part's kind the result.
-                c = f"(({self._array(t).rsplit(', ', 1)[0]})[0])" if t.kind == "cat" else t.c
+                c = f"(({self._literal_array(t)})[0])" if t.kind == "cat" else t.c
                 return _T("bool", f"({c}.k {kinds[e.name]})")
         elif t.kind == "acc" and e.name in ("defined", "undefined", "none", "string"):
             # A growing string: always a string.
@@ -535,11 +535,14 @@ class _Compiler:
             self.emit(f"{_SEG}{id(seg)}")
             self.markers[id(seg)] = seg
 
+    def _literal_array(self, t: _T) -> str:
+        """A C array (compound literal) of *t*'s parts (str: one)."""
+        parts = t.parts if t.kind == "cat" else [t]
+        return f"(const struct {self.p}_v[]){{{', '.join(x.c for x in parts)}}}"
+
     def _array(self, t: _T) -> str:
         """A C array of *t*'s parts and their count (str: one)."""
-        parts = t.parts if t.kind == "cat" else [t]
-        return (f"(const struct {self.p}_v[]){{{', '.join(x.c for x in parts)}}}, "
-                f"{len(parts)}")
+        return f"{self._literal_array(t)}, {len(t.parts) if t.kind == 'cat' else 1}"
 
     def _set_here(self, sym: ir.Sym) -> None:
         """*sym* is set at this point: surely set after it (in an if's

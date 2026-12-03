@@ -8,6 +8,7 @@ test does not pass by refusing all)."""
 from __future__ import annotations
 
 import random
+import shutil
 
 import jinja2
 import pytest
@@ -17,6 +18,8 @@ from test_generator import chat  # noqa: F401  (the fixture)
 
 from emx_tokenizer_cgen import UnsupportedError
 from emx_tokenizer_cgen.chat import TemplateUnsupported, _Generation, translate
+
+pytestmark = pytest.mark.skipif(shutil.which("gcc") is None, reason="needs gcc")
 
 # Conversations: (role, content); content None: the field left out.
 CONVERSATIONS = [
@@ -45,7 +48,7 @@ def _reference(template: str, messages, agp: bool):
     msgs = [{"role": r} | ({} if c is None else {"content": c}) for r, c in messages]
     try:
         return env.from_string(template).render(messages=msgs, add_generation_prompt=agp)
-    except Exception:  # noqa: BLE001  (any failure of Jinja: the render's error)
+    except (jinja2.TemplateError, TypeError):  # Jinja's failures: the render's error
         return -2
 
 
