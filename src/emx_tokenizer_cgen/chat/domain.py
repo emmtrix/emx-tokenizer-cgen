@@ -117,7 +117,8 @@ class V:
 TESTS = {"defined": lambda k: k != "undefined", "undefined": lambda k: k == "undefined",
          "none": lambda k: k == "none", "string": lambda k: k == "str",
          # (Jinja's undefined iterates as empty, a loop over itself)
-         "iterable": lambda k: k in ("str", "undefined", "msgs", "msg", "loop")}
+         "iterable": lambda k: k in ("str", "undefined", "msgs", "msg", "loop"),
+         "mapping": lambda k: k == "msg"}  # (a namespace, loop: not)
 
 
 def passing(name: str, outcome: bool) -> frozenset[str]:

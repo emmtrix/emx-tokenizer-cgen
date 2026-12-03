@@ -1379,6 +1379,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         if (!tok_has(st, i0, 1)) {
             tok_put(&o, "(no content)", 12);
         }
+        tok_put(&o, "(dict)", 6);
         if ((!(tok_field(st, &o, i0, 1).k != 0) && (tok_cmp((long)(i0 - s0), 0L) > 0))) {
             return TOK_CHAT_ERROR;
         } else if ((tok_eq(v3, (struct tok_v){"user", 4, 2}) || tok_eq(v3, (struct tok_v){"system", 6, 2}))) {

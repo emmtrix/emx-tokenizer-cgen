@@ -462,22 +462,23 @@ class _Compiler:
             return _T("bool", c if op == "in" else f"!{c}")
         raise TemplateUnsupported(f"comparison {op} of {a.kind} and {b.kind}")
 
-    def _never(self, t: _T) -> str:
-        """C condition, always false, evaluating *t* (it may fail)."""
+    def _never(self, t: _T, what: str) -> str:
+        """C condition, always false, evaluating *t* (it may fail); *what*:
+        the construct (for the refusal)."""
         if t.kind in ("int", "bool", "msgs", "msg"):  # a number: compared, never 2
             self.helpers.add("cmp")
             return f"({self.p}_cmp((long)({t.c}), 0L) == 2)"
         if t.kind in ("str", "cat"):  # (every part evaluated) no kind 3
             c = f"(({self._literal_array(t)})[0])" if t.kind == "cat" else t.c
             return f"({c}.k == 3)"
-        raise TemplateUnsupported(f"comparison in of {t.kind}")
+        raise TemplateUnsupported(f"{what} of {t.kind}")
 
     def _contains(self, a: _T, b: _T, left: ir.Expr) -> str:
         """C condition: Python's ``a in b`` (*left*: a's expression) of a
         message (a dict: a key of it, the fields the C API sets), of
         undefined (no items), of strings (a substring)."""
         def false() -> str:  # both evaluated (may fail)
-            return f"({self._never(a)} | {self._never(b)})"
+            return f"({self._never(a, 'comparison in')} | {self._never(b, 'comparison in')})"
 
         if b.kind == "str" and b.known == 0:
             return false()
@@ -521,6 +522,12 @@ class _Compiler:
         t = self.expr(e.operand)
         if e.name == "iterable":
             return self._iterable(t)
+        if e.name == "mapping":  # a message (a dict) in range; nothing else
+            if t.kind == "msg":
+                return _T("bool", f"({t.c} < st->n)")
+            if t.kind in ("acc", "loop", "ns"):
+                return _T("bool", "false")
+            return _T("bool", self._never(t, "test mapping"))
         if t.kind in ("str", "cat"):
             kinds = {"defined": "!= 0", "undefined": "== 0", "none": "== 1", "string": "== 2"}
             if e.name in kinds and t.kind == "str" and t.known is not None:
