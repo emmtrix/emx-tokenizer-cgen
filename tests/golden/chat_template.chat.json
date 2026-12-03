@@ -13,5 +13,8 @@
  },
  "<s><|im_start|>user\n(first) a<|im_end|>\n<|im_start|>assistant → b</s><|im_end|>\n[user assistant ]",
  "<|im_start|>system: s<|im_end|>\n<|im_start|>assistant \"??=\"\n",
+ {
+  "error": "UndefinedError: 'dict object' has no attribute 'content'"
+ },
  "<s><|im_start|>user\n(first) a<|im_end|>\n(again)<|im_start|>user\nb<|im_end|>\n[user user ]"
 ]

@@ -79,8 +79,20 @@ class V:
     def with_truth(self, truthy: bool | None) -> V:
         return replace(self, truthy=truthy)
 
+    def restrict(self, kinds: frozenset[str]) -> V:
+        """*self* where it is of *kinds* (a test's outcome known)."""
+        if self.kinds <= kinds:
+            return self
+        return replace(self, kinds=self.kinds & kinds)
+
+    def fails(self) -> bool:
+        """Evaluating it always fails (it has no value)."""
+        return not self.kinds and self.err
+
     def truth(self) -> bool | None:
         """Jinja's truth value, if the same for every value it may have."""
+        if not self.kinds:
+            return None
         if self.truthy is not None:
             return self.truthy
         seen = set()
@@ -95,12 +107,20 @@ class V:
 
     def test(self, name: str) -> bool | None:
         """The test ``is <name>``, if the same for every value it may have."""
-        tests = {"defined": lambda k: k != "undefined", "undefined": lambda k: k == "undefined",
-                 "none": lambda k: k == "none", "string": lambda k: k == "str"}
-        if name not in tests or "other" in self.kinds:
+        if name not in TESTS or "other" in self.kinds or not self.kinds:
             return None
-        seen = {tests[name](kind) for kind in self.kinds}
+        seen = {TESTS[name](kind) for kind in self.kinds}
         return seen.pop() if len(seen) == 1 else None
+
+
+# The tests the analysis knows, per kind (other: either outcome).
+TESTS = {"defined": lambda k: k != "undefined", "undefined": lambda k: k == "undefined",
+         "none": lambda k: k == "none", "string": lambda k: k == "str"}
+
+
+def passing(name: str, outcome: bool) -> frozenset[str]:
+    """The kinds of the values whose test *name* has *outcome*."""
+    return frozenset(k for k in KINDS if k == "other" or TESTS[name](k) == outcome)
 
 
 def _hull(a: V, b: V) -> tuple[float, float]:
@@ -137,3 +157,4 @@ def const(value: object) -> V:
 
 UNDEFINED = of("undefined")
 TOP = V(KINDS, ANY, True)  # anything; may fail
+FAILS = V(frozenset(), ANY, True)  # no value: evaluating it always fails

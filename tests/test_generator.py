@@ -1295,6 +1295,34 @@ def test_chat_dead_stores(chat):
             chat(template)
 
 
+def test_chat_narrowing(chat):
+    # A test of a field narrows its kinds in the branches: the else of
+    # "is string" has only undefined (the C API's fields), whose item
+    # fails (Jinja too); so in a for over the messages (of its message).
+    render = chat("{% if messages[0]['content'] is string %}{{ messages[0]['content'] }}"
+                  "{% else %}{{ messages[0]['content'][0]['text'] }}{% endif %}"
+                  "{% for m in messages %}{% if m.content is not defined %}"
+                  "{{ m.content.text }}{% endif %}{{ m.role }}{% endfor %}")
+    assert render([("u", "a")]) == "au"
+    assert render([("u", None)]) == -2
+    assert render([("u", "a"), ("v", None)]) == -2
+    assert render([]) == -2  # messages[0]: undefined, its content fails
+    # Narrowed by not, and (true), or (false); a variable too: its
+    # attribute where undefined fails.
+    render = chat("{% set c = messages[0].content %}"
+                  "{% if not (c is defined or add_generation_prompt) %}{{ c.text }}{% endif %}"
+                  "{% if c is not defined and add_generation_prompt %}{{ c[0] }}{% endif %}"
+                  "{% if messages[0].role is defined %}{{ messages[0].role }}{% endif %}")
+    assert render([("u", "a")], agp=False) == "u"
+    assert render([("u", None)], agp=False) == -2
+    assert render([("u", None)], agp=True) == -2
+    assert render([("u", "a")], agp=True) == "u"
+    assert chat("{% set c = messages[0].content %}"
+                "{% if not (c is defined and add_generation_prompt) %}x"
+                "{% elif c is string or c.text %}{{ c }}{% endif %}")(
+        [("u", "a")], agp=True) == "a"
+
+
 def test_chat_int_intervals(chat):
     # Int arithmetic is translated where the bounds of its values fit 32
     # bits: of the loop attributes, the message count, int attributes.

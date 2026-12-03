@@ -1263,7 +1263,11 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     (void)v3;
     (void)v4;
     if (tok_eq(tok_field(st, &o, tok_at(st, 0, 0L), 0), (struct tok_v){"system", 6, 2})) {
-        v0 = tok_field(st, &o, tok_at(st, 0, 0L), 1);
+        if ((tok_field(st, &o, tok_at(st, 0, 0L), 1).k == 2)) {
+            v0 = tok_field(st, &o, tok_at(st, 0, 0L), 1);
+        } else {
+            return TOK_CHAT_ERROR;
+        }
         v1 = tok_from(st, 0, 1L);
     } else {
         v1 = 0;

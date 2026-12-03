@@ -10,9 +10,16 @@ of :mod:`.analyze`.
   used: an ``if``'s test, and the ``and`` / ``or`` / ``not`` operands in
   it) ``a and b`` with *b* known true (``a or b``: false) becomes *a*.
 * An ``if`` branch whose test is known false is removed; known true, it
-  becomes the else and the branches after it are removed.
+  becomes the else and the branches after it are removed.  A test that
+  may fail stays (evaluated), its branch emptied if known false, the
+  branches after it removed if known true.
 * A ``for`` over undefined is removed (no items), over none it becomes a
   raise (not iterable).
+* A statement whose expression always fails (``undefined[0]``, an
+  operand of it) becomes a raise (one in a part of it, a conditional's
+  branch, the right operand of and / or, is left: the C translation
+  refuses it); an ``if`` branch whose test always fails
+  becomes a raise in place of it and the branches after it.
 * A dead store is removed: a ``set`` of a variable never read (or of an
   attribute of such a namespace) whose value cannot fail.
 
@@ -106,7 +113,14 @@ class Folding:
             out += self.stmt(s)
         return out
 
+    def _fails(self, e: ir.Expr) -> bool:
+        v = self.values.get(e)
+        return v is not None and v.fails()
+
     def stmt(self, s: ir.Stmt) -> list[ir.Stmt]:
+        if isinstance(s, (ir.Out, ir.Set, ir.SetAttr)) and self._fails(s.expr) \
+                or isinstance(s, ir.For) and self._fails(s.iter):
+            return [ir.Raise()]
         if isinstance(s, ir.Out):
             e = self.expr(s.expr)
             if isinstance(e, ir.Const) and isinstance(e.value, str):
@@ -143,7 +157,17 @@ class Folding:
         branches = []
         orelse = s.orelse
         for test, body in s.branches:
-            t = self._decided(test)
+            if self._fails(test):  # the rest is not reached
+                orelse = [ir.Raise()]
+                break
+            v = self.values.get(test)
+            t = None if v is None else v.truth()
+            if t is not None and v.err:  # decided where it does not fail
+                branches.append((self.cond(test), self.block(body) if t else []))
+                if t:  # the rest is not taken
+                    orelse = []
+                    break
+                continue
             if t is False:  # never taken
                 continue
             if t is True:  # always taken: the else of the branches before it

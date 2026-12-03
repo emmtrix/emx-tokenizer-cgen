@@ -163,7 +163,7 @@ class _Gen:
         if not self.loop and self.depth == 0:
             options += ["set"]
         if self.depth < 2:
-            options += ["raise"]
+            options += ["raise", "narrow"]
         kind = self.r.choice(options)
         if kind == "text":
             return self.pick("A", " ", "\n", "<|x|>")
@@ -188,6 +188,19 @@ class _Gen:
             else:
                 value = self.integer() if kind == "int" else self.boolean(plain=True)
             return f"{{% set ns.{attr} = {value} %}}"
+        if kind == "narrow":  # a field's kind tested, used where it is undefined
+            field = f"m.{self.pick('role', 'content')}" if self.loop and self.r.random() < 0.5 \
+                else f"messages[{self.pick(0, 1, -1)}].{self.pick('role', 'content')}"
+            test = self.pick("string", "defined", "not string", "not defined")
+            use = f"{{{{ {field}{self.pick('[0]', '.text', '[0].text')} }}}}"
+            self.depth += 1
+            try:
+                string, other = f"{{{{ {field} }}}}{self.block(1)}", f"{self.block(1)}{use}"
+            finally:
+                self.depth -= 1
+            if test.startswith("not"):
+                string, other = other, string
+            return f"{{% if {field} is {test} %}}{string}{{% else %}}{other}{{% endif %}}"
         if kind == "ctl":
             return f"{{% if {self.boolean()} %}}{{% {self.pick('break', 'continue')} %}}" \
                    "{% endif %}"
