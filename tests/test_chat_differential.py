@@ -247,6 +247,9 @@ class _Gen:
                 value = f"ns.{attr} + {self.string(1)}"
             else:
                 value = self.integer() if kind == "int" else self.boolean(plain=True)
+                if kind == "int" and self.r.random() < 0.5:  # a counter (an induction variable)
+                    c = self.pick(1, 2, 3)
+                    value = self.pick(f"ns.n + {c}", f"{c} + ns.n", f"ns.n - {c}")
             return f"{{% set ns.{attr} = {value} %}}"
         if kind == "narrow":  # a field's kind tested, used where it is undefined
             field = f"m.{self.pick('role', 'content')}" if self.loop and self.r.random() < 0.5 \
