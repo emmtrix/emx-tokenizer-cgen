@@ -1347,6 +1347,9 @@ def test_chat_trim(chat):
         for content in [s, s + "a" + s, "a" + s + s, s * 3 + "b"]:
             assert render([("u", content)]) == content.strip() + "|u|NoneFalse", repr(content)
     assert render([("u", None)]) == "|u|NoneFalse"
+    render = chat("{{ (none if add_generation_prompt else messages[0].content) | trim }}")
+    assert render([("u", " a ")], agp=True) == "None"  # (at run time)
+    assert render([("u", " a ")]) == "a"
 
 
 def test_chat_int_intervals(chat):
