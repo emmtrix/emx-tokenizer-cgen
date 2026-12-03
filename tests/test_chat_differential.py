@@ -77,7 +77,7 @@ class _Gen:
         if [a for a, k in self.ns.items() if k == "str"]:
             options.append("ns")
         if d < 2:
-            options += ["add"]  # (a conditional expression: not translated yet)
+            options += ["add", "cond"]
         kind = self.r.choice(options)
         if kind == "lit":
             return repr(self.pick("", "a", "<s>", " x ", "user"))
@@ -91,6 +91,9 @@ class _Gen:
             return self.pick(*[v for v, k in self.vars.items() if k == "str"])
         if kind == "ns":
             return "ns." + self.pick(*[a for a, k in self.ns.items() if k == "str"])
+        if kind == "cond":
+            other = "" if self.r.random() < 0.2 else f" else {self.string(d + 1)}"
+            return f"({self.string(d + 1)} if {self.boolean(d + 1)}{other})"
         return f"({self.string(d + 1)} + {self.string(d + 1)})"
 
     def integer(self, d: int = 0) -> str:
@@ -100,7 +103,7 @@ class _Gen:
         if [a for a, k in self.ns.items() if k == "int"]:
             options.append("ns")
         if d < 2:
-            options += ["add", "sub"]
+            options += ["add", "sub", "cond"]
         kind = self.r.choice(options)
         if kind == "lit":
             return str(self.pick(0, 1, 2, 3))
@@ -110,6 +113,8 @@ class _Gen:
             return "loop." + self.pick("index0", "index", "length", "revindex0", "revindex")
         if kind == "ns":
             return "ns." + self.pick(*[a for a, k in self.ns.items() if k == "int"])
+        if kind == "cond":
+            return f"({self.integer(d + 1)} if {self.boolean(d + 1)} else {self.integer(d + 1)})"
         op = "+" if kind == "add" else "-"
         return f"({self.integer(d + 1)} {op} {self.integer(d + 1)})"
 

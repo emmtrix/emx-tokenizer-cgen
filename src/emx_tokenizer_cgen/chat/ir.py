@@ -148,6 +148,15 @@ class Or(Expr):
 
 
 @dataclass(eq=False)
+class CondExpr(Expr):
+    """``then if test else else_`` (no else: undefined)."""
+
+    test: Expr
+    then: Expr
+    else_: Expr
+
+
+@dataclass(eq=False)
 class Test(Expr):
     name: str
     operand: Expr

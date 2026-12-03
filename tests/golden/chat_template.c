@@ -1246,7 +1246,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     size_t v1 = 0;
     bool v2 = false;
     struct tok_v v3 = {0, 0, 0};
-    struct tok_v v4[3] = {{0, 0, 0}};
+    struct tok_v v4[4] = {{0, 0, 0}};
     for (j = 0; j < st->n; j++) {
         st->msgs[j].r[0] = (struct tok_v){0, 0, 0};
         st->msgs[j].r[1] = (struct tok_v){0, 0, 0};
@@ -1283,7 +1283,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             tok_put(&o, "<s>", 3);
         }
         v3 = tok_field(st, &o, i0, 0);
-        tok_cat(v4, sizeof v4 / sizeof v4[0], (const struct tok_v[]){(struct tok_v){"<|im_start|>", 12, 2}, tok_s(&o, v3), (struct tok_v){"\012", 1, 2}}, 3);
+        tok_cat(v4, sizeof v4 / sizeof v4[0], (const struct tok_v[]){(struct tok_v){"<|im_start|>", 12, 2}, tok_s(&o, v3), (struct tok_v){"\012", 1, 2}, tok_s(&o, ((i0 == s0) ? (struct tok_v){"(first) ", 8, 2} : (struct tok_v){"", 0, 2}))}, 4);
         st->msgs[i0].r[0] = tok_s(&o, v3);
         st->msgs[i0].r[1] = (struct tok_v){" ", 1, 2};
         if (tok_eq(v3, (struct tok_v){"user", 4, 2})) {
@@ -1300,6 +1300,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             tok_put_v(&o, v4[0]);
             tok_put_v(&o, v4[1]);
             tok_put_v(&o, v4[2]);
+            tok_put_v(&o, v4[3]);
             tok_put_v(&o, tok_field(st, &o, i0, 1));
             tok_put(&o, "<|im_end|>\012", 11);
         } else if (!tok_eq(v3, (struct tok_v){"assistant", 9, 2})) {

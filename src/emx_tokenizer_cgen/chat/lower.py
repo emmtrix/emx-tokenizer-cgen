@@ -237,6 +237,10 @@ class Lowering:
     def _expr_Or(self, node: nodes.Or) -> ir.Expr:
         return ir.Or(self.expr(node.left), self.expr(node.right))
 
+    def _expr_CondExpr(self, node: nodes.CondExpr) -> ir.Expr:
+        else_ = ir.Undefined() if node.expr2 is None else self.expr(node.expr2)
+        return ir.CondExpr(self.expr(node.test), self.expr(node.expr1), else_)
+
     def _expr_Compare(self, node: nodes.Compare) -> ir.Expr:
         return ir.Compare(self.expr(node.expr), [(op.op, self.expr(op.expr)) for op in node.ops])
 

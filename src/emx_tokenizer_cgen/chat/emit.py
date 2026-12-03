@@ -393,6 +393,24 @@ class _Compiler:
     def _expr_Or(self, e: ir.Or) -> _T:
         return _T("cond", f"({self.truth(e.left)} || {self.truth(e.right)})")
 
+    def _expr_CondExpr(self, e: ir.CondExpr) -> _T:
+        """``a if c else b``: C's ``c ? a : b`` (only the branch taken is
+        evaluated, as in Jinja), of two strings, ints or bools."""
+        c = self.truth(e.test)
+        a, b = self.expr(e.then), self.expr(e.else_)
+        if {a.kind, b.kind} <= {"str", "cat"} and "cat" in (a.kind, b.kind):
+            # Part by part (the shorter one padded with empty strings; the
+            # test evaluated per part: no side effect but the error flag).
+            pa, pb = (t.parts if t.kind == "cat" else [t] for t in (a, b))
+            empty = _T("str", f"(struct {self.p}_v){{\"\", 0, 2}}")
+            n = max(len(pa), len(pb))
+            pa, pb = pa + [empty] * (n - len(pa)), pb + [empty] * (n - len(pb))
+            return _T("cat", "", parts=[_T("str", f"({c} ? {x.c} : {y.c})")
+                                        for x, y in zip(pa, pb)])
+        if a.kind != b.kind or a.kind not in ("str", "int", "bool"):
+            raise TemplateUnsupported(f"conditional of {a.kind} and {b.kind}")
+        return _T(a.kind, f"({c} ? {a.c} : {b.c})")
+
     def _expr_Compare(self, e: ir.Compare) -> _T:
         if len(e.ops) != 1:
             raise TemplateUnsupported("chained comparison")
