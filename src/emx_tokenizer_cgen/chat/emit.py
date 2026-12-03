@@ -885,6 +885,8 @@ class _Compiler:
             if len(self.frames) > 1 or self.frames[0].branches:
                 raise TemplateUnsupported(f"namespace attribute {attr} not in its "
                                           "namespace(), set in a for or if")
+            if self._appends(name, attr, s.expr):
+                raise TemplateUnsupported(f"namespace attribute {attr} read before it is set")
             self._new_attr(name, attr, self.expr(s.expr))
             return
         var = attrs[attr]
@@ -917,8 +919,6 @@ class _Compiler:
         if self.depth == 1 and any(c["rev"] for c in self.counters.values()):
             # Its columns are read in message order, not the loop's.
             raise TemplateUnsupported(f"growing namespace attribute {attr} in a reversed for")
-        if attr not in self.ns[name]:
-            raise TemplateUnsupported(f"namespace attribute {attr} not in its namespace()")
         parts = self._string_parts([self.expr(op) for op in _operands(value)[1:]])
         segs = self.segments.setdefault(key, [])
         if self.depth == 0:

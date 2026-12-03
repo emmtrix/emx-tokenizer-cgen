@@ -1502,6 +1502,9 @@ def test_chat_namespace_attr_set_later(chat):
     assert render([("a", "x"), ("b", "y")]) == "FalseFalseFalse|TrueTrueab"
     assert render([]) == "False|FalseFalse"
     assert render([("a", "x")]) == "FalseFalse|FalseFalsea"
+    # Grown before it is set: Jinja's error (not translated).
+    with pytest.raises(UnsupportedError, match="namespace attribute s read before it is set"):
+        chat("{% set ns = namespace() %}{% set ns.s = ns.s + 'b' %}{{ ns.s }}")
     # Set in an if or a for: not on every path (not translated).
     with pytest.raises(UnsupportedError, match="not in its namespace\\(\\), set in a for or if"):
         chat("{% set ns = namespace() %}{% if messages %}{% set ns.a = 1 %}{% endif %}"
