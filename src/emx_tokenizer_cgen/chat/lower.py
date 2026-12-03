@@ -10,6 +10,12 @@ tokens of the config, ``tools`` and ``documents``: none, the C API has
 neither), else undefined if the template sets it somewhere (a read before
 its set, outside the body that sets it), else unknown.
 
+A macro (defined at the top level) is expanded inline at each call after
+its definition: a :class:`~.ir.MacroCall`, its body lowered per call in a
+scope of its own (its parameters and the names it sets; else the
+globals).  It reads no template variable (its value would be the one at
+the call), calls no macro being expanded (recursion) and no ``caller``.
+
 The lowering never refuses a template: a construct it does not know
 becomes an :class:`~.ir.Unsupported` node, refused only where it is
 translated.
@@ -48,7 +54,7 @@ def _sets(body: list[nodes.Node]) -> list[str]:
     stack = list(reversed(body))
     while stack:
         node = stack.pop()
-        if isinstance(node, nodes.For):
+        if isinstance(node, (nodes.For, nodes.Macro)):
             continue
         if isinstance(node, nodes.Assign) and isinstance(node.target, nodes.Name):
             if node.target.name not in names:
@@ -92,11 +98,16 @@ class Lowering:
             if isinstance(value, str):
                 self.globals[var] = ir.Const(value)
         self.scopes: list[_Scope] = []
+        self.macros: dict[str, nodes.Macro | str] = {}  # defined so far (a str: refused, why)
+        self.expanding: list[str] = []  # the macros being expanded (innermost last)
+        self.template_names: set[str] = set()  # the names the template sets
+        self.ifs = 0  # in an if
 
     def lower(self, template: nodes.Template) -> list[ir.Stmt]:
         self.scopes = []
         top = _Scope({})
         top.syms = {name: self._local(name, top) for name in _sets(template.body)}
+        self.template_names = set(top.syms)
         self.scopes = [top]
         return self.block(template.body)
 
@@ -112,6 +123,10 @@ class Lowering:
             e = scope.own(name)
             if e is not None:
                 return e
+        if self.expanding and name in self.template_names:
+            return ir.Unsupported(f"macro {self.expanding[-1]} reading variable {name}")
+        if self.expanding and name in ("caller", "varargs", "kwargs"):
+            return ir.Unsupported(f"macro {self.expanding[-1]} reading {name}")
         if name in self.globals:  # a node per use
             return copy.copy(self.globals[name])
         if name in ENV_GLOBALS:
@@ -152,7 +167,8 @@ class Lowering:
                 out.append(ir.Text(child.data.encode("utf-8")))
             elif isinstance(child, nodes.Const) and isinstance(child.value, str):
                 out.append(ir.Text(child.value.encode("utf-8")))
-            elif isinstance(child, nodes.Call) and isinstance(child.node, nodes.Name):
+            elif isinstance(child, nodes.Call) and isinstance(child.node, nodes.Name) \
+                    and child.node.name not in self.macros:
                 # The function first: raise_exception, or what is unknown.
                 callee = self.name(child.node.name)
                 if isinstance(callee, ir.RaiseException):
@@ -175,9 +191,26 @@ class Lowering:
         return [ir.Set(sym, self.expr(node.node))]
 
     def _stmt_If(self, node: nodes.If) -> list[ir.Stmt]:
+        self.ifs += 1
         branches = [(self.expr(node.test), self.block(node.body))]
         branches += [(self.expr(e.test), self.block(e.body)) for e in node.elif_]
-        return [ir.If(branches, self.block(node.else_))]
+        orelse = self.block(node.else_)
+        self.ifs -= 1
+        return [ir.If(branches, orelse)]
+
+    def _stmt_Macro(self, node: nodes.Macro) -> list[ir.Stmt]:
+        """A definition: no output; its calls after it are expanded (one in
+        a for, an if or a macro, of a name also set or global: refused)."""
+        name = node.name
+        if len(self.scopes) > 1 or self.ifs or self.expanding:
+            self.macros[name] = f"macro {name} not defined at the top level"
+        elif name in self.macros:
+            self.macros[name] = f"macro {name} defined twice"
+        elif name in self.template_names or name in self.globals or name in ENV_GLOBALS:
+            self.macros[name] = f"macro {name} of a name also set or global"
+        else:
+            self.macros[name] = node
+        return []
 
     def _stmt_For(self, node: nodes.For) -> list[ir.Stmt]:
         loop = ir.For(iter=self.expr(node.iter), else_=bool(node.else_),
@@ -265,6 +298,9 @@ class Lowering:
         return ir.Filter(node.name, self.expr(node.node), *args)
 
     def _expr_Call(self, node: nodes.Call) -> ir.Expr:
+        if isinstance(node.node, nodes.Name) and node.node.name in self.macros \
+                and all(scope.own(node.node.name) is None for scope in self.scopes):
+            return self._macro_call(node.node.name, node)
         if isinstance(node.node, nodes.Name) and node.node.name == "namespace":
             bad = bool(node.args) or node.dyn_args is not None or node.dyn_kwargs is not None
             return ir.Namespace([(k.key, self.expr(k.value)) for k in node.kwargs], bad)
@@ -273,3 +309,35 @@ class Lowering:
             if args is not None:
                 return ir.Method(node.node.attr, self.expr(node.node.node), *args)
         return ir.Unsupported("expression Call")
+
+    def _macro_call(self, name: str, node: nodes.Call) -> ir.Expr:
+        """A call of macro *name*: expanded (see the module)."""
+        macro = self.macros[name]
+        if isinstance(macro, str):
+            return ir.Unsupported(macro)
+        if name in self.expanding:
+            return ir.Unsupported(f"recursive macro {name}")
+        names = [a.name for a in macro.args]
+        if node.dyn_args is not None or node.dyn_kwargs is not None or len(node.args) > len(names) \
+                or any(k.key not in names[len(node.args):] for k in node.kwargs):
+            return ir.Unsupported(f"macro {name} called with other arguments than its parameters")
+        given = dict(zip(names, (self.expr(a) for a in node.args)))
+        given.update((k.key, self.expr(k.value)) for k in node.kwargs)
+        scope = _Scope({})
+        saved, self.scopes = self.scopes, [scope]
+        self.expanding.append(name)
+        defaults = dict(zip(names[len(names) - len(macro.defaults):], macro.defaults))
+        params = []
+        for n in names:  # a default: evaluated in the macro (the parameters before it)
+            arg = given[n] if n in given else self.expr(defaults[n]) if n in defaults \
+                else ir.Undefined()
+            params.append(ir.Sym(n, initial=arg))
+            scope.syms[n] = params[-1]
+        for n in _sets(macro.body):
+            if n not in scope.syms:
+                scope.syms[n] = self._local(n, scope)
+        args = [p.initial for p in params if not isinstance(p.initial, ir.Undefined)]
+        body = self.block(macro.body)
+        self.expanding.pop()
+        self.scopes = saved
+        return ir.MacroCall(name, params, args, body)

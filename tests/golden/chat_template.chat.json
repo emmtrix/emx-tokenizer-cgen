@@ -1,18 +1,18 @@
 [
- "26 Jul(user last)<s>\"user\"True<urFalse>(dict)(se)<u|er><|im_start|>user\n(first) Hi<|im_end|>\n[user ]<|im_start|>assistant \"??=\"\n",
- "26 Jul<|im_start|>system: Be brief.<|im_end|>\n(assistant last)\"user\"True(dict)(se)<|im_start|>user\n(first) x\ny<|im_end|>\n(even)<atFalse>(dict)<a|tant><|im_start|>assistant → é 🙂 ??/</s><|im_end|>\n[<user assistant >]",
- "26 Jul(user last)<s>\"user\"True(dict)(se)<|im_start|>user\n(first) a<|im_end|>\n(even)(dict)<|im_start|>assistant → b<|im_end|>\n<urFalse>(dict)(se)<u|er><|im_start|>user\n<|im_end|>\n[<user assistant user >](long) <|im_start|>assistant \"??=\"\n",
- "26 Jul(user last)<s>\"user\"True<urFalse>(parts)(no content)(dict)(se)<u|er><|im_start|>user\n(first) <|im_end|>\n[user ]<|im_start|>assistant \"??=\"\n",
+ "26 Jul(user last)<s>\"user\"True<urFalse>(dict)(se)<u|er>>Hi<|im_start|>user\n(first) Hi<|im_end|>\n[user ]<|im_start|>assistant \"??=\"\n",
+ "26 Jul<|im_start|>system: Be brief.<|im_end|>\n(assistant last)\"user\"True(dict)(se)<|im_start|>user\n(first) x\ny<|im_end|>\n(even)<atFalse>(dict)<a|tant>>é 🙂 ??/<|im_start|>assistant → é 🙂 ??/</s><|im_end|>\n[<user assistant >]",
+ "26 Jul(user last)<s>\"user\"True(dict)(se)<|im_start|>user\n(first) a<|im_end|>\n(even)(dict)<|im_start|>assistant → b<|im_end|>\n<urFalse>(dict)(se)<u|er>><|im_start|>user\n<|im_end|>\n[<user assistant user >](long) <|im_start|>assistant \"??=\"\n",
+ "26 Jul(user last)<s>\"user\"True<urFalse>(parts)(no content)(dict)(se)<u|er>(no text)<|im_start|>user\n(first) <|im_end|>\n[user ]<|im_start|>assistant \"??=\"\n",
  {
   "error": "TemplateError: no content"
  },
  {
   "error": "TemplateError: unknown role"
  },
- "26 Jul(assistant last)<s>\"user\"True(dict)(se)<|im_start|>user\n(first) a<|im_end|>\n(even)<atFalse>(dict)<a|tant><|im_start|>assistant → b</s><|im_end|>\n[<user assistant >]",
+ "26 Jul(assistant last)<s>\"user\"True(dict)(se)<|im_start|>user\n(first) a<|im_end|>\n(even)<atFalse>(dict)<a|tant>>b<|im_start|>assistant → b</s><|im_end|>\n[<user assistant >]",
  "26 Jul<|im_start|>system: s<|im_end|>\n(system last)<|im_start|>assistant \"??=\"\n",
  {
   "error": "UndefinedError: 'dict object' has no attribute 'content'"
  },
- "26 Jul(user last)<s>\"user\"True(dict)(se)<|im_start|>user\n(first) a<|im_end|>\n(turn)(even)(again)<urFalse>(dict)(se)<u|er><|im_start|>user\nb<|im_end|>\n[<user user >]"
+ "26 Jul(user last)<s>\"user\"True(dict)(se)<|im_start|>user\n(first) a<|im_end|>\n(turn)(even)(again)<urFalse>(dict)(se)<u|er>>b<|im_start|>user\nb<|im_end|>\n[<user user >]"
 ]

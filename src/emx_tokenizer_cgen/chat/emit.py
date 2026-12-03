@@ -309,6 +309,75 @@ class _Compiler:
             parts += [first, *rest]
         return parts
 
+    def _str_of(self, t: _T, what: str) -> _T:
+        """Jinja's ``str`` of *t*: a string itself, none "None", undefined
+        "", a bool "True" / "False" (an int: no decimal output yet)."""
+        if t.kind == "acc" or t.data is not None:  # (an acc starts with a string)
+            return t
+        if t.kind == "cat":  # a string where its first part is (that may be not)
+            first, *rest = t.parts
+            if first.data is None:
+                self.helpers.add("string")
+                first = _T("str", f"{self.p}_string({first.c})")
+            return _T("cat", "", parts=[first, *rest])
+        if t.kind == "bool":
+            yes, no = self._literal("True"), self._literal("False")
+            return _T("str", f"(({t.c}) ? {yes.c} : {no.c})")
+        if t.kind != "str":
+            raise TemplateUnsupported(f"{what} of {t.kind}")
+        if t.known is not None:
+            return self._literal("None" if t.known == 1 else "")
+        self.helpers.add("string")
+        return _T("str", f"{self.p}_string({t.c})")
+
+    def _expr_MacroCall(self, e: ir.MacroCall) -> _T:
+        """The output of a macro's body (folded in the context of the
+        call) as an expression: a concatenation of its texts and outputs,
+        an ``if`` a conditional of its branches' (else refused).  An
+        argument that may fail is evaluated with the first part (Jinja
+        evaluates the arguments at the call; the error flag their only
+        effect)."""
+        parts = self._body_parts(e.name, e.body) or [self._literal("")]
+        for a in e.args:
+            if self.values.get(a, TOP).err:
+                t = self.expr(a)
+                if t.kind == "cat":
+                    t = _T("str", ", ".join(f"(void)({x.c})" for x in self._string_parts([t])))
+                elif t.kind not in ("str", "int", "bool"):
+                    raise TemplateUnsupported(f"macro {e.name} of an argument maybe failing")
+                parts[0] = _T("str", f"((void)({t.c}), {parts[0].c})")
+        return parts[0] if len(parts) == 1 else _T("cat", "", parts=parts)
+
+    def _body_parts(self, name: str, stmts: list[ir.Stmt]) -> list[_T]:
+        """The parts (kind str) of the output of *stmts* of macro *name*."""
+        parts: list[_T] = []
+        for s in stmts:
+            if isinstance(s, ir.Text):
+                if s.data:
+                    parts.append(self._literal(s.data.decode("utf-8")))
+            elif isinstance(s, ir.Out):
+                t = self._str_of(self.expr(s.expr), f"macro {name} output")
+                if t.kind == "acc":
+                    raise TemplateUnsupported(f"macro {name} output of a growing namespace string")
+                parts += t.parts if t.kind == "cat" else [t]
+            elif isinstance(s, ir.If):  # part by part (as a if c else b)
+                (test, body), rest = s.branches[0], s.branches[1:]
+                c = self.truth(test)
+                pa = self._body_parts(name, body)
+                pb = self._body_parts(name, [ir.If(rest, s.orelse)] if rest else s.orelse)
+                empty = _T("str", f"(struct {self.p}_v){{\"\", 0, 2}}")
+                n = max(len(pa), len(pb))
+                if not n and self.values.get(test, TOP).err:  # no output: its test's effect
+                    parts.append(_T("str", f"((void)({c}), {empty.c})"))
+                pa, pb = pa + [empty] * (n - len(pa)), pb + [empty] * (n - len(pb))
+                parts += [_T("str", f"({c} ? {x.c} : {y.c})") for x, y in zip(pa, pb)]
+            elif isinstance(s, ir.UnsupportedStmt):
+                raise TemplateUnsupported(s.reason)
+            else:
+                kind = type(s).__name__.lower()
+                raise TemplateUnsupported(f"macro {name} with a {kind} left after folding")
+        return parts
+
     def _expr_Getattr(self, e: ir.Getattr) -> _T:
         return self._item(self.expr(e.obj), e.attr, None)
 
@@ -436,26 +505,7 @@ class _Compiler:
                 return _T("str", f"{self.p}_s(&o, {t.c})")
             raise TemplateUnsupported(f"filter tojson of {t.kind}")
         if e.name == "string" and not e.args and not e.kwargs:
-            # Jinja's string: a string itself, none "None", undefined "", a
-            # bool "True" / "False" (an int: no decimal output yet).
-            t = self.expr(e.operand)
-            if t.kind == "acc":  # (it starts with a string)
-                return t
-            if t.kind == "cat":  # a string where its first part is (that may be not)
-                first, *rest = t.parts
-                if first.data is None:
-                    self.helpers.add("string")
-                    first = _T("str", f"{self.p}_string({first.c})")
-                return _T("cat", "", parts=[first, *rest])
-            if t.kind == "bool":
-                yes, no = self._literal("True"), self._literal("False")
-                return _T("str", f"(({t.c}) ? {yes.c} : {no.c})")
-            if t.kind != "str":
-                raise TemplateUnsupported(f"filter string of {t.kind}")
-            if t.known is not None:
-                return self._literal("None" if t.known == 1 else "")
-            self.helpers.add("string")
-            return _T("str", f"{self.p}_string({t.c})")
+            return self._str_of(self.expr(e.operand), "filter string")
         if e.name == "trim" and not e.args and not e.kwargs:
             t = self.expr(e.operand)
             if t.kind != "str":
