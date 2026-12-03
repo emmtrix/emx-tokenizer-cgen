@@ -198,7 +198,8 @@ class Analysis:
         err = a.err or b.err
         known = a.value is not ANY and b.value is not ANY
         if e.op in ("add", "sub") and a.kinds == b.kinds == {"int"}:
-            # Python's ints: the C translation refuses what may not fit.
+            # Python's ints (unbounded); the C translation checks at run time
+            # what may not fit 32 bits (beyond: the error flag, see emit).
             if e.op == "add":
                 return interval(a.lo + b.lo, a.hi + b.hi, err)
             return interval(a.lo - b.hi, a.hi - b.lo, err)

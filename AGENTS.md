@@ -143,7 +143,10 @@ management.  Every generator change keeps to these rules:
    field left out, as transformers drops `None` fields), and renders it,
    `size_t <prefix>_chat_render(st, add_generation_prompt, out, cap)`: the
    prompt of transformers' `apply_chat_template`, `(size_t)-1` when *cap*
-   is too small, `<PREFIX>_CHAT_ERROR` where the template raises an error.
+   is too small, `<PREFIX>_CHAT_ERROR` where the template raises an error
+   (and where a step of an int `+` / `-` leaves [-2^31 + 1, 2^31 - 1]:
+   Python's ints are unbounded, checked at run time where the analysis
+   cannot bound them).
    A string the template grows in its for over the messages (a
    `namespace` attribute) is kept as references in the caller's messages
    (`r[K]` of `struct <prefix>_chat_msg`, K from the template), which the
