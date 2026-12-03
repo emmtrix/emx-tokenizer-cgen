@@ -139,8 +139,9 @@ management.  Every generator change keeps to these rules:
    Chat template, with `generate(..., chat_template=...)` (the model's
    template, `chat.select_template`): the caller collects the conversation
    in its buffers, `<prefix>_chat_init(st, msgs, max_msgs, text, cap)`,
-   `bool <prefix>_chat_add(st, role, role_len, content, content_len)` (the
-   strings are copied; false, the state unchanged, when full; NULL: the
+   `bool <prefix>_chat_add(st, role, role_len, content, content_len,
+   reasoning, reasoning_len)` (the message's `role`, `content` and
+   `reasoning_content`; the strings are copied; false, the state unchanged, when full; NULL: the
    field left out, as transformers drops `None` fields), and renders it,
    `size_t <prefix>_chat_render(st, add_generation_prompt, out, cap)`: the
    prompt of transformers' `apply_chat_template`, `(size_t)-1` when *cap*

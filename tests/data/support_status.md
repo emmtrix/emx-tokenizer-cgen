@@ -44,7 +44,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 | unsloth/Llama-3.2-1B-Instruct | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | ByteLevel | 1 of 1 | 19 of 19 | bos, eos, pad; 256 | forced | ❌ | ✅ |
 | unsloth/Meta-Llama-3.1-8B-Instruct | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | ByteLevel | 1 of 1 | 19 of 19 | bos, eos, pad; 256 | forced | ❌ 6 of 7 | ✅ |
 | Qwen/Qwen2.5-7B-Instruct | BPE | NFC | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 17 of 19 | eos, pad; 14 | – | ❌ 6 of 7 | ✅ |
-| Qwen/Qwen3-8B | BPE | NFC | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 17 of 19 | eos, pad; 14 | – | ❌ 5 of 7 | ✅ |
+| Qwen/Qwen3-8B | BPE | NFC | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 17 of 19 | eos, pad; 14 | – | ❌ 6 of 7 | ✅ |
 | mistralai/Mistral-7B-v0.1 | BPE | – | Metaspace | TemplateProcessing | Replace, ByteFallback, Fuse, Strip | – | 15 of 19 | bos, eos, unk; 3 | – | – | ✅ |
 | mistralai/Mistral-Small-24B-Instruct-2501 | BPE | – | Split, ByteLevel | TemplateProcessing | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 1000 | – | ❌ | ✅ |
 | unsloth/Mistral-Nemo-Instruct-2407 | BPE | – | Split, ByteLevel | TemplateProcessing | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk, pad; 1000 | – | ❌ 6 of 7 | ✅ |
@@ -63,7 +63,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 | openai/gpt-oss-20b | BPE | – | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, pad; 21 | – | ❌ | ✅ |
 | Xenova/gpt-4o | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 2 | – | – | ✅ |
 | Xenova/gpt-4 | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 7 | – | ✅ 7 of 7 | ✅ |
-| zai-org/GLM-4.5 | BPE | – | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 18 of 19 | eos, pad; 22 | – | ❌ 5 of 7 | ✅ |
+| zai-org/GLM-4.5 | BPE | – | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 18 of 19 | eos, pad; 22 | – | ❌ 6 of 7 | ✅ |
 | THUDM/glm-4-9b-chat-hf | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | ByteLevel | 1 of 1 | 18 of 19 | eos, pad; 14 | – | ✅ 7 of 7 | ✅ |
 | stabilityai/stablelm-2-1_6b | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 33 | forced | – | ✅ |
 | MiniMaxAI/MiniMax-M1-80k | BPE | NFC | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 36 | – | ❌ | ✅ |

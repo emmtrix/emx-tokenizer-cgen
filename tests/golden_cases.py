@@ -266,6 +266,9 @@ _CHAT_TEMPLATE = """\
 {{- '{' + (ns.roles if messages | length > 1 else '-') + '}' }}
 {%- if (messages[0].content if ns.user else ns.roles) is defined %}(def){% endif %}
 {%- if 'assistant user' in ns.roles + 'x' %}(asst){% endif %}
+{%- if messages | length > 1 and messages[1].reasoning_content is defined %}
+    {{- '<think>' + messages[1].reasoning_content + '</think>' }}
+{%- endif %}
 {%- if add_generation_prompt and messages[-1].role != 'assistant' %}
     {%- if messages | length > 2 %}(long) {% endif %}<|im_start|>assistant "??="
 {% endif %}
@@ -291,7 +294,8 @@ CHATS: list[dict] = [
                   {"role": "user", "content": " x\ny\u3000\n"},
                   {"role": "assistant", "content": "\u00e9 \U0001f642 ??/"}],
      "add_generation_prompt": False},
-    {"messages": [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"},
+    {"messages": [{"role": "user", "content": "a"},
+                  {"role": "assistant", "content": "b", "reasoning_content": "r"},
                   {"role": "user", "content": ""}], "add_generation_prompt": True},
     {"messages": [{"role": "user", "content": None}], "add_generation_prompt": True},
     {"messages": [{"role": "user", "content": "a"}, {"role": "user", "content": None}],

@@ -1062,7 +1062,7 @@ size_t tok_decode_step(struct tok_stream *st, uint32_t id, char *text, size_t ca
 
 /* The chat template.  The caller owns the state and its buffers: msgs, an
  * array of max_msgs messages, and text, cap bytes the strings are copied
- * to.  A message has the fields (0 role, 1 content), each with a kind
+ * to.  A message has the fields (0 role, 1 content, 2 reasoning_content), each with a kind
  * (0 undefined: left out, 2 string) and its bytes text[off, off + len). */
 #define TOK_CHAT_ERROR ((size_t)-2)
 
@@ -1073,8 +1073,8 @@ struct tok_v {
 };
 
 struct tok_chat_msg {
-    size_t off[2], len[2];
-    unsigned char kind[2];
+    size_t off[3], len[3];
+    unsigned char kind[3];
     struct tok_v r[3]; /* tok_chat_render's: the strings a loop appends */
 };
 
@@ -1727,28 +1727,32 @@ static void tok_chat_set(struct tok_chat *st, struct tok_chat_msg *m, int f,
         st->used += len;
 }
 
-/* Append a message: role and content (UTF-8, role_len and content_len
- * bytes; NULL: the field is left out, undefined in the template, as
- * transformers drops the keys whose value is None).  Returns false, the
- * state unchanged, when msgs or text is full (or 2^28 messages are there). */
+/* Append a message: role, content and reasoning_content (UTF-8,
+ * role_len, content_len and reasoning_len bytes; NULL: the field is left
+ * out, undefined in the template, as transformers drops the keys whose
+ * value is None).  Returns false, the state unchanged, when msgs or text
+ * is full (or 2^28 messages are there). */
 bool tok_chat_add(struct tok_chat *st, const char *role, size_t role_len,
-                  const char *content, size_t content_len)
+                  const char *content, size_t content_len,
+                  const char *reasoning, size_t reasoning_len)
 {
     struct tok_chat_msg *m;
     size_t need = (role ? role_len : 0), more = (content ? content_len : 0);
+    size_t last = (reasoning ? reasoning_len : 0);
     int f;
     /* At most 2^28 messages: the template's int arithmetic is bounded by
      * that (fits a long of 32 bits). */
     if (st->n >= st->max_msgs || st->n >= 268435456UL || need > st->cap - st->used
-        || more > st->cap - st->used - need)
+        || more > st->cap - st->used - need || last > st->cap - st->used - need - more)
         return false;
     m = &st->msgs[st->n];
-    for (f = 0; f < 2; f++) {
+    for (f = 0; f < 3; f++) {
         m->off[f] = m->len[f] = 0;
         m->kind[f] = 0;
     }
     tok_chat_set(st, m, 0, role, role_len);
     tok_chat_set(st, m, 1, content, content_len);
+    tok_chat_set(st, m, 2, reasoning, reasoning_len);
     st->n++;
     return true;
 }
@@ -1957,6 +1961,13 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     }
     if (tok_in_acc(&o, st, (const struct tok_seg[]){{(const struct tok_v[]){(struct tok_v){"assistant user", 14, 2}}, 1, 0, 0}}, 1, (const struct tok_seg[]){{(const struct tok_v[]){(struct tok_v){"", 0, 2}}, 1, 0, 0}, {0, 2, (const int[]){1, 2}, 0}, {(const struct tok_v[]){(struct tok_v){"x", 1, 2}}, 1, 0, 0}}, 3)) {
         tok_put(&o, "(asst)", 6);
+    }
+    if (((tok_cmp((long)(st->n - 0), 1L) > 0) && (tok_field(st, &o, tok_at(st, 0, 1L), 2).k != 0))) {
+        if (tok_field(st, &o, tok_at(st, 0, 1L), 2).k != 2)
+            return TOK_CHAT_ERROR;
+        tok_put(&o, "<think>", 7);
+        tok_put_v(&o, tok_field(st, &o, tok_at(st, 0, 1L), 2));
+        tok_put(&o, "</think>", 8);
     }
     if ((add_generation_prompt && !tok_eq(tok_field(st, &o, tok_at(st, 0, -1L), 0), (struct tok_v){"assistant", 9, 2}))) {
         if ((tok_cmp((long)(st->n - 0), 2L) > 0)) {

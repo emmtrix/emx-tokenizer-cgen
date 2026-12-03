@@ -22,7 +22,7 @@ from emx_tokenizer_cgen.chat import TemplateUnsupported, _Generation, translate
 
 pytestmark = pytest.mark.skipif(shutil.which("gcc") is None, reason="needs gcc")
 
-# Conversations: (role, content); content None: the field left out.
+# Conversations: (role, content[, reasoning_content]); None: the field left out.
 CONVERSATIONS = [
     [],
     [("user", "Hi")],
@@ -55,7 +55,8 @@ def _reference(template: str, messages, agp: bool):
                           sort_keys=sort_keys)
 
     env.filters["tojson"] = tojson  # transformers' (no HTML escapes)
-    msgs = [{"role": r} | ({} if c is None else {"content": c}) for r, c in messages]
+    msgs = [{"role": r} | {k: v for k, v in zip(("content", "reasoning_content"), rest)
+                           if v is not None} for r, *rest in messages]
     try:
         return env.from_string(template).render(messages=msgs, add_generation_prompt=agp)
     except (jinja2.TemplateError, TypeError, ZeroDivisionError):  # the render's error

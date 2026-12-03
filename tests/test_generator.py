@@ -1056,7 +1056,8 @@ _CHAT_DRIVER = r"""
 #include <stdlib.h>
 
 /* argv: add_generation_prompt, cap, text cap, max messages; per message on
- * stdin "<role length> <content length, -1: no content>\n<role><content>".
+ * stdin "<role length> <content length> <reasoning_content length>\n<role>
+ * <content><reasoning>" (-1: the field left out).
  * Prints "full <k>" per message k tok_chat_add rejects, then the prompt's
  * length (-1: cap too small, -2: the template's error) and the prompt. */
 int main(int argc, char **argv)
@@ -1065,16 +1066,17 @@ int main(int argc, char **argv)
     static char text[4096], out[4096], buf[4096];
     struct tok_chat st;
     unsigned long rl, k = 0;
-    long cl;
+    long cl, tl;
     size_t m;
     if (argc < 5)
         return 1;
     tok_chat_init(&st, msgs, (size_t)atol(argv[4]), text, (size_t)atol(argv[3]));
-    while (scanf("%lu %ld", &rl, &cl) == 2 && getchar() == '\n') {
-        size_t n = rl + (cl > 0 ? (size_t)cl : 0);
+    while (scanf("%lu %ld %ld", &rl, &cl, &tl) == 3 && getchar() == '\n') {
+        size_t c = cl > 0 ? (size_t)cl : 0, t = tl > 0 ? (size_t)tl : 0, n = rl + c + t;
         if (n > sizeof buf || fread(buf, 1, n, stdin) != n)
             return 1;
-        if (!tok_chat_add(&st, buf, rl, cl < 0 ? NULL : buf + rl, cl < 0 ? 0 : (size_t)cl))
+        if (!tok_chat_add(&st, buf, rl, cl < 0 ? NULL : buf + rl, c,
+                          tl < 0 ? NULL : buf + rl + c, t))
             printf("full %lu\n", k);
         k++;
     }
@@ -1104,10 +1106,12 @@ def chat(tmp_path):
 
         def render(messages, agp=False, cap=4096, text_cap=4096, max_msgs=64):
             data = b""
-            for role, content in messages:
-                head, body = role.encode(), b"" if content is None else content.encode()
-                data += (f"{len(head)} {-1 if content is None else len(body)}\n".encode()
-                         + head + body)  # (lengths in bytes)
+            for role, *fields in messages:  # content[, reasoning_content]
+                fields = (fields + [None])[:2]
+                lens = [-1 if f is None else len(f.encode()) for f in fields]
+                body = b"".join(b"" if f is None else f.encode() for f in fields)
+                data += (f"{len(role.encode())} {lens[0]} {lens[1]}\n".encode()
+                         + role.encode() + body)  # (lengths in bytes)
             out = subprocess.run([str(exe), str(int(agp)), str(cap), str(text_cap),
                                   str(max_msgs)], input=data, capture_output=True,
                                  check=True).stdout
@@ -1472,6 +1476,18 @@ def test_chat_acc_in(chat):
                   "{% if 'ba' in ns.s %}R{% endif %}{% if 'ab' in ns.s %}F{% endif %}")
     assert render([("a", "x"), ("b", "y")]) == "R"
     assert render([("b", "x"), ("a", "y")]) == "F"
+
+
+def test_chat_reasoning_content(chat):
+    # The message field reasoning_content (NULL: left out, undefined).
+    render = chat("{% for m in messages %}{% if m.reasoning_content is defined %}"
+                  "<think>{{ m.reasoning_content }}</think>{% endif %}"
+                  "{% if 'reasoning_content' in m %}R{% endif %}{{ m.content }};"
+                  "{% endfor %}")
+    assert render([("a", "x", "r"), ("b", "y"), ("c", None, ""), ("d", "z", None)]) \
+        == "<think>r</think>Rx;y;<think></think>R;z;"
+    assert render([("a", "x", "é")], text_cap=3) == "full 0;"
+    assert render([("a", "x", "é")], text_cap=4) == "<think>é</think>Rx;"
 
 
 def test_chat_iterable(chat):
