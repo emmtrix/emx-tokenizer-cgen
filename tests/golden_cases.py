@@ -223,7 +223,7 @@ _CHAT_TEMPLATE = """\
     {%- if message['content'] is not defined and loop.index0 > 0 %}
         {{- raise_exception('no content') }}
     {%- elif role == 'user' or role == 'system' %}
-{{ head + message['content'] }}<|im_end|>
+{{ head + message['content'] | trim }}<|im_end|>
     {% elif not (role == 'assistant') %}
         {{- raise_exception('unknown role') }}
     {%- else %}
@@ -254,7 +254,7 @@ CONFIGS: dict[str, dict] = {
 CHATS: list[dict] = [
     {"messages": [{"role": "user", "content": "Hi"}], "add_generation_prompt": True},
     {"messages": [{"role": "system", "content": "Be brief."},
-                  {"role": "user", "content": "x\ny"},
+                  {"role": "user", "content": " x\ny\u3000\n"},
                   {"role": "assistant", "content": "\u00e9 \U0001f642 ??/"}],
      "add_generation_prompt": False},
     {"messages": [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"},

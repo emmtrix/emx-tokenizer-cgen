@@ -233,6 +233,13 @@ class Analysis:
             self.expr(x, env)
         if e.name == "length" and a.kinds == {"msgs"}:
             return interval(0, MAX_MESSAGES, a.err)
+        if e.name == "trim" and not e.args and not e.kwargs and a.kinds \
+                and a.kinds <= {"str", "undefined", "none"}:
+            # Python's str.strip of Jinja's string of it (undefined: "").
+            value = ANY
+            if a.exact():
+                value = "" if a.kinds == {"undefined"} else str(a.value).strip()
+            return of("str", value=value, err=a.err)
         if e.name == "tojson" and a.kinds == {"none"}:
             return of("str", value="null", err=a.err)
         return TOP

@@ -1105,18 +1105,18 @@ def chat(tmp_path):
         def render(messages, agp=False, cap=4096, text_cap=4096, max_msgs=64):
             data = b""
             for role, content in messages:
-                body = b"" if content is None else content.encode()
-                data += (f"{len(role)} {-1 if content is None else len(body)}\n".encode()
-                         + role.encode() + body)
+                head, body = role.encode(), b"" if content is None else content.encode()
+                data += (f"{len(head)} {-1 if content is None else len(body)}\n".encode()
+                         + head + body)  # (lengths in bytes)
             out = subprocess.run([str(exe), str(int(agp)), str(cap), str(text_cap),
                                   str(max_msgs)], input=data, capture_output=True,
-                                 check=True).stdout.decode()
+                                 check=True).stdout
             full = ""
-            while out.startswith("full"):
-                line, out = out.split("\n", 1)
-                full += line + ";"
-            size, out = out.split("\n", 1)
-            result = int(size) if int(size) < 0 else out[:int(size)]
+            while out.startswith(b"full"):
+                line, out = out.split(b"\n", 1)
+                full += line.decode() + ";"
+            size, out = out.split(b"\n", 1)
+            result = int(size) if int(size) < 0 else out[:int(size)].decode()
             return full + result if full else result
 
         return render
@@ -1333,6 +1333,20 @@ def test_chat_mod(chat):
     assert render([("u", ""), ("v", ""), ("w", "")]) == "abzc|z|bz|"
     assert render([("u", ""), ("v", "")]) == -2  # % 0
     assert chat("{{ 7 % -3 == -2 and -7 % 3 == 2 }}")([]) == "True"
+
+
+def test_chat_trim(chat):
+    # Python's str.strip: its whitespace (Unicode's, in UTF-8) from both
+    # ends; undefined: "", none: "None".
+    render = chat("{{ messages[0].content | trim }}|{{ messages[0].role | trim }}|"
+                  "{{ none | trim }}{{ messages[5] is defined }}")
+    spaces = [chr(c) for c in range(0x110000) if chr(c).isspace()]
+    near = ["\u200b", "\u180e", "\x84", "\xa1", "\u2027", "\u202a", "\u3001", "\u1681",
+            "\u205e", "\u202e", "\U00012000", "\x1b", "\x08", "\x0e", "!"]
+    for s in spaces + near:
+        for content in [s, s + "a" + s, "a" + s + s, s * 3 + "b"]:
+            assert render([("u", content)]) == content.strip() + "|u|NoneFalse", repr(content)
+    assert render([("u", None)]) == "|u|NoneFalse"
 
 
 def test_chat_int_intervals(chat):
