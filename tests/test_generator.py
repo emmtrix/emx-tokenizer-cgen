@@ -1451,9 +1451,14 @@ def test_chat_str_slice(chat):
         "a\u00e9\U0001f642xyz|\u00e9y]" \
         "[b||b||||b|][|||||||]bc"
     assert render([("b", None)]) == -2  # undefined[1:3]
+    # A step none: none; a constant bound (folded): of the messages too.
+    render = chat("{% set k = 1 %}{% for m in messages[k:] %}{{ m.role[1:3:none] }}{% endfor %}")
+    assert render([("a", "x"), ("user", "y")]) == "se"
     for template, reason in [("{{ messages[0].role[::2] }}", "slice of a string with a step"),
                              ("{{ messages[0].role[messages[0].role:] }}",
                               "slice of a string by str"),
+                             ("{% for m in messages %}{{ m.role[(1 if m.content else none):] }}"
+                              "{% endfor %}", "conditional of int and str"),
                              ("{% for m in messages %}{{ (m.content if m.role else none)[1:] }}"
                               "{% endfor %}", "slice of none")]:
         with pytest.raises(UnsupportedError, match=reason):

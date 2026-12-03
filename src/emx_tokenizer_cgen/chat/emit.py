@@ -24,7 +24,7 @@ import re
 from dataclasses import dataclass, field
 
 from . import ir, runtime
-from .analyze import json_options, no_attribute, string_method
+from .analyze import absent, json_options, no_attribute, string_method
 from .domain import TOP, V
 from .ir import TemplateUnsupported
 from .runtime import FIELDS, LITERAL_MAX, c_string
@@ -75,9 +75,6 @@ def _reversed(e: ir.Expr) -> bool:
     """*e* is ``x[::-1]``."""
     if not (isinstance(e, ir.Getitem) and isinstance(e.key, ir.Slice)):
         return False
-    def absent(x):  # no bound, or none
-        return x is None or isinstance(x, ir.Const) and x.value is None
-
     step = e.key.step
     return (absent(e.key.start) and absent(e.key.stop)
             and (isinstance(step, ir.Const) and type(step.value) is int and step.value == -1
@@ -467,11 +464,11 @@ class _Compiler:
                 return _T("str", f"{self.p}_split(&o, {obj.c}, {c_string(sep)}, {len(sep)}, "
                                  f"{k.c})")
         if obj.kind == "str" and isinstance(arg, ir.Slice):  # code points a to b
-            if arg.step is not None:
+            if not absent(arg.step):
                 raise TemplateUnsupported("slice of a string with a step")
             bounds = []
             for x in (arg.start, arg.stop):
-                if x is None or isinstance(x, ir.Const) and x.value is None:
+                if absent(x):
                     bounds += ["0L", "0"]
                     continue
                 t = self.expr(x)

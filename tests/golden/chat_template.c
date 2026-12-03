@@ -1373,8 +1373,8 @@ static struct tok_v tok_noattr(struct tok_out *o, struct tok_v v)
 
 /* Jinja's v[a:b] of a string: its code points a to b (UTF-8; Python's
  * slice: a bound negative from the end, clamped to the string; absent (ha,
- * hb 0) its end); of none undefined; of undefined the error flag.  Serial
- * (rule 9): counts the lead bytes up to them. */
+ * hb 0) its end); of none, undefined (Python's error) the error flag.
+ * Serial (rule 9): counts the lead bytes up to them. */
 static size_t tok_bound(long x, size_t n)
 {
     if (x < 0)
@@ -1388,8 +1388,7 @@ static struct tok_v tok_slice(struct tok_out *o, struct tok_v v, long a, int ha,
     struct tok_v u = {0, 0, 0};
     size_t i, k, n = 0, s, e, bs, be;
     if (v.k != 2) {
-        if (v.k == 0)
-            o->err = true;
+        o->err = true;
         return u;
     }
     for (i = 0; i < v.n; i++)

@@ -142,14 +142,14 @@ class Analysis:
                     return of("str", err=err)
             return of("str", "undefined", err=err)
         if ("str" in obj.kinds and obj.kinds <= {"str", "undefined"}
-                and isinstance(e.key, ir.Slice) and e.key.step is None):
+                and isinstance(e.key, ir.Slice) and absent(e.key.step)):
             # Jinja's slice of a string (Python's subscript, not its getitem:
             # code points, a bound int or none); of undefined fails.  (Of
             # none: Python's error, but Jinja's optimizer folds a constant
             # expression by its getitem, undefined: not decided here.)
-            bounds = [None if x is None else self.expr(x, env)
+            bounds = [None if absent(x) else self.expr(x, env)
                       for x in (e.key.start, e.key.stop)]
-            if all(b is None or b.kinds and b.kinds <= {"int", "none"} for b in bounds):
+            if all(b is None or b.kinds == {"int"} for b in bounds):
                 err = (obj.err or "undefined" in obj.kinds
                        or any(b is not None and b.err for b in bounds))
                 if obj.exact() and all(b is None or b.exact() for b in bounds):
@@ -668,7 +668,9 @@ def _operands(e: ir.Expr) -> list[ir.Expr]:
     if isinstance(e, (ir.Getattr, ir.Neg, ir.Not)):
         return [e.obj if isinstance(e, ir.Getattr) else e.operand]
     if isinstance(e, ir.Getitem):
-        return [e.obj] + ([] if isinstance(e.key, ir.Slice) else [e.key])
+        if isinstance(e.key, ir.Slice):  # (Python's subscript: its bounds evaluated)
+            return [e.obj] + [x for x in (e.key.start, e.key.stop, e.key.step) if x is not None]
+        return [e.obj, e.key]
     if isinstance(e, ir.BinOp):
         return [e.left, e.right]
     if isinstance(e, ir.Compare):  # (a chain's later ones maybe not)
@@ -747,6 +749,11 @@ def _attr_test(e: ir.Filter) -> bool:
         return type(name) is str  # its truth value
     return _SAFE_TESTS.get(test[0]) == len(test) - 1 \
         and all(type(x) in (str, int, bool, type(None)) for x in test[1:])
+
+
+def absent(x: ir.Expr | None) -> bool:
+    """A slice's bound (step) *x* is absent: none, or the constant none."""
+    return x is None or isinstance(x, ir.Const) and x.value is None
 
 
 def _stringish(v: V) -> bool:
