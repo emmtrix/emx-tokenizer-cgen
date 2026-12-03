@@ -141,6 +141,21 @@ class Analysis:
                 if key.value in (0, -1):
                     return of("str", err=err)
             return of("str", "undefined", err=err)
+        if ("str" in obj.kinds and obj.kinds <= {"str", "undefined"}
+                and isinstance(e.key, ir.Slice) and e.key.step is None):
+            # Jinja's slice of a string (Python's subscript, not its getitem:
+            # code points, a bound int or none); of undefined fails.  (Of
+            # none: Python's error, but Jinja's optimizer folds a constant
+            # expression by its getitem, undefined: not decided here.)
+            bounds = [None if x is None else self.expr(x, env)
+                      for x in (e.key.start, e.key.stop)]
+            if all(b is None or b.kinds and b.kinds <= {"int", "none"} for b in bounds):
+                err = (obj.err or "undefined" in obj.kinds
+                       or any(b is not None and b.err for b in bounds))
+                if obj.exact() and all(b is None or b.exact() for b in bounds):
+                    lo, hi = (None if b is None else b.value for b in bounds)
+                    return of("str", value=obj.value[lo:hi], err=err)
+                return of("str", err=err)
         if _stringish(obj) and key is not None and key.kinds == {"int"}:
             # Jinja's getitem of a string: its code point k (from the end if
             # negative); out of range, of none: undefined; of undefined fails.

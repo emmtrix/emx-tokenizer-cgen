@@ -408,6 +408,11 @@ class _Compiler:
 
     def _expr_Getitem(self, e: ir.Getitem) -> _T:
         obj = self.expr(e.obj)
+        if obj.kind == "str" and isinstance(e.key, ir.Slice) \
+                and "none" in self.values.get(e.obj, TOP).kinds:
+            # Python's error, but Jinja's optimizer folds a constant
+            # expression by its getitem (undefined)
+            raise TemplateUnsupported("slice of none")
         key = e.key.value if isinstance(e.key, ir.Const) and isinstance(e.key.value, str) \
             else None
         return self._item(obj, key, e.key)
@@ -461,6 +466,20 @@ class _Compiler:
                 sep = obj.sep
                 return _T("str", f"{self.p}_split(&o, {obj.c}, {c_string(sep)}, {len(sep)}, "
                                  f"{k.c})")
+        if obj.kind == "str" and isinstance(arg, ir.Slice):  # code points a to b
+            if arg.step is not None:
+                raise TemplateUnsupported("slice of a string with a step")
+            bounds = []
+            for x in (arg.start, arg.stop):
+                if x is None or isinstance(x, ir.Const) and x.value is None:
+                    bounds += ["0L", "0"]
+                    continue
+                t = self.expr(x)
+                if t.kind != "int":
+                    raise TemplateUnsupported(f"slice of a string by {t.kind}")
+                bounds += [t.c, "1"]
+            self.helpers.add("slice")
+            return _T("str", f"{self.p}_slice(&o, {obj.c}, {', '.join(bounds)})")
         if obj.kind == "str" and arg is not None and key is None:
             k = self.expr(arg)
             if k.kind == "int":  # its code point k (from the end if negative)

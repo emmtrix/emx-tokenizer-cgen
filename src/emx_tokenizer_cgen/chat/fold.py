@@ -50,6 +50,9 @@ class Folding:
 
     def expr(self, e: ir.Expr) -> ir.Expr:
         v = self.values.get(e)
+        if isinstance(e, ir.Slice):  # (no value of its own) its bounds folded
+            return ir.Slice(*(None if x is None else self.expr(x)
+                              for x in (e.start, e.stop, e.step)))
         if v is None:
             return e
         if not v.err and v.exact() and e not in self.keep:

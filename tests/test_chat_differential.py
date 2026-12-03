@@ -96,10 +96,13 @@ class _Gen:
             x = self.pick(self.string(d + 1), *safe, "'a'", "u", "none")
             return self.pick(f"mac({x})", f"mac({x}, {self.string(d + 1)})",
                              f"mac(y={self.pick(*safe, 'u', 'none')}, x={x})")
-        if kind == "char":  # of a string its code point, an attribute (undefined)
+        if kind == "char":  # of a string its code point, a slice, an attribute (undefined)
             base = self.pick(*(["m.content", "m.role"] if self.loop else []),
                              "messages[0].content", "'aé🙂'", "''", "u", "none")
             key = self.pick(0, 1, -1, -4, self.integer(d + 1), "'text'")
+            if self.r.random() < 0.3:
+                a, b = (self.pick("", "", 1, -2, "none", self.integer(d + 1)) for _ in "ab")
+                return f"{base if base != 'none' else 'u'}[{a}:{b}]"  # (of none: see emit)
             return self.pick(f"{base}[{key}]", f"{base}.text")
         if kind == "strip":  # str.strip / lstrip / rstrip (of whitespace, of characters)
             base = self.pick(*(["m.content", "m.role"] if self.loop else []),
