@@ -19,7 +19,7 @@ dynamic memory) and renders them on request.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import jinja2
 from jinja2 import nodes
@@ -68,6 +68,19 @@ def select_template(config: dict | None, jinja: str | None) -> str | None:
     return template or None
 
 
+# The variables transformers always passes (none when unused): defined,
+# even in a template that sets them later.
+PASSED_VARS = {"tools", "documents"}
+
+
+@dataclass
+class _Frame:
+    insert: int  # index into the lines: where the scope's variables are initialized
+    indent: int = 1
+    sure: dict[str, bool] = field(default_factory=dict)
+    branches: list[set[str]] = field(default_factory=list)
+
+
 @dataclass
 class _T:
     """A typed expression: *kind* (see the module) and its C code."""
@@ -102,6 +115,13 @@ class _Compiler:
         self.loops = 0  # most for loops nested
         self.indent = 1
         self.scopes: list[dict[str, _T]] = [self._globals(config)]
+        # Per scope (the template, a for body): the line its variables are
+        # initialized at, which are surely set (bool, int and the messages
+        # have no undefined value) and the names surely set in the open
+        # branches of an if (a list per if level).
+        self.frames: list[_Frame] = [_Frame(0)]
+        self.decls: list[str] = []  # C declarations of the variables
+        self.assigned: set[str] = set()  # the names the template sets
 
     # --- names ---------------------------------------------------------
 
@@ -122,10 +142,14 @@ class _Compiler:
         return names
 
     def _lookup(self, name: str) -> _T:
-        for scope in reversed(self.scopes):
+        for scope, frame in zip(reversed(self.scopes), reversed(self.frames)):
             if name in scope:
+                if scope[name].kind != "str" and not frame.sure.get(name, True):
+                    raise TemplateUnsupported(f"variable {name} maybe not set")
                 return scope[name]
-        if name in SPECIAL_VARS:
+        # A special token the config does not name, a variable before (or
+        # without) its set: undefined.
+        if name in SPECIAL_VARS or name in self.assigned - PASSED_VARS:
             return _T("str", f"(struct {self.p}_v){{0, 0, 0}}")
         raise TemplateUnsupported(f"variable {name}")
 
@@ -175,7 +199,9 @@ class _Compiler:
             if key not in FIELDS:
                 raise TemplateUnsupported(f"message field {key}")
             self.helpers.add("field")
-            return _T("str", f"{self.p}_field(st, {obj.c}, {FIELDS.index(key)})")
+            return _T("str", f"{self.p}_field(st, &o, {obj.c}, {FIELDS.index(key)})")
+        if obj.kind == "msgs" and isinstance(node, nodes.Getitem):
+            return self._msgs_item(obj, node.arg)
         if obj.kind == "loop" and isinstance(node, nodes.Getattr):
             i, start = obj.loop["i"], obj.loop["start"]
             attrs = {
@@ -197,6 +223,37 @@ class _Compiler:
 
     _expr_Getitem = _expr_Getattr
 
+    def _msgs_item(self, obj: _T, arg: nodes.Node) -> _T:
+        """``messages[k]`` (a message: its index, st->n when out of range,
+        undefined in Jinja) and ``messages[k:]``."""
+        def const(node):  # an int constant (-k parses as Neg(k))
+            sign = ""
+            if isinstance(node, nodes.Neg):
+                node, sign = node.node, "-"
+            if isinstance(node, nodes.Const) and type(node.value) is int:
+                return sign + self._expr_Const(node).c if node.value else "0L"
+            return None
+        if isinstance(arg, nodes.Slice):
+            start = const(arg.start) if arg.start is not None else "0L"
+            if (start is None or start.startswith("-") or arg.stop is not None
+                    or arg.step is not None):
+                raise TemplateUnsupported("slice of the messages other than [k:], k >= 0")
+            self.helpers.add("from")
+            return _T("msgs", f"{self.p}_from(st, {obj.c}, {start})")
+        k = const(arg)
+        if k is None:
+            raise TemplateUnsupported("index of the messages other than a constant")
+        self.helpers.add("at")
+        return _T("msg", f"{self.p}_at(st, {obj.c}, {k})")
+
+    def _expr_Filter(self, node: nodes.Filter) -> _T:
+        if node.name == "length" and not node.args and not node.kwargs:
+            t = self.expr(node.node)
+            if t.kind == "msgs":
+                return _T("int", f"(long)(st->n - {t.c})")
+            raise TemplateUnsupported(f"filter length of {t.kind}")
+        raise TemplateUnsupported(f"filter {node.name}")
+
     def truth(self, node: nodes.Node) -> str:
         """C condition: *node*'s value is true in Jinja."""
         t = self.expr(node)
@@ -209,8 +266,8 @@ class _Compiler:
             return f"{self.p}_true({t.c})"
         if t.kind == "msgs":
             return f"(st->n > {t.c})"
-        if t.kind == "msg":
-            return "true"
+        if t.kind == "msg":  # a dict, not empty; undefined out of range
+            return f"({t.c} < st->n)"
         raise TemplateUnsupported(f"truth value of {t.kind}")
 
     def _expr_Not(self, node: nodes.Not) -> _T:
@@ -248,6 +305,8 @@ class _Compiler:
             kinds = {"defined": "!= 0", "undefined": "== 0", "none": "== 1", "string": "== 2"}
             if node.name in kinds:
                 return _T("bool", f"({t.c}.k {kinds[node.name]})")
+        elif t.kind == "msg" and node.name in ("defined", "undefined"):
+            return _T("bool", f"({t.c} {'<' if node.name == 'defined' else '>='} st->n)")
         elif t.kind != "cond" and node.name in ("defined", "undefined", "none", "string"):
             # A bool, an int, the messages: defined, not none, not a string.
             return _T("bool", "true" if node.name == "defined" else "false")
@@ -339,15 +398,79 @@ class _Compiler:
                 self.emit(f"{self.p}_put_v(&o, {t.c});")
 
     def _stmt_If(self, node: nodes.If) -> None:
+        frame = self.frames[-1]
+        sets = []
+
+        def branch(body):
+            frame.branches.append(set())
+            self.block(body)
+            sets.append(frame.branches.pop())
+
         self.emit(f"if ({self.truth(node.test)}) {{")
-        self.block(node.body)
+        branch(node.body)
         for elif_ in node.elif_:
             self.emit(f"}} else if ({self.truth(elif_.test)}) {{")
-            self.block(elif_.body)
+            branch(elif_.body)
         if node.else_:
             self.emit("} else {")
-            self.block(node.else_)
+            branch(node.else_)
         self.emit("}")
+        # Set in every branch, else included: surely set after the if (in
+        # the enclosing branch, if any).
+        both = set.intersection(*sets) if node.else_ else set()
+        if frame.branches:
+            frame.branches[-1] |= both
+        else:
+            for name in both:
+                frame.sure[name] = True
+
+    def _stmt_Assign(self, node: nodes.Assign) -> None:
+        """``{% set name = value %}``: a C variable of the scope (a for
+        body: per iteration, starting with the outer value, as Jinja)."""
+        if not isinstance(node.target, nodes.Name):
+            raise TemplateUnsupported(f"set of {type(node.target).__name__}")
+        name = node.target.name
+        t = self.expr(node.node)
+        ctypes = {"str": (f"struct {self.p}_v", "{0, 0, 0}"), "bool": ("bool", "false"),
+                  "int": ("long", "0"), "msgs": ("size_t", "0"), "msg": ("size_t", "0")}
+        if t.kind not in ctypes:
+            raise TemplateUnsupported(f"set of {t.kind}")
+        scope, frame = self.scopes[-1], self.frames[-1]
+        var = scope.get(name)
+        if var is None or var.loop is not None or not var.c.startswith("v"):
+            outer = None  # an enclosing scope's, surely set
+            if any(name in sc for sc in self.scopes):
+                try:
+                    outer = self._lookup(name)
+                except TemplateUnsupported:
+                    pass
+            c = f"v{len(self.decls)}"
+            # Zero (str: undefined) from the start: never read indeterminate.
+            ctype, zero = ctypes[t.kind]
+            self.decls.append(f"{ctype} {c} = {zero};")
+            var = scope[name] = _T(t.kind, c)
+            if outer is not None and outer.kind == t.kind:
+                init = f"{c} = {outer.c};"
+            elif t.kind == "str" and len(self.frames) > 1:  # per iteration
+                init = f"{c} = (struct {self.p}_v){{0, 0, 0}};"
+            elif t.kind == "str":
+                init = ""  # the template's: undefined from the declaration
+            else:
+                init = None
+            if init:  # a for body: at its start, every iteration
+                self.lines.insert(frame.insert, "    " * (frame.indent) + init)
+                for f in self.frames:  # later insertion points move down
+                    if f.insert > frame.insert:
+                        f.insert += 1
+                frame.insert += 1
+            frame.sure[name] = init is not None
+        elif var.kind != t.kind:
+            raise TemplateUnsupported(f"variable {name} set to {var.kind} and {t.kind}")
+        self.emit(f"{var.c} = {t.c};")
+        if frame.branches:
+            frame.branches[-1].add(name)
+        else:
+            frame.sure[name] = True
 
     def _stmt_For(self, node: nodes.For) -> None:
         # Rendering is serial by nature (rule 9): the template's control
@@ -368,7 +491,9 @@ class _Compiler:
         self.emit(f"for ({i} = {start}; {i} < st->n; {i}++) {{")
         self.scopes.append({node.target.name: _T("msg", i),
                             "loop": _T("loop", "", {"i": i, "start": start})})
+        self.frames.append(_Frame(len(self.lines), indent=self.indent + 1))
         self.block(node.body)
+        self.frames.pop()
         self.scopes.pop()
         self.depth -= 1
         self.emit("}")
@@ -386,6 +511,8 @@ class _Compiler:
             ast = _ENV.parse(template)
         except jinja2.TemplateSyntaxError as e:
             raise TemplateUnsupported(f"syntax error: {e}") from e
+        self.assigned = {a.target.name for a in ast.find_all(nodes.Assign)
+                         if isinstance(a.target, nodes.Name)}
         for node in ast.body:
             self.stmt(node)
         return self._source()
@@ -395,6 +522,7 @@ class _Compiler:
         n = len(FIELDS)
         decls = [f"    size_t {', '.join(f'i{d}, s{d}' for d in range(self.loops))};"
                  ] if self.loops else []
+        decls += [f"    {d}" for d in self.decls]
         helpers = []
         if self.helpers & {"put", "put_v"}:
             helpers.append(f"""
@@ -441,17 +569,46 @@ static bool {p}_true(struct {p}_v v)
 """)
         if "field" in self.helpers:
             helpers.append(f"""
-static struct {p}_v {p}_field(const struct {p}_chat *st, size_t m, int f)
+/* Field f of message m; of a message out of range (undefined in Jinja,
+ * whose fields raise an error) the error flag, the render fails. */
+static struct {p}_v {p}_field(const struct {p}_chat *st, struct {p}_out *o,
+                              size_t m, int f)
 {{
-    struct {p}_v v;
+    struct {p}_v v = {{0, 0, 0}};
+    if (m >= st->n) {{
+        o->err = true;
+        return v;
+    }}
     v.p = st->text + st->msgs[m].off[f];
     v.n = st->msgs[m].len[f];
     v.k = st->msgs[m].kind[f];
     return v;
 }}
 """)
+        if "at" in self.helpers:
+            helpers.append(f"""
+/* messages[k] of the messages from start on: its index, st->n when out of
+ * range (k < 0: from the end, as Python). */
+static size_t {p}_at(const struct {p}_chat *st, size_t start, long k)
+{{
+    size_t len = st->n - start;
+    if (k < 0)
+        return (size_t)-(k + 1) < len ? st->n - (size_t)-(k + 1) - 1 : st->n;
+    return (size_t)k < len ? start + (size_t)k : st->n;
+}}
+""")
+        if "from" in self.helpers:
+            helpers.append(f"""
+/* messages[k:] of the messages from start on (k >= 0): its start. */
+static size_t {p}_from(const struct {p}_chat *st, size_t start, long k)
+{{
+    return (size_t)k < st->n - start ? start + (size_t)k : st->n;
+}}
+""")
         body = "\n".join(decls + ["    o.p = out;", "    o.cap = cap;", "    o.n = 0;",
+                                  "    o.err = false;",
                                   "    (void)st;", "    (void)add_generation_prompt;"]
+                         + [f"    (void)v{i};" for i in range(len(self.decls))]  # set, not read
                          + self.lines)
         fields = ", ".join(f"{i} {f}" for i, f in enumerate(FIELDS))
         return f"""
@@ -482,6 +639,7 @@ struct {p}_v {{
 struct {p}_out {{
     char *p;
     size_t cap, n;
+    bool err;
 }};
 {"".join(helpers)}
 /* An empty conversation in the caller's buffers. */
@@ -536,12 +694,15 @@ bool {p}_chat_add(struct {p}_chat *st, const char *role, size_t role_len,
 /* Render the conversation as transformers' apply_chat_template does.
  * Returns the length of the prompt written to out (not NUL-terminated),
  * (size_t)-1 when cap is too small, {P}_CHAT_ERROR where the template
- * raises an error (raise_exception, + of an undefined field). */
+ * raises an error (raise_exception, + of an undefined field, a field of a
+ * message out of range). */
 size_t {p}_chat_render(const struct {p}_chat *st, bool add_generation_prompt,
                        char *out, size_t cap)
 {{
     struct {p}_out o;
 {body}
+    if (o.err)
+        return {P}_CHAT_ERROR;
     return o.n <= cap ? o.n : (size_t)-1;
 }}
 """

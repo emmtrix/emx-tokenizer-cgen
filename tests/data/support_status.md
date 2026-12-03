@@ -82,10 +82,10 @@ render counts as rendered); ✅ all of them.  It does not count for
 
 | Reason | Models |
 |---|---:|
-| `UnsupportedError: chat template: variable tools` | 4 |
-| `UnsupportedError: chat template: statement Assign` | 3 |
-| `UnsupportedError: chat template: [0] of msgs` | 3 |
+| `UnsupportedError: chat template: variable tools` | 5 |
+| `UnsupportedError: chat template: expression Call` | 3 |
 | `UnsupportedError: chat template: variable custom_tools` | 2 |
+| `UnsupportedError: chat template: expression Add` | 2 |
 | `UnsupportedError: chat template: statement Macro` | 1 |
 | `UnsupportedError: chat template: message field tools` | 1 |
 

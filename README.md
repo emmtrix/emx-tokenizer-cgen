@@ -22,7 +22,8 @@ request: `clean_up_bpe=True`); the ids of the special
 tokens as named constants (the roles BOS, EOS, ... of the model's
 `tokenizer_config.json` and every special added token); the chat template
 (Jinja to C; so far `for` over the messages, `if`, comparisons, `+` of
-strings, `loop`, the special tokens, `raise_exception`).  [`tests/data/support_status.md`](tests/data/support_status.md)
+strings, `loop`, the special tokens, `raise_exception`, `set` with Jinja's
+scoping, `messages[k]`, `messages[k:]`, `messages | length`).  [`tests/data/support_status.md`](tests/data/support_status.md)
 tracks, per model of a pinned set of popular Hugging Face models, whether
 the generated tokenizer encodes a text corpus to the same token ids as
 `tokenizers` and decodes them to the same texts (also streaming), whether
@@ -82,7 +83,7 @@ files, checked by `tests/test_golden.py`, rewritten by
 | gemma: Replace ' ' by U+2581; the Split at ' ' never matches and is left out; decoders Replace, ByteFallback, Fuse | [char_replace_split.json](tests/golden/char_replace_split.json) | [char_replace_split.c](tests/golden/char_replace_split.c) |
 | Phi-3: Prepend U+2581 to every segment, Replace ' ' by U+2581; decoders Replace, ByteFallback, Fuse, Strip | [char_prepend.json](tests/golden/char_prepend.json) | [char_prepend.c](tests/golden/char_prepend.c) |
 | Mistral-7B: Metaspace (prepend_scheme first, split false), byte fallback, fused unk; decoders Replace, ByteFallback, Fuse, Strip | [metaspace.json](tests/golden/metaspace.json) | [metaspace.c](tests/golden/metaspace.c) |
-| Chat template (the config's, in [golden_cases.py](tests/golden_cases.py); prompts: [chat_template.chat.json](tests/golden/chat_template.chat.json)): for over the messages, if / elif / else, ==, !=, and, or, not, + of strings, loop.first / last / index0, is defined, bos_token / eos_token, add_generation_prompt, raise_exception | [chat_template.json](tests/golden/chat_template.json) | [chat_template.c](tests/golden/chat_template.c) |
+| Chat template (the config's, in [golden_cases.py](tests/golden_cases.py); prompts: [chat_template.chat.json](tests/golden/chat_template.chat.json)): for over the messages, if / elif / else, ==, !=, and, or, not, + of strings, loop.first / last / index0, is defined, bos_token / eos_token, add_generation_prompt, raise_exception, set (in if / else, in the for body), messages[0] / [-1] / [1:], messages \| length | [chat_template.json](tests/golden/chat_template.json) | [chat_template.c](tests/golden/chat_template.c) |
 
 ## Development
 

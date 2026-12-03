@@ -1,7 +1,7 @@
 [
  "<s><|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant \"??=\"\n",
- "<|im_start|>system\nBe brief.<|im_end|>\n<|im_start|>user\nx\ny<|im_end|>\n<|im_start|>assistant → é 🙂 ??/</s><|im_end|>\n",
- "<s><|im_start|>user\na<|im_end|>\n<|im_start|>assistant → b<|im_end|>\n<|im_start|>user\n<|im_end|>\n<|im_start|>assistant \"??=\"\n",
+ "<|im_start|>system: Be brief.<|im_end|>\n<|im_start|>user\nx\ny<|im_end|>\n<|im_start|>assistant → é 🙂 ??/</s><|im_end|>\n",
+ "<s><|im_start|>user\na<|im_end|>\n<|im_start|>assistant → b<|im_end|>\n<|im_start|>user\n<|im_end|>\n(long) <|im_start|>assistant \"??=\"\n",
  {
   "error": "UndefinedError: 'dict object' has no attribute 'content'"
  },
@@ -10,5 +10,7 @@
  },
  {
   "error": "TemplateError: unknown role"
- }
+ },
+ "<s><|im_start|>user\na<|im_end|>\n<|im_start|>assistant → b</s><|im_end|>\n",
+ "<|im_start|>system: s<|im_end|>\n<|im_start|>assistant \"??=\"\n"
 ]
