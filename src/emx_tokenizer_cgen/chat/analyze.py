@@ -21,8 +21,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from . import ir
-from .domain import ANY, TOP, UNDEFINED, V, const, of
+from .domain import ANY, MAX_MESSAGES, TOP, UNDEFINED, V, const, interval, of
 from .runtime import FIELDS
+
+_ROUNDS = 3  # rounds of a for's fixpoint before its ints widen
 
 # The state: per symbol its value; per (namespace symbol, attribute) the
 # attribute's.  None: not reached.
@@ -113,8 +115,11 @@ class Analysis:
         if obj.kinds == {"ns"} and obj.value is not ANY and attr:
             return env.get((obj.value, key), UNDEFINED).failing(obj.err)
         if obj.kinds == {"loop"} and attr:
-            if key in ("index0", "index", "length", "revindex0", "revindex"):
-                return of("int")
+            n = MAX_MESSAGES
+            bounds = {"index0": (0, n - 1), "index": (1, n), "length": (1, n),
+                      "revindex0": (0, n - 1), "revindex": (1, n)}
+            if key in bounds:
+                return interval(*bounds[key])
             if key in ("first", "last"):
                 return of("bool")
         return TOP
@@ -124,10 +129,10 @@ class Analysis:
         err = a.err or b.err
         known = a.value is not ANY and b.value is not ANY
         if e.op in ("add", "sub") and a.kinds == b.kinds == {"int"}:
-            # Python's ints: the C translation bounds them (or refuses).
-            value = (a.value + b.value if e.op == "add" else a.value - b.value) if known \
-                else ANY
-            return of("int", value=value, err=err)
+            # Python's ints: the C translation refuses what may not fit.
+            if e.op == "add":
+                return interval(a.lo + b.lo, a.hi + b.hi, err)
+            return interval(a.lo - b.hi, a.hi - b.lo, err)
         if e.op == "add" and a.kinds <= {"str", "undefined", "none"} \
                 and b.kinds <= {"str", "undefined", "none"}:
             # Of strings; any other operand fails.
@@ -138,7 +143,7 @@ class Analysis:
     def _expr_Neg(self, e: ir.Neg, env: Env) -> V:
         a = self.expr(e.operand, env)
         if a.kinds == {"int"}:
-            return of("int", value=-a.value if a.value is not ANY else ANY, err=a.err)
+            return interval(-a.hi, -a.lo, a.err)
         return TOP
 
     def _expr_Compare(self, e: ir.Compare, env: Env) -> V:
@@ -161,7 +166,7 @@ class Analysis:
     def _expr_And(self, e: ir.And, env: Env) -> V:
         a = self.expr(e.left, env)
         t = a.truth()
-        if t is False:
+        if t is False and not a.err:  # (else not folded: the right is translated)
             return a
         b = self.expr(e.right, env)
         if t is True:
@@ -172,7 +177,7 @@ class Analysis:
     def _expr_Or(self, e: ir.Or, env: Env) -> V:
         a = self.expr(e.left, env)
         t = a.truth()
-        if t is True:
+        if t is True and not a.err:  # (else not folded: the right is translated)
             return a
         b = self.expr(e.right, env)
         if t is False:
@@ -192,7 +197,7 @@ class Analysis:
         for x in [*e.args, *e.kwargs.values()]:
             self.expr(x, env)
         if e.name == "length" and a.kinds == {"msgs"}:
-            return of("int", err=a.err)
+            return interval(0, MAX_MESSAGES, a.err)
         if e.name == "tojson" and a.kinds == {"none"}:
             return of("str", value="null", err=a.err)
         return TOP
@@ -295,12 +300,16 @@ class Analysis:
             return None if x is None else {k: v for k, v in x.items() if k not in local}
 
         head = env
+        rounds = 0
         while True:
+            rounds += 1
             self.loops.append(_Loop())
             body = {k: v for k, v in head.items() if k not in local}
             end = self.block(s.body, body)
             loop = self.loops.pop()
             new = self._join([head] + [outside(x) for x in [end, *loop.continues]])
+            if new is not None and rounds > _ROUNDS:  # an int still growing: unbounded
+                new = {k: head[k].widen(v) if k in head else v for k, v in new.items()}
             if new == head:
                 return self._join([head] + [outside(x) for x in loop.breaks])
             head = new

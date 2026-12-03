@@ -1279,6 +1279,18 @@ def test_chat_folding(chat):
         [("u", "")]) == "u"
 
 
+def test_chat_int_intervals(chat):
+    # Int arithmetic is translated where the bounds of its values fit 32
+    # bits: of the loop attributes, the message count, int attributes.
+    assert chat("{% for m in messages %}{{ loop.index0 - (loop.index + 1) == -2 }}"
+                "{{ loop.revindex - loop.length < 0 }}{% endfor %}"
+                "{{ messages | length + 268435456 == 268435458 }}")(
+        [("u", ""), ("v", "")]) == "TrueFalseTrueTrueTrue"
+    assert chat("{% set ns = namespace(n=1) %}{% for m in messages %}"
+                "{% set ns.n = loop.index0 - 1 %}{% endfor %}{{ messages[ns.n].role }}")(
+        [("u", ""), ("v", ""), ("w", "")]) == "v"
+
+
 def test_chat_message_field_out_of_range_prefix_i():
     # A prefix starting with "i" is not a for's message index.
     src = generate(_tokenizer(["a b"]), prefix="id",
@@ -1340,12 +1352,11 @@ def test_chat_namespace_append(chat):
      "growing namespace attribute s set other than by appending"),
     ("{% set ns = namespace(s=none) %}{% set ns.s = ns.s + 'a' %}",
      "growing namespace attribute s starting other than with a string"),
-    ("{% set ns = namespace(n=0) %}{% set ns.n = ns.n + 1 %}",
-     "namespace attribute n of int set other than to counts"),
+    # A counter growing per message: no bound known (yet).
     ("{% set ns = namespace(n=0) %}{% for m in messages %}{% set ns.n = 1 + ns.n %}{% endfor %}",
-     "namespace attribute n of int set other than to counts"),
+     "int arithmetic maybe beyond 32 bits"),
     ("{% set ns = namespace(n=0) %}{% for m in messages %}{% set x = ns.n - 1 %}"
-     "{% set ns.n = x %}{% endfor %}", "namespace attribute n of int set other than to counts"),
+     "{% set ns.n = x %}{% endfor %}", "int arithmetic maybe beyond 32 bits"),
     ("{% set ns = namespace(n=0) %}{% set ns.n = 'a' %}",
      "namespace attribute n set to int and str"),
     ("{% set ns = namespace() %}{% set ns.n = 1 %}",
@@ -1363,8 +1374,8 @@ def test_chat_namespace_append(chat):
     ("{% for m in messages %}{{ m.role | tojson }}{% endfor %}", "filter tojson of str"),
     ("{% for m in messages %}{{ m.content is defined }}{% for c in m.content %}{% endfor %}"
      "{% endfor %}", "for over str"),
-    ("{% for m in messages %}{{ (loop.index0 - (loop.index + 1)) > 0 }}{% endfor %}",
-     "- of ints other than"),
+    ("{% for m in messages %}{{ (loop.index - 2147483000 - loop.length) > 0 }}{% endfor %}",
+     "int arithmetic maybe beyond 32 bits"),
     ("{% set x = 1 %}{% set x = 'a' %}", "variable x set to int and str"),
     ("{% if messages %}{% set x = 1 %}{% endif %}{% if x %}{% endif %}",
      "variable x maybe not set"),
@@ -1375,7 +1386,8 @@ def test_chat_namespace_append(chat):
     ("{{ messages[:1] }}", "slice of the messages other than"),
     ("{{ messages[-1:] }}", "slice of the messages other than"),
     ("{{ messages | length }}", "output of int"),
-    ("{% if messages | length + 268435456 > 0 %}{% endif %}", r"\+ of ints beyond"),
+    ("{% if messages | length + 2147483000 > 0 %}{% endif %}",
+     "int arithmetic maybe beyond 32 bits"),
     ("{% macro f() %}{% endmacro %}", "statement Macro"),
     ("{{ messages | first }}", "filter first"),
     ("{{ (bos_token | length) > 0 }}", "filter length of str"),

@@ -75,4 +75,5 @@ def translate(prefix: str, template: str, config: dict | None) -> str:
     except jinja2.TemplateSyntaxError as e:
         raise TemplateUnsupported(f"syntax error: {e}") from e
     stmts = Lowering(config).lower(ast)
-    return emit(prefix, fold(stmts, analyze(stmts)))
+    values = analyze(stmts)
+    return emit(prefix, fold(stmts, values), values)

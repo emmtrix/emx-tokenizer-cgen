@@ -4,7 +4,8 @@
 A value (:class:`V`) is the set of Jinja kinds it may have at run time,
 the one value it has if known (scalars only), its truth value if known
 without the value (``a and false``: falsy), and whether evaluating it may
-fail (raise in Jinja: the render returns an error).
+fail (raise in Jinja: the render returns an error).  An int has an
+interval: bounds of the values it may have (Python's ints, unbounded).
 
 Kinds:
 
@@ -17,11 +18,17 @@ Kinds:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import math
+from dataclasses import dataclass, replace
 
 KINDS = frozenset({"undefined", "none", "bool", "int", "str", "msgs", "msg", "loop", "ns",
                    "other"})
 SCALARS = frozenset({"undefined", "none", "bool", "int", "str"})
+
+# Most messages a conversation may have: each takes more than 16 bytes of
+# the caller's memory (a struct of offsets and lengths), so with 32-bit
+# addresses fewer than 2^28.
+MAX_MESSAGES = 2**28
 
 
 class _Any:
@@ -38,6 +45,8 @@ class V:
     value: object = ANY  # the value, if one is known (None: Jinja's none)
     err: bool = False  # evaluating it may fail
     truthy: bool | None = None  # its truth value, if known otherwise
+    lo: float = -math.inf  # an int: the least value it may have
+    hi: float = math.inf  # the greatest
 
     def exact(self) -> bool:
         """One known scalar value (undefined counts as one)."""
@@ -53,14 +62,22 @@ class V:
             self.value is not ANY and other.value is not ANY and type(self.value) is
             type(other.value) and self.value == other.value) else ANY
         a, b = self.truth(), other.truth()
+        lo, hi = _hull(self, other)
         return V(self.kinds | other.kinds, value, self.err or other.err,
-                 a if a == b else None)
+                 a if a == b else None, lo, hi)
+
+    def widen(self, new: V) -> V:
+        """The join with *new*, a bound that moved unbounded (a loop's
+        fixpoint ends)."""
+        v = self.join(new)
+        return replace(v, lo=v.lo if v.lo >= self.lo or "int" not in self.kinds else -math.inf,
+                       hi=v.hi if v.hi <= self.hi or "int" not in self.kinds else math.inf)
 
     def failing(self, err: bool = True) -> V:
-        return V(self.kinds, self.value, self.err or err, self.truthy)
+        return replace(self, err=self.err or err)
 
     def with_truth(self, truthy: bool | None) -> V:
-        return V(self.kinds, self.value, self.err, truthy)
+        return replace(self, truthy=truthy)
 
     def truth(self) -> bool | None:
         """Jinja's truth value, if the same for every value it may have."""
@@ -86,9 +103,25 @@ class V:
         return seen.pop() if len(seen) == 1 else None
 
 
+def _hull(a: V, b: V) -> tuple[float, float]:
+    """The interval of either int (of an int and a value of no int: its)."""
+    if "int" not in a.kinds:
+        return b.lo, b.hi
+    if "int" not in b.kinds:
+        return a.lo, a.hi
+    return min(a.lo, b.lo), max(a.hi, b.hi)
+
+
 def of(*kinds: str, value: object = ANY, err: bool = False) -> V:
     assert set(kinds) <= KINDS
     return V(frozenset(kinds), value, err)
+
+
+def interval(lo: float, hi: float, err: bool = False) -> V:
+    """An int in [lo, hi]."""
+    if lo == hi:
+        return V(frozenset({"int"}), int(lo), err, None, lo, hi)
+    return V(frozenset({"int"}), ANY, err, None, lo, hi)
 
 
 def const(value: object) -> V:
@@ -97,7 +130,9 @@ def const(value: object) -> V:
         return of("none", value=None)
     if isinstance(value, bool):
         return of("bool", value=value)
-    return of("int" if isinstance(value, int) else "str", value=value)
+    if isinstance(value, int):
+        return interval(value, value)
+    return of("str", value=value)
 
 
 UNDEFINED = of("undefined")

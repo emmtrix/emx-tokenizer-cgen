@@ -42,6 +42,7 @@ class Folding:
         if not v.err and v.exact() and e not in self.keep:
             c = _constant(v)
             if c is not None:
+                self.values[c] = v
                 return c
         if isinstance(e, (ir.And, ir.Or)):
             t = self._decided(e.left)
@@ -101,11 +102,14 @@ class Folding:
         if isinstance(s, ir.Set):
             return [ir.Set(s.sym, self.expr(s.expr))]
         if isinstance(s, ir.SetAttr):
-            # The C translation grows a string by its form ns.a = ns.a + ...:
+            # The C translation grows a string by its form ns.a = ns.a + ...
+            # (of ints: a sum like any other):
             # its first operand stays a read of the attribute.
             first = _first_operand(s.expr)
+            v = self.values.get(s.expr)
             if isinstance(first, ir.Getattr) and isinstance(first.obj, ir.Name) \
-                    and (first.obj.sym.name, first.attr) == (s.name, s.attr):
+                    and (first.obj.sym.name, first.attr) == (s.name, s.attr) \
+                    and (v is None or v.kinds != {"int"}):
                 self.keep.add(first)
                 self.keep.add(s.expr)
                 e = s.expr
