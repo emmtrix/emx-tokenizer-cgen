@@ -1287,6 +1287,12 @@ def test_chat_dead_stores(chat):
         [("u", "")]) == "u"
     assert chat("{% for m in messages %}{% set x = messages[5].role %}{% endfor %}x")(
         [("u", "")]) == -2  # the render's error
+    # Kept as well (Jinja fails them): an order of a string and an int,
+    # a slice by a string.
+    for template in ["{% for m in messages %}{% set x = m.role < 1 %}{% endfor %}",
+                     "{% set x = messages[bos_token:] %}"]:
+        with pytest.raises(UnsupportedError):
+            chat(template)
 
 
 def test_chat_int_intervals(chat):
