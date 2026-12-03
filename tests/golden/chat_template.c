@@ -1486,18 +1486,26 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put(&o, "<|im_end|>\012", 11);
     }
     v2 = false;
+    s0 = 0;
+    for (i0 = st->n; i0-- > s0;) {
+        if ((st->n - 1 - i0 == 0)) {
+            tok_put(&o, "(", 1);
+            tok_put_v(&o, tok_field(st, &o, i0, 0));
+            tok_put(&o, " last)", 6);
+        }
+    }
     s0 = v1;
     for (i0 = s0; i0 < st->n; i0++) {
         v3 = (struct tok_v){0, 0, 0};
         tok_cat(v4, sizeof v4 / sizeof v4[0], (const struct tok_v[]){(struct tok_v){0, 0, 0}}, 1);
-        if (((i0 == s0) && !(v0.k != 0))) {
+        if (((i0 - s0 == 0) && !(v0.k != 0))) {
             tok_put(&o, "<s>", 3);
         }
         v3 = tok_field(st, &o, i0, 0);
-        if ((i0 == s0)) {
+        if ((i0 - s0 == 0)) {
             tok_put_json(&o, (const struct tok_v[]){v3}, 1);
         }
-        tok_cat(v4, sizeof v4 / sizeof v4[0], (const struct tok_v[]){(struct tok_v){"<|im_start|>", 12, 2}, tok_s(&o, v3), (struct tok_v){"\012", 1, 2}, tok_s(&o, ((i0 == s0) ? (struct tok_v){"(first) ", 8, 2} : (struct tok_v){"", 0, 2}))}, 4);
+        tok_cat(v4, sizeof v4 / sizeof v4[0], (const struct tok_v[]){(struct tok_v){"<|im_start|>", 12, 2}, tok_s(&o, v3), (struct tok_v){"\012", 1, 2}, tok_s(&o, ((i0 - s0 == 0) ? (struct tok_v){"(first) ", 8, 2} : (struct tok_v){"", 0, 2}))}, 4);
         st->msgs[i0].r[0] = tok_s(&o, v3);
         st->msgs[i0].r[1] = (struct tok_v){" ", 1, 2};
         if (tok_eq(v3, (struct tok_v){"user", 4, 2})) {
@@ -1509,7 +1517,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         if (((tok_cmp((long)(i0 - s0), 0L) > 0) && tok_eq(tok_field(st, &o, tok_at(st, 0, ((long)(i0 - s0) - 1L)), 0), v3))) {
             tok_put(&o, "(again)", 7);
         }
-        if ((i0 + 1 == st->n)) {
+        if ((st->n - 1 - i0 == 0)) {
             tok_put(&o, "<", 1);
             tok_put_v(&o, tok_char(&o, v3, 0L));
             tok_put_v(&o, tok_char(&o, v3, -1L));
@@ -1539,7 +1547,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         } else {
             tok_put(&o, "<|im_start|>assistant \342\206\222 ", 26);
             tok_put_v(&o, tok_field(st, &o, i0, 1));
-            if ((i0 + 1 == st->n)) {
+            if ((st->n - 1 - i0 == 0)) {
                 tok_put(&o, "</s>", 4);
             }
             tok_put(&o, "<|im_end|>\012", 11);

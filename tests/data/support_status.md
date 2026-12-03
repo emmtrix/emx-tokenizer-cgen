@@ -83,10 +83,9 @@ render counts as rendered); ✅ all of them.  It does not count for
 | Reason | Models |
 |---|---:|
 | `renders other prompts` | 3 |
-| `UnsupportedError: chat template: expression Call` | 2 |
+| `UnsupportedError: chat template: expression Call` | 3 |
 | `UnsupportedError: chat template: statement Macro` | 2 |
 | `UnsupportedError: chat template: variable strftime_now` | 1 |
-| `UnsupportedError: chat template: slice of the messages other than [k:], k >= 0` | 1 |
 | `UnsupportedError: chat template: filter list` | 1 |
 | `UnsupportedError: chat template: filter selectattr` | 1 |
 

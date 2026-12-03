@@ -1521,6 +1521,30 @@ def test_chat_namespace(chat):
         [("u", "1"), ("v", "2"), ("u", "3")]) == "True|u|3|False"
 
 
+def test_chat_for_reversed(chat):
+    # for over messages[::-1] (of messages[k:]): from the last message
+    # down; loop counts in its order; break; as Qwen3: the last user
+    # message's index.
+    render = chat("{% for m in messages[::-1] %}[{{ m.role }}{{ loop.index0 == 1 }}"
+                  "{{ loop.index == 1 }}{{ loop.revindex0 == 0 }}{{ loop.revindex == 2 }}"
+                  "{{ loop.length == 3 }}{{ loop.first }}{{ loop.last }}]"
+                  "{% if m.role == 'b' %}{% break %}{% endif %}{% endfor %}"
+                  "{% for m in messages[1:][::-1] %}{{ m.role }}{% endfor %}|"
+                  "{% set ns = namespace(i=-1) %}{% for m in messages[::-1] %}"
+                  "{% if m.role == 'u' and ns.i < 0 %}"
+                  "{% set ns.i = (messages | length - 1) - loop.index0 %}{% endif %}"
+                  "{% endfor %}{{ ns.i == 2 }}")
+    assert render([("u", "1"), ("b", "2"), ("u", "3"), ("c", "")]) == \
+        "[cFalseTrueFalseFalseFalseTrueFalse][uTrueFalseFalseFalseFalseFalseFalse]" \
+        "[bFalseFalseFalseTrueFalseFalseFalse]cub|True"
+    assert render([]) == "|False"
+    assert render([("u", "x")]) == "[uFalseTrueTrueFalseFalseTrueTrue]|False"
+    # A growing string appended in it: its parts would be in message order.
+    with pytest.raises(UnsupportedError, match="in a reversed for"):
+        chat("{% set ns = namespace(s='') %}{% for m in messages[::-1] %}"
+             "{% set ns.s = ns.s + m.role %}{% endfor %}{{ ns.s }}")
+
+
 def test_chat_namespace_append(chat):
     # A string that grows: at the top level, per message in a for (read in
     # the loop as well), in two loops, after a break.

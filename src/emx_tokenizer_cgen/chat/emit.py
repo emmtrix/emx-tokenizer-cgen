@@ -70,6 +70,17 @@ class _T:
     known: int | None = None  # kind "str": its kind when known (0 undefined, 1 none)
 
 
+def _reversed(e: ir.Expr) -> bool:
+    """*e* is ``x[::-1]``."""
+    if not (isinstance(e, ir.Getitem) and isinstance(e.key, ir.Slice)):
+        return False
+    step = e.key.step
+    return (e.key.start is None and e.key.stop is None
+            and (isinstance(step, ir.Const) and type(step.value) is int and step.value == -1
+                 or isinstance(step, ir.Neg) and isinstance(step.operand, ir.Const)
+                 and type(step.operand.value) is int and step.operand.value == 1))
+
+
 def _operands(e: ir.Expr) -> list[ir.Expr]:
     """The operands of a chain of ``+``, left to right."""
     parts: list[ir.Expr] = []
@@ -323,17 +334,22 @@ class _Compiler:
             return self._msgs_item(obj, arg)
         if obj.kind == "loop" and arg is None:
             i, start = obj.loop["i"], obj.loop["start"]
+            # From the first message: its index above start; reversed (from
+            # the last): its index below st->n.
+            pos, rest = f"st->n - 1 - {i}", f"{i} - {start}"
+            if not obj.loop["rev"]:
+                pos, rest = rest, pos
             attrs = {
-                "index0": f"(long)({i} - {start})", "index": f"(long)({i} - {start} + 1)",
+                "index0": f"(long)({pos})", "index": f"(long)({pos} + 1)",
                 "length": f"(long)(st->n - {start})",
-                "revindex0": f"(long)(st->n - 1 - {i})", "revindex": f"(long)(st->n - {i})",
+                "revindex0": f"(long)({rest})", "revindex": f"(long)({rest} + 1)",
             }
             if key in attrs:
                 return _T("int", attrs[key])
             if key == "first":
-                return _T("bool", f"({i} == {start})")
+                return _T("bool", f"({pos} == 0)")
             if key == "last":
-                return _T("bool", f"({i} + 1 == st->n)")
+                return _T("bool", f"({rest} == 0)")
             raise TemplateUnsupported(f"loop.{key}")
         if obj.kind == "str" and key is not None and no_attribute(key):
             # A string's (none's) attribute it lacks: undefined; of undefined
@@ -847,6 +863,9 @@ class _Compiler:
                                       "by appending")
         if self.depth > 1:
             raise TemplateUnsupported(f"growing namespace attribute {attr} in a nested for")
+        if self.depth == 1 and any(c["rev"] for c in self.counters.values()):
+            # Its columns are read in message order, not the loop's.
+            raise TemplateUnsupported(f"growing namespace attribute {attr} in a reversed for")
         if attr not in self.ns[name]:
             raise TemplateUnsupported(f"namespace attribute {attr} not in its namespace()")
         parts = self._string_parts([self.expr(op) for op in _operands(value)[1:]])
@@ -907,7 +926,10 @@ class _Compiler:
         # Rendering is serial by nature (rule 9): the template's control
         # flow depends on each message and appends to one output in order,
         # so there is no data-parallel form; its copies are countable loops.
-        it = self.expr(s.iter)
+        rev = _reversed(s.iter)
+        it = self.expr(s.iter.obj if rev else s.iter)
+        if rev and it.kind != "msgs":
+            raise TemplateUnsupported(f"for over [::-1] of {it.kind}")
         if s.else_:  # also over undefined: its else would render
             raise TemplateUnsupported("for with else")
         if it.kind == "str" and it.known == 0:  # undefined: no items, not translated
@@ -933,8 +955,11 @@ class _Compiler:
         self.depth += 1
         self.loops = max(self.loops, self.depth)
         self.emit(f"{start} = {it.c};")
-        self.emit(f"for ({i} = {start}; {i} < st->n; {i}++) {{")
-        self.counters[s] = {"i": i, "start": start}
+        if rev:  # from the last message down to start
+            self.emit(f"for ({i} = st->n; {i}-- > {start};) {{")
+        else:
+            self.emit(f"for ({i} = {start}; {i} < st->n; {i}++) {{")
+        self.counters[s] = {"i": i, "start": start, "rev": rev}
         self.frames.append(_Frame(len(self.lines), indent=self.indent + 1))
         self.block(s.body)
         self.frames.pop()
