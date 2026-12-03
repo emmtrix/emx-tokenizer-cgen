@@ -1,0 +1,554 @@
+"""The chat template: its Jinja, as transformers renders it
+(``apply_chat_template``), translated to C.
+
+The template is parsed with jinja2 under transformers' settings
+(``trim_blocks``, ``lstrip_blocks``, loop controls, the ``generation`` tag),
+so the whitespace of the text between the tags is the one transformers
+renders.  Every expression gets a type at translation time:
+
+* ``str``: a C ``struct <p>_v`` (bytes and a kind: undefined, none or
+  string): message fields, string literals, the special tokens;
+* ``bool``, ``int``: C ``bool`` / ``long`` expressions;
+* ``msgs``: the messages from an index on; ``msg``: one message (its index);
+* ``loop``: the ``loop`` of a ``for`` over the messages.
+
+What the translation does not know yet raises :class:`TemplateUnsupported`
+naming it.  The generated C collects the messages in caller buffers (no
+dynamic memory) and renders them on request.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import jinja2
+from jinja2 import nodes
+from jinja2.ext import Extension, loopcontrols
+
+# The message fields the C API stores, in the order of its arrays.
+FIELDS = ("role", "content")
+# tokenizer_config.json keys transformers passes as template variables
+# (special_tokens_map).
+SPECIAL_VARS = ("bos_token", "eos_token", "unk_token", "sep_token", "pad_token", "cls_token",
+                "mask_token")
+
+_LITERAL_MAX = 4000  # bytes per C string literal (C99 guarantees 4095)
+
+
+class TemplateUnsupported(Exception):
+    """A construct of the template the translation does not support yet."""
+
+
+class _Generation(Extension):
+    """transformers' ``{% generation %}`` tag: renders its body (it only
+    marks the assistant's tokens)."""
+
+    tags = {"generation"}
+
+    def parse(self, parser):
+        lineno = next(parser.stream).lineno
+        body = parser.parse_statements(("name:endgeneration",), drop_needle=True)
+        return nodes.Scope(body).set_lineno(lineno)
+
+
+_ENV = jinja2.Environment(trim_blocks=True, lstrip_blocks=True,
+                          extensions=[_Generation, loopcontrols])
+
+
+def select_template(config: dict | None, jinja: str | None) -> str | None:
+    """The template transformers uses for a conversation without tools:
+    *jinja* (the model's ``chat_template.jinja``) if not empty, else the
+    config's ``chat_template`` (of a list of named templates the one named
+    ``default``)."""
+    if jinja:
+        return jinja
+    template = (config or {}).get("chat_template")
+    if isinstance(template, list):
+        template = {t["name"]: t["template"] for t in template}.get("default")
+    return template or None
+
+
+@dataclass
+class _T:
+    """A typed expression: *kind* (see the module) and its C code."""
+
+    kind: str
+    c: str
+    loop: dict | None = None  # kind "loop": the C names of its counters
+    data: bytes | None = None  # a string known when translating: its bytes
+
+
+def c_string(data: bytes) -> str:
+    """*data* as a C string literal: printable ASCII as is (``"``, ``\\``
+    and ``?`` escaped, no trigraphs), all else as three-digit octal."""
+    out = []
+    for b in data:
+        ch = chr(b)
+        if ch in '"\\?':
+            out.append("\\" + ch)
+        elif 0x20 <= b < 0x7F:
+            out.append(ch)
+        else:
+            out.append(f"\\{b:03o}")
+    return '"' + "".join(out) + '"'
+
+
+class _Compiler:
+    def __init__(self, prefix: str, config: dict | None):
+        self.p = prefix
+        self.lines: list[str] = []
+        self.helpers: set[str] = set()
+        self.depth = 0  # nesting of for loops (names of their counters)
+        self.loops = 0  # most for loops nested
+        self.indent = 1
+        self.scopes: list[dict[str, _T]] = [self._globals(config)]
+
+    # --- names ---------------------------------------------------------
+
+    def _globals(self, config: dict | None) -> dict[str, _T]:
+        names = {"messages": _T("msgs", "0"),
+                 "add_generation_prompt": _T("bool", "add_generation_prompt"),
+                 "raise_exception": _T("raise", "")}
+        # From the config only: transformers' special_tokens_map is the
+        # config's as well for the models of the report (it checks the
+        # prompts); a token only tokenizer.json names is undefined here.
+        for var in SPECIAL_VARS:
+            value = (config or {}).get(var)
+            if isinstance(value, dict):
+                value = value.get("content")
+            if isinstance(value, str):
+                names[var] = self._literal(value)
+            # else: transformers does not pass it: undefined
+        return names
+
+    def _lookup(self, name: str) -> _T:
+        for scope in reversed(self.scopes):
+            if name in scope:
+                return scope[name]
+        if name in SPECIAL_VARS:
+            return _T("str", f"(struct {self.p}_v){{0, 0, 0}}")
+        raise TemplateUnsupported(f"variable {name}")
+
+    # --- expressions ---------------------------------------------------
+
+    def _literal(self, value: str) -> _T:
+        data = value.encode("utf-8")
+        if len(data) > _LITERAL_MAX:
+            raise TemplateUnsupported("string literal longer than 4000 bytes in an expression")
+        return _T("str", f"(struct {self.p}_v){{{c_string(data)}, {len(data)}, 2}}",
+                  data=data)
+
+    def expr(self, node: nodes.Node) -> _T:
+        method = getattr(self, f"_expr_{type(node).__name__}", None)
+        if method is None:
+            raise TemplateUnsupported(f"expression {type(node).__name__}")
+        return method(node)
+
+    def _expr_Const(self, node: nodes.Const) -> _T:
+        v = node.value
+        if isinstance(v, bool):
+            return _T("bool", "true" if v else "false")
+        if isinstance(v, int):
+            if not -(2**31) < v < 2**31:  # long has 32 bits at least
+                raise TemplateUnsupported(f"integer {v} outside of 32 bits")
+            return _T("int", f"{v}L")
+        if isinstance(v, str):
+            return self._literal(v)
+        if v is None:  # none: only from the template (transformers drops None fields)
+            return _T("str", f"(struct {self.p}_v){{0, 0, 1}}")
+        raise TemplateUnsupported(f"constant {type(v).__name__}")
+
+    def _expr_Name(self, node: nodes.Name) -> _T:
+        return self._lookup(node.name)
+
+    def _key(self, node: nodes.Node) -> str | None:
+        if isinstance(node, nodes.Getattr):
+            return node.attr
+        if isinstance(node.arg, nodes.Const) and isinstance(node.arg.value, str):
+            return node.arg.value
+        return None
+
+    def _expr_Getattr(self, node: nodes.Node) -> _T:
+        obj = self.expr(node.node)
+        key = self._key(node)
+        if obj.kind == "msg" and key is not None:
+            if key not in FIELDS:
+                raise TemplateUnsupported(f"message field {key}")
+            self.helpers.add("field")
+            return _T("str", f"{self.p}_field(st, {obj.c}, {FIELDS.index(key)})")
+        if obj.kind == "loop" and isinstance(node, nodes.Getattr):
+            i, start = obj.loop["i"], obj.loop["start"]
+            attrs = {
+                "index0": f"(long)({i} - {start})", "index": f"(long)({i} - {start} + 1)",
+                "length": f"(long)(st->n - {start})",
+                "revindex0": f"(long)(st->n - 1 - {i})", "revindex": f"(long)(st->n - {i})",
+            }
+            if node.attr in attrs:
+                return _T("int", attrs[node.attr])
+            if node.attr == "first":
+                return _T("bool", f"({i} == {start})")
+            if node.attr == "last":
+                return _T("bool", f"({i} + 1 == st->n)")
+            raise TemplateUnsupported(f"loop.{node.attr}")
+        arg = getattr(node, "arg", None)
+        what = (key if key is not None else repr(arg.value) if isinstance(arg, nodes.Const)
+                else type(arg).__name__)
+        raise TemplateUnsupported(f"[{what}] of {obj.kind}")
+
+    _expr_Getitem = _expr_Getattr
+
+    def truth(self, node: nodes.Node) -> str:
+        """C condition: *node*'s value is true in Jinja."""
+        t = self.expr(node)
+        if t.kind in ("bool", "cond"):
+            return t.c
+        if t.kind == "int":
+            return f"({t.c} != 0)"
+        if t.kind == "str":
+            self.helpers.add("true")
+            return f"{self.p}_true({t.c})"
+        if t.kind == "msgs":
+            return f"(st->n > {t.c})"
+        if t.kind == "msg":
+            return "true"
+        raise TemplateUnsupported(f"truth value of {t.kind}")
+
+    def _expr_Not(self, node: nodes.Not) -> _T:
+        return _T("bool", f"!{self.truth(node.node)}")
+
+    # Jinja's `and` / `or` give an operand, not a bool: kind "cond", only
+    # its truth value is known (a condition, not a value to print or compare).
+    def _expr_And(self, node: nodes.And) -> _T:
+        return _T("cond", f"({self.truth(node.left)} && {self.truth(node.right)})")
+
+    def _expr_Or(self, node: nodes.Or) -> _T:
+        return _T("cond", f"({self.truth(node.left)} || {self.truth(node.right)})")
+
+    def _expr_Compare(self, node: nodes.Compare) -> _T:
+        if len(node.ops) != 1:
+            raise TemplateUnsupported("chained comparison")
+        op = node.ops[0].op
+        a, b = self.expr(node.expr), self.expr(node.ops[0].expr)
+        if op in ("eq", "ne") and a.kind == b.kind == "str":
+            self.helpers.add("eq")
+            c = f"{self.p}_eq({a.c}, {b.c})"
+            return _T("bool", c if op == "eq" else f"!{c}")
+        ops = {"eq": "==", "ne": "!=", "lt": "<", "lteq": "<=", "gt": ">", "gteq": ">="}
+        if op in ops and a.kind == b.kind == "int":
+            return _T("bool", f"({a.c} {ops[op]} {b.c})")
+        if op in ("eq", "ne") and a.kind == b.kind == "bool":
+            return _T("bool", f"({a.c} {ops[op]} {b.c})")
+        raise TemplateUnsupported(f"comparison {op} of {a.kind} and {b.kind}")
+
+    def _expr_Test(self, node: nodes.Test) -> _T:
+        if node.args or node.kwargs:
+            raise TemplateUnsupported(f"test {node.name} with arguments")
+        t = self.expr(node.node)
+        if t.kind == "str":
+            kinds = {"defined": "!= 0", "undefined": "== 0", "none": "== 1", "string": "== 2"}
+            if node.name in kinds:
+                return _T("bool", f"({t.c}.k {kinds[node.name]})")
+        elif t.kind != "cond" and node.name in ("defined", "undefined", "none", "string"):
+            # A bool, an int, the messages: defined, not none, not a string.
+            return _T("bool", "true" if node.name == "defined" else "false")
+        raise TemplateUnsupported(f"test {node.name} of {t.kind}")
+
+    # --- statements ----------------------------------------------------
+
+    def emit(self, line: str) -> None:
+        self.lines.append("    " * self.indent + line)
+
+    def block(self, body: list[nodes.Node]) -> None:
+        self.indent += 1
+        for node in body:
+            self.stmt(node)
+        self.indent -= 1
+
+    def stmt(self, node: nodes.Node) -> None:
+        method = getattr(self, f"_stmt_{type(node).__name__}", None)
+        if method is None:
+            raise TemplateUnsupported(f"statement {type(node).__name__}")
+        method(node)
+
+    def _stmt_Scope(self, node: nodes.Scope) -> None:
+        for child in node.body:
+            self.stmt(child)
+
+    def _stmt_Output(self, node: nodes.Output) -> None:
+        for child in node.nodes:
+            self.output(child)
+
+    def _put(self, data: bytes) -> None:
+        self.helpers.add("put")
+        for i in range(0, len(data), _LITERAL_MAX):
+            chunk = data[i:i + _LITERAL_MAX]
+            self.emit(f"{self.p}_put(&o, {c_string(chunk)}, {len(chunk)});")
+
+    def output(self, node: nodes.Node) -> None:
+        """Append *node*'s text (Jinja's ``str`` of its value)."""
+        if isinstance(node, nodes.TemplateData):
+            self._put(node.data.encode("utf-8"))
+        elif isinstance(node, nodes.Const) and isinstance(node.value, str):
+            self._put(node.value.encode("utf-8"))
+        elif isinstance(node, nodes.Add):
+            self._concat(node)
+        elif (isinstance(node, nodes.Call) and isinstance(node.node, nodes.Name)
+              and self._lookup(node.node.name).kind == "raise"):
+            self.emit(f"return {self.p.upper()}_CHAT_ERROR;")
+        else:
+            t = self.expr(node)
+            if t.data is not None:
+                self._put(t.data)
+            elif t.kind == "str":
+                self.helpers.add("put_v")
+                self.emit(f"{self.p}_put_v(&o, {t.c});")
+            elif t.kind == "bool":
+                self.helpers.add("put")
+                self.emit(f'if ({t.c}) {self.p}_put(&o, "True", 4); '
+                          f'else {self.p}_put(&o, "False", 5);')
+            else:
+                raise TemplateUnsupported(f"output of {t.kind}")
+
+    def _concat(self, node: nodes.Add) -> None:
+        """``a + b`` of strings: Python's ``+``; any other operand (none,
+        undefined) raises an error in Jinja."""
+        parts: list[nodes.Node] = []
+        stack = [node]
+        while stack:
+            n = stack.pop()
+            if isinstance(n, nodes.Add):
+                stack += [n.right, n.left]
+            else:
+                parts.append(n)
+        typed = [self.expr(part) for part in parts]
+        for t in typed:
+            if t.kind != "str":
+                raise TemplateUnsupported(f"+ of {t.kind}")
+        # All operands are checked before anything is written, as Jinja
+        # evaluates the whole expression first.
+        checks = [t.c for t in typed if t.data is None]
+        if checks:
+            cond = " || ".join(f"{c}.k != 2" for c in checks)
+            self.emit(f"if ({cond})")
+            self.emit(f"    return {self.p.upper()}_CHAT_ERROR;")
+        for t in typed:
+            if t.data is not None:
+                self._put(t.data)
+            else:
+                self.helpers.add("put_v")
+                self.emit(f"{self.p}_put_v(&o, {t.c});")
+
+    def _stmt_If(self, node: nodes.If) -> None:
+        self.emit(f"if ({self.truth(node.test)}) {{")
+        self.block(node.body)
+        for elif_ in node.elif_:
+            self.emit(f"}} else if ({self.truth(elif_.test)}) {{")
+            self.block(elif_.body)
+        if node.else_:
+            self.emit("} else {")
+            self.block(node.else_)
+        self.emit("}")
+
+    def _stmt_For(self, node: nodes.For) -> None:
+        # Rendering is serial by nature (rule 9): the template's control
+        # flow depends on each message and appends to one output in order,
+        # so there is no data-parallel form; its copies are countable loops.
+        if node.recursive or node.test is not None or node.else_:
+            raise TemplateUnsupported("for with recursive, if or else")
+        if not isinstance(node.target, nodes.Name):
+            raise TemplateUnsupported("for over a tuple")
+        it = self.expr(node.iter)
+        if it.kind != "msgs":
+            raise TemplateUnsupported(f"for over {it.kind}")
+        i = f"i{self.depth}"
+        start = f"s{self.depth}"
+        self.depth += 1
+        self.loops = max(self.loops, self.depth)
+        self.emit(f"{start} = {it.c};")
+        self.emit(f"for ({i} = {start}; {i} < st->n; {i}++) {{")
+        self.scopes.append({node.target.name: _T("msg", i),
+                            "loop": _T("loop", "", {"i": i, "start": start})})
+        self.block(node.body)
+        self.scopes.pop()
+        self.depth -= 1
+        self.emit("}")
+
+    def _stmt_Break(self, node: nodes.Break) -> None:
+        self.emit("break;")
+
+    def _stmt_Continue(self, node: nodes.Continue) -> None:
+        self.emit("continue;")
+
+    # --- the C code ----------------------------------------------------
+
+    def translate(self, template: str) -> str:
+        try:
+            ast = _ENV.parse(template)
+        except jinja2.TemplateSyntaxError as e:
+            raise TemplateUnsupported(f"syntax error: {e}") from e
+        for node in ast.body:
+            self.stmt(node)
+        return self._source()
+
+    def _source(self) -> str:
+        p, P = self.p, self.p.upper()
+        n = len(FIELDS)
+        decls = [f"    size_t {', '.join(f'i{d}, s{d}' for d in range(self.loops))};"
+                 ] if self.loops else []
+        helpers = []
+        if self.helpers & {"put", "put_v"}:
+            helpers.append(f"""
+static void {p}_put(struct {p}_out *o, const char *s, size_t n)
+{{
+    size_t i;
+    if (o->n <= o->cap && n <= o->cap - o->n)
+        for (i = 0; i < n; i++)
+            o->p[o->n + i] = s[i];
+    o->n = n <= (size_t)-1 - o->n ? o->n + n : (size_t)-1;
+}}
+""")
+        if "put_v" in self.helpers:
+            helpers.append(f"""
+/* Jinja's str() of a string, none or undefined value. */
+static void {p}_put_v(struct {p}_out *o, struct {p}_v v)
+{{
+    if (v.k == 2)
+        {p}_put(o, v.p, v.n);
+    else if (v.k == 1)
+        {p}_put(o, "None", 4);
+}}
+""")
+        if "eq" in self.helpers:
+            helpers.append(f"""
+/* Python's ==: undefined only equals undefined, none only none. */
+static bool {p}_eq(struct {p}_v a, struct {p}_v b)
+{{
+    size_t i;
+    if (a.k != b.k || a.n != b.n)
+        return false;
+    for (i = 0; i < a.n; i++)
+        if (a.p[i] != b.p[i])
+            return false;
+    return true;
+}}
+""")
+        if "true" in self.helpers:
+            helpers.append(f"""
+static bool {p}_true(struct {p}_v v)
+{{
+    return v.k == 2 && v.n != 0;
+}}
+""")
+        if "field" in self.helpers:
+            helpers.append(f"""
+static struct {p}_v {p}_field(const struct {p}_chat *st, size_t m, int f)
+{{
+    struct {p}_v v;
+    v.p = st->text + st->msgs[m].off[f];
+    v.n = st->msgs[m].len[f];
+    v.k = st->msgs[m].kind[f];
+    return v;
+}}
+""")
+        body = "\n".join(decls + ["    o.p = out;", "    o.cap = cap;", "    o.n = 0;",
+                                  "    (void)st;", "    (void)add_generation_prompt;"]
+                         + self.lines)
+        fields = ", ".join(f"{i} {f}" for i, f in enumerate(FIELDS))
+        return f"""
+/* The chat template.  The caller owns the state and its buffers: msgs, an
+ * array of max_msgs messages, and text, cap bytes the strings are copied
+ * to.  A message has the fields ({fields}), each with a kind
+ * (0 undefined: left out, 2 string) and its bytes text[off, off + len). */
+#define {P}_CHAT_ERROR ((size_t)-2)
+
+struct {p}_chat_msg {{
+    size_t off[{n}], len[{n}];
+    unsigned char kind[{n}];
+}};
+
+struct {p}_chat {{
+    struct {p}_chat_msg *msgs;
+    size_t max_msgs, n;
+    char *text;
+    size_t cap, used;
+}};
+
+struct {p}_v {{
+    const char *p;
+    size_t n;
+    int k;
+}};
+
+struct {p}_out {{
+    char *p;
+    size_t cap, n;
+}};
+{"".join(helpers)}
+/* An empty conversation in the caller's buffers. */
+void {p}_chat_init(struct {p}_chat *st, struct {p}_chat_msg *msgs, size_t max_msgs,
+                   char *text, size_t cap)
+{{
+    st->msgs = msgs;
+    st->max_msgs = max_msgs;
+    st->n = 0;
+    st->text = text;
+    st->cap = cap;
+    st->used = 0;
+}}
+
+static void {p}_chat_set(struct {p}_chat *st, struct {p}_chat_msg *m, int f,
+                         const char *s, size_t len)
+{{
+    size_t i;
+    m->off[f] = st->used;
+    m->len[f] = s ? len : 0;
+    m->kind[f] = s ? 2 : 0;
+    for (i = 0; s && i < len; i++)
+        st->text[st->used + i] = s[i];
+    if (s)
+        st->used += len;
+}}
+
+/* Append a message: role and content (UTF-8, role_len and content_len
+ * bytes; NULL: the field is left out, undefined in the template, as
+ * transformers drops the keys whose value is None).  Returns false, the
+ * state unchanged, when msgs or text is full. */
+bool {p}_chat_add(struct {p}_chat *st, const char *role, size_t role_len,
+                  const char *content, size_t content_len)
+{{
+    struct {p}_chat_msg *m;
+    size_t need = (role ? role_len : 0), more = (content ? content_len : 0);
+    int f;
+    if (st->n >= st->max_msgs || need > st->cap - st->used
+        || more > st->cap - st->used - need)
+        return false;
+    m = &st->msgs[st->n];
+    for (f = 0; f < {n}; f++) {{
+        m->off[f] = m->len[f] = 0;
+        m->kind[f] = 0;
+    }}
+    {p}_chat_set(st, m, {FIELDS.index("role")}, role, role_len);
+    {p}_chat_set(st, m, {FIELDS.index("content")}, content, content_len);
+    st->n++;
+    return true;
+}}
+
+/* Render the conversation as transformers' apply_chat_template does.
+ * Returns the length of the prompt written to out (not NUL-terminated),
+ * (size_t)-1 when cap is too small, {P}_CHAT_ERROR where the template
+ * raises an error (raise_exception, + of an undefined field). */
+size_t {p}_chat_render(const struct {p}_chat *st, bool add_generation_prompt,
+                       char *out, size_t cap)
+{{
+    struct {p}_out o;
+{body}
+    return o.n <= cap ? o.n : (size_t)-1;
+}}
+"""
+
+
+def translate(prefix: str, template: str, config: dict | None) -> str:
+    """C code rendering *template* (Jinja) as transformers does, the
+    special tokens from *config* (``tokenizer_config.json``).  Raises
+    :class:`TemplateUnsupported`."""
+    return _Compiler(prefix, config).translate(template)

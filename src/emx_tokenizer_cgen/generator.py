@@ -7,7 +7,8 @@ Supported so far: BPE, byte-level (GPT-2 style) or over characters
 ``Punctuation`` and ``ByteLevel`` pre-tokenizers (splits also after
 ByteLevel), ``Metaspace`` (split false) for BPE over characters, added
 tokens and the special tokens of ``TemplateProcessing``,
-``RobertaProcessing`` and ``BertProcessing``.  Everything else raises
+``RobertaProcessing`` and ``BertProcessing``; the chat template
+(:mod:`.chat`).  Everything else raises
 :class:`UnsupportedError` with the reason.
 
 The generated code follows the C code requirements of ``AGENTS.md``: no
@@ -34,6 +35,7 @@ from dataclasses import dataclass, field
 import emx_regex_cgen
 
 from . import category_data
+from . import chat as _chat
 from . import nfc as _nfc
 
 __all__ = ["UnsupportedError", "generate"]
@@ -1408,26 +1410,59 @@ size_t P_decode_step(struct P_stream *st, uint32_t id, char *text, size_t cap)
 """
 
 
+_CHAT_MAIN = r"""    if (argc > 1 && argv[1][0] == 'c') {
+        static struct P_chat_msg msgs[1 << 12];
+        struct P_chat st;
+        unsigned long agp, nmsg, rl, k;
+        long cl;
+        P_chat_init(&st, msgs, sizeof msgs / sizeof msgs[0], dec, sizeof dec);
+        if (scanf("%lu %lu", &agp, &nmsg) != 2)
+            return 1;
+        for (k = 0; k < nmsg; k++) {
+            if (scanf("%lu %ld", &rl, &cl) != 2 || getchar() != '\n' || rl > sizeof text
+                || (cl > 0 && (unsigned long)cl > sizeof text - rl)
+                || fread(text, 1, rl + (cl > 0 ? cl : 0), stdin) != rl + (cl > 0 ? cl : 0))
+                return 1;
+            if (!P_chat_add(&st, text, rl, cl < 0 ? NULL : text + rl, cl < 0 ? 0 : cl))
+                return 1;
+        }
+        m = P_chat_render(&st, agp != 0, text, sizeof text);
+        if (m >= (size_t)-2) {
+            printf("%d\n", m == (size_t)-1 ? -1 : -2);
+            return 0;
+        }
+        printf("%lu\n", (unsigned long)m);
+        fwrite(text, 1, m, stdout);
+        return 0;
+    }
+"""
+
+_CHAT_DOC = """With "chat": read "<add_generation_prompt> <messages>", then per
+ * message "<role length> <content length, -1: no content>", a newline, the role
+ * and the content; render the chat template, print the prompt's length and
+ * the prompt (-1: too long, -2: the template's error)."""
+
+
 _MAIN = r"""
 #include <stdio.h>
 
 /* Test driver: encode stdin, print the ids; then decode them without and
  * with the special tokens, print each text's length and the text; then the
  * same per id with the streaming decoder (length 0: no text yet, -2:
- * InvalidPrefix).  With an argument: the special token constants, "<role>
- * <id>" per role, then "id <id>" per special added token. */
+ * InvalidPrefix).  With the argument "special": the special token
+ * constants, "<role> <id>" per role, then "id <id>" per special added
+ * token.  CHAT_DOC */
 int main(int argc, char **argv)
 {
     static char text[1 << 20], dec[1 << 23];
     static uint32_t ids[1 << 20], win[1 << 20];
     size_t len, n, i, m;
     int skip;
-    (void)argv;
-    if (argc > 1) {
+    if (argc > 1 && argv[1][0] == 's') {
     SPECIAL
         return 0;
     }
-    len = fread(text, 1, sizeof text, stdin);
+CHAT    len = fread(text, 1, sizeof text, stdin);
     n = P_encode(text, len, ids, sizeof ids / sizeof ids[0]);
     if (n == (size_t)-1)
         return 1;
@@ -1471,17 +1506,26 @@ def _normalized(token: dict) -> bool:
 
 
 def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False,
-             config: dict | str | None = None, clean_up_bpe: bool = False) -> str:
+             config: dict | str | None = None, clean_up_bpe: bool = False,
+             chat_template: str | None = None) -> str:
     """C source encoding text like *tokenizer* (a parsed ``tokenizer.json``
     or its text).  *config*, the model's ``tokenizer_config.json`` (parsed
     or its text), names the special tokens' roles (BOS, EOS, ...) and asks
     for the clean-up of ``decode`` (``clean_up_tokenization_spaces``), done
     as transformers 5 does: not for BPE unless *clean_up_bpe* (as
-    transformers 4).  Raises
+    transformers 4).  *chat_template*, the model's chat template (Jinja,
+    see :func:`emx_tokenizer_cgen.chat.select_template`), adds
+    ``<prefix>_chat_render`` (with the special tokens of *config*).  Raises
     :class:`UnsupportedError` for features not supported yet."""
     tok = json.loads(tokenizer) if isinstance(tokenizer, str) else tokenizer
     if isinstance(config, str):
         config = json.loads(config)
+    chat = None
+    if chat_template is not None:
+        try:
+            chat = _chat.translate(prefix, chat_template, config)
+        except _chat.TemplateUnsupported as e:
+            raise UnsupportedError(f"chat template: {e}") from e
     norm = _check_unsupported(tok)
     dec = _decoder(tok.get("decoder"))
     dec.cleanup = cleanup(tok, config, clean_up_bpe)
@@ -1606,7 +1650,11 @@ size_t {p}_encode(const char *text, size_t len, uint32_t *ids, size_t cap)
 }}
 """)
     out.append(_decode(p, tok, dec))
+    if chat is not None:
+        out.append(chat)
     if emit_main:
-        out.append(_MAIN.replace("P_", f"{p}_").replace("    SPECIAL\n", "".join(
+        main = _MAIN.replace("CHAT_DOC", _CHAT_DOC if chat else "").replace(
+            "CHAT", _CHAT_MAIN if chat else "")
+        out.append(main.replace("P_", f"{p}_").replace("    SPECIAL\n", "".join(
             line + "\n" for line in prints)))
     return "\n".join(out)

@@ -20,13 +20,15 @@ special tokens of the `TemplateProcessing`, `RobertaProcessing` and
 `transformers`' `decode` (`clean_up_tokenization_spaces`, for BPE only on
 request: `clean_up_bpe=True`); the ids of the special
 tokens as named constants (the roles BOS, EOS, ... of the model's
-`tokenizer_config.json` and every special added token).  [`tests/data/support_status.md`](tests/data/support_status.md)
+`tokenizer_config.json` and every special added token); the chat template
+(Jinja to C; so far `for` over the messages, `if`, comparisons, `+` of
+strings, `loop`, the special tokens, `raise_exception`).  [`tests/data/support_status.md`](tests/data/support_status.md)
 tracks, per model of a pinned set of popular Hugging Face models, whether
 the generated tokenizer encodes a text corpus to the same token ids as
 `tokenizers` and decodes them to the same texts (also streaming), whether
 its special token constants are those ids, and which pipeline components each model needs;
-for the chat template (not translated to C yet), the prompts transformers'
-`apply_chat_template` renders of a few conversations.
+and whether its chat template renders a few conversations to the prompts of
+transformers' `apply_chat_template`.
 
 ```python
 import json
@@ -40,6 +42,9 @@ try:  # optional: the roles of the special tokens (BOS, EOS, ...)
 except FileNotFoundError:
     config = None
 c_source = generate(tokenizer, prefix="tok", config=config)
+# With the chat template (UnsupportedError: not translatable yet):
+# from emx_tokenizer_cgen.chat import select_template
+# generate(..., chat_template=select_template(config, chat_template_jinja_text))
 # size_t tok_encode(const char *text, size_t len, uint32_t *ids, size_t cap);
 # size_t tok_decode(const uint32_t *ids, size_t n, bool skip_special, char *text, size_t cap);
 # size_t tok_decode_step(struct tok_stream *st, uint32_t id, char *text, size_t cap);
@@ -48,6 +53,9 @@ c_source = generate(tokenizer, prefix="tok", config=config)
 # #define TOK_BOS_ID 128000u      per role of tokenizer_config.json (bos, eos,
 #                                 unk, pad, sep, cls, mask) that names a token
 # #define TOK_ID_IM_START 151644u per special added token (<|im_start|>)
+# Chat template: tok_chat_init(&st, msgs, max_msgs, text, cap);
+# tok_chat_add(&st, "user", 4, "Hi", 2);  (false when full; NULL: no field)
+# size_t tok_chat_render(&st, add_generation_prompt, out, cap);
 ```
 
 ## Examples
@@ -74,6 +82,7 @@ files, checked by `tests/test_golden.py`, rewritten by
 | gemma: Replace ' ' by U+2581; the Split at ' ' never matches and is left out; decoders Replace, ByteFallback, Fuse | [char_replace_split.json](tests/golden/char_replace_split.json) | [char_replace_split.c](tests/golden/char_replace_split.c) |
 | Phi-3: Prepend U+2581 to every segment, Replace ' ' by U+2581; decoders Replace, ByteFallback, Fuse, Strip | [char_prepend.json](tests/golden/char_prepend.json) | [char_prepend.c](tests/golden/char_prepend.c) |
 | Mistral-7B: Metaspace (prepend_scheme first, split false), byte fallback, fused unk; decoders Replace, ByteFallback, Fuse, Strip | [metaspace.json](tests/golden/metaspace.json) | [metaspace.c](tests/golden/metaspace.c) |
+| Chat template (the config's, in [golden_cases.py](tests/golden_cases.py); prompts: [chat_template.chat.json](tests/golden/chat_template.chat.json)): for over the messages, if / elif / else, ==, !=, and, or, not, + of strings, loop.first / last / index0, is defined, bos_token / eos_token, add_generation_prompt, raise_exception | [chat_template.json](tests/golden/chat_template.json) | [chat_template.c](tests/golden/chat_template.c) |
 
 ## Development
 

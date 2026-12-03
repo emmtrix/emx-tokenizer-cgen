@@ -13,9 +13,10 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from golden_cases import CASES, CONFIGS, TEXTS
+from golden_cases import CASES, CHATS, CONFIGS, TEXTS
 
 from emx_tokenizer_cgen import generate
+from emx_tokenizer_cgen.chat import select_template
 
 GOLDEN = Path(__file__).parent / "golden"
 CFLAGS = ["-std=c99", "-Wall", "-Wextra", "-pedantic", "-Werror"]
@@ -28,7 +29,8 @@ def test_golden(name):
     stored = json.loads((GOLDEN / f"{name}.json").read_text(encoding="utf-8"))
     assert stored == tokenizer, f"{name}.json is stale; {_HINT}"
     code = (GOLDEN / f"{name}.c").read_text(encoding="utf-8")
-    assert code == generate(tokenizer, config=CONFIGS.get(name)), \
+    template = select_template(CONFIGS.get(name), None)
+    assert code == generate(tokenizer, config=CONFIGS.get(name), chat_template=template), \
         f"{name}.c differs from generate(); {_HINT}"
 
 
@@ -101,3 +103,61 @@ def _chunk(out):
     """The text after its length line at the start of *out*, and the rest."""
     size, out = out.split(b"\n", 1)
     return out[:int(size)].decode("utf-8"), out[int(size):]
+
+
+_CHAT_DRIVER = r"""
+#include <stdio.h>
+
+/* argv[1]: add_generation_prompt; per message on stdin "<role length>
+ * <content length, -1: no content>\n<role><content>"; prints the prompt's
+ * length (-2: the template's error) and the prompt. */
+int main(int argc, char **argv)
+{
+    static struct tok_chat_msg msgs[16];
+    static char text[4096], out[4096], buf[4096];
+    struct tok_chat st;
+    unsigned long rl;
+    long cl;
+    size_t m;
+    tok_chat_init(&st, msgs, 16, text, sizeof text);
+    while (argc > 1 && scanf("%lu %ld", &rl, &cl) == 2 && getchar() == '\n') {
+        size_t n = rl + (cl > 0 ? (size_t)cl : 0);
+        if (n > sizeof buf || fread(buf, 1, n, stdin) != n
+            || !tok_chat_add(&st, buf, rl, cl < 0 ? NULL : buf + rl, cl < 0 ? 0 : (size_t)cl))
+            return 1;
+    }
+    m = tok_chat_render(&st, argv[1][0] == '1', out, sizeof out);
+    if (m == (size_t)-1)
+        return 1;
+    printf("%ld\n", m == TOK_CHAT_ERROR ? -2L : (long)m);
+    if (m != TOK_CHAT_ERROR)
+        fwrite(out, 1, m, stdout);
+    return 0;
+}
+"""
+
+_CHAT_CASES = [name for name in CASES if select_template(CONFIGS.get(name), None)]
+
+
+@pytest.mark.skipif(shutil.which("gcc") is None, reason="needs gcc")
+@pytest.mark.parametrize("name", _CHAT_CASES)
+def test_golden_chat(name, tmp_path):
+    expected = json.loads((GOLDEN / f"{name}.chat.json").read_text(encoding="utf-8"))
+    assert len(expected) == len(CHATS), f"{name}.chat.json is stale; {_HINT}"
+    c = tmp_path / "g.c"
+    c.write_text((GOLDEN / f"{name}.c").read_text(encoding="utf-8") + _CHAT_DRIVER,
+                 encoding="utf-8")
+    subprocess.run(["gcc", *CFLAGS, "-o", str(tmp_path / "g"), str(c)], check=True)
+    for conv, want in zip(CHATS, expected):
+        data = b""
+        for msg in conv["messages"]:
+            role, content = msg["role"].encode(), msg["content"]
+            body = b"" if content is None else content.encode()
+            data += f"{len(role)} {-1 if content is None else len(body)}\n".encode() + role + body
+        out = subprocess.run([str(tmp_path / "g"), str(int(conv["add_generation_prompt"]))],
+                             input=data, capture_output=True, check=True).stdout
+        size, rest = out.split(b"\n", 1)
+        if isinstance(want, dict):
+            assert int(size) == -2, (name, conv)
+        else:
+            assert rest[:int(size)].decode() == want, (name, conv)
