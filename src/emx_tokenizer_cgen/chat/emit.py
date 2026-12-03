@@ -23,10 +23,11 @@ import math
 import re
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
+from typing import TypeGuard
 
 from . import ir, runtime
-from .analyze import absent, json_options, no_attribute, string_method
-from .domain import TOP, V
+from .analyze import Values, absent, json_options, no_attribute, string_method
+from .domain import TOP
 from .ir import TemplateUnsupported
 from .runtime import FIELDS, LITERAL_MAX, c_string
 
@@ -71,6 +72,13 @@ class _T:
     known: int | None = None  # kind "str": its kind when known (0 undefined, 1 none)
     sep: bytes | None = None  # kind "strs" (a split's pieces of string c): the separator
 
+    def pieces(self) -> list[_T]:
+        """The parts of a "cat" (its parts known), else [self]."""
+        if self.kind != "cat":
+            return [self]
+        assert self.parts is not None
+        return self.parts
+
 
 def _reversed(e: ir.Expr) -> bool:
     """*e* is ``x[::-1]``."""
@@ -96,7 +104,7 @@ def _operands(e: ir.Expr) -> list[ir.Expr]:
     return parts
 
 
-def _is_add(e: ir.Expr) -> bool:
+def _is_add(e: ir.Expr) -> TypeGuard[ir.BinOp]:
     return isinstance(e, ir.BinOp) and e.op == "add"
 
 
@@ -123,7 +131,7 @@ class _Rope(Exception):
 
 
 class _Compiler:
-    def __init__(self, prefix: str, values: dict[ir.Expr, V],
+    def __init__(self, prefix: str, values: Values,
                  ropes: AbstractSet[str] = frozenset()):
         self.p = prefix
         self.values = values  # of the analysis (.analyze)
@@ -172,6 +180,7 @@ class _Compiler:
             return var
         if sym.outer is not None:
             return self._value(sym.outer)
+        assert sym.initial is not None  # (set by the lowering)
         return self.expr(sym.initial)
 
     def _outer(self, sym: ir.Sym) -> _T | None:
@@ -184,7 +193,10 @@ class _Compiler:
         if s not in self.vars and isinstance(s.initial, (ir.Undefined, ir.Unsupported)):
             return None
         try:
-            return self._read(s) if s is not sym else self.expr(s.initial)
+            if s is sym:
+                assert s.initial is not None
+                return self.expr(s.initial)
+            return self._read(s)
         except TemplateUnsupported:
             return None
 
@@ -324,7 +336,7 @@ class _Compiler:
         for t in typed:
             if t.kind not in ("str", "cat"):
                 raise TemplateUnsupported(f"+ of {t.kind}")
-            first, *rest = t.parts if t.kind == "cat" else [t]
+            first, *rest = t.pieces()
             if first.data is None:
                 self.helpers.add("s")
                 first = _T("str", f"{self.p}_s(&o, {first.c})")
@@ -337,7 +349,7 @@ class _Compiler:
         if t.kind == "acc" or t.data is not None:  # (an acc starts with a string)
             return t
         if t.kind == "cat":  # a string where its first part is (that may be not)
-            first, *rest = t.parts
+            first, *rest = t.pieces()
             if first.data is None:
                 self.helpers.add("string")
                 first = _T("str", f"{self.p}_string({first.c})")
@@ -371,7 +383,7 @@ class _Compiler:
                     self.sure.pop(sym, None)
                 else:
                     self.vars[sym] = var
-                    self.sure[sym] = sure
+                    self.sure[sym] = bool(sure)
         for a in e.args:
             if self.values.get(a, TOP).err:
                 t = self.expr(a)
@@ -397,7 +409,7 @@ class _Compiler:
                 t = self._str_of(self.expr(s.expr), f"macro {name} output")
                 if t.kind == "acc":
                     raise TemplateUnsupported(f"macro {name} output of a growing namespace string")
-                parts += t.parts if t.kind == "cat" else [t]
+                parts += t.pieces()
             elif isinstance(s, ir.If):  # part by part (as a if c else b)
                 (test, body), rest = s.branches[0], s.branches[1:]
                 c = self.truth(test)
@@ -413,7 +425,7 @@ class _Compiler:
                 if t.kind not in ("str", "cat", "int", "bool"):
                     raise TemplateUnsupported(f"macro {name} set of {t.kind}")
                 if self.values.get(s.expr, TOP).err:
-                    c = ", ".join(f"(void)({x.c})" for x in t.parts) if t.kind == "cat" \
+                    c = ", ".join(f"(void)({x.c})" for x in t.pieces()) if t.kind == "cat" \
                         else f"(void)({t.c})"
                     parts.append(_T("str", f"({c}, {empty.c})"))
                 self.vars[s.sym] = t
@@ -458,6 +470,7 @@ class _Compiler:
         if obj.kind == "msgs" and arg is not None:
             return self._msgs_item(obj, arg)
         if obj.kind == "loop" and arg is None:
+            assert obj.loop is not None
             i, start = obj.loop["i"], obj.loop["start"]
             # From the first message: its index above start; reversed (from
             # the last): its index below st->n.
@@ -486,6 +499,7 @@ class _Compiler:
             if k.kind == "int":  # piece k of a split (from the end if negative)
                 self.helpers.add("split")
                 sep = obj.sep
+                assert sep is not None
                 return _T("str", f"{self.p}_split(&o, {obj.c}, {c_string(sep)}, {len(sep)}, "
                                  f"{k.c})")
         if obj.kind == "str" and isinstance(arg, ir.Slice):  # code points a to b
@@ -493,7 +507,7 @@ class _Compiler:
                 raise TemplateUnsupported("slice of a string with a step")
             bounds = []
             for x in (arg.start, arg.stop):
-                if absent(x):
+                if x is None or absent(x):
                     bounds += ["0L", "0"]
                     continue
                 t = self.expr(x)
@@ -508,7 +522,7 @@ class _Compiler:
                 self.helpers.add("char")
                 return _T("str", f"{self.p}_char(&o, {obj.c}, {k.c})")
         what = (key if key is not None else repr(arg.value) if isinstance(arg, ir.Const)
-                else _jinja_type(arg))
+                else _jinja_type(arg) if arg is not None else "")
         raise TemplateUnsupported(f"[{what}] of {obj.kind}")
 
     def _msgs_item(self, obj: _T, arg: ir.Expr) -> _T:
@@ -543,11 +557,14 @@ class _Compiler:
         t = self.expr(e.obj)
         if string_method(e) is None or t.kind != "str":
             raise TemplateUnsupported(f"method {e.name} of {t.kind}")
-        arg = e.args[0].value if e.args else None
+        arg = e.args[0].value if e.args and isinstance(e.args[0], ir.Const) else None
+        assert arg is None or isinstance(arg, str)  # (see string_method)
         if e.name == "split":  # its pieces: only indexed (see _item)
+            assert arg is not None  # (one argument: see string_method)
             return _T("strs", t.c, sep=arg.encode("utf-8"))
         if e.name in ("startswith", "endswith"):
             self.helpers.add("affix")
+            assert arg is not None
             data = arg.encode("utf-8")
             end = "true" if e.name == "endswith" else "false"
             return _T("bool", f"{self.p}_affix(&o, {t.c}, {c_string(data)}, {len(data)}, {end})")
@@ -578,7 +595,7 @@ class _Compiler:
                 self.helpers.add("trimpart")
                 arr = self._array(t)
                 return _T("cat", "", parts=[_T("str", f"{self.p}_trimpart({arr}, {i})")
-                                            for i in range(len(t.parts))])
+                                            for i in range(len(t.pieces()))])
             if t.kind != "str":
                 raise TemplateUnsupported(f"filter trim of {t.kind}")
             self.helpers.add("trim")
@@ -626,7 +643,7 @@ class _Compiler:
         if {a.kind, b.kind} <= {"str", "cat"} and "cat" in (a.kind, b.kind):
             # Part by part (the shorter one padded with empty strings; the
             # test evaluated per part: no side effect but the error flag).
-            pa, pb = (t.parts if t.kind == "cat" else [t] for t in (a, b))
+            pa, pb = (t.pieces() for t in (a, b))
             empty = _T("str", f"(struct {self.p}_v){{\"\", 0, 2}}")
             n = max(len(pa), len(pb))
             pa, pb = pa + [empty] * (n - len(pa)), pb + [empty] * (n - len(pb))
@@ -671,6 +688,7 @@ class _Compiler:
         """A split's (kind strs) first piece: its string evaluated (none,
         undefined: the error flag), a string (kind 2) where it is one."""
         self.helpers.add("split")
+        assert t.sep is not None
         return _T("str", f"{self.p}_split(&o, {t.c}, {c_string(t.sep)}, {len(t.sep)}, 0)")
 
     def _never(self, t: _T, what: str) -> str:
@@ -818,7 +836,7 @@ class _Compiler:
             self.helpers.add("put_v")
             self.emit(f"{self.p}_put_v(&o, {t.c});")
         elif t.kind == "cat":  # a variable: its empty parts put nothing
-            self._put_parts(t.parts)
+            self._put_parts(t.pieces())
         elif t.kind == "acc":
             self._put_acc(t)
         elif t.kind == "bool":
@@ -842,9 +860,9 @@ class _Compiler:
                 raise TemplateUnsupported(f"+ of {t.kind}")
         # All operands are checked before anything is written, as Jinja
         # evaluates the whole expression first (of a "cat" its first part).
-        checks = [(t.parts[0] if t.kind == "cat" else t).c for t in typed
+        checks = [t.pieces()[0].c for t in typed
                   if t.kind not in ("acc", "json")
-                  and (t.parts[0] if t.kind == "cat" else t).data is None]
+                  and t.pieces()[0].data is None]
         if checks:
             cond = " || ".join(f"{c}.k != 2" for c in checks)
             self.emit(f"if ({cond})")
@@ -853,9 +871,10 @@ class _Compiler:
             if t.kind == "acc":
                 self._put_acc(t)
             elif t.kind == "json":
+                assert t.parts is not None
                 self._put_json(t.parts[0])
             else:
-                self._put_parts(t.parts if t.kind == "cat" else [t])
+                self._put_parts(t.pieces())
 
     def _json_operand(self, e: ir.Expr) -> _T | None:
         """*e* if it is ``x | tojson`` the output writes (kind json, its
@@ -894,6 +913,7 @@ class _Compiler:
         """Append a growing string: its initial string, then its segments
         so far (the slots of a later message are empty yet)."""
         key = tuple(t.c.split("."))
+        assert t.parts is not None
         self._put_parts(t.parts)
         for seg in self.segments.get(key, []):
             if seg[0] == "local":
@@ -912,6 +932,7 @@ class _Compiler:
         the columns of each loop (known once the loop is translated: a
         marker, expanded by _source)."""
         p = self.p
+        assert t.parts is not None
         segs = [f"{{{self._literal_array(_T('cat', '', parts=t.parts))}, {len(t.parts)}, 0, 0}}"]
         for seg in self.segments.get(tuple(t.c.split(".")), []):
             if seg[0] == "local":
@@ -923,12 +944,12 @@ class _Compiler:
 
     def _literal_array(self, t: _T) -> str:
         """A C array (compound literal) of *t*'s parts (str: one)."""
-        parts = t.parts if t.kind == "cat" else [t]
+        parts = t.pieces()
         return f"(const struct {self.p}_v[]){{{', '.join(x.c for x in parts)}}}"
 
     def _array(self, t: _T) -> str:
         """A C array of *t*'s parts and their count (str: one)."""
-        return f"{self._literal_array(t)}, {len(t.parts) if t.kind == 'cat' else 1}"
+        return f"{self._literal_array(t)}, {len(t.pieces())}"
 
     def _set_here(self, sym: ir.Sym) -> None:
         """*sym* is set at this point: surely set after it (in an if's
@@ -1135,10 +1156,10 @@ class _Compiler:
             if len(self.frames) > 1:  # per iteration: the outer value, or undefined
                 src = outer if outer is not None and outer.kind in ("str", "cat") else \
                     _T("str", f"(struct {self.p}_v){{0, 0, 0}}")
-                self.parts[c] = len(src.parts) if src.kind == "cat" else 1
+                self.parts[c] = len(src.pieces())
                 self._init(f"{self.p}_cat({c}, sizeof {c} / sizeof {c}[0], "
                            f"{self._array(src)});")
-        parts = t.parts if t.kind == "cat" else [t]
+        parts = t.pieces()
         self.parts[var.c] = max(self.parts[var.c], len(parts))
         self.emit(f"{self.p}_cat({var.c}, sizeof {var.c} / sizeof {var.c}[0], "
                   f"{self._array(t)});")
@@ -1149,7 +1170,7 @@ class _Compiler:
         # flow depends on each message and appends to one output in order,
         # so there is no data-parallel form; its copies are countable loops.
         rev = _reversed(s.iter)
-        it = self.expr(s.iter.obj if rev else s.iter)
+        it = self.expr(s.iter.obj if rev and isinstance(s.iter, ir.Getitem) else s.iter)
         if rev and it.kind != "msgs":
             raise TemplateUnsupported(f"for over [::-1] of {it.kind}")
         if s.else_:  # also over undefined: its else would render
@@ -1258,7 +1279,7 @@ class _Compiler:
         return runtime.api(p, self.helpers, self.slots, body)
 
 
-def emit(prefix: str, stmts: list[ir.Stmt], values: dict[ir.Expr, V]) -> str:
+def emit(prefix: str, stmts: list[ir.Stmt], values: Values) -> str:
     """The C chat API of prefix *prefix* rendering the template *stmts*
     (*values*: of its expressions, from the analysis).  Raises
     :class:`TemplateUnsupported`.  A variable is a rope (its value an

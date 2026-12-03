@@ -13,7 +13,7 @@ requires-python = ">=3.10"
 dependencies = ["emx-regex-cgen==0.4.0", "jinja2==3.1.6"]  # jinja2: parses chat templates
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-xdist", "ruff"]
+dev = ["pytest", "pytest-xdist", "ruff", "ty"]
 oracle = ["tokenizers==0.23.3", "transformers==5.25.1"]  # tools/record_oracle.py
 
 [tool.setuptools.packages.find]
@@ -28,6 +28,14 @@ target-version = "py310"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I"]
+
+[tool.ty.environment]
+python-version = "3.10"
+# tests/ and tools/ import their helpers (golden_cases, models, ...) by path.
+extra-paths = ["tests", "tests/data", "tools"]
+
+[tool.ty.src]
+include = ["src", "tests", "tools"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

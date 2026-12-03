@@ -224,6 +224,7 @@ def _chat_status(model: str, chats: list[dict], entry: dict) -> tuple[str, str]:
     config = json.loads(config_path(model).read_text(encoding="utf-8"))
     template = select_template(config, template_path(model).read_text(encoding="utf-8"))
     try:
+        assert template is not None, "no chat template"
         ok = check_chat(tok, config, template, chats, entry["chat"])
     except Exception as exc:  # noqa: BLE001 - reported, not raised
         return "❌", f"{type(exc).__name__}: {exc}"

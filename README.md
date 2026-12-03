@@ -142,7 +142,8 @@ files, checked by `tests/test_golden.py`, rewritten by
 ```bash
 python -m venv .venv
 .venv/bin/pip install -e ".[dev,oracle]"
-.venv/bin/ruff check src/ tests/
+.venv/bin/ruff check src/ tests/ tools/
+.venv/bin/ty check                           # type check (configured in pyproject.toml)
 .venv/bin/python -m pytest
 .venv/bin/python tools/fetch_tokenizers.py    # ~300 MB, pinned revisions (+ configs, chat templates)
 .venv/bin/python tools/support_status.py      # tests/data/support_status.md

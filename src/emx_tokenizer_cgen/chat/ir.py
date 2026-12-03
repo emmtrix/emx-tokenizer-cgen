@@ -43,6 +43,7 @@ class Sym:
 # --- expressions ---------------------------------------------------------
 
 
+@dataclass(eq=False)
 class Expr:
     """An expression."""
 
@@ -271,7 +272,7 @@ class For(Stmt):
     (its scope).  Not translated yet: *else_* (an ``else`` block),
     *filtered* (``recursive`` or ``if``), *tuple_target*."""
 
-    iter: Expr = None  # type: ignore[assignment]  # set by the lowering
+    iter: Expr
     body: list[Stmt] = field(default_factory=list)
     locals: list[Sym] = field(default_factory=list)
     else_: bool = False

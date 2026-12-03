@@ -41,6 +41,10 @@ _ROUNDS = 3  # rounds of a for's fixpoint before its ints widen
 # attribute's.  None: not reached.
 Env = dict
 
+# The analysis' result: per reached expression its value; per reached
+# SetAttr the value of its target.
+Values = dict[ir.Expr | ir.SetAttr, V]
+
 
 @dataclass
 class _Loop:
@@ -52,13 +56,13 @@ class Analysis:
     def __init__(self):
         # Per reached expression its value; per reached SetAttr the value of
         # its target (a namespace, or what else the name may be).
-        self.values: dict[ir.Expr | ir.SetAttr, V] = {}
+        self.values: Values = {}
         self.loops: list[_Loop] = []
         self.dead = 0  # analyzing statements that never run
         self.last: dict[ir.Expr, V] = {}  # per expression its value last evaluated
         self.captures: list[list[V]] = []  # per macro call being analyzed: its values
 
-    def run(self, stmts: list[ir.Stmt]) -> dict[ir.Expr, V]:
+    def run(self, stmts: list[ir.Stmt]) -> Values:
         self.block(stmts, {})
         return self.values
 
@@ -85,6 +89,7 @@ class Analysis:
             return env[sym]
         if sym.outer is not None:
             return self.read(sym.outer, env)
+        assert sym.initial is not None  # (set by the lowering)
         return self.expr(sym.initial, env)
 
     def _expr_Const(self, e: ir.Const, env: Env) -> V:
@@ -127,14 +132,14 @@ class Analysis:
                         v = self.expr(x, env)
                         err = err or v.err or not v.kinds <= {"int", "none"}
                 return of("msgs", err=err)
-            if key.kinds == {"int"}:  # out of range: undefined
+            if key is not None and key.kinds == {"int"}:  # out of range: undefined
                 return of("msg", "undefined", err=key.err)
         if obj.kinds == {"strs"} and key is not None and key.kinds == {"int"}:
             # A split's piece k (from the end if negative): out of range
             # undefined; there is always one piece (0, -1 in range).
             err = obj.err or key.err
             if key.exact():
-                if obj.value is not ANY:
+                if isinstance(obj.value, tuple) and isinstance(key.value, int):
                     if -len(obj.value) <= key.value < len(obj.value):
                         return of("str", value=obj.value[key.value], err=err)
                     return of("undefined", err=err)
@@ -147,13 +152,15 @@ class Analysis:
             # code points, a bound int or none); of undefined fails.  (Of
             # none: Python's error, but Jinja's optimizer folds a constant
             # expression by its getitem, undefined: not decided here.)
-            bounds = [None if absent(x) else self.expr(x, env)
+            bounds = [None if x is None or absent(x) else self.expr(x, env)
                       for x in (e.key.start, e.key.stop)]
             if all(b is None or b.kinds == {"int"} for b in bounds):
                 err = (obj.err or "undefined" in obj.kinds
                        or any(b is not None and b.err for b in bounds))
-                if obj.exact() and all(b is None or b.exact() for b in bounds):
-                    lo, hi = (None if b is None else b.value for b in bounds)
+                if isinstance(obj.value, str) and all(b is None or b.exact() for b in bounds):
+                    # (exact: of kinds {"str"}; the bounds of kinds {"int"})
+                    lo, hi = (b.value if b is not None and isinstance(b.value, int) else None
+                              for b in bounds)
                     return of("str", value=obj.value[lo:hi], err=err)
                 return of("str", err=err)
         if _stringish(obj) and key is not None and key.kinds == {"int"}:
@@ -161,7 +168,8 @@ class Analysis:
             # negative); out of range, of none: undefined; of undefined fails.
             err = obj.err or key.err or "undefined" in obj.kinds
             if obj.exact() and key.exact():
-                if isinstance(obj.value, str) and -len(obj.value) <= key.value < len(obj.value):
+                if isinstance(obj.value, str) and isinstance(key.value, int) \
+                        and -len(obj.value) <= key.value < len(obj.value):
                     return of("str", value=obj.value[key.value], err=err)
                 return of("undefined", err=err)
             return of(*({"str", "undefined"} if "str" in obj.kinds else {"undefined"}), err=err)
@@ -196,7 +204,6 @@ class Analysis:
     def _expr_BinOp(self, e: ir.BinOp, env: Env) -> V:
         a, b = self.expr(e.left, env), self.expr(e.right, env)
         err = a.err or b.err
-        known = a.value is not ANY and b.value is not ANY
         if e.op in ("add", "sub") and a.kinds == b.kinds == {"int"}:
             # Python's ints (unbounded); the C translation checks at run time
             # what may not fit 32 bits (beyond: the error flag, see emit).
@@ -209,7 +216,8 @@ class Analysis:
                 and b.kinds <= {"str", "undefined", "none"}:
             # Of strings; any other operand fails.
             err = err or a.kinds != {"str"} or b.kinds != {"str"}
-            return of("str", value=a.value + b.value if known and not err else ANY, err=err)
+            both = isinstance(a.value, str) and isinstance(b.value, str)  # (known, not err)
+            return of("str", value=a.value + b.value if both and not err else ANY, err=err)
         return TOP
 
     def _expr_Neg(self, e: ir.Neg, env: Env) -> V:
@@ -443,16 +451,16 @@ class Analysis:
 
     def _join(self, envs: list[Env | None]) -> Env | None:
         """The state after any of *envs* (None: not reached)."""
-        envs = [x for x in envs if x is not None]
-        if not envs:
+        live = [x for x in envs if x is not None]
+        if not live:
             return None
         out = {}
-        for key in set().union(*envs):
+        for key in set().union(*live):
             if _is_path(key):  # a test's outcome: known after all of them
-                if all(key in x for x in envs):
-                    out[key] = frozenset().union(*(x[key] for x in envs))
+                if all(key in x for x in live):
+                    out[key] = frozenset().union(*(x[key] for x in live))
                 continue
-            values = [x[key] if key in x else self._start(key, x) for x in envs]
+            values = [x[key] if key in x else self._start(key, x) for x in live]
             v = values[0]
             for w in values[1:]:
                 v = v.join(w)
@@ -547,6 +555,7 @@ class Analysis:
                        if k in head and not _is_path(k) else v for k, v in new.items()}
             if new == head:
                 return self._join([head] + [outside(x) for x in loop.breaks])
+            assert new is not None  # (a join with head)
             head = new
 
     def _widen(self, key, old: V, new: V, entry: Env, s: ir.For, it: V) -> V:
@@ -625,10 +634,11 @@ def _step(e: ir.Expr, attr: str, ours) -> int | None:
         ok = isinstance(x, ir.Const) and type(x.value) is int
         return x.value if ok else None
 
-    if own(e.left) and number(e.right) is not None:
-        return number(e.right) if e.op == "add" else -number(e.right)
-    if e.op == "add" and own(e.right) and number(e.left) is not None:
-        return number(e.left)
+    right, left = number(e.right), number(e.left)
+    if own(e.left) and right is not None:
+        return right if e.op == "add" else -right
+    if e.op == "add" and own(e.right) and left is not None:
+        return left
     return None
 
 
@@ -689,7 +699,7 @@ def _operands(e: ir.Expr) -> list[ir.Expr]:
 
 def _mod(a: V, b: V, err: bool) -> V:
     """``a % b`` of ints: Python's (the sign of b); of b 0 it fails."""
-    if a.value is not ANY and b.value is not ANY and b.value != 0:
+    if isinstance(a.value, int) and isinstance(b.value, int) and b.value != 0:
         return interval(a.value % b.value, a.value % b.value, err)
     if b.lo > 0:  # in [0, b)
         return interval(0, b.hi - 1 if a.lo < 0 else min(a.hi, b.hi - 1), err)
@@ -709,7 +719,7 @@ def json_options(e: ir.Filter) -> bool | None:
                          for k, x in e.kwargs.items()):
         return None
     x = e.kwargs.get("ensure_ascii")
-    return False if x is None else x.value
+    return x.value if isinstance(x, ir.Const) and type(x.value) is bool else False
 
 
 def string_method(e: ir.Method) -> str | None:
@@ -745,7 +755,7 @@ def _attr_test(e: ir.Filter) -> bool:
     that never fails and constant arguments."""
     if e.kwargs or not e.args or not all(isinstance(x, ir.Const) for x in e.args):
         return False
-    name, *test = (x.value for x in e.args)
+    name, *test = (x.value for x in e.args if isinstance(x, ir.Const))
     if type(name) is not str or not test:
         return type(name) is str  # its truth value
     return _SAFE_TESTS.get(test[0]) == len(test) - 1 \
@@ -777,7 +787,7 @@ def _py(v: V) -> object:
 _UNDEF = object()
 
 
-def analyze(stmts: list[ir.Stmt]) -> dict[ir.Expr, V]:
+def analyze(stmts: list[ir.Stmt]) -> Values:
     """The value of every reached expression of *stmts*."""
     return Analysis().run(stmts)
 

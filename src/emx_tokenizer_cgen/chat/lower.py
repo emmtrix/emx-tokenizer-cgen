@@ -43,8 +43,9 @@ PASSED_VARS = ("tools", "documents")
 ENV_GLOBALS = ("cycler", "dict", "joiner", "lipsum", "namespace", "range", "self",
                "strftime_now")
 
-_BINOPS = {nodes.Add: "add", nodes.Sub: "sub", nodes.Mul: "mul", nodes.Div: "div",
-           nodes.FloorDiv: "floordiv", nodes.Mod: "mod", nodes.Pow: "pow"}
+_BINOPS: dict[type[nodes.Node], str] = {
+    nodes.Add: "add", nodes.Sub: "sub", nodes.Mul: "mul", nodes.Div: "div",
+    nodes.FloorDiv: "floordiv", nodes.Mod: "mod", nodes.Pow: "pow"}
 
 
 def _sets(body: list[nodes.Node]) -> list[str]:
@@ -75,6 +76,7 @@ class _Scope:
         if name in self.syms:
             return ir.Name(self.syms[name])
         if name == self.target:
+            assert self.loop is not None  # (a target: of a for)
             return ir.Item(self.loop)
         if self.loop is not None and name == "loop":
             return ir.LoopVar(self.loop)
@@ -234,7 +236,7 @@ class Lowering:
     # --- expressions ---------------------------------------------------
 
     def expr(self, node: nodes.Node) -> ir.Expr:
-        if type(node) in _BINOPS:
+        if isinstance(node, nodes.BinExpr) and type(node) in _BINOPS:
             return ir.BinOp(_BINOPS[type(node)], self.expr(node.left), self.expr(node.right))
         method = getattr(self, f"_expr_{type(node).__name__}", None)
         e = method(node) if method else ir.Unsupported(f"expression {type(node).__name__}")
@@ -336,7 +338,8 @@ class Lowering:
         for n in _sets(macro.body):
             if n not in scope.syms:
                 scope.syms[n] = self._local(n, scope)
-        args = [p.initial for p in params if not isinstance(p.initial, ir.Undefined)]
+        args = [p.initial for p in params
+                if p.initial is not None and not isinstance(p.initial, ir.Undefined)]
         body = self.block(macro.body)
         self.expanding.pop()
         self.scopes = saved
