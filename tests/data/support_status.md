@@ -85,7 +85,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 | `renders other prompts` | 6 |
 | `UnsupportedError: chat template: expression Call` | 2 |
 | `UnsupportedError: chat template: variable strftime_now` | 1 |
-| `UnsupportedError: chat template: macro build_system_message reading variable model_identity` | 1 |
+| `UnsupportedError: chat template: macro build_system_message with a set left after folding` | 1 |
 | `UnsupportedError: chat template: filter selectattr` | 1 |
 
 ## Components
