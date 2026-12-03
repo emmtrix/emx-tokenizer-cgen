@@ -196,20 +196,30 @@ CASES: dict[str, tuple[str, dict]] = {
 }
 
 _CHAT_TEMPLATE = """\
-{%- for message in messages %}
-    {%- if loop.first and message['role'] != 'system' %}{{ bos_token }}{% endif %}
+{%- if messages[0]['role'] == 'system' %}
+    {%- set system = messages[0]['content'] %}
+    {%- set loop_messages = messages[1:] %}
+{%- else %}
+    {%- set loop_messages = messages %}
+{%- endif %}
+{%- if system is defined %}<|im_start|>system: {{ system }}<|im_end|>
+{% endif %}
+{%- for message in loop_messages %}
+    {%- if loop.first and system is not defined %}{{ bos_token }}{% endif %}
+    {%- set role = message['role'] %}
     {%- if message['content'] is not defined and loop.index0 > 0 %}
         {{- raise_exception('no content') }}
-    {%- elif message.role == 'user' or message.role == 'system' %}
-<|im_start|>{{ message['role'] + '\n' + message['content'] }}<|im_end|>
-    {% elif not (message['role'] == 'assistant') %}
+    {%- elif role == 'user' or role == 'system' %}
+<|im_start|>{{ role + '\n' + message['content'] }}<|im_end|>
+    {% elif not (role == 'assistant') %}
         {{- raise_exception('unknown role') }}
     {%- else %}
 <|im_start|>assistant \u2192 {{ message['content'] }}{% if loop.last %}{{ eos_token }}
         {%- endif %}<|im_end|>
     {% endif %}
 {%- endfor %}
-{%- if add_generation_prompt %}<|im_start|>assistant "??="
+{%- if add_generation_prompt and messages[-1].role != 'assistant' %}
+    {%- if messages | length > 2 %}(long) {% endif %}<|im_start|>assistant "??="
 {% endif %}
 """
 
@@ -239,4 +249,7 @@ CHATS: list[dict] = [
     {"messages": [{"role": "user", "content": "a"}, {"role": "user", "content": None}],
      "add_generation_prompt": False},
     {"messages": [{"role": "tool", "content": "1"}], "add_generation_prompt": False},
+    {"messages": [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}],
+     "add_generation_prompt": True},
+    {"messages": [{"role": "system", "content": "s"}], "add_generation_prompt": True},
 ]

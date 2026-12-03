@@ -1171,12 +1171,64 @@ def test_chat_special_tokens(chat):
     assert render([]) == "<s>|</s>|False"
 
 
+def test_chat_set_scope(chat):
+    # As Jinja: a set in a for body holds for the rest of the iteration;
+    # each iteration starts with the outer value, which the loop leaves.
+    assert chat("{% set x = 'a' %}{% for m in messages %}{{ x }}{% set x = m.role %}"
+                "{{ x }};{% endfor %}{{ x }}")([("b", ""), ("c", "")]) == "ab;ac;a"
+    # A set not taken, or of an earlier iteration: undefined.
+    assert chat("{% for m in messages %}{% if m.role == 'u' %}{% set y = m.content %}"
+                "{% endif %}{{ y is defined }}{% endfor %}")([("u", "1"), ("v", "")]) == \
+        "TrueFalse"
+    assert chat("{% for m in messages %}{{ y is defined }}{% set y = 'a' %}{% endfor %}")(
+        [("u", "1"), ("v", "")]) == "FalseFalse"
+    # Set in every branch: surely set (a bool has no undefined value).
+    assert chat("{% for m in messages %}{% if loop.first %}{% set z = true %}{% else %}"
+                "{% set z = false %}{% endif %}{{ z }}{% endfor %}")(
+        [("u", "1"), ("v", "")]) == "TrueFalse"
+    assert chat("{% for m in messages %}{% if loop.first %}{% if m.role == 'u' %}"
+                "{% set z = true %}{% else %}{% set z = false %}{% endif %}{% else %}"
+                "{% set z = false %}{% endif %}{{ z }}{% endfor %}")(
+        [("u", "1"), ("u", "")]) == "TrueFalse"
+
+
+def test_chat_messages_index(chat):
+    render = chat("{{ messages[0].role }}|{{ messages[-1].role }}|{{ messages[-2].role }}|"
+                  "{{ messages[5] is defined }}|{{ messages[-3] is defined }}")
+    assert render([("a", ""), ("b", "")]) == "a|b|a|False|False"
+    # A field of a message out of range: an error (of undefined).
+    assert chat("{{ messages[5].role }}")([("a", "")]) == -2
+    assert chat("{{ messages[-1].role }}")([]) == -2
+    assert chat("{% if messages[0] %}y{% endif %}")([]) == ""
+
+
+def test_chat_messages_slice(chat):
+    render = chat("{% set rest = messages[1:] %}{% for m in rest %}{% if loop.first %}^"
+                  "{% endif %}{{ m.role }}{% endfor %}|{{ rest[0].role }}|{{ rest[-1].role }}|"
+                  "{{ rest | length > 1 }}|{{ messages[5:] | length == 0 }}")
+    assert render([("a", ""), ("b", ""), ("c", "")]) == "^bc|b|c|True|True"
+    assert chat("{% for m in messages[1:] %}{% if loop.last %}^{% endif %}{{ m.role }}"
+                "{% endfor %}")([("a", "")]) == ""
+
+
 @pytest.mark.parametrize("template, reason", [
     ("{{ tools }}", "variable tools"),
-    ("{% set x = 1 %}", "statement Assign"),
+    ("{% set x, y = 1, 2 %}", "set of Tuple"),
+    ("{% set x = 1 %}{% set x = 'a' %}", "variable x set to int and str"),
+    ("{% if messages %}{% set x = 1 %}{% endif %}{% if x %}{% endif %}",
+     "variable x maybe not set"),
+    ("{% if messages %}{% if bos_token %}{% set x = 1 %}{% else %}{% set x = 2 %}{% endif %}"
+     "{% endif %}{% if x %}{% endif %}", "variable x maybe not set"),
+    ("{% if messages %}{% if bos_token %}{% set x = 1 %}{% endif %}{% else %}{% set x = 2 %}"
+     "{% endif %}{% if x %}{% endif %}", "variable x maybe not set"),
+    ("{% for m in messages %}{{ messages[loop.index0].role }}{% endfor %}",
+     "index of the messages other than a constant"),
+    ("{{ messages[:1] }}", "slice of the messages other than"),
+    ("{{ messages[-1:] }}", "slice of the messages other than"),
+    ("{{ messages | length }}", "output of int"),
     ("{% for m in messages %}{{ m.name }}{% endfor %}", "message field name"),
     ("{% macro f() %}{% endmacro %}", "statement Macro"),
-    ("{{ messages | length }}", "expression Filter"),
+    ("{{ messages | first }}", "filter first"),
     ("{% if %}", "syntax error"),
     # `or` gives an operand (here the content), not True / False.
     ("{% for m in messages %}{{ m.content or 'x' }}{% endfor %}", "output of cond"),
