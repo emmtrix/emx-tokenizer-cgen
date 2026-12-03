@@ -617,8 +617,8 @@ class _Compiler:
             t = self.expr(value)
             if (name, key) in self.accs:
                 if t.kind == "int":
-                    raise TemplateUnsupported(f"namespace attribute {key} of int set other "
-                                              "than to counts")
+                    raise TemplateUnsupported(f"growing namespace attribute {key} "
+                                              "starting with an int")
                 if t.data is None:
                     raise TemplateUnsupported(f"growing namespace attribute {key} "
                                               "starting other than with a string")

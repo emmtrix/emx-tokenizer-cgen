@@ -1202,14 +1202,16 @@ static void tok_chat_set(struct tok_chat *st, struct tok_chat_msg *m, int f,
 /* Append a message: role and content (UTF-8, role_len and content_len
  * bytes; NULL: the field is left out, undefined in the template, as
  * transformers drops the keys whose value is None).  Returns false, the
- * state unchanged, when msgs or text is full. */
+ * state unchanged, when msgs or text is full (or 2^28 messages are there). */
 bool tok_chat_add(struct tok_chat *st, const char *role, size_t role_len,
                   const char *content, size_t content_len)
 {
     struct tok_chat_msg *m;
     size_t need = (role ? role_len : 0), more = (content ? content_len : 0);
     int f;
-    if (st->n >= st->max_msgs || need > st->cap - st->used
+    /* At most 2^28 messages: the template's int arithmetic is bounded by
+     * that (fits a long of 32 bits). */
+    if (st->n >= st->max_msgs || st->n >= 268435456UL || need > st->cap - st->used
         || more > st->cap - st->used - need)
         return false;
     m = &st->msgs[st->n];

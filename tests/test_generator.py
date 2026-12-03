@@ -1352,6 +1352,8 @@ def test_chat_namespace_append(chat):
      "growing namespace attribute s set other than by appending"),
     ("{% set ns = namespace(s=none) %}{% set ns.s = ns.s + 'a' %}",
      "growing namespace attribute s starting other than with a string"),
+    ("{% set ns = namespace(n=0) %}{% for m in messages %}{% set ns.n = ns.n + m.content %}"
+     "{% endfor %}", "growing namespace attribute n starting with an int"),
     # A counter growing per message: no bound known (yet).
     ("{% set ns = namespace(n=0) %}{% for m in messages %}{% set ns.n = 1 + ns.n %}{% endfor %}",
      "int arithmetic maybe beyond 32 bits"),

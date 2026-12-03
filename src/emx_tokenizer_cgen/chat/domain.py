@@ -27,7 +27,7 @@ SCALARS = frozenset({"undefined", "none", "bool", "int", "str"})
 
 # Most messages a conversation may have: each takes more than 16 bytes of
 # the caller's memory (a struct of offsets and lengths), so with 32-bit
-# addresses fewer than 2^28.
+# addresses fewer than 2^28; the C API refuses more (chat_add).
 MAX_MESSAGES = 2**28
 
 
