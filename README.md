@@ -22,7 +22,8 @@ request: `clean_up_bpe=True`); the ids of the special
 tokens as named constants (the roles BOS, EOS, ... of the model's
 `tokenizer_config.json` and every special added token); the chat template
 (Jinja to C; so far `for` over the messages, `if`, comparisons, `+` of
-strings (also into a variable, as its parts: no memory of its own) and ints, `loop`, the special tokens, `raise_exception`, `set` with Jinja's
+strings (also into a variable, as its parts: no memory of its own) and
+ints, `loop`, the special tokens, `raise_exception`, `set` with Jinja's
 scoping, `messages[k]`, `messages[k:]`, `messages | length`).  [`tests/data/support_status.md`](tests/data/support_status.md)
 tracks, per model of a pinned set of popular Hugging Face models, whether
 the generated tokenizer encodes a text corpus to the same token ids as

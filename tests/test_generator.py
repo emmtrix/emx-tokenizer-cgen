@@ -1242,9 +1242,11 @@ def test_chat_concat_compare(chat):
     assert chat("{% set e = '' + '' %}{% if e %}T{% else %}F{% endif %}{% set f = '' + 'a' %}"
                 "{% if f %}T{% endif %}{{ f == 'a' }}{{ 'a' == f }}{{ f == 'ab' }}"
                 "{{ f + 'b' == 'a' + 'b' }}")([]) == "FTTrueTrueFalseTrue"
-    # + of ints: their sum.
+    # + of ints: their sum, also into a variable.
     assert chat("{% for m in messages %}{{ loop.index0 + 1 > 1 }}{% endfor %}")(
         [("u", "1"), ("v", "2")]) == "FalseTrue"
+    assert chat("{% set k = 1 %}{% set n = k + messages | length %}{{ n == 3 }}")(
+        [("u", "1"), ("v", "2")]) == "True"
 
 
 @pytest.mark.parametrize("template, reason", [
@@ -1262,6 +1264,7 @@ def test_chat_concat_compare(chat):
     ("{{ messages[:1] }}", "slice of the messages other than"),
     ("{{ messages[-1:] }}", "slice of the messages other than"),
     ("{{ messages | length }}", "output of int"),
+    ("{% if messages | length + 268435456 > 0 %}{% endif %}", r"\+ of ints beyond"),
     ("{% for m in messages %}{{ m.name }}{% endfor %}", "message field name"),
     ("{% macro f() %}{% endmacro %}", "statement Macro"),
     ("{{ messages | first }}", "filter first"),

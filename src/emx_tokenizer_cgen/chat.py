@@ -128,6 +128,7 @@ class _Compiler:
         self.decls: list[str] = []  # C declarations of the variables
         self.assigned: set[str] = set()  # the names the template sets
         self.ropes: set[str] = set()  # the names set to a "cat" somewhere
+        self.ints: set[str] = set()  # the names set to int expressions only
         self.parts: dict[str, int] = {}  # per cat variable: most parts so far
 
     # --- names ---------------------------------------------------------
@@ -196,7 +197,8 @@ class _Compiler:
                                          for i in range(self.parts[t.c])])
         return t
 
-    def _addends(self, node: nodes.Add) -> list[_T]:
+    @staticmethod
+    def _operands(node: nodes.Add) -> list[nodes.Node]:
         parts: list[nodes.Node] = []
         stack: list[nodes.Node] = [node]
         while stack:
@@ -205,16 +207,20 @@ class _Compiler:
                 stack += [n.right, n.left]
             else:
                 parts.append(n)
-        return [self.expr(part) for part in parts]
+        return parts
 
-    @staticmethod
-    def _intlike(node: nodes.Node) -> bool:
-        """*node* (a + b) is of ints only: int constants, loop counters,
-        lengths."""
+    def _addends(self, node: nodes.Add) -> list[_T]:
+        return [self.expr(part) for part in self._operands(node)]
+
+    def _intlike(self, node: nodes.Node) -> bool:
+        """*node* is of ints only: int constants, loop counters, lengths,
+        variables set to such only (self.ints), sums of them."""
         if isinstance(node, nodes.Add):
-            return _Compiler._intlike(node.left) and _Compiler._intlike(node.right)
+            return self._intlike(node.left) and self._intlike(node.right)
         if isinstance(node, nodes.Const):
             return type(node.value) is int
+        if isinstance(node, nodes.Name):
+            return node.name in self.ints
         if isinstance(node, nodes.Getattr):
             return isinstance(node.node, nodes.Name) and node.node.name == "loop"
         return isinstance(node, nodes.Filter) and node.name == "length"
@@ -224,6 +230,12 @@ class _Compiler:
         each checked to be a string (else Jinja's error: the error flag)."""
         typed = self._addends(node)
         if all(t.kind == "int" for t in typed):
+            # No overflow of a long (32 bits at least): a count of messages
+            # is below 2^28 (each takes more than 16 bytes), so are the
+            # literals, at most 4 operands.
+            if len(typed) > 4 or any(isinstance(a, nodes.Const) and abs(a.value) >= 2**28
+                                     for a in self._operands(node)):
+                raise TemplateUnsupported("+ of ints beyond 4 operands below 2^28")
             return _T("int", "(" + " + ".join(t.c for t in typed) + ")")
         parts = []
         for t in typed:
@@ -494,7 +506,7 @@ class _Compiler:
         name = node.target.name
         t = self.expr(node.node)
         if name in self.ropes:
-            self._assign_cat(node, name, t)
+            self._assign_cat(name, t)
             return
         ctypes = {"str": (f"struct {self.p}_v", "{0, 0, 0}"), "bool": ("bool", "false"),
                   "int": ("long", "0"), "msgs": ("size_t", "0"), "msg": ("size_t", "0")}
@@ -547,7 +559,7 @@ class _Compiler:
                     f.insert += 1
             frame.insert += 1
 
-    def _assign_cat(self, node: nodes.Assign, name: str, t: _T) -> None:
+    def _assign_cat(self, name: str, t: _T) -> None:
         """Set a "cat" variable (an array of parts, as many as its longest
         value): the parts of *t*, the rest empty."""
         if t.kind not in ("str", "cat"):
@@ -617,8 +629,16 @@ class _Compiler:
             raise TemplateUnsupported(f"syntax error: {e}") from e
         sets = [a for a in ast.find_all(nodes.Assign) if isinstance(a.target, nodes.Name)]
         self.assigned = {a.target.name for a in sets}
-        # A variable set to a + b (not of ints: a "cat" unless every operand
-        # is an int when translated; refused then), or to such a variable.
+        # A variable set to ints only (literals, loop counters, lengths and
+        # their sums, such variables), the greatest such set; then a
+        # variable set to another a + b (a "cat"; refused when it turns out
+        # to be of ints), or to such a variable.
+        self.ints = {a.target.name for a in sets}
+        while True:
+            fewer = {a.target.name for a in sets if not self._intlike(a.node)}
+            if not fewer & self.ints:
+                break
+            self.ints -= fewer
         while True:
             more = {a.target.name for a in sets
                     if isinstance(a.node, nodes.Add) and not self._intlike(a.node)
