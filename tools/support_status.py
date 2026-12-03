@@ -31,7 +31,9 @@ import emx_tokenizer_cgen
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
-from fetch_tokenizers import config_path, tokenizer_path  # noqa: E402
+from fetch_tokenizers import config_path, template_path, tokenizer_path  # noqa: E402
+
+from emx_tokenizer_cgen.chat import select_template  # noqa: E402
 
 ORACLE = ROOT / "tests" / "data" / "oracle_results.json"
 OUT = ROOT / "tests" / "data" / "support_status.md"
@@ -147,6 +149,53 @@ def check(tokenizer: dict, config: dict | None, texts: list[str], expected: dict
                     raise AssertionError(f"text {i}: {key} differs")
 
 
+def chat_input(conv: dict) -> bytes:
+    """A conversation for the generated ``main``'s chat mode: role and
+    content of every message (the fields of the C API; -1: no content, as
+    transformers drops a None field)."""
+    out = f"{int(conv['add_generation_prompt'])} {len(conv['messages'])}\n".encode()
+    for msg in conv["messages"]:
+        role, content = msg["role"].encode("utf-8"), msg.get("content")
+        data = b"" if content is None else content.encode("utf-8")
+        out += f"{len(role)} {-1 if content is None else len(data)}\n".encode() + role + data
+    return out
+
+
+def check_chat(tokenizer: dict, config: dict | None, template: str, chats: list[dict],
+               expected: list) -> int:
+    """The number of *chats* the generated ``<prefix>_chat_render`` renders
+    as the oracle (*expected*: the model's ``chat``: the prompt, or
+    ``{"error": ...}``, where it must fail likewise); a conversation the
+    template cannot render (``{"unsupported": ...}``) counts as rendered.
+    Raises when the template is not supported or the code does not
+    compile."""
+    src = emx_tokenizer_cgen.generate(tokenizer, emit_main=True, config=config,
+                                      chat_template=template)
+    ok = 0
+    with tempfile.TemporaryDirectory() as tmp:
+        c, exe = Path(tmp) / "tok.c", Path(tmp) / "tok"
+        c.write_text(src, encoding="utf-8")
+        cc = subprocess.run(["gcc", *CFLAGS, "-o", str(exe), str(c)],
+                            capture_output=True, text=True)
+        if cc.returncode:
+            first = (cc.stderr.strip().splitlines() or [f"exit {cc.returncode}"])[0]
+            raise RuntimeError(f"gcc: {first}")
+        for conv, want in zip(chats, expected, strict=True):
+            if isinstance(want, dict) and "unsupported" in want:
+                ok += 1
+                continue
+            run = subprocess.run([str(exe), "chat"], input=chat_input(conv),
+                                 capture_output=True)
+            if run.returncode:
+                continue
+            size, out = run.stdout.split(b"\n", 1)
+            if int(size) == -2:
+                ok += isinstance(want, dict)
+            elif int(size) >= 0:
+                ok += out[:int(size)].decode("utf-8") == want
+    return ok
+
+
 def _chunk(out: bytes) -> tuple[str, bytes]:
     """The text after its length line at the start of *out*, and the rest."""
     size, out = out.split(b"\n", 1)
@@ -167,6 +216,22 @@ def _status(model: str, texts: list[str], entry: dict) -> tuple[str, str]:
     return "✅", ""
 
 
+def _chat_status(model: str, chats: list[dict], entry: dict) -> tuple[str, str]:
+    """The report's chat template cell and the reason it is not supported."""
+    if "chat" not in entry:
+        return "–", ""
+    tok = json.loads(tokenizer_path(model).read_text(encoding="utf-8"))
+    config = json.loads(config_path(model).read_text(encoding="utf-8"))
+    template = select_template(config, template_path(model).read_text(encoding="utf-8"))
+    try:
+        ok = check_chat(tok, config, template, chats, entry["chat"])
+    except Exception as exc:  # noqa: BLE001 - reported, not raised
+        return "❌", f"{type(exc).__name__}: {exc}"
+    if ok < len(chats):
+        return f"❌ {ok} of {len(chats)}", "renders other prompts"
+    return f"✅ {ok} of {len(chats)}", ""
+
+
 def _cell(types: list[str]) -> str:
     return ", ".join(types) if types else "–"
 
@@ -181,7 +246,11 @@ def main() -> None:
     with ProcessPoolExecutor() as pool:
         statuses = {model: pool.submit(_status, model, texts, entry)
                     for model, entry in oracle["models"].items()}
+        chat_statuses = {model: pool.submit(_chat_status, model, oracle["chats"], entry)
+                         for model, entry in oracle["models"].items()}
         statuses = {model: f.result() for model, f in statuses.items()}
+        chat_statuses = {model: f.result() for model, f in chat_statuses.items()}
+    chat_reasons: Counter[str] = Counter()
     for model, entry in oracle["models"].items():
         path = tokenizer_path(model)
         tok = json.loads(path.read_text(encoding="utf-8"))
@@ -203,14 +272,15 @@ def main() -> None:
         if entry["special"]:
             special += f"; {len(entry['special'])}"
         clean = "forced" if "decoded_cleanup" in entry else "–"
-        chat = "–"
-        if "chat" in entry:  # not translated to C yet
-            n = sum(isinstance(c, str) for c in entry["chat"])
-            chat = f"{n} of {len(entry['chat'])} rendered; ❌"
+        chat, chat_reason = chat_statuses[model]
+        if chat_reason:
+            chat_reasons[chat_reason] += 1
         rows.append((model, kind, sections, ok_pats, len(pats), round_trip, special, clean,
                      chat, status))
 
     supported = sum(r[-1] == "✅" for r in rows)
+    chat_ok = sum(r[-2].startswith("✅") for r in rows)
+    chat_total = sum(r[-2] != "–" for r in rows)
     md = [
         "# Tokenizer support status",
         "",
@@ -233,17 +303,20 @@ def main() -> None:
         "mode, syntax `oniguruma`).  *Round trip*: the texts the oracle's",
         "`decode` of the ids (without special tokens) gives back unchanged.",
         "*Chat template*: the model has one (`tokenizer_config.json` or",
-        "`chat_template.jinja`); *rendered*: the conversations of",
-        "[`chat_corpus.py`](chat_corpus.py) the oracle renders with it",
-        "(transformers' `apply_chat_template`; the template rejects the others",
-        "or cannot render them); ❌: not translated to C yet.  It does not count",
-        "for *Supported*.",
+        "`chat_template.jinja`); the conversations of",
+        "[`chat_corpus.py`](chat_corpus.py) whose prompt the generated",
+        "`<prefix>_chat_render` (`generate(..., chat_template=...)`) renders as",
+        "the oracle (transformers' `apply_chat_template`; where the template",
+        "rejects a conversation the C code must fail as well, one it cannot",
+        "render counts as rendered); ✅ all of them.  It does not count for",
+        "*Supported*.",
         "",
-        "| Oracle | emx-regex-cgen | Texts | Chats | Supported | Models |",
-        "|---|---|---:|---:|---:|---:|",
+        "| Oracle | emx-regex-cgen | Texts | Chats | Supported | Chat templates | Models |",
+        "|---|---|---:|---:|---:|---:|---:|",
         f"| `tokenizers {oracle['tokenizers']}`, `transformers {oracle['transformers']}` "
         f"| {version('emx-regex-cgen')} "
-        f"| {len(texts)} | {len(oracle['chats'])} | {supported} | {len(rows)} |",
+        f"| {len(texts)} | {len(oracle['chats'])} | {supported} "
+        f"| {chat_ok} of {chat_total} | {len(rows)} |",
         "",
         "## Models",
         "",
@@ -264,6 +337,10 @@ def main() -> None:
     if reasons:
         md += ["| Reason | Models |", "|---|---:|"]
         md += [f"| `{r}` | {n} |" for r, n in reasons.most_common()]
+    md += ["", f"## Chat template not supported ({chat_total - chat_ok})", ""]
+    if chat_reasons:
+        md += ["| Reason | Models |", "|---|---:|"]
+        md += [f"| `{r}` | {n} |" for r, n in chat_reasons.most_common()]
     md += [
         "",
         "## Components",

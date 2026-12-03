@@ -185,13 +185,58 @@ CASES: dict[str, tuple[str, dict]] = {
                   added=[("<s>", {})], unk=True, fuse=True, fallback=True,
                   decoder=_decoders(*_SP_DECODERS, _STRIP)),
     ),
+    "chat_template": (
+        "Chat template (CONFIGS): for over the messages, if / elif / else, ==, !=, and, or,"
+        " not, + of strings (of an undefined field: error), loop.first / last / index0,"
+        " is defined, bos_token / eos_token,"
+        " add_generation_prompt, raise_exception",
+        _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<|im_start|>", {}),
+                                  ("<|im_end|>", {})]),
+    ),
 }
 
-# The tokenizer_config.json of a case (its special token roles), if any.
+_CHAT_TEMPLATE = """\
+{%- for message in messages %}
+    {%- if loop.first and message['role'] != 'system' %}{{ bos_token }}{% endif %}
+    {%- if message['content'] is not defined and loop.index0 > 0 %}
+        {{- raise_exception('no content') }}
+    {%- elif message.role == 'user' or message.role == 'system' %}
+<|im_start|>{{ message['role'] + '\n' + message['content'] }}<|im_end|>
+    {% elif not (message['role'] == 'assistant') %}
+        {{- raise_exception('unknown role') }}
+    {%- else %}
+<|im_start|>assistant \u2192 {{ message['content'] }}{% if loop.last %}{{ eos_token }}
+        {%- endif %}<|im_end|>
+    {% endif %}
+{%- endfor %}
+{%- if add_generation_prompt %}<|im_start|>assistant "??="
+{% endif %}
+"""
+
+# The tokenizer_config.json of a case (its special token roles, its chat
+# template), if any.
 CONFIGS: dict[str, dict] = {
     "template_processing": {"bos_token": "<s>",
                             "eos_token": {"__type": "AddedToken", "content": "</s>"},
                             "pad_token": None},
     "cleanup": {"clean_up_tokenization_spaces": True,
                 "clean_up_tokenization_spaces_for_bpe_even_though_it_will_corrupt_output": True},
+    "chat_template": {"bos_token": "<s>", "eos_token": "</s>", "chat_template": _CHAT_TEMPLATE},
 }
+
+# The conversations the chat template of a case renders
+# (<name>.chat.json: the prompt of transformers' apply_chat_template, or
+# {"error": ...}).
+CHATS: list[dict] = [
+    {"messages": [{"role": "user", "content": "Hi"}], "add_generation_prompt": True},
+    {"messages": [{"role": "system", "content": "Be brief."},
+                  {"role": "user", "content": "x\ny"},
+                  {"role": "assistant", "content": "\u00e9 \U0001f642 ??/"}],
+     "add_generation_prompt": False},
+    {"messages": [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"},
+                  {"role": "user", "content": ""}], "add_generation_prompt": True},
+    {"messages": [{"role": "user", "content": None}], "add_generation_prompt": True},
+    {"messages": [{"role": "user", "content": "a"}, {"role": "user", "content": None}],
+     "add_generation_prompt": False},
+    {"messages": [{"role": "tool", "content": "1"}], "add_generation_prompt": False},
+]

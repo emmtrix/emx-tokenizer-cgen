@@ -9,13 +9,15 @@ not here; this project only calls its API (`emx_regex_cgen.generate`,
 scan mode for pre-tokenizer splits).  Its version is pinned exactly in
 `pyproject.toml` (`==`); a new release is taken by raising the pin in its
 own PR, as it can change the report and the goldens: regenerate both and
-check their diff.
+check their diff.  The same holds for jinja2, pinned as well: its parser
+decides the whitespace of a chat template.
 
 ## Layout
 
 ```
 src/emx_tokenizer_cgen/        # the package
   generator.py                 # tokenizer.json -> C (generate, UnsupportedError)
+  chat.py                      # chat template (Jinja) -> C
   nfc.py                       # NFC: Python reference and the C stage
   nfc_data.py                  # Unicode 9.0 tables (unicode_nfc.py), as tokenizers
   category_data.py             # character classes of Digits / Punctuation
@@ -23,7 +25,9 @@ tests/                         # pytest suite (feature tests compile with gcc)
 tests/golden_cases.py          # one small tokenizer.json per feature
 tests/golden/                  # its <name>.json, generated <name>.c and the
                                # ids and decoded texts of `tokenizers`
-                               # (<name>.oracle.json)
+                               # (<name>.oracle.json); with a chat template
+                               # the prompts of `transformers`
+                               # (<name>.chat.json)
 tests/data/models.py           # models checked, each pinned to a revision
 tests/data/corpus.py           # texts every model encodes
 tests/data/chat_corpus.py      # conversations every chat template renders
@@ -121,6 +125,15 @@ management.  Every generator change keeps to these rules:
    `#define <PREFIX>_ID_<NAME>` per special added token, *NAME* its ASCII
    letters and digits (`<|im_start|>` `IM_START`, `[/INST]` `END_INST`);
    the id is appended to a name already taken.
+   Chat template, with `generate(..., chat_template=...)` (the model's
+   template, `chat.select_template`): the caller collects the conversation
+   in its buffers, `<prefix>_chat_init(st, msgs, max_msgs, text, cap)`,
+   `bool <prefix>_chat_add(st, role, role_len, content, content_len)` (the
+   strings are copied; false, the state unchanged, when full; NULL: the
+   field left out, as transformers drops `None` fields), and renders it,
+   `size_t <prefix>_chat_render(st, add_generation_prompt, out, cap)`: the
+   prompt of transformers' `apply_chat_template`, `(size_t)-1` when *cap*
+   is too small, `<PREFIX>_CHAT_ERROR` where the template raises an error.
 7. **Several tokenizers per translation unit.**  Every external symbol
    carries the prefix; everything else is `static`.  The macros carry it
    in upper case (`<PREFIX>_...`), so the prefixes of one translation unit
@@ -158,8 +171,8 @@ management.  Every generator change keeps to these rules:
       constants (rule 6);
     - the chat template (from `tokenizer_config.json` or
       `chat_template.jinja`, not `tokenizer.json`): a list of messages to
-      the prompt text.  The goal is the template's Jinja translated to C,
-      so tools and reasoning blocks work too; low priority, after encoding
+      the prompt text.  The goal is the template's Jinja translated to C
+      (`chat.py`), so tools and reasoning blocks work too; low priority, after encoding
       and decoding.
 
     No offsets.

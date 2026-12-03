@@ -842,14 +842,17 @@ def test_only_the_api_is_external(tmp_path):
     b["pre_tokenizer"] = _split(" ", "Isolated", kind="String")["pretokenizers"][0]
     c = tmp_path / "two.c"
     # c: with the clean-up (static decode_raw, clean and its tables).
+    # d: with a chat template (struct d_chat, its static helpers).
     c.write_text(generate(a, prefix="a") + generate(b, prefix="b")
-                 + generate(_BYTES, prefix="c", config=_CLEAN, clean_up_bpe=True),
+                 + generate(_BYTES, prefix="c", config=_CLEAN, clean_up_bpe=True)
+                 + generate(_BYTES, prefix="d", chat_template=_CHAT),
                  encoding="utf-8")
     subprocess.run(["gcc", *CFLAGS, "-c", "-o", str(tmp_path / "two.o"), str(c)], check=True)
     out = subprocess.run(["nm", "-g", "--defined-only", str(tmp_path / "two.o")],
                          capture_output=True, text=True, check=True).stdout
     assert sorted(line.split()[-1] for line in out.splitlines()) == sorted(
-        f"{p}_{f}" for p in "abc" for f in ("encode", "decode", "decode_step"))
+        [f"{p}_{f}" for p in "abcd" for f in ("encode", "decode", "decode_step")]
+        + [f"d_chat_{f}" for f in ("init", "add", "render")])
 
 
 @pytest.mark.parametrize("prefix", ["gguf", "most", "ntok"])
@@ -1041,3 +1044,141 @@ def test_unsupported(change, reason):
     change(tokenizer)
     with pytest.raises(UnsupportedError, match=reason):
         generate(tokenizer)
+
+
+# --- chat template ---------------------------------------------------------
+
+_CHAT = ("{% for m in messages %}<{{ m['role'] }}>{{ m.content }}{% endfor %}"
+         "{% if add_generation_prompt %}!{% endif %}")
+
+_CHAT_DRIVER = r"""
+#include <stdio.h>
+#include <stdlib.h>
+
+/* argv: add_generation_prompt, cap, text cap, max messages; per message on
+ * stdin "<role length> <content length, -1: no content>\n<role><content>".
+ * Prints "full <k>" per message k tok_chat_add rejects, then the prompt's
+ * length (-1: cap too small, -2: the template's error) and the prompt. */
+int main(int argc, char **argv)
+{
+    static struct tok_chat_msg msgs[64];
+    static char text[4096], out[4096], buf[4096];
+    struct tok_chat st;
+    unsigned long rl, k = 0;
+    long cl;
+    size_t m;
+    if (argc < 5)
+        return 1;
+    tok_chat_init(&st, msgs, (size_t)atol(argv[4]), text, (size_t)atol(argv[3]));
+    while (scanf("%lu %ld", &rl, &cl) == 2 && getchar() == '\n') {
+        size_t n = rl + (cl > 0 ? (size_t)cl : 0);
+        if (n > sizeof buf || fread(buf, 1, n, stdin) != n)
+            return 1;
+        if (!tok_chat_add(&st, buf, rl, cl < 0 ? NULL : buf + rl, cl < 0 ? 0 : (size_t)cl))
+            printf("full %lu\n", k);
+        k++;
+    }
+    m = tok_chat_render(&st, argv[1][0] == '1', out, (size_t)atol(argv[2]));
+    if (m >= TOK_CHAT_ERROR) {
+        printf("%d\n", m == TOK_CHAT_ERROR ? -2 : -1);
+        return 0;
+    }
+    printf("%lu\n", (unsigned long)m);
+    fwrite(out, 1, m, stdout);
+    return 0;
+}
+"""
+
+
+@pytest.fixture
+def chat(tmp_path):
+    """Compile a chat template (keyword arguments: of generate); returns
+    render(messages, agp=False, cap=4096, text_cap=4096, max_msgs=64): the
+    prompt, -1 or -2, after "full <k>" lines for rejected messages."""
+
+    def build(template, **kwargs):
+        c, exe = tmp_path / "chat.c", tmp_path / "chat"
+        c.write_text(generate(_BYTES, chat_template=template, **kwargs) + _CHAT_DRIVER,
+                     encoding="utf-8")
+        subprocess.run(["gcc", *CFLAGS, "-o", str(exe), str(c)], check=True)
+
+        def render(messages, agp=False, cap=4096, text_cap=4096, max_msgs=64):
+            data = b""
+            for role, content in messages:
+                body = b"" if content is None else content.encode()
+                data += (f"{len(role)} {-1 if content is None else len(body)}\n".encode()
+                         + role.encode() + body)
+            out = subprocess.run([str(exe), str(int(agp)), str(cap), str(text_cap),
+                                  str(max_msgs)], input=data, capture_output=True,
+                                 check=True).stdout.decode()
+            full = ""
+            while out.startswith("full"):
+                line, out = out.split("\n", 1)
+                full += line + ";"
+            size, out = out.split("\n", 1)
+            result = int(size) if int(size) < 0 else out[:int(size)]
+            return full + result if full else result
+
+        return render
+
+    return build
+
+
+def test_chat_render(chat):
+    render = chat(_CHAT)
+    assert render([("user", "Hi"), ("assistant", "Yo")]) == "<user>Hi<assistant>Yo"
+    assert render([("user", "Hi")], agp=True) == "<user>Hi!"
+    assert render([]) == ""
+
+
+def test_chat_cap(chat):
+    render = chat(_CHAT)
+    assert render([("user", "Hi")], agp=True, cap=9) == "<user>Hi!"
+    assert render([("user", "Hi")], agp=True, cap=8) == -1
+    assert render([("user", "Hi")], cap=0) == -1
+
+
+def test_chat_add_full(chat):
+    # A message that does not fit is rejected; the state stays valid.
+    render = chat(_CHAT)
+    assert render([("user", "abc"), ("x", "defg"), ("y", "z")], text_cap=9) == \
+        "full 1;<user>abc<y>z"
+    assert render([("user", "a"), ("b", "c")], max_msgs=1) == "full 1;<user>a"
+
+
+def test_chat_undefined_field(chat):
+    # transformers drops None fields: undefined, rendered as "" but an
+    # error in +; none (a template literal) is not undefined.
+    assert chat(_CHAT)([("user", None)]) == "<user>"
+    assert chat("{% for m in messages %}{{ m.content + 'x' }}{% endfor %}")(
+        [("user", None)]) == -2
+    assert chat("{% for m in messages %}{{ m.content is defined }}"
+                "{{ m.content == none }}{% endfor %}")([("u", None), ("u", "")]) == \
+        "FalseFalseTrueFalse"
+
+
+def test_chat_raise_exception(chat):
+    render = chat("{% for m in messages %}{% if m.role == 'x' %}"
+                  "{{ raise_exception('no x') }}{% endif %}{{ m.role }}{% endfor %}")
+    assert render([("a", ""), ("b", "")]) == "ab"
+    assert render([("a", ""), ("x", "")]) == -2
+
+
+def test_chat_special_tokens(chat):
+    # From the config; one the config does not name is undefined ("").
+    render = chat("{{ bos_token }}|{{ eos_token }}|{{ pad_token is defined }}",
+                  config={"bos_token": "<s>", "eos_token": {"content": "</s>"}})
+    assert render([]) == "<s>|</s>|False"
+
+
+@pytest.mark.parametrize("template, reason", [
+    ("{{ tools }}", "variable tools"),
+    ("{% set x = 1 %}", "statement Assign"),
+    ("{% for m in messages %}{{ m.name }}{% endfor %}", "message field name"),
+    ("{% macro f() %}{% endmacro %}", "statement Macro"),
+    ("{{ messages | length }}", "expression Filter"),
+    ("{% if %}", "syntax error"),
+])
+def test_chat_unsupported(template, reason):
+    with pytest.raises(UnsupportedError, match=f"chat template: {reason}"):
+        generate(_BYTES, chat_template=template)
