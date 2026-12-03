@@ -1633,6 +1633,15 @@ def test_chat_macro(chat):
     render = chat("{% macro f() %}{% set c = messages[1].role %}z{% endmacro %}{{ f() }}")
     assert render([("a", "x"), ("bb", "yy")]) == "z"
     assert render([("a", None)]) == -2
+    # A call translated per read of a parameter: each sees its own sets.
+    render = chat("{% macro g(y) %}{% set y = y + '!' %}{{ y }}{% endmacro %}"
+                  "{% macro f(a) %}{{ a }}{{ a }}{% endmacro %}"
+                  "{% for m in messages %}{{ f(g(m.role)) }}{% endfor %}")
+    assert render([("a", "x")]) == "a!a!"
+    render = chat("{% macro g(y) %}{{ y }}{% set y = 'k' %}{{ y }}{% endmacro %}"
+                  "{% macro f(a) %}{{ a }}|{{ a }}{% endmacro %}"
+                  "{% for m in messages %}{{ f(g(m.role)) }}{% endfor %}")
+    assert render([("a", "x")]) == "ak|ak"
     # (A set of it never read is kept: it may fail.)
     render = chat("{% macro f(a) %}x{% endmacro %}{% set v = f(messages[1].role) %}y")
     assert render([("a", "x"), ("b", "y")]) == "y"

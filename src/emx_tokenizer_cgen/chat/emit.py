@@ -336,8 +336,20 @@ class _Compiler:
         an ``if`` a conditional of its branches' (else refused).  An
         argument that may fail is evaluated with the first part (Jinja
         evaluates the arguments at the call; the error flag their only
-        effect)."""
-        parts = self._body_parts(e.name, e.body) or [self._literal("")]
+        effect).  The bindings of its ``set`` statements end with the call (it is
+        translated again where a parameter bound to it is read)."""
+        sets = [s.sym for s in e.body if isinstance(s, ir.Set)]
+        saved = [(sym, self.vars.get(sym), self.sure.get(sym)) for sym in sets]
+        try:
+            parts = self._body_parts(e.name, e.body) or [self._literal("")]
+        finally:
+            for sym, var, sure in reversed(saved):
+                if var is None:
+                    self.vars.pop(sym, None)
+                    self.sure.pop(sym, None)
+                else:
+                    self.vars[sym] = var
+                    self.sure[sym] = sure
         for a in e.args:
             if self.values.get(a, TOP).err:
                 t = self.expr(a)
