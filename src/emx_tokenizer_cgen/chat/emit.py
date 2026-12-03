@@ -379,29 +379,17 @@ class _Compiler:
             return f"({t.c} < st->n)"
         raise TemplateUnsupported(f"truth value of {t.kind}")
 
-    # A truth value known when translating is folded ("true" / "false"):
-    # the branches it rules out are not translated (tools: none).
+    # Truth values known when translating are folded before (.fold).
     def _expr_Not(self, e: ir.Not) -> _T:
-        c = self.truth(e.operand)
-        return _T("bool", {"true": "false", "false": "true"}.get(c, f"!{c}"))
+        return _T("bool", f"!{self.truth(e.operand)}")
 
     # Jinja's `and` / `or` give an operand, not a bool: kind "cond", only
     # its truth value is known (a condition, not a value to print or compare).
-    # The right operand is not evaluated (nor translated) when the left
-    # decides.
     def _expr_And(self, e: ir.And) -> _T:
-        left = self.truth(e.left)
-        if left == "false":
-            return _T("cond", "false")
-        right = self.truth(e.right)
-        return _T("cond", right if left == "true" else f"({left} && {right})")
+        return _T("cond", f"({self.truth(e.left)} && {self.truth(e.right)})")
 
     def _expr_Or(self, e: ir.Or) -> _T:
-        left = self.truth(e.left)
-        if left == "true":
-            return _T("cond", "true")
-        right = self.truth(e.right)
-        return _T("cond", right if left == "false" else f"({left} || {right})")
+        return _T("cond", f"({self.truth(e.left)} || {self.truth(e.right)})")
 
     def _expr_Compare(self, e: ir.Compare) -> _T:
         if len(e.ops) != 1:
@@ -562,24 +550,10 @@ class _Compiler:
             self.block(body)
             sets.append(frame.branches.pop())
 
-        # A test known false when translating: its branch is left out (not
-        # translated); known true: it is the else, the rest is left out.
+        # Its branches known not taken are removed before (.fold).
         else_ = s.orelse
-        live = []
-        for test, body in s.branches:
+        for i, (test, body) in enumerate(s.branches):
             c = self.truth(test)
-            if c == "true":
-                else_ = body
-                break
-            if c != "false":
-                live.append((c, body))
-        if not live:  # no test left: the else, if any, always
-            if else_:
-                self.emit("{")
-                self.block(else_)
-                self.emit("}")
-            return
-        for i, (c, body) in enumerate(live):
             self.emit(f"if ({c}) {{" if i == 0 else f"}} else if ({c}) {{")
             branch(body)
         if else_:

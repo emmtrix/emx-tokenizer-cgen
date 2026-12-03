@@ -21,6 +21,9 @@ src/emx_tokenizer_cgen/        # the package
     __init__.py                #   parse (transformers' settings), translate
     ir.py                      #   the IR: names resolved to symbols
     lower.py                   #   jinja2's syntax tree -> IR (never refuses)
+    domain.py                  #   the abstract values (kinds, constant, truth, may fail)
+    analyze.py                 #   abstract interpretation: a value per expression
+    fold.py                    #   constant folding, dead branches removed
     emit.py                    #   IR -> the body of the C render
     runtime.py                 #   the C API around it (state, helpers)
   nfc.py                       # NFC: Python reference and the C stage
