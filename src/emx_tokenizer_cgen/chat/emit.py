@@ -68,6 +68,7 @@ class _T:
     data: bytes | None = None  # a string known when translating: its bytes
     parts: list[_T] | None = None  # kind "cat": its parts (kind str)
     known: int | None = None  # kind "str": its kind when known (0 undefined, 1 none)
+    sep: bytes | None = None  # kind "strs" (a split's pieces of string c): the separator
 
 
 def _reversed(e: ir.Expr) -> bool:
@@ -359,6 +360,13 @@ class _Compiler:
             # Jinja's error.
             self.helpers.add("noattr")
             return _T("str", f"{self.p}_noattr(&o, {obj.c})")
+        if obj.kind == "strs" and arg is not None and key is None:
+            k = self.expr(arg)
+            if k.kind == "int":  # piece k of a split (from the end if negative)
+                self.helpers.add("split")
+                sep = obj.sep
+                return _T("str", f"{self.p}_split(&o, {obj.c}, {c_string(sep)}, {len(sep)}, "
+                                 f"{k.c})")
         if obj.kind == "str" and arg is not None and key is None:
             k = self.expr(arg)
             if k.kind == "int":  # its code point k (from the end if negative)
@@ -401,6 +409,8 @@ class _Compiler:
         if string_method(e) is None or t.kind != "str":
             raise TemplateUnsupported(f"method {e.name} of {t.kind}")
         arg = e.args[0].value if e.args else None
+        if e.name == "split":  # its pieces: only indexed (see _item)
+            return _T("strs", t.c, sep=arg.encode("utf-8"))
         if e.name in ("startswith", "endswith"):
             self.helpers.add("affix")
             data = arg.encode("utf-8")
