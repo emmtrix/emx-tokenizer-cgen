@@ -843,7 +843,9 @@ def called(p: str, used: set[str], slots: int, body: str) -> set[str]:
     have asked for one; an unused static function fails -Werror)."""
     used = set(used)
     while True:
-        text = "".join(helpers(p, used, slots)) + body
+        # (the code only: a literal or comment naming a helper calls none)
+        text = re.sub(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|/\*.*?\*/', '""',
+                      "".join(helpers(p, used, slots)) + body, flags=re.DOTALL)
         unused = set()
         for name in used:
             call = re.compile(rf"\b{re.escape(p)}_{name}\(")

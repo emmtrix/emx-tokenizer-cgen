@@ -1360,6 +1360,11 @@ def test_chat_helper_unused(chat):
     assert render([("a", "x"), ("b", "y")]) == "uub"
     assert render([("a", "x")], agp=True) == "a"
     assert render([], agp=True) == -2  # (an attribute of undefined)
+    # A literal naming one calls none.
+    render = chat("{% set ns = namespace(s='') %}{% for m in messages %}"
+                  "{% set ns.s = ns.s + 'u' %}{% endfor %}tok_s(\\\"tok_s(*/"
+                  "{{ messages[0].role if add_generation_prompt else ns.s + messages[-1].role }}")
+    assert render([("a", "x")]) == 'tok_s(\\"tok_s(*/ua'
 
 
 def test_chat_trim(chat):
