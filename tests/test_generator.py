@@ -1389,6 +1389,13 @@ def test_chat_eq_acc_acc(chat):
             ([("x", "yz")], True, "FalseTrueFalseFalse|False"),
             ([("ab", "")], False, "FalseTrueTrueFalse|True")]:
         assert render(messages, agp=agp) == want, (messages, agp)
+    # In the loop appending: before and after this message's append.
+    render = chat("{% set ns = namespace(a='', c='') %}"
+                  "{% for m in messages %}{% set ns.a = ns.a + m.role %}{% endfor %}"
+                  "{% for m in messages %}{{ ns.a == ns.c }}{% set ns.c = ns.c + m.role %}"
+                  "{{ ns.a == ns.c }}{{ ns.c == ns.a + '' }}|{% endfor %}")
+    assert render([("x", ""), ("y", "")]) == "FalseFalseFalse|FalseTrueTrue|"
+    assert render([("ab", ""), ("", "")]) == "FalseTrueTrue|TrueTrueTrue|"
 
 
 def test_chat_trim(chat):
