@@ -812,15 +812,18 @@ class _Compiler:
                 self._put_parts(t.parts if t.kind == "cat" else [t])
 
     def _json_operand(self, e: ir.Expr) -> _T | None:
-        """*e* if it is ``x | tojson`` of a string (none, undefined) or a
-        bool the output writes (kind json, its operand the part), else
-        None."""
-        if not (isinstance(e, ir.Filter) and e.name == "tojson" and json_options(e) is False):
+        """*e* if it is ``x | tojson`` the output writes (kind json, its
+        operand the part): of a string (none, undefined; ensure_ascii false)
+        or a bool; None if not ``tojson`` with known options; else refused."""
+        if not (isinstance(e, ir.Filter) and e.name == "tojson"):
+            return None
+        ensure_ascii = json_options(e)
+        if ensure_ascii is None:
             return None
         t = self.expr(e.operand)
-        if t.kind not in ("str", "cat", "bool"):
-            return None
-        return _T("json", "", parts=[t])
+        if t.kind == "bool" or (t.kind in ("str", "cat") and not ensure_ascii):
+            return _T("json", "", parts=[t])
+        raise TemplateUnsupported(f"filter tojson of {t.kind}")
 
     def _put_json(self, t: _T) -> None:
         """Write transformers' tojson of *t* (a string, none, undefined or a

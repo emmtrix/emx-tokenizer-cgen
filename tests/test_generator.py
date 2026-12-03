@@ -1689,15 +1689,19 @@ def test_chat_tojson(chat):
                   " + m.role }}{% endfor %}")
     assert render([("u", '"'), ("b", "")]) == 'a"\\""trueua""falseb'
     assert render([("b", None)]) == -2
-    render = chat("{% for m in messages %}{{ m.content + m.role | tojson }}{% endfor %}")
-    assert render([("u", "x")]) == 'x"u"'
+    render = chat("{% for m in messages %}{{ m.content + m.role | tojson }}"
+                  "{{ '|' + (m.role == 'u') | tojson(ensure_ascii=true) }}{% endfor %}")
+    assert render([("u", "x")]) == 'x"u"|true'
     assert render([("u", "x"), ("b", None)]) == -2
     # Elsewhere than an output (a set), other options, ensure_ascii true of a
     # string: refused.
     for template, reason in [("{% for m in messages %}{% set v = 'a' + m.role | tojson %}{{ v }}"
                               "{% endfor %}", "filter tojson of str"),
                              ("{% for m in messages %}{{ m.role | tojson(ensure_ascii=true) }}"
-                              "{% endfor %}", "filter tojson")]:
+                              "{% endfor %}", "filter tojson"),
+                             ("{% for m in messages %}{{ 'a' + m.role | tojson(ensure_ascii=true)"
+                              " }}{% endfor %}", "filter tojson of str"),
+                             ("{{ 'a' + (messages | length) | tojson }}", "filter tojson of int")]:
         with pytest.raises(UnsupportedError, match=reason):
             chat(template)
 
