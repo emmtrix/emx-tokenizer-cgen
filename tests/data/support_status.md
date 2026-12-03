@@ -86,7 +86,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 | `UnsupportedError: chat template: expression Call` | 2 |
 | `UnsupportedError: chat template: statement Macro` | 2 |
 | `UnsupportedError: chat template: variable strftime_now` | 1 |
-| `UnsupportedError: chat template: namespace attribute index not in its namespace()` | 1 |
+| `UnsupportedError: chat template: int arithmetic maybe beyond 32 bits` | 1 |
 | `UnsupportedError: chat template: filter selectattr` | 1 |
 
 ## Components

@@ -837,22 +837,26 @@ class _Compiler:
             raise TemplateUnsupported("namespace in a for or if")
         if name in self.ns or call.bad:
             raise TemplateUnsupported(f"namespace {name} set twice or with arguments")
-        self.ns[name] = attrs = {}
+        self.ns[name] = {}
         for key, value in call.attrs:
-            t = self.expr(value)
-            if (name, key) in self.accs:
-                if t.kind == "int":
-                    raise TemplateUnsupported(f"growing namespace attribute {key} "
-                                              "starting with an int")
-                if t.data is None:
-                    raise TemplateUnsupported(f"growing namespace attribute {key} "
-                                              "starting other than with a string")
-                attrs[key] = _T("acc", f"{name}.{key}", parts=[t])
-                continue
-            attrs[key] = var = self._attr_var(key, t.kind)
-            self.emit(f"{var.c} = {t.c};")
+            self._new_attr(name, key, self.expr(value))
         self.vars[sym] = _T("ns", name)
         self.sure[sym] = True
+
+    def _new_attr(self, name: str, key: str, t: _T) -> None:
+        """Attribute *key* of namespace *name* starts with *t*: a C
+        variable, or the first part of a growing string."""
+        if (name, key) in self.accs:
+            if t.kind == "int":
+                raise TemplateUnsupported(f"growing namespace attribute {key} "
+                                          "starting with an int")
+            if t.data is None:
+                raise TemplateUnsupported(f"growing namespace attribute {key} "
+                                          "starting other than with a string")
+            self.ns[name][key] = _T("acc", f"{name}.{key}", parts=[t])
+            return
+        self.ns[name][key] = var = self._attr_var(key, t.kind)
+        self.emit(f"{var.c} = {t.c};")
 
     def _attr_var(self, attr: str, kind: str) -> _T:
         ctypes = {"str": (f"struct {self.p}_v", "{0, 0, 0}"), "bool": ("bool", "false"),
@@ -871,11 +875,20 @@ class _Compiler:
         if name not in self.ns or s.sym is None or self._value(s.sym).kind != "ns":
             raise TemplateUnsupported(f"set of an attribute of {name}, not a namespace")
         attrs = self.ns[name]
-        if (name, attr) in self.accs:
+        if (name, attr) in self.accs and attr in attrs:
             self._append(name, attr, s.expr)
             return
         if attr not in attrs:
-            raise TemplateUnsupported(f"namespace attribute {attr} not in its namespace()")
+            # Set after namespace(): at the top level (outside any for or if,
+            # as the namespace) it is set on every path from here on; read
+            # before (translated already) it is undefined, as in Jinja.
+            if len(self.frames) > 1 or self.frames[0].branches:
+                raise TemplateUnsupported(f"namespace attribute {attr} not in its "
+                                          "namespace(), set in a for or if")
+            if self._appends(name, attr, s.expr):
+                raise TemplateUnsupported(f"namespace attribute {attr} read before it is set")
+            self._new_attr(name, attr, self.expr(s.expr))
+            return
         var = attrs[attr]
         t = self.expr(s.expr)
         if t.kind != var.kind:
@@ -906,8 +919,6 @@ class _Compiler:
         if self.depth == 1 and any(c["rev"] for c in self.counters.values()):
             # Its columns are read in message order, not the loop's.
             raise TemplateUnsupported(f"growing namespace attribute {attr} in a reversed for")
-        if attr not in self.ns[name]:
-            raise TemplateUnsupported(f"namespace attribute {attr} not in its namespace()")
         parts = self._string_parts([self.expr(op) for op in _operands(value)[1:]])
         segs = self.segments.setdefault(key, [])
         if self.depth == 0:

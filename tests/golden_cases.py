@@ -212,7 +212,8 @@ _CHAT_TEMPLATE = """\
 {%- if system is defined %}<|im_start|>system{{ sep }}{{ system }}<|im_end|>
 {% endif %}
 {%- if tools %}<tools>{{ tools | tojson }}</tools>{% endif %}
-{%- set ns = namespace(roles='', user=false) %}
+{%- set ns = namespace(roles='') %}
+{%- set ns.user = false %}
 {%- set users = messages | selectattr('role', 'equalto', 'user') | list %}
 {%- for message in messages[::-1] %}{% if loop.first %}({{ message.role }} last){% endif %}
 {%- endfor %}

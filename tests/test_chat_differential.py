@@ -291,6 +291,9 @@ class _Gen:
         if self.r.random() < 0.7:
             self.ns = {"s": "str", "n": "int", "f": "bool"}
             head = "{% set ns = namespace(s='', n=0, f=false) %}"
+            if self.r.random() < 0.3:  # attributes set after namespace(), read before
+                head = ("{% set ns = namespace() %}{{ ns.n is defined }}{{ ns.f }}"
+                        "{% set ns.s = '' %}{% set ns.n = 0 %}{% set ns.f = false %}")
         return head + self.block(4)
 
 

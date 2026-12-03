@@ -1491,6 +1491,26 @@ def test_chat_str_split(chat):
         chat("{% for m in messages %}{{ m.content.split('a') }}{% endfor %}")
 
 
+def test_chat_namespace_attr_set_later(chat):
+    # An attribute set after namespace() (at the top level): undefined
+    # before, the value set after (an int, a string growing, a flag).
+    render = chat("{% set ns = namespace() %}{{ ns.n is defined }}{% for m in messages %}"
+                  "{{ ns.n is defined }}{% endfor %}{% set ns.n = 0 %}{% set ns.s = '' %}"
+                  "{% set ns.f = false %}{% for m in messages %}{% set ns.n = loop.index %}"
+                  "{% set ns.s = ns.s + m.role %}{% if m.role == 'b' %}{% set ns.f = true %}"
+                  "{% endif %}{% endfor %}|{{ ns.n == 2 }}{{ ns.f }}{{ ns.s }}")
+    assert render([("a", "x"), ("b", "y")]) == "FalseFalseFalse|TrueTrueab"
+    assert render([]) == "False|FalseFalse"
+    assert render([("a", "x")]) == "FalseFalse|FalseFalsea"
+    # Grown before it is set: Jinja's error (not translated).
+    with pytest.raises(UnsupportedError, match="namespace attribute s read before it is set"):
+        chat("{% set ns = namespace() %}{% set ns.s = ns.s + 'b' %}{{ ns.s }}")
+    # Set in an if or a for: not on every path (not translated).
+    with pytest.raises(UnsupportedError, match="not in its namespace\\(\\), set in a for or if"):
+        chat("{% set ns = namespace() %}{% if messages %}{% set ns.a = 1 %}{% endif %}"
+             "{{ ns.a is defined }}")
+
+
 def test_chat_selectattr(chat):
     # selectattr / rejectattr of the messages (and | list): never fails (a
     # message lacking the attribute: undefined, the test false), so a set
