@@ -200,7 +200,8 @@ CASES: dict[str, tuple[str, dict]] = {
 _CHAT_TEMPLATE = """\
 {%- set sep = ': ' %}
 {%- if messages[0]['role'] == 'system' %}
-    {%- set system = messages[0]['content'] %}
+    {%- if messages[0]['content'] is string %}{% set system = messages[0]['content'] %}
+    {%- else %}{% set system = messages[0]['content'][0]['text'] %}{% endif %}
     {%- set loop_messages = messages[1:] %}
 {%- else %}
     {%- set loop_messages = messages %}
@@ -264,6 +265,7 @@ CHATS: list[dict] = [
     {"messages": [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}],
      "add_generation_prompt": True},
     {"messages": [{"role": "system", "content": "s"}], "add_generation_prompt": True},
+    {"messages": [{"role": "system", "content": None}], "add_generation_prompt": True},
     {"messages": [{"role": "user", "content": "a"}, {"role": "user", "content": "b"}],
      "add_generation_prompt": False},
 ]

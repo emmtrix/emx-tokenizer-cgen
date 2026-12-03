@@ -12,16 +12,24 @@ it are analyzed with the state before it (they never run: any value is
 sound there, and so they fold as the reached ones), without adding to the
 state after their block.
 
+An ``if`` narrows: in a branch the outcomes of the tests before it are
+known, and a test (``is string`` / ``defined`` / ``none``, under ``not``,
+``and``, ``or``) of a variable or a path (the messages, a for's message,
+an item of one by a constant key) restricts its kinds there (the state
+holds a path's kinds; a for's message's end with the iteration).  An
+expression that always fails (an item of undefined, an operand of it) is
+:data:`~.domain.FAILS`; a statement of one leaves no state, as ``raise``.
+
 What the analysis does not know is :data:`~.domain.TOP`: the passes after
 it leave such an expression to the C translation (which may refuse it).
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from . import ir
-from .domain import ANY, MAX_MESSAGES, TOP, UNDEFINED, V, const, interval, of
+from .domain import ANY, FAILS, MAX_MESSAGES, TOP, UNDEFINED, V, const, interval, of, passing
 from .runtime import FIELDS
 
 _ROUNDS = 3  # rounds of a for's fixpoint before its ints widen
@@ -44,6 +52,7 @@ class Analysis:
         self.values: dict[ir.Expr | ir.SetAttr, V] = {}
         self.loops: list[_Loop] = []
         self.dead = 0  # analyzing statements that never run
+        self.last: dict[ir.Expr, V] = {}  # per expression its value last evaluated
 
     def run(self, stmts: list[ir.Stmt]) -> dict[ir.Expr, V]:
         self.block(stmts, {})
@@ -54,6 +63,12 @@ class Analysis:
     def expr(self, e: ir.Expr, env: Env) -> V:
         method = getattr(self, f"_expr_{type(e).__name__}", None)
         v = method(e, env) if method else TOP
+        if any(self.last.get(x, TOP).fails() for x in _operands(e)):  # an operand fails
+            v = FAILS
+        path = _path(e)
+        if path in env:  # a test's outcome known here (evaluated: it did not fail)
+            v = replace(v.restrict(env[path]), err=False)
+        self.last[e] = v
         old = self.values.get(e)
         self.values[e] = v if old is None else old.join(v)
         return v
@@ -89,11 +104,15 @@ class Analysis:
 
     def _expr_Getattr(self, e: ir.Getattr, env: Env) -> V:
         obj = self.expr(e.obj, env)
+        if obj.kinds == {"undefined"}:  # Jinja's undefined has no attribute: fails
+            return FAILS
         return self._item(obj, e.attr, isinstance(e.obj, ir.Item), env, attr=True)
 
     def _expr_Getitem(self, e: ir.Getitem, env: Env) -> V:
         obj = self.expr(e.obj, env)
         key = self.expr(e.key, env) if not isinstance(e.key, ir.Slice) else None
+        if obj.kinds == {"undefined"}:  # nor an item
+            return FAILS
         if obj.kinds == {"msgs"}:
             if isinstance(e.key, ir.Slice):
                 err = False  # a bound other than an int or none fails
@@ -240,8 +259,7 @@ class Analysis:
         return env
 
     def _stmt_Out(self, s: ir.Out, env: Env) -> Env | None:
-        self.expr(s.expr, env)
-        return env
+        return None if self.expr(s.expr, env).fails() else env
 
     def _stmt_Raise(self, s: ir.Raise, env: Env) -> Env | None:
         return None
@@ -257,6 +275,8 @@ class Analysis:
             self.values[s.expr] = env[s.sym] = of("ns", value=s.sym)
         else:
             env[s.sym] = self.expr(s.expr, env)
+            if env[s.sym].fails():
+                return None
         return env
 
     def _stmt_SetAttr(self, s: ir.SetAttr, env: Env) -> Env | None:
@@ -264,12 +284,14 @@ class Analysis:
         old = self.values.get(s)
         self.values[s] = ns if old is None else old.join(ns)  # what it sets in
         value = self.expr(s.expr, env)
+        if value.fails():
+            return None
         env = dict(env)
         if ns.kinds == {"ns"} and ns.value is not ANY:
             env[(ns.value, s.attr)] = value
         else:  # maybe any namespace: its attribute is not known any more
             for key in env:
-                if isinstance(key, tuple) and key[1] == s.attr:
+                if isinstance(key, tuple) and key[0] != "path" and key[1] == s.attr:
                     env[key] = TOP
         return env
 
@@ -280,6 +302,10 @@ class Analysis:
             return None
         out = {}
         for key in set().union(*envs):
+            if _is_path(key):  # a test's outcome: known after all of them
+                if all(key in x for x in envs):
+                    out[key] = frozenset().union(*(x[key] for x in envs))
+                continue
             values = [x[key] if key in x else self._start(key, x) for x in envs]
             v = values[0]
             for w in values[1:]:
@@ -296,13 +322,41 @@ class Analysis:
     def _stmt_If(self, s: ir.If, env: Env) -> Env | None:
         outs = []
         for test, body in s.branches:
-            t = self.expr(test, env).truth()
+            v = self.expr(test, env)
+            t = v.truth()
+            if v.fails():  # the rest is not reached
+                return self._join(outs)
             if t is not False:
-                outs.append(self.block(body, dict(env)))
+                outs.append(self.block(body, self._narrow(env, test, True)))
             if t is True:  # the rest is not taken
                 return self._join(outs)
+            env = self._narrow(env, test, False)
         outs.append(self.block(s.orelse, dict(env)))
         return self._join(outs)
+
+    def _narrow(self, env: Env, test: ir.Expr, outcome: bool) -> Env:
+        """*env* where *test*'s truth value is *outcome*: a test of a
+        variable or of a path (an item of the messages, of a for's message)
+        narrows its kinds; evaluated, the operand did not fail (nor will
+        it: the same value)."""
+        env = dict(env)
+        while isinstance(test, ir.Not):
+            test, outcome = test.operand, not outcome
+        if isinstance(test, ir.And if outcome else ir.Or):  # both operands have it
+            return self._narrow(self._narrow(env, test.left, outcome), test.right, outcome)
+        if not isinstance(test, ir.Test) or test.args or test.kwargs:
+            return env
+        try:
+            kinds = passing(test.name, outcome)
+        except KeyError:  # a test the analysis does not know
+            return env
+        x = test.operand
+        if isinstance(x, ir.Name):  # (evaluated: it did not fail)
+            env[x.sym] = replace(self.read(x.sym, env).restrict(kinds), err=False)
+        path = _path(x)
+        if path is not None:
+            env[path] = env.get(path, kinds) & kinds
+        return env
 
     def _stmt_For(self, s: ir.For, env: Env) -> Env | None:
         it = self.expr(s.iter, env)
@@ -312,20 +366,24 @@ class Analysis:
             return None
         local = set(s.locals)
 
-        def outside(x: Env | None) -> Env | None:  # the body's symbols end with it
-            return None if x is None else {k: v for k, v in x.items() if k not in local}
+        def own(k) -> bool:  # the body's symbols, what it knows of its message
+            return k in local or _is_path(k) and k[1] is s
+
+        def outside(x: Env | None) -> Env | None:  # end with it
+            return None if x is None else {k: v for k, v in x.items() if not own(k)}
 
         head = env
         rounds = 0
         while True:
             rounds += 1
             self.loops.append(_Loop())
-            body = {k: v for k, v in head.items() if k not in local}
+            body = {k: v for k, v in head.items() if not own(k)}
             end = self.block(s.body, body)
             loop = self.loops.pop()
             new = self._join([head] + [outside(x) for x in [end, *loop.continues]])
             if new is not None and rounds > _ROUNDS:  # an int still growing: unbounded
-                new = {k: head[k].widen(v) if k in head else v for k, v in new.items()}
+                new = {k: head[k].widen(v) if k in head and not _is_path(k) else v
+                       for k, v in new.items()}
             if new == head:
                 return self._join([head] + [outside(x) for x in loop.breaks])
             head = new
@@ -339,6 +397,55 @@ class Analysis:
         if not self.dead:
             self.loops[-1].continues.append(env)
         return None
+
+
+def _path(e: ir.Expr) -> tuple | None:
+    """*e*'s key in the environment if a path: the messages, a for's
+    message, an item of one of them by a constant key (its value the same
+    until the for's next message), else None."""
+    if isinstance(e, ir.Messages):
+        return ("path", "msgs")
+    if isinstance(e, ir.Item):
+        return ("path", e.loop)
+    if isinstance(e, ir.Getattr):
+        key = e.attr if e.attr in FIELDS else ("attr", e.attr)  # (a field: either)
+    elif isinstance(e, ir.Getitem) and _key(e.key) is not None:
+        key = _key(e.key)
+    else:
+        return None
+    obj = _path(e.obj)
+    return None if obj is None else obj + (key,)
+
+
+def _key(e: ir.Expr) -> str | int | None:
+    """*e*'s value if a constant str or int (-1: a negated one)."""
+    if isinstance(e, ir.Neg):
+        k = _key(e.operand)
+        return -k if isinstance(k, int) else None
+    if isinstance(e, ir.Const) and type(e.value) in (str, int):
+        return e.value
+    return None
+
+
+def _is_path(key) -> bool:
+    return isinstance(key, tuple) and key[0] == "path"
+
+
+def _operands(e: ir.Expr) -> list[ir.Expr]:
+    """The operands evaluated before *e* (each time): it fails where one does."""
+    if isinstance(e, (ir.Getattr, ir.Neg, ir.Not)):
+        return [e.obj if isinstance(e, ir.Getattr) else e.operand]
+    if isinstance(e, ir.Getitem):
+        return [e.obj] + ([] if isinstance(e.key, ir.Slice) else [e.key])
+    if isinstance(e, ir.BinOp):
+        return [e.left, e.right]
+    if isinstance(e, ir.Compare):  # (a chain's later ones maybe not)
+        return [e.left, e.ops[0][1]]
+    if isinstance(e, (ir.And, ir.Or, ir.CondExpr)):
+        return [e.left if not isinstance(e, ir.CondExpr) else e.test]
+    if isinstance(e, (ir.Test, ir.Filter)):
+        return [e.operand, *e.args, *e.kwargs.values()]
+    return []
 
 
 def _py(v: V) -> object:
