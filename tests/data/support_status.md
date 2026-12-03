@@ -29,7 +29,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 
 | Oracle | emx-regex-cgen | Texts | Chats | Supported | Chat templates | Models |
 |---|---|---:|---:|---:|---:|---:|
-| `tokenizers 0.23.3`, `transformers 5.25.1` | 0.3.2 | 19 | 7 | 33 | 5 of 17 | 35 |
+| `tokenizers 0.23.3`, `transformers 5.25.1` | 0.3.2 | 19 | 7 | 33 | 6 of 17 | 35 |
 
 ## Models
 
@@ -52,7 +52,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 | deepseek-ai/deepseek-coder-6.7b-base | BPE | – | Split, Split, Split, Split, Digits, ByteLevel | ByteLevel | ByteLevel | 4 of 4 | 18 of 19 | bos, eos, pad; 2 | – | – | ✅ |
 | deepseek-ai/deepseek-llm-7b-base | BPE | – | Split, Split, Split, Split, Split, Digits, ByteLevel | ByteLevel | ByteLevel | 5 of 5 | 18 of 19 | bos, eos, pad; 2 | – | – | ✅ |
 | unsloth/gemma-2-2b | BPE | Replace | Split | TemplateProcessing | Replace, ByteFallback, Fuse | – | 18 of 19 | bos, eos, unk, pad; 6 | – | – | ✅ |
-| unsloth/gemma-3-1b-it | BPE | Replace | Split | TemplateProcessing | Replace, ByteFallback, Fuse | – | 18 of 19 | bos, eos, unk, pad; 9 | – | ❌ | ✅ |
+| unsloth/gemma-3-1b-it | BPE | Replace | Split | TemplateProcessing | Replace, ByteFallback, Fuse | – | 18 of 19 | bos, eos, unk, pad; 9 | – | ✅ 7 of 7 | ✅ |
 | tiiuae/falcon-7b | BPE | – | Punctuation, ByteLevel, Digits, Split | – | ByteLevel | 1 of 1 | 18 of 19 | eos; 12 | – | – | ✅ |
 | tiiuae/Falcon3-7B-Instruct | BPE | – | Punctuation, ByteLevel, Digits | – | ByteLevel | – | 18 of 19 | eos, pad; 2022 | forced | ❌ 6 of 7 | ✅ |
 | bigscience/bloom | BPE | – | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk, pad; 4 | – | – | ✅ |
@@ -78,7 +78,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 | `UnsupportedError: normalizer Precompiled` | 1 |
 | `UnsupportedError: normalizer BertNormalizer` | 1 |
 
-## Chat template not supported (12)
+## Chat template not supported (11)
 
 | Reason | Models |
 |---|---:|
@@ -88,7 +88,6 @@ render counts as rendered); ✅ all of them.  It does not count for
 | `UnsupportedError: chat template: statement Macro` | 2 |
 | `UnsupportedError: chat template: slice of the messages other than [k:], k >= 0` | 1 |
 | `UnsupportedError: chat template: filter list` | 1 |
-| `UnsupportedError: chat template: test iterable of str` | 1 |
 | `UnsupportedError: chat template: [0] of str` | 1 |
 
 ## Components

@@ -1365,6 +1365,9 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         if (((tok_cmp((long)(i0 - s0), 0L) > 0) && tok_eq(tok_field(st, &o, tok_at(st, 0, ((long)(i0 - s0) - 1L)), 0), v3))) {
             tok_put(&o, "(again)", 7);
         }
+        if (!(tok_field(st, &o, i0, 1).k == 2)) {
+            tok_put(&o, "(parts)", 7);
+        }
         if ((!(tok_field(st, &o, i0, 1).k != 0) && (tok_cmp((long)(i0 - s0), 0L) > 0))) {
             return TOK_CHAT_ERROR;
         } else if ((tok_eq(v3, (struct tok_v){"user", 4, 2}) || tok_eq(v3, (struct tok_v){"system", 6, 2}))) {

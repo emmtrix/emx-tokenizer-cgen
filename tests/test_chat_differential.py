@@ -141,7 +141,11 @@ class _Gen:
             op = self.pick("==", "!=", "<", ">", "<=", ">=")
             return f"{self.integer(d + 1)} {op} {self.integer(d + 1)}"
         if kind == "test":
-            test = self.pick("defined", "not defined", "none", "string")
+            test = self.pick("defined", "not defined", "none", "string", "iterable")
+            if self.r.random() < 0.15:  # of an int, of the messages, of loop
+                x = self.pick(self.integer(d + 1), "messages", "messages[1]",
+                              "loop" if self.loop else "none")
+                return f"{x} is {self.pick('iterable', 'not iterable')}"
             return f"{self.string(d + 1)} is {test}"
         if kind == "agp":
             return "add_generation_prompt"
@@ -197,7 +201,7 @@ class _Gen:
         if kind == "narrow":  # a field's kind tested, used where it is undefined
             field = f"m.{self.pick('role', 'content')}" if self.loop and self.r.random() < 0.5 \
                 else f"messages[{self.pick(0, 1, -1)}].{self.pick('role', 'content')}"
-            test = self.pick("string", "defined", "not string", "not defined")
+            test = self.pick("string", "defined", "not string", "not defined", "iterable")
             use = f"{{{{ {field}{self.pick('[0]', '.text', '[0].text')} }}}}"
             self.depth += 1
             try:
