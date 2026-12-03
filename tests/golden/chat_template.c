@@ -1343,7 +1343,8 @@ static bool tok_feed(const struct tok_v *b, size_t nb, size_t *j, size_t *y, str
 
 /* Python's == of a growing string (its segments s[0, ns), in order) and a
  * string of parts b[0, nb) (not a string: false).  Serial (rule 9): its
- * parts in order against one cursor. */
+ * parts in order against one cursor; a loop's columns of every message,
+ * as its output (in the loop: per message). */
 static bool tok_eq_acc(const struct tok_chat *st, const struct tok_seg *s, size_t ns,
                        const struct tok_v *b, size_t nb)
 {
@@ -1552,6 +1553,13 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             tok_put_v(&o, st->msgs[j].r[1]);
         }
         tok_put(&o, ">", 1);
+        tok_put(&o, "]", 1);
+    } else if (v2) {
+        tok_put(&o, "[", 1);
+        for (j = 0; j < st->n; j++) {
+            tok_put_v(&o, st->msgs[j].r[0]);
+            tok_put_v(&o, st->msgs[j].r[1]);
+        }
         tok_put(&o, "]", 1);
     }
     if ((add_generation_prompt && !tok_eq(tok_field(st, &o, tok_at(st, 0, -1L), 0), (struct tok_v){"assistant", 9, 2}))) {

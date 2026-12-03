@@ -426,7 +426,8 @@ static bool {p}_feed(const struct {p}_v *b, size_t nb, size_t *j, size_t *y, str
 
 /* Python's == of a growing string (its segments s[0, ns), in order) and a
  * string of parts b[0, nb) (not a string: false).  Serial (rule 9): its
- * parts in order against one cursor. */
+ * parts in order against one cursor; a loop's columns of every message,
+ * as its output (in the loop: per message). */
 static bool {p}_eq_acc(const struct {p}_chat *st, const struct {p}_seg *s, size_t ns,
                        const struct {p}_v *b, size_t nb)
 {{

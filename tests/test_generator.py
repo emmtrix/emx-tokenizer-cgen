@@ -1552,9 +1552,9 @@ def test_chat_namespace_append_read(chat):
     # a + b in an output.
     render = chat("{% set ns = namespace(s='x') %}{% set ns.s = ns.s + 'y' %}"
                   "{{ ns.s == 'xy' }}{% for m in messages %}{{ ns.s != 'xy' + m.role }}"
-                  "{% set ns.s = ns.s + m.role %}{% endfor %}"
+                  "{{ ns.s == 'xya' }}{% set ns.s = ns.s + m.role %}{% endfor %}"
                   "{{ ns.s + '|' + ns.s }}{{ ('xy' + 'ab') == ns.s }}{{ ns.s == none }}")
-    assert render([("a", ""), ("b", "x")]) == "TrueTrueTruexyab|xyabTrueFalse"
+    assert render([("a", ""), ("b", "x")]) == "TrueTrueFalseTrueTruexyab|xyabTrueFalse"
     assert render([]) == "Truexy|xyFalseFalse"
     # As MiniMax: the system messages gathered, then tested for empty.
     render = chat("{% set ns = namespace(s='') %}{% for m in messages %}"
