@@ -11,6 +11,8 @@ of :mod:`.analyze`.
   becomes the else and the branches after it are removed.
 * A ``for`` over undefined is removed (no items), over none it becomes a
   raise (not iterable).
+* A dead store is removed: a ``set`` of a variable never read (or of an
+  attribute of such a namespace) whose value cannot fail.
 
 An expression the analysis did not reach (its value unknown) is left as
 is.
@@ -116,7 +118,10 @@ class Folding:
                 while isinstance(e, ir.BinOp) and e.op == "add":
                     self.keep.add(e)
                     e = e.left
-            return [ir.SetAttr(s.sym, s.name, s.attr, self.expr(s.expr))]
+            new = ir.SetAttr(s.sym, s.name, s.attr, self.expr(s.expr))
+            if s in self.values:  # its target's value
+                self.values[new] = self.values[s]
+            return [new]
         if isinstance(s, ir.If):
             return self._if(s)
         if isinstance(s, ir.For):
@@ -165,5 +170,89 @@ def _constant(v: V) -> ir.Expr | None:
     return ir.Const(v.value)
 
 
+def _exprs(e: ir.Expr):
+    """*e* and its subexpressions."""
+    yield e
+    for f in dataclasses.fields(e):
+        x = getattr(e, f.name)
+        if isinstance(x, ir.Expr):
+            yield from _exprs(x)
+        elif isinstance(x, list):
+            for a in x:
+                yield from _exprs(a[1] if isinstance(a, tuple) else a)
+        elif isinstance(x, dict):
+            for a in x.values():
+                yield from _exprs(a)
+
+
+def _stmt_exprs(s: ir.Stmt):
+    if isinstance(s, (ir.Out, ir.Set, ir.SetAttr)):
+        yield s.expr
+    elif isinstance(s, ir.If):
+        for test, _ in s.branches:
+            yield test
+    elif isinstance(s, ir.For):
+        yield s.iter
+
+
+def _read(syms: set[ir.Sym], sym: ir.Sym | None) -> None:
+    """Add *sym* to *syms*: read, and so its outer symbols (a for body's
+    symbol read before it is set has its outer one's value)."""
+    while sym is not None and sym not in syms:
+        syms.add(sym)
+        sym = sym.outer
+
+
+class _DeadStores:
+    """Removes a ``set`` of a symbol never read, and a ``set`` of an
+    attribute of a namespace whose symbol is never read, where the value
+    (and the namespace) cannot fail."""
+
+    def __init__(self, values: dict, stmts: list[ir.Stmt]):
+        self.values = values
+        self.removed = False
+        self.read: set[ir.Sym] = set()  # by name
+        for s in ir.walk(stmts):
+            for e in _stmt_exprs(s):
+                for x in _exprs(e):
+                    if isinstance(x, ir.Name):
+                        _read(self.read, x.sym)
+        for s in ir.walk(stmts):  # a kept SetAttr reads its namespace
+            if isinstance(s, ir.SetAttr) and not self._dead(s):
+                _read(self.read, s.sym)
+
+    def _pure(self, e: ir.Expr) -> bool:
+        """Evaluating *e* cannot fail (known from the analysis)."""
+        if isinstance(e, ir.Namespace):
+            return not e.bad and all(self._pure(x) for _, x in e.attrs)
+        v = self.values.get(e)
+        return v is not None and not v.err
+
+    def _dead(self, s: ir.Stmt) -> bool:
+        if isinstance(s, ir.SetAttr):
+            ns = self.values.get(s)  # Jinja refuses an attribute of anything else
+            return s.sym is not None and s.sym not in self.read and ns is not None \
+                and ns.kinds == {"ns"} and not ns.err and self._pure(s.expr)
+        return isinstance(s, ir.Set) and s.sym not in self.read and self._pure(s.expr)
+
+    def block(self, stmts: list[ir.Stmt]) -> list[ir.Stmt]:
+        out = []
+        for s in stmts:
+            if self._dead(s):
+                self.removed = True
+                continue
+            if isinstance(s, ir.If):
+                s = ir.If([(t, self.block(b)) for t, b in s.branches], self.block(s.orelse))
+            elif isinstance(s, ir.For):
+                s.body = self.block(s.body)
+            out.append(s)
+        return out
+
+
 def fold(stmts: list[ir.Stmt], values: dict[ir.Expr, V]) -> list[ir.Stmt]:
-    return Folding(values).block(stmts)
+    stmts = Folding(values).block(stmts)
+    while True:  # a removed store may leave the stores to the symbols it read dead
+        dead = _DeadStores(values, stmts)
+        stmts = dead.block(stmts)
+        if not dead.removed:
+            return stmts

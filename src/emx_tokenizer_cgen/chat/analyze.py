@@ -39,7 +39,9 @@ class _Loop:
 
 class Analysis:
     def __init__(self):
-        self.values: dict[ir.Expr, V] = {}  # per reached expression: its value
+        # Per reached expression its value; per reached SetAttr the value of
+        # its target (a namespace, or what else the name may be).
+        self.values: dict[ir.Expr | ir.SetAttr, V] = {}
         self.loops: list[_Loop] = []
         self.dead = 0  # analyzing statements that never run
 
@@ -94,10 +96,12 @@ class Analysis:
         key = self.expr(e.key, env) if not isinstance(e.key, ir.Slice) else None
         if obj.kinds == {"msgs"}:
             if isinstance(e.key, ir.Slice):
+                err = False  # a bound other than an int or none fails
                 for x in (e.key.start, e.key.stop, e.key.step):
                     if x is not None:
-                        self.expr(x, env)
-                return of("msgs")
+                        v = self.expr(x, env)
+                        err = err or v.err or not v.kinds <= {"int", "none"}
+                return of("msgs", err=err)
             if key.kinds == {"int"}:  # out of range: undefined
                 return of("msg", "undefined", err=key.err)
         if key is not None and key.kinds == {"str"} and isinstance(key.value, str):
@@ -148,7 +152,8 @@ class Analysis:
 
     def _expr_Compare(self, e: ir.Compare, env: Env) -> V:
         values = [self.expr(e.left, env)] + [self.expr(x, env) for _, x in e.ops]
-        err = any(v.err for v in values)
+        err = any(v.err for v in values) or any(
+            not _comparable(op, a, b) for (op, _), a, b in zip(e.ops, values, values[1:]))
         if len(e.ops) == 1 and all(v.exact() for v in values):
             op = e.ops[0][0]
             a, b = (_py(v) for v in values)
@@ -189,7 +194,9 @@ class Analysis:
         a = self.expr(e.operand, env)
         for x in [*e.args, *e.kwargs.values()]:
             self.expr(x, env)
-        t = a.test(e.name) if not e.args and not e.kwargs else None
+        if e.args or e.kwargs:  # (divisibleby 0, in of a non-container: fail)
+            return of("bool", err=True)
+        t = a.test(e.name)
         return of("bool", value=ANY if t is None else t, err=a.err)
 
     def _expr_Filter(self, e: ir.Filter, env: Env) -> V:
@@ -247,6 +254,8 @@ class Analysis:
 
     def _stmt_SetAttr(self, s: ir.SetAttr, env: Env) -> Env | None:
         ns = self.read(s.sym, env) if s.sym is not None else TOP
+        old = self.values.get(s)
+        self.values[s] = ns if old is None else old.join(ns)  # what it sets in
         value = self.expr(s.expr, env)
         env = dict(env)
         if ns.kinds == {"ns"} and ns.value is not ANY:
@@ -337,3 +346,15 @@ _UNDEF = object()
 def analyze(stmts: list[ir.Stmt]) -> dict[ir.Expr, V]:
     """The value of every reached expression of *stmts*."""
     return Analysis().run(stmts)
+
+
+def _comparable(op: str, a: V, b: V) -> bool:
+    """``a <op> b`` cannot fail (Python: == and != never; an order of ints
+    or of strings; in of a string in a string, of anything in messages)."""
+    if op in ("eq", "ne"):
+        return True
+    if op in ("lt", "lteq", "gt", "gteq"):
+        return a.kinds == b.kinds and a.kinds in ({"int"}, {"str"})
+    if op in ("in", "notin"):
+        return b.kinds == {"msgs"} or a.kinds == b.kinds == {"str"}
+    return False
