@@ -1609,6 +1609,22 @@ def test_chat_macro(chat):
     assert render([]) == -2
     assert render([("b", None)]) == -2
     assert render([("a", None), ("c", "zy")]) == "<x>|<zy>|<z>"
+    # A default maybe failing, a test maybe failing in an if with no output:
+    # evaluated at the call.
+    render = chat("{% macro f(a=messages[0].role) %}x{% endmacro %}{{ f() }}")
+    assert render([("a", "x")]) == "x"
+    assert render([]) == -2
+    render = chat("{% macro f(c) %}{% if messages[0].role %}{% endif %}{% if c %}a"
+                  "{% elif messages[0].role %}{% endif %}z{% endmacro %}{{ f(false) }}"
+                  "{{ f(true) }}")
+    assert render([("a", "x")]) == "zaz"
+    assert render([]) == -2
+    # A variable read only by an argument (folded) is kept; a name set in
+    # another macro is no template variable.
+    render = chat("{% set x = 'hi' %}{% macro f(a) %}{{ a }}{% endmacro %}{% macro g() %}"
+                  "{% set x = 1 %}{% endmacro %}{% for m in messages %}{{ f(x + m.role) }}"
+                  "{% endfor %}")
+    assert render([("a", "x"), ("b", "y")]) == "hiahib"
     # (A set of it never read is kept: it may fail.)
     render = chat("{% macro f(a) %}x{% endmacro %}{% set v = f(messages[1].role) %}y")
     assert render([("a", "x"), ("b", "y")]) == "y"
@@ -1835,6 +1851,12 @@ def test_chat_namespace_append_read(chat):
     ("{% macro f() %}{{ caller() }}{% endmacro %}{{ f() }}", "macro f reading caller"),
     ("{% if messages %}{% macro f() %}a{% endmacro %}{% endif %}{{ f() }}",
      "macro f not defined at the top level"),
+    ("{% macro raise_exception(m) %}[{{ m }}]{% endmacro %}{{ raise_exception('a') }}",
+     "macro raise_exception of a name also set or global"),
+    ("{% macro f() %}a{% endmacro %}{% macro f() %}b{% endmacro %}{{ f() }}",
+     "macro f defined twice"),
+    ("{% macro g(a, b) %}{{ a }}{{ b }}{% endmacro %}{% for m in messages %}"
+     "{% set t = g(m.role, 'x') %}{{ t }}{% endfor %}", "set of cat"),
     ("{% macro f(a) %}{{ a }}{% endmacro %}{{ f(1, 2) }}",
      "macro f called with other arguments than its parameters"),
     ("{% macro f(a) %}{{ a }}{% endmacro %}{{ f(b=2) }}",

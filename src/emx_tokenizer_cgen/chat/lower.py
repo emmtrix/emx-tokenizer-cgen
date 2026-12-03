@@ -54,7 +54,7 @@ def _sets(body: list[nodes.Node]) -> list[str]:
     stack = list(reversed(body))
     while stack:
         node = stack.pop()
-        if isinstance(node, nodes.For):
+        if isinstance(node, (nodes.For, nodes.Macro)):
             continue
         if isinstance(node, nodes.Assign) and isinstance(node.target, nodes.Name):
             if node.target.name not in names:
@@ -98,7 +98,7 @@ class Lowering:
             if isinstance(value, str):
                 self.globals[var] = ir.Const(value)
         self.scopes: list[_Scope] = []
-        self.macros: dict[str, nodes.Macro | None] = {}  # defined so far (None: refused)
+        self.macros: dict[str, nodes.Macro | str] = {}  # defined so far (a str: refused, why)
         self.expanding: list[str] = []  # the macros being expanded (innermost last)
         self.template_names: set[str] = set()  # the names the template sets
         self.ifs = 0  # in an if
@@ -167,7 +167,8 @@ class Lowering:
                 out.append(ir.Text(child.data.encode("utf-8")))
             elif isinstance(child, nodes.Const) and isinstance(child.value, str):
                 out.append(ir.Text(child.value.encode("utf-8")))
-            elif isinstance(child, nodes.Call) and isinstance(child.node, nodes.Name):
+            elif isinstance(child, nodes.Call) and isinstance(child.node, nodes.Name) \
+                    and child.node.name not in self.macros:
                 # The function first: raise_exception, or what is unknown.
                 callee = self.name(child.node.name)
                 if isinstance(callee, ir.RaiseException):
@@ -199,10 +200,16 @@ class Lowering:
 
     def _stmt_Macro(self, node: nodes.Macro) -> list[ir.Stmt]:
         """A definition: no output; its calls after it are expanded (one in
-        a for, an if or a macro, or of a name also set: refused)."""
-        top = len(self.scopes) == 1 and not self.ifs and not self.expanding
-        ok = top and node.name not in self.template_names and node.name not in self.macros
-        self.macros[node.name] = node if ok else None
+        a for, an if or a macro, of a name also set or global: refused)."""
+        name = node.name
+        if len(self.scopes) > 1 or self.ifs or self.expanding:
+            self.macros[name] = f"macro {name} not defined at the top level"
+        elif name in self.macros:
+            self.macros[name] = f"macro {name} defined twice"
+        elif name in self.template_names or name in self.globals or name in ENV_GLOBALS:
+            self.macros[name] = f"macro {name} of a name also set or global"
+        else:
+            self.macros[name] = node
         return []
 
     def _stmt_For(self, node: nodes.For) -> list[ir.Stmt]:
@@ -292,7 +299,7 @@ class Lowering:
 
     def _expr_Call(self, node: nodes.Call) -> ir.Expr:
         if isinstance(node.node, nodes.Name) and node.node.name in self.macros \
-                and isinstance(self.name(node.node.name), ir.Undefined):
+                and all(scope.own(node.node.name) is None for scope in self.scopes):
             return self._macro_call(node.node.name, node)
         if isinstance(node.node, nodes.Name) and node.node.name == "namespace":
             bad = bool(node.args) or node.dyn_args is not None or node.dyn_kwargs is not None
@@ -306,8 +313,8 @@ class Lowering:
     def _macro_call(self, name: str, node: nodes.Call) -> ir.Expr:
         """A call of macro *name*: expanded (see the module)."""
         macro = self.macros[name]
-        if macro is None:
-            return ir.Unsupported(f"macro {name} not defined at the top level")
+        if isinstance(macro, str):
+            return ir.Unsupported(macro)
         if name in self.expanding:
             return ir.Unsupported(f"recursive macro {name}")
         names = [a.name for a in macro.args]
@@ -316,7 +323,6 @@ class Lowering:
             return ir.Unsupported(f"macro {name} called with other arguments than its parameters")
         given = dict(zip(names, (self.expr(a) for a in node.args)))
         given.update((k.key, self.expr(k.value)) for k in node.kwargs)
-        args = list(given.values())
         scope = _Scope({})
         saved, self.scopes = self.scopes, [scope]
         self.expanding.append(name)
@@ -330,6 +336,7 @@ class Lowering:
         for n in _sets(macro.body):
             if n not in scope.syms:
                 scope.syms[n] = self._local(n, scope)
+        args = [p.initial for p in params if not isinstance(p.initial, ir.Undefined)]
         body = self.block(macro.body)
         self.expanding.pop()
         self.scopes = saved

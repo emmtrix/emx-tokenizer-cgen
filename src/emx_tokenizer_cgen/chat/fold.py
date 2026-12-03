@@ -216,8 +216,8 @@ def _exprs(e: ir.Expr):
     """*e* and its subexpressions (of a macro call: its arguments and the
     expressions of its body)."""
     yield e
-    if isinstance(e, ir.MacroCall):
-        for a in e.args:
+    if isinstance(e, ir.MacroCall):  # (the parameters' initials: what the C reads)
+        for a in [*e.args, *(p.initial for p in e.params)]:
             yield from _exprs(a)
         for s in ir.walk(e.body):
             for x in _stmt_exprs(s):

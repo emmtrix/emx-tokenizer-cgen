@@ -341,7 +341,9 @@ class _Compiler:
         for a in e.args:
             if self.values.get(a, TOP).err:
                 t = self.expr(a)
-                if t.kind not in ("str", "int", "bool"):
+                if t.kind == "cat":
+                    t = _T("str", ", ".join(f"(void)({x.c})" for x in self._string_parts([t])))
+                elif t.kind not in ("str", "int", "bool"):
                     raise TemplateUnsupported(f"macro {e.name} of an argument maybe failing")
                 parts[0] = _T("str", f"((void)({t.c}), {parts[0].c})")
         return parts[0] if len(parts) == 1 else _T("cat", "", parts=parts)
@@ -349,7 +351,7 @@ class _Compiler:
     def _body_parts(self, name: str, stmts: list[ir.Stmt]) -> list[_T]:
         """The parts (kind str) of the output of *stmts* of macro *name*."""
         parts: list[_T] = []
-        for i, s in enumerate(stmts):
+        for s in stmts:
             if isinstance(s, ir.Text):
                 if s.data:
                     parts.append(self._literal(s.data.decode("utf-8")))
@@ -365,6 +367,8 @@ class _Compiler:
                 pb = self._body_parts(name, [ir.If(rest, s.orelse)] if rest else s.orelse)
                 empty = _T("str", f"(struct {self.p}_v){{\"\", 0, 2}}")
                 n = max(len(pa), len(pb))
+                if not n and self.values.get(test, TOP).err:  # no output: its test's effect
+                    parts.append(_T("str", f"((void)({c}), {empty.c})"))
                 pa, pb = pa + [empty] * (n - len(pa)), pb + [empty] * (n - len(pb))
                 parts += [_T("str", f"({c} ? {x.c} : {y.c})") for x, y in zip(pa, pb)]
             elif isinstance(s, ir.UnsupportedStmt):
