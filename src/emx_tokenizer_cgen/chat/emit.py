@@ -24,7 +24,7 @@ import re
 from dataclasses import dataclass, field
 
 from . import ir, runtime
-from .analyze import json_options, no_attribute
+from .analyze import json_options, no_attribute, string_method
 from .domain import TOP, V
 from .ir import TemplateUnsupported
 from .runtime import FIELDS, LITERAL_MAX, c_string
@@ -393,6 +393,23 @@ class _Compiler:
             k = t.c
         self.helpers.add("at")
         return _T("msg", f"{self.p}_at(st, {obj.c}, {k})")
+
+    def _expr_Method(self, e: ir.Method) -> _T:
+        """A str method (see string_method) of a string; of none or
+        undefined Jinja's error."""
+        t = self.expr(e.obj)
+        if string_method(e) is None or t.kind != "str":
+            raise TemplateUnsupported(f"method {e.name} of {t.kind}")
+        arg = e.args[0].value if e.args else None
+        if e.name in ("startswith", "endswith"):
+            self.helpers.add("affix")
+            data = arg.encode("utf-8")
+            end = "true" if e.name == "endswith" else "false"
+            return _T("bool", f"{self.p}_affix(&o, {t.c}, {c_string(data)}, {len(data)}, {end})")
+        self.helpers.add("strip")
+        mode = {"lstrip": 1, "rstrip": 2, "strip": 3}[e.name]
+        chars = "0, 0" if arg is None else f"{c_string(arg.encode())}, {len(arg)}"
+        return _T("str", f"{self.p}_strip(&o, {t.c}, {chars}, {mode})")
 
     def _expr_Filter(self, e: ir.Filter) -> _T:
         if e.name == "length" and not e.args and not e.kwargs:

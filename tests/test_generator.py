@@ -1438,6 +1438,28 @@ def test_chat_str_index(chat):
         chat("{% for m in messages %}{{ m.content['strip'] }}{% endfor %}")
 
 
+def test_chat_str_methods(chat):
+    # A string's methods: startswith / endswith of a constant, strip /
+    # lstrip / rstrip of whitespace (Python's) or of constant ASCII characters.
+    # Of none or undefined an error.
+    render = chat("{% for m in messages %}[{{ m.role.startswith('u') }}"
+                  "{{ m.content.endswith('\u00e9') }}|{{ m.content.strip() }}|"
+                  "{{ m.content.lstrip() }}|{{ m.content.rstrip(none) }}|"
+                  "{{ m.content.strip(' <>') }}|{{ m.role.rstrip('u') }}]{% endfor %}"
+                  "{{ ' x '.strip() }}{{ 'ab'.startswith('') }}")
+    assert render([("u", " <t>\n x \u00e9\u3000")]) == \
+        "[TrueFalse|<t>\n x \u00e9|<t>\n x \u00e9\u3000| <t>\n x \u00e9|t>\n x \u00e9\u3000|]xTrue"
+    assert render([("au", "\u00e9"), ("v", "")]) == \
+        "[FalseTrue|\u00e9|\u00e9|\u00e9|\u00e9|a][FalseFalse|||||v]xTrue"
+    assert render([("u", None)]) == -2
+    assert chat("{{ messages[1].role.endswith('a') }}")([("u", "a")]) == -2
+    # Not translated: non-ASCII characters to strip, other methods.
+    with pytest.raises(UnsupportedError, match="method strip of str"):
+        chat("{% for m in messages %}{{ m.content.strip('\u00e9') }}{% endfor %}")
+    with pytest.raises(UnsupportedError, match="method split of str"):
+        chat("{% for m in messages %}{{ m.content.split('a') }}{% endfor %}")
+
+
 def test_chat_mapping(chat):
     # is mapping: a message (a dict) in range; not the messages, a string,
     # undefined, none, an int, loop, a namespace.  The operand evaluated.

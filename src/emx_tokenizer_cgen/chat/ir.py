@@ -98,6 +98,16 @@ class Getattr(Expr):
 
 
 @dataclass(eq=False)
+class Method(Expr):
+    """``obj.name(args, kwargs)``: a method call."""
+
+    name: str
+    obj: Expr
+    args: list[Expr] = field(default_factory=list)
+    kwargs: dict[str, Expr] = field(default_factory=dict)
+
+
+@dataclass(eq=False)
 class Getitem(Expr):
     obj: Expr
     key: Expr

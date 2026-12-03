@@ -96,7 +96,7 @@ static long {p}_mod(struct {p}_out *o, long a, long b)
     return r;
 }}
 """)
-    if "trim" in used:
+    if used & {"trim", "strip"}:
         helpers.append(f"""
 /* The length of the whitespace character (Python's str.isspace: ASCII's,
  * U+001C..U+001F, U+0085, U+00A0, U+1680, U+2000..U+200A, U+2028, U+2029,
@@ -120,7 +120,9 @@ static size_t {p}_space(const char *s, size_t n)
         return 3;
     return 0;
 }}
-
+""")
+    if "trim" in used:
+        helpers.append(f"""
 /* Jinja's trim: Python's str.strip of the string of v (undefined: "",
  * none: "None"), a part of v.  Serial (rule 9): scans from each end. */
 static struct {p}_v {p}_trim(struct {p}_v v)
@@ -147,6 +149,69 @@ static struct {p}_v {p}_trim(struct {p}_v v)
         v.n -= k;
     }}
     return v;
+}}
+""")
+    if "strip" in used:
+        helpers.append(f"""
+/* Python's str.strip (mode 3), lstrip (1), rstrip (2) of v: of the ASCII
+ * characters c[0, nc), of whitespace if c is NULL; of none, undefined
+ * Jinja's error (the error flag).  Serial (rule 9): scans from each end. */
+static struct {p}_v {p}_strip(struct {p}_out *o, struct {p}_v v, const char *c, size_t nc,
+                              int mode)
+{{
+    size_t j, k;
+    if (v.k != 2) {{
+        o->err = true;
+        return v;
+    }}
+    while (mode & 1 && v.n != 0) {{
+        if (c == 0)
+            k = {p}_space(v.p, v.n);
+        else
+            for (j = 0, k = 0; j < nc && k == 0; j++)
+                k = v.p[0] == c[j];
+        if (k == 0)
+            break;
+        v.p += k;
+        v.n -= k;
+    }}
+    while (mode & 2 && v.n != 0) {{
+        k = 0;
+        if (c != 0)
+            for (j = 0; j < nc && k == 0; j++)
+                k = v.p[v.n - 1] == c[j];
+        else if ({p}_space(v.p + v.n - 1, 1) == 1)
+            k = 1;
+        else if (v.n >= 2 && {p}_space(v.p + v.n - 2, 2) == 2)
+            k = 2;
+        else if (v.n >= 3 && {p}_space(v.p + v.n - 3, 3) == 3)
+            k = 3;
+        if (k == 0)
+            break;
+        v.n -= k;
+    }}
+    return v;
+}}
+""")
+    if "affix" in used:
+        helpers.append(f"""
+/* Python's str.startswith (end false), endswith (end true) of v and the
+ * string s[0, n) (UTF-8: bytes compare as code points); of none,
+ * undefined Jinja's error (the error flag). */
+static bool {p}_affix(struct {p}_out *o, struct {p}_v v, const char *s, size_t n, bool end)
+{{
+    size_t i, at;
+    if (v.k != 2) {{
+        o->err = true;
+        return false;
+    }}
+    if (n > v.n)
+        return false;
+    at = end ? v.n - n : 0;
+    for (i = 0; i < n; i++)
+        if (v.p[at + i] != s[i])
+            return false;
+    return true;
 }}
 """)
     if "true_cat" in used:

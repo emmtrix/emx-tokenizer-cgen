@@ -298,6 +298,25 @@ class Analysis:
             return of("str", value=value, err=a.err or "undefined" in a.kinds)
         return TOP
 
+    def _expr_Method(self, e: ir.Method, env: Env) -> V:
+        """Python's str methods the translation knows (string_method):
+        startswith, endswith (a bool), strip, lstrip, rstrip (a string). Of
+        none, undefined: Jinja's error (calling an undefined attribute)."""
+        a = self.expr(e.obj, env)
+        args = [self.expr(x, env) for x in e.args]
+        for x in e.kwargs.values():
+            self.expr(x, env)
+        kind = string_method(e)
+        if kind is None or not _stringish(a) and a.kinds != {"undefined"}:
+            return TOP
+        if "str" not in a.kinds:
+            return FAILS
+        err = a.err or any(x.err for x in args) or a.kinds != {"str"}
+        if a.exact() and all(x.exact() for x in args):
+            value = getattr(a.value, e.name)(*(x.value for x in args))
+            return of(kind, value=value, err=err)
+        return of(kind, err=err)
+
     def _expr_Namespace(self, e: ir.Namespace, env: Env) -> V:
         for _, x in e.attrs:
             self.expr(x, env)
@@ -549,6 +568,24 @@ def json_options(e: ir.Filter) -> bool | None:
         return None
     x = e.kwargs.get("ensure_ascii")
     return False if x is None else x.value
+
+
+def string_method(e: ir.Method) -> str | None:
+    """The kind of *e*'s value (bool, str) if it is a str method the
+    translation knows with arguments it knows: startswith / endswith of a
+    constant string; strip / lstrip / rstrip of none or of constant ASCII
+    characters (UTF-8: never a part of another character)."""
+    if e.kwargs or len(e.args) > 1:
+        return None
+    arg = e.args[0] if e.args else None
+    if e.name in ("startswith", "endswith"):
+        ok = isinstance(arg, ir.Const) and type(arg.value) is str
+        return "bool" if ok else None
+    if e.name in ("strip", "lstrip", "rstrip"):
+        ok = arg is None or isinstance(arg, ir.Const) and (
+            arg.value is None or type(arg.value) is str and arg.value.isascii())
+        return "str" if ok else None
+    return None
 
 
 def _stringish(v: V) -> bool:
