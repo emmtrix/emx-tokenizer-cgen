@@ -1212,6 +1212,41 @@ def test_chat_messages_slice(chat):
                 "{% endfor %}")([("a", "")]) == ""
 
 
+def test_chat_set_concat(chat):
+    # A variable set to a + b: its parts, no memory of its own.
+    render = chat("{% set s = 'a' + bos_token %}{% set s = s + '|' + s %}{{ s }}"
+                  "{% if s == 'a<s>|a<s>' %}Y{% endif %}{{ s is string }}",
+                  config={"bos_token": "<s>"})
+    assert render([]) == "a<s>|a<s>YTrue"
+    assert chat("{% for m in messages %}{% set p = m.role + ':' %}{{ p + m.content }};"
+                "{% endfor %}")([("u", "1"), ("v", "2")]) == "u:1;v:2;"
+    # Per iteration from the outer value, as any set in a for body.
+    assert chat("{% set s = 'x' %}{% for m in messages %}{{ s }}{% set s = s + m.role %}"
+                "{{ s }};{% endfor %}{{ s }}")([("u", "1"), ("v", "2")]) == "xxu;xxv;x"
+    # + of undefined or none: Jinja's error.
+    assert chat("{% for m in messages %}{% set s = m.content + '!' %}{{ s }}{% endfor %}")(
+        [("u", None)]) == -2
+    assert chat("{% if messages[0].content is defined %}{% set x = messages[0].content %}"
+                "{% endif %}{% set y = x + 'b' %}{{ y }}")([("u", None)]) == -2
+    assert chat("{% set y = none %}{% for m in messages %}{% set y = y + 'b' %}{% endfor %}"
+                "{{ y }}")([]) == "None"
+
+
+def test_chat_concat_compare(chat):
+    # One value of a cat variable, the other a plain string; ==, truth.
+    render = chat("{% if messages[0].role == 'system' %}{% set sys = messages[0].content %}"
+                  "{% else %}{% set sys = 'def' + '.' %}{% endif %}{{ sys }}|"
+                  "{{ sys == 'def.' }}|{{ sys != 'S' }}")
+    assert render([("system", "S")]) == "S|False|False"
+    assert render([("user", "S")]) == "def.|True|True"
+    assert chat("{% set e = '' + '' %}{% if e %}T{% else %}F{% endif %}{% set f = '' + 'a' %}"
+                "{% if f %}T{% endif %}{{ f == 'a' }}{{ 'a' == f }}{{ f == 'ab' }}"
+                "{{ f + 'b' == 'a' + 'b' }}")([]) == "FTTrueTrueFalseTrue"
+    # + of ints: their sum.
+    assert chat("{% for m in messages %}{{ loop.index0 + 1 > 1 }}{% endfor %}")(
+        [("u", "1"), ("v", "2")]) == "FalseTrue"
+
+
 @pytest.mark.parametrize("template, reason", [
     ("{{ tools }}", "variable tools"),
     ("{% set x, y = 1, 2 %}", "set of Tuple"),

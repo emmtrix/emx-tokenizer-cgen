@@ -8,6 +8,10 @@ renders.  Every expression gets a type at translation time:
 
 * ``str``: a C ``struct <p>_v`` (bytes and a kind: undefined, none or
   string): message fields, string literals, the special tokens;
+* ``cat``: a string of parts (``a + b``; a variable set to one: a C array
+  of ``struct <p>_v``, its parts after the value empty), no dynamic memory:
+  the parts point into the messages and literals; the kind is the first
+  part's, the other parts are strings;
 * ``bool``, ``int``: C ``bool`` / ``long`` expressions;
 * ``msgs``: the messages from an index on; ``msg``: one message (its index);
 * ``loop``: the ``loop`` of a ``for`` over the messages.
@@ -89,6 +93,7 @@ class _T:
     c: str
     loop: dict | None = None  # kind "loop": the C names of its counters
     data: bytes | None = None  # a string known when translating: its bytes
+    parts: list[_T] | None = None  # kind "cat": its parts (kind str)
 
 
 def c_string(data: bytes) -> str:
@@ -122,6 +127,8 @@ class _Compiler:
         self.frames: list[_Frame] = [_Frame(0)]
         self.decls: list[str] = []  # C declarations of the variables
         self.assigned: set[str] = set()  # the names the template sets
+        self.ropes: set[str] = set()  # the names set to a "cat" somewhere
+        self.parts: dict[str, int] = {}  # per cat variable: most parts so far
 
     # --- names ---------------------------------------------------------
 
@@ -144,7 +151,7 @@ class _Compiler:
     def _lookup(self, name: str) -> _T:
         for scope, frame in zip(reversed(self.scopes), reversed(self.frames)):
             if name in scope:
-                if scope[name].kind != "str" and not frame.sure.get(name, True):
+                if scope[name].kind not in ("str", "cat") and not frame.sure.get(name, True):
                     raise TemplateUnsupported(f"variable {name} maybe not set")
                 return scope[name]
         # A special token the config does not name, a variable before (or
@@ -183,7 +190,51 @@ class _Compiler:
         raise TemplateUnsupported(f"constant {type(v).__name__}")
 
     def _expr_Name(self, node: nodes.Name) -> _T:
-        return self._lookup(node.name)
+        t = self._lookup(node.name)
+        if t.kind == "cat" and t.parts is None:  # a variable: its parts so far
+            return _T("cat", t.c, parts=[_T("str", f"{t.c}[{i}]")
+                                         for i in range(self.parts[t.c])])
+        return t
+
+    def _addends(self, node: nodes.Add) -> list[_T]:
+        parts: list[nodes.Node] = []
+        stack: list[nodes.Node] = [node]
+        while stack:
+            n = stack.pop()
+            if isinstance(n, nodes.Add):
+                stack += [n.right, n.left]
+            else:
+                parts.append(n)
+        return [self.expr(part) for part in parts]
+
+    @staticmethod
+    def _intlike(node: nodes.Node) -> bool:
+        """*node* (a + b) is of ints only: int constants, loop counters,
+        lengths."""
+        if isinstance(node, nodes.Add):
+            return _Compiler._intlike(node.left) and _Compiler._intlike(node.right)
+        if isinstance(node, nodes.Const):
+            return type(node.value) is int
+        if isinstance(node, nodes.Getattr):
+            return isinstance(node.node, nodes.Name) and node.node.name == "loop"
+        return isinstance(node, nodes.Filter) and node.name == "length"
+
+    def _expr_Add(self, node: nodes.Add) -> _T:
+        """``a + b``: of ints their sum; of strings a "cat" of their parts,
+        each checked to be a string (else Jinja's error: the error flag)."""
+        typed = self._addends(node)
+        if all(t.kind == "int" for t in typed):
+            return _T("int", "(" + " + ".join(t.c for t in typed) + ")")
+        parts = []
+        for t in typed:
+            if t.kind not in ("str", "cat"):
+                raise TemplateUnsupported(f"+ of {t.kind}")
+            first, *rest = t.parts if t.kind == "cat" else [t]
+            if first.data is None:
+                self.helpers.add("s")
+                first = _T("str", f"{self.p}_s(&o, {first.c})")
+            parts += [first, *rest]
+        return _T("cat", "", parts=parts)
 
     def _key(self, node: nodes.Node) -> str | None:
         if isinstance(node, nodes.Getattr):
@@ -264,6 +315,8 @@ class _Compiler:
         if t.kind == "str":
             self.helpers.add("true")
             return f"{self.p}_true({t.c})"
+        if t.kind == "cat":  # a string: one part not empty
+            return f"({t.parts[0].c}.k == 2 && ({' || '.join(f'{x.c}.n != 0' for x in t.parts)}))"
         if t.kind == "msgs":
             return f"(st->n > {t.c})"
         if t.kind == "msg":  # a dict, not empty; undefined out of range
@@ -290,6 +343,10 @@ class _Compiler:
             self.helpers.add("eq")
             c = f"{self.p}_eq({a.c}, {b.c})"
             return _T("bool", c if op == "eq" else f"!{c}")
+        if op in ("eq", "ne") and {a.kind, b.kind} <= {"str", "cat"}:
+            self.helpers.add("eq_cat")
+            c = f"{self.p}_eq_cat({self._array(a)}, {self._array(b)})"
+            return _T("bool", c if op == "eq" else f"!{c}")
         ops = {"eq": "==", "ne": "!=", "lt": "<", "lteq": "<=", "gt": ">", "gteq": ">="}
         if op in ops and a.kind == b.kind == "int":
             return _T("bool", f"({a.c} {ops[op]} {b.c})")
@@ -301,10 +358,11 @@ class _Compiler:
         if node.args or node.kwargs:
             raise TemplateUnsupported(f"test {node.name} with arguments")
         t = self.expr(node.node)
-        if t.kind == "str":
+        if t.kind in ("str", "cat"):
             kinds = {"defined": "!= 0", "undefined": "== 0", "none": "== 1", "string": "== 2"}
             if node.name in kinds:
-                return _T("bool", f"({t.c}.k {kinds[node.name]})")
+                c = t.parts[0].c if t.kind == "cat" else t.c
+                return _T("bool", f"({c}.k {kinds[node.name]})")
         elif t.kind == "msg" and node.name in ("defined", "undefined"):
             return _T("bool", f"({t.c} {'<' if node.name == 'defined' else '>='} st->n)")
         elif t.kind != "cond" and node.name in ("defined", "undefined", "none", "string"):
@@ -361,6 +419,8 @@ class _Compiler:
             elif t.kind == "str":
                 self.helpers.add("put_v")
                 self.emit(f"{self.p}_put_v(&o, {t.c});")
+            elif t.kind == "cat":  # a variable: its empty parts put nothing
+                self._put_parts(t.parts)
             elif t.kind == "bool":
                 self.helpers.add("put")
                 self.emit(f'if ({t.c}) {self.p}_put(&o, "True", 4); '
@@ -371,31 +431,33 @@ class _Compiler:
     def _concat(self, node: nodes.Add) -> None:
         """``a + b`` of strings: Python's ``+``; any other operand (none,
         undefined) raises an error in Jinja."""
-        parts: list[nodes.Node] = []
-        stack = [node]
-        while stack:
-            n = stack.pop()
-            if isinstance(n, nodes.Add):
-                stack += [n.right, n.left]
-            else:
-                parts.append(n)
-        typed = [self.expr(part) for part in parts]
+        typed = self._addends(node)
         for t in typed:
-            if t.kind != "str":
+            if t.kind not in ("str", "cat"):
                 raise TemplateUnsupported(f"+ of {t.kind}")
         # All operands are checked before anything is written, as Jinja
-        # evaluates the whole expression first.
-        checks = [t.c for t in typed if t.data is None]
+        # evaluates the whole expression first (of a "cat" its first part).
+        checks = [(t.parts[0] if t.kind == "cat" else t).c for t in typed
+                  if (t.parts[0] if t.kind == "cat" else t).data is None]
         if checks:
             cond = " || ".join(f"{c}.k != 2" for c in checks)
             self.emit(f"if ({cond})")
             self.emit(f"    return {self.p.upper()}_CHAT_ERROR;")
-        for t in typed:
+        self._put_parts([x for t in typed for x in (t.parts if t.kind == "cat" else [t])])
+
+    def _put_parts(self, parts: list[_T]) -> None:
+        for t in parts:
             if t.data is not None:
                 self._put(t.data)
             else:
                 self.helpers.add("put_v")
                 self.emit(f"{self.p}_put_v(&o, {t.c});")
+
+    def _array(self, t: _T) -> str:
+        """A C array of *t*'s parts and their count (str: one)."""
+        parts = t.parts if t.kind == "cat" else [t]
+        return (f"(const struct {self.p}_v[]){{{', '.join(x.c for x in parts)}}}, "
+                f"{len(parts)}")
 
     def _stmt_If(self, node: nodes.If) -> None:
         frame = self.frames[-1]
@@ -431,6 +493,9 @@ class _Compiler:
             raise TemplateUnsupported(f"set of {type(node.target).__name__}")
         name = node.target.name
         t = self.expr(node.node)
+        if name in self.ropes:
+            self._assign_cat(node, name, t)
+            return
         ctypes = {"str": (f"struct {self.p}_v", "{0, 0, 0}"), "bool": ("bool", "false"),
                   "int": ("long", "0"), "msgs": ("size_t", "0"), "msg": ("size_t", "0")}
         if t.kind not in ctypes:
@@ -438,12 +503,7 @@ class _Compiler:
         scope, frame = self.scopes[-1], self.frames[-1]
         var = scope.get(name)
         if var is None or var.loop is not None or not var.c.startswith("v"):
-            outer = None  # an enclosing scope's, surely set
-            if any(name in sc for sc in self.scopes):
-                try:
-                    outer = self._lookup(name)
-                except TemplateUnsupported:
-                    pass
+            outer = self._outer(name)
             c = f"v{len(self.decls)}"
             # Zero (str: undefined) from the start: never read indeterminate.
             ctype, zero = ctypes[t.kind]
@@ -457,16 +517,60 @@ class _Compiler:
                 init = ""  # the template's: undefined from the declaration
             else:
                 init = None
-            if init:  # a for body: at its start, every iteration
-                self.lines.insert(frame.insert, "    " * (frame.indent) + init)
-                for f in self.frames:  # later insertion points move down
-                    if f.insert > frame.insert:
-                        f.insert += 1
-                frame.insert += 1
+            self._init(init)
             frame.sure[name] = init is not None
         elif var.kind != t.kind:
             raise TemplateUnsupported(f"variable {name} set to {var.kind} and {t.kind}")
         self.emit(f"{var.c} = {t.c};")
+        if frame.branches:
+            frame.branches[-1].add(name)
+        else:
+            frame.sure[name] = True
+
+    def _outer(self, name: str) -> _T | None:
+        """The value of *name* in an enclosing scope, if surely set."""
+        if not any(name in sc for sc in self.scopes):
+            return None
+        try:
+            return self.expr(nodes.Name(name, "load"))
+        except TemplateUnsupported:
+            return None
+
+    def _init(self, init: str | None) -> None:
+        """Insert *init* at the start of the scope (a for body: every
+        iteration)."""
+        frame = self.frames[-1]
+        if init:
+            self.lines.insert(frame.insert, "    " * frame.indent + init)
+            for f in self.frames:  # later insertion points move down
+                if f.insert > frame.insert:
+                    f.insert += 1
+            frame.insert += 1
+
+    def _assign_cat(self, node: nodes.Assign, name: str, t: _T) -> None:
+        """Set a "cat" variable (an array of parts, as many as its longest
+        value): the parts of *t*, the rest empty."""
+        if t.kind not in ("str", "cat"):
+            raise TemplateUnsupported(f"variable {name} set to cat and {t.kind}")
+        scope, frame = self.scopes[-1], self.frames[-1]
+        self.helpers.add("cat")
+        var = scope.get(name)
+        if var is None or var.kind != "cat":
+            outer = self._outer(name)
+            c = f"v{len(self.decls)}"
+            self.decls.append(c)  # the size when all is translated
+            self.parts[c] = 1
+            var = scope[name] = _T("cat", c)
+            if len(self.frames) > 1:  # per iteration: the outer value, or undefined
+                src = outer if outer is not None and outer.kind in ("str", "cat") else \
+                    _T("str", f"(struct {self.p}_v){{0, 0, 0}}")
+                self.parts[c] = len(src.parts) if src.kind == "cat" else 1
+                self._init(f"{self.p}_cat({c}, sizeof {c} / sizeof {c}[0], "
+                           f"{self._array(src)});")
+        parts = t.parts if t.kind == "cat" else [t]
+        self.parts[var.c] = max(self.parts[var.c], len(parts))
+        self.emit(f"{self.p}_cat({var.c}, sizeof {var.c} / sizeof {var.c}[0], "
+                  f"{self._array(t)});")
         if frame.branches:
             frame.branches[-1].add(name)
         else:
@@ -511,8 +615,17 @@ class _Compiler:
             ast = _ENV.parse(template)
         except jinja2.TemplateSyntaxError as e:
             raise TemplateUnsupported(f"syntax error: {e}") from e
-        self.assigned = {a.target.name for a in ast.find_all(nodes.Assign)
-                         if isinstance(a.target, nodes.Name)}
+        sets = [a for a in ast.find_all(nodes.Assign) if isinstance(a.target, nodes.Name)]
+        self.assigned = {a.target.name for a in sets}
+        # A variable set to a + b (not of ints: a "cat" unless every operand
+        # is an int when translated; refused then), or to such a variable.
+        while True:
+            more = {a.target.name for a in sets
+                    if isinstance(a.node, nodes.Add) and not self._intlike(a.node)
+                    or isinstance(a.node, nodes.Name) and a.node.name in self.ropes}
+            if more <= self.ropes:
+                break
+            self.ropes |= more
         for node in ast.body:
             self.stmt(node)
         return self._source()
@@ -522,7 +635,8 @@ class _Compiler:
         n = len(FIELDS)
         decls = [f"    size_t {', '.join(f'i{d}, s{d}' for d in range(self.loops))};"
                  ] if self.loops else []
-        decls += [f"    {d}" for d in self.decls]
+        decls += [f"    struct {p}_v {d}[{self.parts[d]}] = {{{{0, 0, 0}}}};" if d in self.parts
+                  else f"    {d}" for d in self.decls]
         helpers = []
         if self.helpers & {"put", "put_v"}:
             helpers.append(f"""
@@ -583,6 +697,59 @@ static struct {p}_v {p}_field(const struct {p}_chat *st, struct {p}_out *o,
     v.n = st->msgs[m].len[f];
     v.k = st->msgs[m].kind[f];
     return v;
+}}
+""")
+        if "s" in self.helpers:
+            helpers.append(f"""
+/* v, a string operand of +: else Jinja's error (the error flag) and "". */
+static struct {p}_v {p}_s(struct {p}_out *o, struct {p}_v v)
+{{
+    static const struct {p}_v empty = {{"", 0, 2}};
+    if (v.k != 2) {{
+        o->err = true;
+        return empty;
+    }}
+    return v;
+}}
+""")
+        if "cat" in self.helpers:
+            helpers.append(f"""
+/* Set the parts dst[0, n) of a variable: src[0, k) (k <= n), the rest
+ * empty. */
+static void {p}_cat(struct {p}_v *dst, size_t n, const struct {p}_v *src, size_t k)
+{{
+    static const struct {p}_v empty = {{0, 0, 0}};
+    size_t i;
+    for (i = 0; i < n; i++)
+        dst[i] = i < k ? src[i] : empty;
+}}
+""")
+        if "eq_cat" in self.helpers:
+            helpers.append(f"""
+/* Python's == of two strings of parts (a[0, na), b[0, nb)): the kinds of
+ * their first parts unless both are strings, else their bytes.  Serial
+ * (rule 9): two cursors walk both part lists at their own pace. */
+static bool {p}_eq_cat(const struct {p}_v *a, size_t na, const struct {p}_v *b, size_t nb)
+{{
+    size_t i = 0, j = 0, x = 0, y = 0;
+    if (a[0].k != 2 || b[0].k != 2)
+        return a[0].k == b[0].k;
+    for (;;) {{
+        while (i < na && x == a[i].n) {{
+            i++;
+            x = 0;
+        }}
+        while (j < nb && y == b[j].n) {{
+            j++;
+            y = 0;
+        }}
+        if (i == na || j == nb)
+            return i == na && j == nb;
+        if (a[i].p[x] != b[j].p[y])
+            return false;
+        x++;
+        y++;
+    }}
 }}
 """)
         if "at" in self.helpers:
