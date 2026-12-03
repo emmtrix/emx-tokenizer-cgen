@@ -214,6 +214,7 @@ _CHAT_TEMPLATE = """\
 {%- if tools %}<tools>{{ tools | tojson }}</tools>{% endif %}
 {%- set ns = namespace(roles='') %}
 {%- set ns.user = false %}
+{%- set users = messages | selectattr('role', 'equalto', 'user') | list %}
 {%- for message in messages[::-1] %}{% if loop.first %}({{ message.role }} last){% endif %}
 {%- endfor %}
 {%- for message in loop_messages %}

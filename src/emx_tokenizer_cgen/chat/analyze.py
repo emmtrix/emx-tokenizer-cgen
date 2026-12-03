@@ -290,6 +290,13 @@ class Analysis:
             self.expr(x, env)
         if e.name == "length" and a.kinds == {"msgs"}:
             return interval(0, MAX_MESSAGES, a.err)
+        if e.name in ("selectattr", "rejectattr") and a.kinds == {"msgs"} and _attr_test(e):
+            # A selection of the messages (sel): a message (a dict) lacking
+            # the attribute gives undefined, a test of it never fails.
+            return of("sel", err=a.err)
+        if e.name == "list" and not e.args and not e.kwargs and a.kinds <= {"sel", "msgs"} \
+                and a.kinds:
+            return of("sel", err=a.err)  # (of the messages: the same items)
         if e.name == "trim" and not e.args and not e.kwargs and a.kinds \
                 and a.kinds <= {"str", "undefined", "none"}:
             # Python's str.strip of Jinja's string of it (undefined: "").
@@ -607,6 +614,24 @@ def string_method(e: ir.Method) -> str | None:
             arg.value is None or type(arg.value) is str and arg.value.isascii())
         return "str" if ok else None
     return None
+
+
+# Jinja's tests that never fail (of a string, none, undefined and the
+# constants), with their number of arguments (other counts: a TypeError).
+_SAFE_TESTS = {"equalto": 1, "eq": 1, "==": 1, "ne": 1, "!=": 1,
+               "defined": 0, "undefined": 0, "none": 0, "string": 0}
+
+
+def _attr_test(e: ir.Filter) -> bool:
+    """*e* (selectattr / rejectattr) of a constant attribute name, a test
+    that never fails and constant arguments."""
+    if e.kwargs or not e.args or not all(isinstance(x, ir.Const) for x in e.args):
+        return False
+    name, *test = (x.value for x in e.args)
+    if type(name) is not str or not test:
+        return type(name) is str  # its truth value
+    return _SAFE_TESTS.get(test[0]) == len(test) - 1 \
+        and all(type(x) in (str, int, bool, type(None)) for x in test[1:])
 
 
 def _stringish(v: V) -> bool:
