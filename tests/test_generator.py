@@ -1207,6 +1207,7 @@ def test_chat_messages_slice(chat):
                   "{% endif %}{{ m.role }}{% endfor %}|{{ rest[0].role }}|{{ rest[-1].role }}|"
                   "{{ rest | length > 1 }}|{{ messages[5:] | length == 0 }}")
     assert render([("a", ""), ("b", ""), ("c", "")]) == "^bc|b|c|True|True"
+    assert chat("{% for m in messages[-0:] %}{{ m.role }}{% endfor %}")([("a", "")]) == "a"
     assert chat("{% for m in messages[1:] %}{% if loop.last %}^{% endif %}{{ m.role }}"
                 "{% endfor %}")([("a", "")]) == ""
 
@@ -1229,6 +1230,9 @@ def test_chat_messages_slice(chat):
     ("{% for m in messages %}{{ m.name }}{% endfor %}", "message field name"),
     ("{% macro f() %}{% endmacro %}", "statement Macro"),
     ("{{ messages | first }}", "filter first"),
+    ("{{ (bos_token | length) > 0 }}", "filter length of str"),
+    # transformers passes tools (none): defined before a set, not undefined.
+    ("{% if tools is defined %}{% endif %}{% set tools = 'x' %}", "variable tools"),
     ("{% if %}", "syntax error"),
     # `or` gives an operand (here the content), not True / False.
     ("{% for m in messages %}{{ m.content or 'x' }}{% endfor %}", "output of cond"),

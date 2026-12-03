@@ -68,6 +68,11 @@ def select_template(config: dict | None, jinja: str | None) -> str | None:
     return template or None
 
 
+# The variables transformers always passes (none when unused): defined,
+# even in a template that sets them later.
+PASSED_VARS = {"tools", "documents"}
+
+
 @dataclass
 class _Frame:
     insert: int  # index into the lines: where the scope's variables are initialized
@@ -144,7 +149,7 @@ class _Compiler:
                 return scope[name]
         # A special token the config does not name, a variable before (or
         # without) its set: undefined.
-        if name in SPECIAL_VARS or name in self.assigned:
+        if name in SPECIAL_VARS or name in self.assigned - PASSED_VARS:
             return _T("str", f"(struct {self.p}_v){{0, 0, 0}}")
         raise TemplateUnsupported(f"variable {name}")
 
@@ -226,7 +231,7 @@ class _Compiler:
             if isinstance(node, nodes.Neg):
                 node, sign = node.node, "-"
             if isinstance(node, nodes.Const) and type(node.value) is int:
-                return sign + self._expr_Const(node).c
+                return sign + self._expr_Const(node).c if node.value else "0L"
             return None
         if isinstance(arg, nodes.Slice):
             start = const(arg.start) if arg.start is not None else "0L"
@@ -246,6 +251,7 @@ class _Compiler:
             t = self.expr(node.node)
             if t.kind == "msgs":
                 return _T("int", f"(long)(st->n - {t.c})")
+            raise TemplateUnsupported(f"filter length of {t.kind}")
         raise TemplateUnsupported(f"filter {node.name}")
 
     def truth(self, node: nodes.Node) -> str:
@@ -425,28 +431,33 @@ class _Compiler:
             raise TemplateUnsupported(f"set of {type(node.target).__name__}")
         name = node.target.name
         t = self.expr(node.node)
-        ctypes = {"str": f"struct {self.p}_v", "bool": "bool", "int": "long",
-                  "msgs": "size_t", "msg": "size_t"}
+        ctypes = {"str": (f"struct {self.p}_v", "{0, 0, 0}"), "bool": ("bool", "false"),
+                  "int": ("long", "0"), "msgs": ("size_t", "0"), "msg": ("size_t", "0")}
         if t.kind not in ctypes:
             raise TemplateUnsupported(f"set of {t.kind}")
         scope, frame = self.scopes[-1], self.frames[-1]
         var = scope.get(name)
         if var is None or var.loop is not None or not var.c.startswith("v"):
-            outer = None
-            try:
-                outer = self._lookup(name)
-            except TemplateUnsupported:
-                pass
+            outer = None  # an enclosing scope's, surely set
+            if any(name in sc for sc in self.scopes):
+                try:
+                    outer = self._lookup(name)
+                except TemplateUnsupported:
+                    pass
             c = f"v{len(self.decls)}"
-            self.decls.append(f"{ctypes[t.kind]} {c};")
+            # Zero (str: undefined) from the start: never read indeterminate.
+            ctype, zero = ctypes[t.kind]
+            self.decls.append(f"{ctype} {c} = {zero};")
             var = scope[name] = _T(t.kind, c)
             if outer is not None and outer.kind == t.kind:
                 init = f"{c} = {outer.c};"
-            elif t.kind == "str":
+            elif t.kind == "str" and len(self.frames) > 1:  # per iteration
                 init = f"{c} = (struct {self.p}_v){{0, 0, 0}};"
+            elif t.kind == "str":
+                init = ""  # the template's: undefined from the declaration
             else:
                 init = None
-            if init:
+            if init:  # a for body: at its start, every iteration
                 self.lines.insert(frame.insert, "    " * (frame.indent) + init)
                 for f in self.frames:  # later insertion points move down
                     if f.insert > frame.insert:

@@ -1211,9 +1211,9 @@ size_t tok_chat_render(const struct tok_chat *st, bool add_generation_prompt,
 {
     struct tok_out o;
     size_t i0, s0;
-    struct tok_v v0;
-    size_t v1;
-    struct tok_v v2;
+    struct tok_v v0 = {0, 0, 0};
+    size_t v1 = 0;
+    struct tok_v v2 = {0, 0, 0};
     o.p = out;
     o.cap = cap;
     o.n = 0;
@@ -1223,7 +1223,6 @@ size_t tok_chat_render(const struct tok_chat *st, bool add_generation_prompt,
     (void)v0;
     (void)v1;
     (void)v2;
-    v0 = (struct tok_v){0, 0, 0};
     if (tok_eq(tok_field(st, &o, tok_at(st, 0, 0L), 0), (struct tok_v){"system", 6, 2})) {
         v0 = tok_field(st, &o, tok_at(st, 0, 0L), 1);
         v1 = tok_from(st, 0, 1L);
