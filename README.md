@@ -1,65 +1,114 @@
 # emx-tokenizer-cgen
 
-Generates portable, static C code from a Hugging Face `tokenizer.json`, for
-embedded targets without dynamic memory management
-([requirements](AGENTS.md#c-code-requirements)).
+Generates portable, static C code from a Hugging Face `tokenizer.json`:
+encoding, decoding (also streaming), the special token ids and the chat
+template, for embedded targets without dynamic memory management.
 
-The regular expressions of a tokenizer (pre-tokenizer splits, normalizer
+The generated C code is C99, has no `malloc`, no recursion and no C
+library calls (only `stddef.h`, `stdint.h`, `stdbool.h`), keeps its tables
+in `static const` data, writes to buffers of the caller and is safe for
+any input ([all requirements](AGENTS.md#c-code-requirements)).  The
+regular expressions of a tokenizer (pre-tokenizer splits, normalizer
 replacements) are compiled to C by
-[emx-regex-cgen](https://github.com/emmtrix/emx-regex-cgen); this project
-handles everything else in `tokenizer.json`: pre-tokenizer and normalizer
-pipelines, the vocabulary and the model (BPE, WordPiece, Unigram).
+[emx-regex-cgen](https://github.com/emmtrix/emx-regex-cgen).
 
-Status: encoding with BPE, byte-level (GPT-2 style) or over characters with
-byte fallback (Llama-2 style), the NFC, `Replace` and `Prepend` normalizers,
-`Split`, `Digits`, `Punctuation`, `ByteLevel` and `Metaspace` pre-tokenizers, added tokens and the
-special tokens of the `TemplateProcessing`, `RobertaProcessing` and
-`BertProcessing` post-processors; decoding, at once or streaming (as
-`DecodeStream`), with the `ByteLevel` decoder, the SentencePiece chain
-(`Replace`, `ByteFallback`, `Fuse`, `Strip`) or none, and the clean-up of
-`transformers`' `decode` (`clean_up_tokenization_spaces`, for BPE only on
-request: `clean_up_bpe=True`); the ids of the special
-tokens as named constants (the roles BOS, EOS, ... of the model's
-`tokenizer_config.json` and every special added token); the chat template
-(Jinja to C; so far `for` over the messages, `if`, comparisons, `+` of
-strings (also into a variable, as its parts: no memory of its own) and
-ints, `loop`, the special tokens, `raise_exception`, `set` with Jinja's
-scoping, `messages[k]`, `messages[k:]`, `messages | length`; no tools:
-`tools` is none, the other message fields undefined, the branches this
-rules out are left out).  [`tests/data/support_status.md`](tests/data/support_status.md)
-tracks, per model of a pinned set of popular Hugging Face models, whether
-the generated tokenizer encodes a text corpus to the same token ids as
-`tokenizers` and decodes them to the same texts (also streaming), whether
-its special token constants are those ids, and which pipeline components each model needs;
-and whether its chat template renders a few conversations to the prompts of
-transformers' `apply_chat_template`.
+## Status
+
+[`tests/data/support_status.md`](tests/data/support_status.md) checks a
+pinned set of popular Hugging Face models against `tokenizers` and
+`transformers`: encoding a text corpus to the same ids, decoding them to the
+same texts (at once and streaming), the special token ids, and rendering a
+few conversations to the prompts of `apply_chat_template`; its first
+table has the current numbers.
+
+| Part | Supported | Not yet |
+|---|---|---|
+| Model | BPE: byte-level (GPT-2 style), over characters with byte fallback (Llama-2 style), `ignore_merges` | WordPiece, Unigram |
+| Normalizer | NFC, `Replace`, `Prepend` | `BertNormalizer`, `Precompiled` |
+| Pre-tokenizer | `ByteLevel`, `Split`, `Digits`, `Punctuation`, `Metaspace` | `BertPreTokenizer`, `WhitespaceSplit` |
+| Added tokens | special and normalized, `lstrip` / `rstrip` | |
+| Post-processor | the special tokens of `TemplateProcessing`, `RobertaProcessing`, `BertProcessing` | |
+| Decoder | `ByteLevel`; `Replace`, `ByteFallback`, `Fuse`, `Strip` (SentencePiece); none; transformers' clean-up (`clean_up_tokenization_spaces`, for BPE only with `clean_up_bpe=True`) | `Metaspace`, `WordPiece` |
+| Special tokens | a constant per role of `tokenizer_config.json` (BOS, EOS, UNK, PAD, ...) and per special added token | |
+| Chat template | Jinja to C: `for` over the messages, `if`, comparisons, `and` / `or` / `not`, `+` of strings and ints, `loop`, the special tokens, `raise_exception`, `set` (Jinja's scoping), `messages[k]`, `messages[k:]`, `messages \| length`; no tools (`tools` is none, its branches are left out) | `namespace`, macros, `strftime_now`, most filters, tools, content parts |
+
+## Usage
+
+```bash
+pip install git+https://github.com/emmtrix/emx-tokenizer-cgen
+```
 
 ```python
 import json
-from emx_tokenizer_cgen import generate
+from emx_tokenizer_cgen import UnsupportedError, generate
+from emx_tokenizer_cgen.chat import select_template
 
 with open("tokenizer.json", encoding="utf-8") as f:
     tokenizer = json.load(f)
-try:  # optional: the roles of the special tokens (BOS, EOS, ...)
+try:  # optional: the roles of the special tokens, the chat template
     with open("tokenizer_config.json", encoding="utf-8") as f:
         config = json.load(f)
 except FileNotFoundError:
     config = None
-c_source = generate(tokenizer, prefix="tok", config=config)
-# With the chat template (UnsupportedError: not translatable yet):
-# from emx_tokenizer_cgen.chat import select_template
-# generate(..., chat_template=select_template(config, chat_template_jinja_text))
-# size_t tok_encode(const char *text, size_t len, uint32_t *ids, size_t cap);
-# size_t tok_decode(const uint32_t *ids, size_t n, bool skip_special, char *text, size_t cap);
-# size_t tok_decode_step(struct tok_stream *st, uint32_t id, char *text, size_t cap);
-# struct tok_stream (defined in the generated code, part of the API) is the
-# state of a stream: {ids, cap, n, pi, skip_special}, ids a buffer of cap ids.
-# #define TOK_BOS_ID 128000u      per role of tokenizer_config.json (bos, eos,
-#                                 unk, pad, sep, cls, mask) that names a token
-# #define TOK_ID_IM_START 151644u per special added token (<|im_start|>)
-# Chat template: tok_chat_init(&st, msgs, max_msgs, text, cap);
-# tok_chat_add(&st, "user", 4, "Hi", 2);  (false when full; NULL: no field)
-# size_t tok_chat_render(&st, add_generation_prompt, out, cap);
+template = select_template(config, None)  # or the text of chat_template.jinja
+
+try:
+    c_source = generate(tokenizer, prefix="tok", config=config, chat_template=template)
+except UnsupportedError as e:  # a feature not supported yet
+    print(e)
+    if not str(e).startswith("chat template:"):
+        raise
+    c_source = generate(tokenizer, prefix="tok", config=config)  # without the chat API
+```
+
+`config` (optional) names the roles of the special tokens and asks for the
+clean-up of `decode`; `chat_template` (optional) adds the chat API.  Every
+symbol of the generated code starts with the prefix; only the API below is
+external.
+
+## C API
+
+```c
+/* Text to token ids; cap >= len always suffices. */
+size_t tok_encode(const char *text, size_t len, uint32_t *ids, size_t cap);
+
+/* Token ids to UTF-8 text, like tokenizers' decode. */
+size_t tok_decode(const uint32_t *ids, size_t n, bool skip_special, char *text, size_t cap);
+
+/* Streaming, like DecodeStream: adds one id, writes the new text. */
+size_t tok_decode_step(struct tok_stream *st, uint32_t id, char *text, size_t cap);
+
+/* Special token ids. */
+#define TOK_BOS_ID 128000u          /* per role of tokenizer_config.json */
+#define TOK_ID_IM_START 151644u     /* per special added token (<|im_start|>) */
+
+/* Chat template: a conversation in the caller's buffers, rendered to a prompt. */
+void tok_chat_init(struct tok_chat *st, struct tok_chat_msg *msgs, size_t max_msgs,
+                   char *text, size_t cap);
+bool tok_chat_add(struct tok_chat *st, const char *role, size_t role_len,
+                  const char *content, size_t content_len);
+size_t tok_chat_render(const struct tok_chat *st, bool add_generation_prompt,
+                       char *out, size_t cap);
+```
+
+The `size_t` functions return `(size_t)-1` when a buffer of the caller is
+too small; `tok_chat_add` returns false when the conversation is full
+(`NULL`: the field is left out); `tok_chat_render` returns
+`TOK_CHAT_ERROR` where the template raises an error.  Each function's
+comment in the generated code states its exact contract (the sizes that
+always suffice, the other error returns).
+
+```c
+uint32_t buf[64];
+struct tok_stream stream = {buf, 64, 0, 0, true};  /* skip_special: true */
+
+struct tok_chat_msg msgs[8];
+char text[4096], prompt[8192];
+struct tok_chat chat;
+size_t n;
+tok_chat_init(&chat, msgs, 8, text, sizeof text);
+tok_chat_add(&chat, "user", 4, "Hi", 2);
+n = tok_chat_render(&chat, true, prompt, sizeof prompt);  /* add_generation_prompt */
 ```
 
 ## Examples
@@ -92,15 +141,16 @@ files, checked by `tests/test_golden.py`, rewritten by
 
 ```bash
 python -m venv .venv
-.venv/bin/pip install -e ".[dev]"
+.venv/bin/pip install -e ".[dev,oracle]"
 .venv/bin/ruff check src/ tests/
 .venv/bin/python -m pytest
 .venv/bin/python tools/fetch_tokenizers.py    # ~300 MB, pinned revisions (+ configs, chat templates)
 .venv/bin/python tools/support_status.py      # tests/data/support_status.md
-.venv/bin/python tools/update_golden.py       # tests/golden/, needs `tokenizers`; review the diff
+.venv/bin/python tools/update_golden.py       # tests/golden/; review the diff
 ```
 
-How the report is built and checked: [AGENTS.md](AGENTS.md#test-first-support-status).
+How features are added (test first, data first, the report) and the rules
+for the generated C code: [AGENTS.md](AGENTS.md).
 
 ## License
 
