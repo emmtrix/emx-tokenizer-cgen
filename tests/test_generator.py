@@ -1429,8 +1429,9 @@ def test_chat_str_index(chat):
     assert render([("u", "abcd")]) == "[a|d|b|True|FalseFalse]False\u00e9"
     assert render([("u", None)]) == -2  # undefined[0]
     # Of a code point its attribute: undefined; of undefined an error.
-    render = chat("{% for m in messages %}{{ m.content[0]['text'] is defined }}{% endfor %}")
-    assert render([("u", "ab")]) == "False"
+    render = chat("{% for m in messages %}{{ m.content[0]['text'] is defined }}{% endfor %}"
+                  "{{ none.text is defined }}{{ none['text'] is defined }}")
+    assert render([("u", "ab")]) == "FalseFalseFalse"
     assert render([("u", "")]) == -2
     # A string's method is not an attribute the translation knows.
     with pytest.raises(UnsupportedError, match=r"\[strip\] of str"):
