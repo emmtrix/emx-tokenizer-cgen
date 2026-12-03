@@ -273,6 +273,8 @@ def main() -> None:
             special += f"; {len(entry['special'])}"
         clean = "forced" if "decoded_cleanup" in entry else "–"
         chat, chat_reason = chat_statuses[model]
+        if status == "❌" and chat != "–":  # generate fails for the tokenizer
+            chat, chat_reason = "❌", "tokenizer not supported"
         if chat_reason:
             chat_reasons[chat_reason] += 1
         rows.append((model, kind, sections, ok_pats, len(pats), round_trip, special, clean,

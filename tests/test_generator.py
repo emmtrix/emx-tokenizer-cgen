@@ -1178,6 +1178,10 @@ def test_chat_special_tokens(chat):
     ("{% macro f() %}{% endmacro %}", "statement Macro"),
     ("{{ messages | length }}", "expression Filter"),
     ("{% if %}", "syntax error"),
+    # `or` gives an operand (here the content), not True / False.
+    ("{% for m in messages %}{{ m.content or 'x' }}{% endfor %}", "output of cond"),
+    ("{% if (bos_token or 'x') == 'x' %}{% endif %}", "comparison eq of cond"),
+    ("{% if messages and 4294967296 %}{% endif %}", "integer 4294967296"),
 ])
 def test_chat_unsupported(template, reason):
     with pytest.raises(UnsupportedError, match=f"chat template: {reason}"):

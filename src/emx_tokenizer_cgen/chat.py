@@ -109,6 +109,9 @@ class _Compiler:
         names = {"messages": _T("msgs", "0"),
                  "add_generation_prompt": _T("bool", "add_generation_prompt"),
                  "raise_exception": _T("raise", "")}
+        # From the config only: transformers' special_tokens_map is the
+        # config's as well for the models of the report (it checks the
+        # prompts); a token only tokenizer.json names is undefined here.
         for var in SPECIAL_VARS:
             value = (config or {}).get(var)
             if isinstance(value, dict):
@@ -146,6 +149,8 @@ class _Compiler:
         if isinstance(v, bool):
             return _T("bool", "true" if v else "false")
         if isinstance(v, int):
+            if not -(2**31) < v < 2**31:  # long has 32 bits at least
+                raise TemplateUnsupported(f"integer {v} outside of 32 bits")
             return _T("int", f"{v}L")
         if isinstance(v, str):
             return self._literal(v)
@@ -195,7 +200,7 @@ class _Compiler:
     def truth(self, node: nodes.Node) -> str:
         """C condition: *node*'s value is true in Jinja."""
         t = self.expr(node)
-        if t.kind == "bool":
+        if t.kind in ("bool", "cond"):
             return t.c
         if t.kind == "int":
             return f"({t.c} != 0)"
@@ -211,12 +216,13 @@ class _Compiler:
     def _expr_Not(self, node: nodes.Not) -> _T:
         return _T("bool", f"!{self.truth(node.node)}")
 
+    # Jinja's `and` / `or` give an operand, not a bool: kind "cond", only
+    # its truth value is known (a condition, not a value to print or compare).
     def _expr_And(self, node: nodes.And) -> _T:
-        # Jinja's `and` gives an operand, not a bool; as a condition the same.
-        return _T("bool", f"({self.truth(node.left)} && {self.truth(node.right)})")
+        return _T("cond", f"({self.truth(node.left)} && {self.truth(node.right)})")
 
     def _expr_Or(self, node: nodes.Or) -> _T:
-        return _T("bool", f"({self.truth(node.left)} || {self.truth(node.right)})")
+        return _T("cond", f"({self.truth(node.left)} || {self.truth(node.right)})")
 
     def _expr_Compare(self, node: nodes.Compare) -> _T:
         if len(node.ops) != 1:
@@ -242,7 +248,7 @@ class _Compiler:
             kinds = {"defined": "!= 0", "undefined": "== 0", "none": "== 1", "string": "== 2"}
             if node.name in kinds:
                 return _T("bool", f"({t.c}.k {kinds[node.name]})")
-        elif node.name in ("defined", "undefined", "none", "string"):
+        elif t.kind != "cond" and node.name in ("defined", "undefined", "none", "string"):
             # A bool, an int, the messages: defined, not none, not a string.
             return _T("bool", "true" if node.name == "defined" else "false")
         raise TemplateUnsupported(f"test {node.name} of {t.kind}")
@@ -344,6 +350,9 @@ class _Compiler:
         self.emit("}")
 
     def _stmt_For(self, node: nodes.For) -> None:
+        # Rendering is serial by nature (rule 9): the template's control
+        # flow depends on each message and appends to one output in order,
+        # so there is no data-parallel form; its copies are countable loops.
         if node.recursive or node.test is not None or node.else_:
             raise TemplateUnsupported("for with recursive, if or else")
         if not isinstance(node.target, nodes.Name):
