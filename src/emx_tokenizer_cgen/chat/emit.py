@@ -30,6 +30,7 @@ from .ir import TemplateUnsupported
 from .runtime import FIELDS, LITERAL_MAX, c_string
 
 _SEG = "\0seg "  # a line: the read of a segment of a growing string (see _put_acc)
+_COLS = "\0cols "  # in a line: the columns of a segment, up to a NUL (see _segments)
 
 _JINJA_BINOPS = {"add": "Add", "sub": "Sub", "mul": "Mul", "div": "Div",
                  "floordiv": "FloorDiv", "mod": "Mod", "pow": "Pow"}
@@ -460,6 +461,11 @@ class _Compiler:
             self.helpers.add("eq_cat")
             c = f"{self.p}_eq_cat({self._array(a)}, {self._array(b)})"
             return _T("bool", c if op == "eq" else f"!{c}")
+        if op in ("eq", "ne") and {a.kind, b.kind} in ({"acc", "str"}, {"acc", "cat"}):
+            acc, other = (a, b) if a.kind == "acc" else (b, a)
+            self.helpers.add("eq_acc")
+            c = f"{self.p}_eq_acc(st, {self._segments(acc)}, {self._array(other)})"
+            return _T("bool", c if op == "eq" else f"!{c}")
         ops = {"eq": "==", "ne": "!=", "lt": "<", "lteq": "<=", "gt": ">", "gteq": ">="}
         if op in ops and a.kind == b.kind == "int":
             # Through a function: a comparison the C compiler sees to be
@@ -632,17 +638,21 @@ class _Compiler:
         undefined) raises an error in Jinja."""
         typed = [self.expr(x) for x in _operands(e)]
         for t in typed:
-            if t.kind not in ("str", "cat"):
+            if t.kind not in ("str", "cat", "acc"):  # (a growing string: a string)
                 raise TemplateUnsupported(f"+ of {t.kind}")
         # All operands are checked before anything is written, as Jinja
         # evaluates the whole expression first (of a "cat" its first part).
         checks = [(t.parts[0] if t.kind == "cat" else t).c for t in typed
-                  if (t.parts[0] if t.kind == "cat" else t).data is None]
+                  if t.kind != "acc" and (t.parts[0] if t.kind == "cat" else t).data is None]
         if checks:
             cond = " || ".join(f"{c}.k != 2" for c in checks)
             self.emit(f"if ({cond})")
             self.emit(f"    return {self.p.upper()}_CHAT_ERROR;")
-        self._put_parts([x for t in typed for x in (t.parts if t.kind == "cat" else [t])])
+        for t in typed:
+            if t.kind == "acc":
+                self._put_acc(t)
+            else:
+                self._put_parts(t.parts if t.kind == "cat" else [t])
 
     def _put_parts(self, parts: list[_T]) -> None:
         for t in parts:
@@ -667,6 +677,21 @@ class _Compiler:
             self.helpers.add("put_v")
             self.emit(f"{_SEG}{id(seg)}")
             self.markers[id(seg)] = seg
+
+    def _segments(self, t: _T) -> str:
+        """A growing string so far, as the C array of its segments and their
+        count: its initial parts, the parts of each append at the top level,
+        the columns of each loop (known once the loop is translated: a
+        marker, expanded by _source)."""
+        p = self.p
+        segs = [f"{{{self._literal_array(_T('cat', '', parts=t.parts))}, {len(t.parts)}, 0}}"]
+        for seg in self.segments.get(tuple(t.c.split(".")), []):
+            if seg[0] == "local":
+                segs.append(f"{{{seg[1]}, {seg[2]}, 0}}")
+            else:
+                self.markers[id(seg)] = seg
+                segs.append(f"{{0, {_COLS}{id(seg)}\0}}")
+        return f"(const struct {p}_seg[]){{{', '.join(segs)}}}, {len(segs)}"
 
     def _literal_array(self, t: _T) -> str:
         """A C array (compound literal) of *t*'s parts (str: one)."""
@@ -954,8 +979,13 @@ class _Compiler:
             decls.append("    size_t j;")
         decls += [f"    struct {p}_v {d}[{self.parts[d]}] = {{{{0, 0, 0}}}};" if d in self.parts
                   else f"    {d}" for d in self.decls]
+        def seg_cols(m: re.Match) -> str:  # a segment's columns: their count, the array
+            c = self.markers[int(m.group(1))][2]
+            return f"{len(c)}, (const int[]){{{', '.join(map(str, c or [0]))}}}"
+
         lines = []
         for line in self.lines:
+            line = re.sub(re.escape(_COLS) + r"(\d+)\0", seg_cols, line)
             pad, _, mark = line.partition(_SEG)
             if not mark:
                 lines.append(line)
