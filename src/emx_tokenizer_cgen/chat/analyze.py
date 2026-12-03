@@ -306,10 +306,12 @@ class Analysis:
         args = [self.expr(x, env) for x in e.args]
         for x in e.kwargs.values():
             self.expr(x, env)
+        if a.kinds == {"undefined"}:  # any method of undefined: Jinja's error
+            return FAILS
         kind = string_method(e)
-        if kind is None or not _stringish(a) and a.kinds != {"undefined"}:
+        if kind is None or not _stringish(a):
             return TOP
-        if "str" not in a.kinds:
+        if "str" not in a.kinds:  # of none
             return FAILS
         err = a.err or any(x.err for x in args) or a.kinds != {"str"}
         if a.exact() and all(x.exact() for x in args):
@@ -542,6 +544,8 @@ def _operands(e: ir.Expr) -> list[ir.Expr]:
         return [e.left if not isinstance(e, ir.CondExpr) else e.test]
     if isinstance(e, (ir.Test, ir.Filter)):
         return [e.operand, *e.args, *e.kwargs.values()]
+    if isinstance(e, ir.Method):
+        return [e.obj, *e.args, *e.kwargs.values()]
     return []
 
 

@@ -1453,6 +1453,8 @@ def test_chat_str_methods(chat):
         "[FalseTrue|\u00e9|\u00e9|\u00e9|\u00e9|a][FalseFalse|||||v]xTrue"
     assert render([("u", None)]) == -2
     assert chat("{{ messages[1].role.endswith('a') }}")([("u", "a")]) == -2
+    # A method of undefined (any): Jinja's error.
+    assert chat("{{ custom_tools.strip() }}{{ custom_tools.x.split('a') }}")([]) == -2
     # Not translated: non-ASCII characters to strip, other methods.
     with pytest.raises(UnsupportedError, match="method strip of str"):
         chat("{% for m in messages %}{{ m.content.strip('\u00e9') }}{% endfor %}")
