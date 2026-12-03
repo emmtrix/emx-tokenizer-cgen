@@ -63,7 +63,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 | openai/gpt-oss-20b | BPE | – | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, pad; 21 | – | ❌ | ✅ |
 | Xenova/gpt-4o | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 2 | – | – | ✅ |
 | Xenova/gpt-4 | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 7 | – | ✅ 7 of 7 | ✅ |
-| zai-org/GLM-4.5 | BPE | – | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 18 of 19 | eos, pad; 22 | – | ❌ | ✅ |
+| zai-org/GLM-4.5 | BPE | – | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 18 of 19 | eos, pad; 22 | – | ❌ 5 of 7 | ✅ |
 | THUDM/glm-4-9b-chat-hf | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | ByteLevel | 1 of 1 | 18 of 19 | eos, pad; 14 | – | ✅ 7 of 7 | ✅ |
 | stabilityai/stablelm-2-1_6b | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 33 | forced | – | ✅ |
 | MiniMaxAI/MiniMax-M1-80k | BPE | NFC | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 36 | – | ❌ | ✅ |
@@ -82,10 +82,10 @@ render counts as rendered); ✅ all of them.  It does not count for
 
 | Reason | Models |
 |---|---:|
-| `renders other prompts` | 5 |
+| `renders other prompts` | 6 |
 | `UnsupportedError: chat template: expression Call` | 2 |
-| `UnsupportedError: chat template: statement Macro` | 2 |
 | `UnsupportedError: chat template: variable strftime_now` | 1 |
+| `UnsupportedError: chat template: macro build_system_message reading variable model_identity` | 1 |
 | `UnsupportedError: chat template: filter selectattr` | 1 |
 
 ## Components

@@ -212,7 +212,9 @@ _CHAT_TEMPLATE = """\
 {%- if system is defined %}<|im_start|>system{{ sep }}{{ system }}<|im_end|>
 {% endif %}
 {%- if tools %}<tools>{{ tools | tojson }}</tools>{% endif %}
-{%- macro visible(c, mark='') -%}{%- if c is string -%}{{ mark }}{{ c }}{%- else -%}(no text){%- endif -%}{%- endmacro -%}
+{%- macro visible(c, mark='') -%}
+    {%- if c is string -%}{{ mark }}{{ c }}{%- else -%}(no text){%- endif -%}
+{%- endmacro -%}
 {%- set ns = namespace(roles='') %}
 {%- set ns.user = false %}
 {%- set users = messages | selectattr('role', 'equalto', 'user') | list %}
