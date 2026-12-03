@@ -1412,6 +1412,14 @@ def test_chat_acc_concat(chat):
     assert render([("a", "")]) == "!FTrueFalse"
     assert render([]) == ""
     assert render([("a", None)]) == -2
+    # Appends at the top level (local segments), before and after the for.
+    render = chat("{% set ns = namespace(s='') %}{% if ns.s %}E{% endif %}"
+                  "{% set ns.s = ns.s + '' %}{% if ns.s %}E{% endif %}"
+                  "{% for m in messages %}{% set ns.s = ns.s + m.content %}{% endfor %}"
+                  "{% if ns.s %}T{% endif %}{% set ns.s = ns.s + 'z' %}"
+                  "{% if ns.s %}Z{% endif %}{% if (ns.s + 'q') == 'xzq' %}Q{% endif %}")
+    assert render([("a", "x")]) == "TZQ"
+    assert render([("a", "")]) == "Z"
 
 
 def test_chat_iterable(chat):
