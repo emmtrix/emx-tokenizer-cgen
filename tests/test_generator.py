@@ -1458,7 +1458,36 @@ def test_chat_str_methods(chat):
     # Not translated: non-ASCII characters to strip, other methods.
     with pytest.raises(UnsupportedError, match="method strip of str"):
         chat("{% for m in messages %}{{ m.content.strip('\u00e9') }}{% endfor %}")
+    with pytest.raises(UnsupportedError, match="method join of str"):
+        chat("{% for m in messages %}{{ m.content.join('a') }}{% endfor %}")
+
+
+def test_chat_str_split(chat):
+    # A string's split of a constant separator, indexed: piece k (from the
+    # end if negative; separators not overlapping), a view into the string;
+    # out of range undefined; of none, undefined an error.
+    render = chat("{% for m in messages %}[{{ m.content.split('</t>')[0] }}|"
+                  "{{ m.content.split('</t>')[-1].lstrip() }}|{{ m.content.split('aa')[1] }}|"
+                  "{{ m.content.split('aa')[-2] }}|{{ m.content.split('<')[2] is defined }}|"
+                  "{{ m.content.split('</t>')[0].split('<t>')[-1] }}]{% endfor %}"
+                  "{{ 'a,b'.split(',')[1] }}")
+    assert render([("u", "<t>x</t> y")]) == "[<t>x|y|||True|x]b"
+    assert render([("u", "aaa"), ("v", "")]) == "[aaa|aaa|a||False|aaa][||||False|]b"
+    assert render([("u", "\u00e9aa\u00e9aaaa")]) == \
+        "[\u00e9aa\u00e9aaaa|\u00e9aa\u00e9aaaa|\u00e9||False|\u00e9aa\u00e9aaaa]b"
+    assert render([("u", None)]) == -2
+    # A test of the pieces evaluates the string (of none, undefined: fails).
+    render = chat("{% for m in messages %}{% if m.content.split('a') is defined %}D{% endif %}"
+                  "{{ m.content.split('a') is none }}{{ m.content.split('a') is iterable }}"
+                  "{{ m.content.split('a') is mapping }}{% endfor %}")
+    assert render([("u", "xay")]) == "DFalseTrueFalse"
+    assert render([("u", None)]) == -2
+    # Not translated: an empty or a variable separator, the pieces unindexed.
     with pytest.raises(UnsupportedError, match="method split of str"):
+        chat("{% for m in messages %}{{ m.content.split('')[0] }}{% endfor %}")
+    with pytest.raises(UnsupportedError, match="method split of str"):
+        chat("{% for m in messages %}{{ m.content.split(m.role)[0] }}{% endfor %}")
+    with pytest.raises(UnsupportedError, match="strs"):
         chat("{% for m in messages %}{{ m.content.split('a') }}{% endfor %}")
 
 
@@ -1479,6 +1508,11 @@ def test_chat_selectattr(chat):
              "{{ u[-1].content }}")
     with pytest.raises(UnsupportedError, match="filter selectattr"):
         chat("{% set u = messages | selectattr('role', 'in', 'user') %}x")
+    # A test of the wrong arity: Jinja's TypeError, the set kept.
+    with pytest.raises(UnsupportedError, match="filter list"):
+        chat("{% set u = messages | selectattr('role', 'equalto') | list %}x")
+    with pytest.raises(UnsupportedError, match="filter list"):
+        chat("{% set u = messages | rejectattr('role', 'none', 1) | list %}x")
 
 
 def test_chat_mapping(chat):

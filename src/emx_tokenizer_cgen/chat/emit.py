@@ -68,6 +68,7 @@ class _T:
     data: bytes | None = None  # a string known when translating: its bytes
     parts: list[_T] | None = None  # kind "cat": its parts (kind str)
     known: int | None = None  # kind "str": its kind when known (0 undefined, 1 none)
+    sep: bytes | None = None  # kind "strs" (a split's pieces of string c): the separator
 
 
 def _reversed(e: ir.Expr) -> bool:
@@ -359,6 +360,13 @@ class _Compiler:
             # Jinja's error.
             self.helpers.add("noattr")
             return _T("str", f"{self.p}_noattr(&o, {obj.c})")
+        if obj.kind == "strs" and arg is not None and key is None:
+            k = self.expr(arg)
+            if k.kind == "int":  # piece k of a split (from the end if negative)
+                self.helpers.add("split")
+                sep = obj.sep
+                return _T("str", f"{self.p}_split(&o, {obj.c}, {c_string(sep)}, {len(sep)}, "
+                                 f"{k.c})")
         if obj.kind == "str" and arg is not None and key is None:
             k = self.expr(arg)
             if k.kind == "int":  # its code point k (from the end if negative)
@@ -401,6 +409,8 @@ class _Compiler:
         if string_method(e) is None or t.kind != "str":
             raise TemplateUnsupported(f"method {e.name} of {t.kind}")
         arg = e.args[0].value if e.args else None
+        if e.name == "split":  # its pieces: only indexed (see _item)
+            return _T("strs", t.c, sep=arg.encode("utf-8"))
         if e.name in ("startswith", "endswith"):
             self.helpers.add("affix")
             data = arg.encode("utf-8")
@@ -515,9 +525,17 @@ class _Compiler:
             return _T("bool", c if op == "in" else f"!{c}")
         raise TemplateUnsupported(f"comparison {op} of {a.kind} and {b.kind}")
 
+    def _piece(self, t: _T) -> _T:
+        """A split's (kind strs) first piece: its string evaluated (none,
+        undefined: the error flag), a string (kind 2) where it is one."""
+        self.helpers.add("split")
+        return _T("str", f"{self.p}_split(&o, {t.c}, {c_string(t.sep)}, {len(t.sep)}, 0)")
+
     def _never(self, t: _T, what: str) -> str:
         """C condition, always false, evaluating *t* (it may fail); *what*:
         the construct (for the refusal)."""
+        if t.kind == "strs":
+            t = self._piece(t)
         if t.kind in ("int", "bool", "msgs", "msg"):  # a number: compared, never 2
             self.helpers.add("cmp")
             return f"({self.p}_cmp((long)({t.c}), 0L) == 2)"
@@ -557,8 +575,8 @@ class _Compiler:
         if t.kind in ("str", "cat"):
             c = f"(({self._literal_array(t)})[0])" if t.kind == "cat" else t.c
             return _T("bool", f"({c}.k != 1)")
-        if t.kind in ("acc", "msgs", "msg", "loop", "bool", "int", "ns"):
-            return self._known(t, t.kind in ("acc", "msgs", "msg", "loop"))
+        if t.kind in ("acc", "msgs", "msg", "loop", "bool", "int", "ns", "strs"):
+            return self._known(t, t.kind in ("acc", "msgs", "msg", "loop", "strs"))
         raise TemplateUnsupported(f"test iterable of {t.kind}")
 
     def _known(self, t: _T, value: bool) -> _T:
@@ -567,6 +585,8 @@ class _Compiler:
         if t.kind in ("int", "bool", "msgs", "msg"):  # a number: compared, never 2
             self.helpers.add("cmp")
             return _T("bool", f"({self.p}_cmp((long)({t.c}), 0L) {'!=' if value else '=='} 2)")
+        if t.kind == "strs":  # its string evaluated: a list (of none, undefined: fails)
+            return _T("bool", f"({self._piece(t).c}.k {'==' if value else '!='} 2)")
         return _T("bool", "true" if value else "false")
 
     def _expr_Test(self, e: ir.Test) -> _T:

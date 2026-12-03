@@ -86,7 +86,7 @@ class _Gen:
         if [a for a, k in self.ns.items() if k == "str"]:
             options.append("ns")
         if d < 2:
-            options += ["add", "cond", "trim", "char", "strip"]
+            options += ["add", "cond", "trim", "char", "strip", "split"]
         kind = self.r.choice(options)
         if kind == "char":  # of a string its code point, an attribute (undefined)
             base = self.pick(*(["m.content", "m.role"] if self.loop else []),
@@ -98,6 +98,12 @@ class _Gen:
                              "messages[0].content", "' a\\n'", "u", "none")
             arg = self.pick("", "'\\n'", "' a'", "none")
             return f"{base}.{self.pick('strip', 'lstrip', 'rstrip')}({arg})"
+        if kind == "split":  # str.split(sep)[k]: a piece (out of range undefined)
+            base = self.pick(*(["m.content", "m.role"] if self.loop else []),
+                             "messages[0].content", "'a b  a'", "u", "none",
+                             "m.content.split(' ')[-1]" if self.loop else "'xax'")
+            sep = self.pick("'a'", "' '", "'\\n'", "'aa'")
+            return f"{base}.split({sep})[{self.pick(0, -1, 1, -2, self.integer(d + 1))}]"
         if kind == "trim":
             return f"({self.string(d + 1)} | trim)"
         if kind == "lit":

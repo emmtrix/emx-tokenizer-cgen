@@ -193,6 +193,57 @@ static struct {p}_v {p}_strip(struct {p}_out *o, struct {p}_v v, const char *c, 
     return v;
 }}
 """)
+    if "split" in used:
+        helpers.append(f"""
+/* Python's str.split(s)[k] of v (s[0, n), n > 0): piece k (from the end
+ * if k is negative), a view into v; out of range undefined; of none,
+ * undefined Jinja's error (the error flag).  Serial (rule 9): counts the
+ * separators left to right (not overlapping), then finds piece k's ends. */
+static struct {p}_v {p}_split(struct {p}_out *o, struct {p}_v v, const char *s, size_t n,
+                              long k)
+{{
+    struct {p}_v u = {{0, 0, 0}};
+    size_t i, j, next = 0, c = 0, at, a = 0, b = v.n;
+    if (v.k != 2) {{
+        o->err = true;
+        return u;
+    }}
+    for (i = 0; i + n <= v.n; i++) {{
+        if (i < next)
+            continue;
+        for (j = 0; j < n && v.p[i + j] == s[j]; j++)
+            ;
+        if (j == n) {{
+            c++;
+            next = i + n;
+        }}
+    }}
+    if (k >= 0 && (unsigned long)k <= c)
+        at = (size_t)k;
+    else if (k < 0 && (unsigned long)-(k + 1) <= c)
+        at = c - (size_t)-(k + 1);
+    else
+        return u;
+    for (i = 0, c = 0, next = 0; i + n <= v.n && c <= at; i++) {{
+        if (i < next)
+            continue;
+        for (j = 0; j < n && v.p[i + j] == s[j]; j++)
+            ;
+        if (j == n) {{
+            if (c == at)
+                b = i;
+            c++;
+            next = i + n;
+            if (c == at)
+                a = next;
+        }}
+    }}
+    u.p = v.p + a;
+    u.n = b - a;
+    u.k = 2;
+    return u;
+}}
+""")
     if "affix" in used:
         helpers.append(f"""
 /* Python's str.startswith (end false), endswith (end true) of v and the

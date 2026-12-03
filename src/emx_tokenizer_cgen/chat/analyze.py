@@ -126,6 +126,18 @@ class Analysis:
                 return of("msgs", err=err)
             if key.kinds == {"int"}:  # out of range: undefined
                 return of("msg", "undefined", err=key.err)
+        if obj.kinds == {"strs"} and key is not None and key.kinds == {"int"}:
+            # A split's piece k (from the end if negative): out of range
+            # undefined; there is always one piece (0, -1 in range).
+            err = obj.err or key.err
+            if key.exact():
+                if obj.value is not ANY:
+                    if -len(obj.value) <= key.value < len(obj.value):
+                        return of("str", value=obj.value[key.value], err=err)
+                    return of("undefined", err=err)
+                if key.value in (0, -1):
+                    return of("str", err=err)
+            return of("str", "undefined", err=err)
         if _stringish(obj) and key is not None and key.kinds == {"int"}:
             # Jinja's getitem of a string: its code point k (from the end if
             # negative); out of range, of none: undefined; of undefined fails.
@@ -307,8 +319,9 @@ class Analysis:
 
     def _expr_Method(self, e: ir.Method, env: Env) -> V:
         """Python's str methods the translation knows (string_method):
-        startswith, endswith (a bool), strip, lstrip, rstrip (a string). Of
-        none, undefined: Jinja's error (calling an undefined attribute)."""
+        startswith, endswith (a bool), strip, lstrip, rstrip (a string),
+        split (strs: its pieces, exact as a tuple). Of none, undefined:
+        Jinja's error (calling an undefined attribute)."""
         a = self.expr(e.obj, env)
         args = [self.expr(x, env) for x in e.args]
         for x in e.kwargs.values():
@@ -323,7 +336,7 @@ class Analysis:
         err = a.err or any(x.err for x in args) or a.kinds != {"str"}
         if a.exact() and all(x.exact() for x in args):
             value = getattr(a.value, e.name)(*(x.value for x in args))
-            return of(kind, value=value, err=err)
+            return of(kind, value=tuple(value) if kind == "strs" else value, err=err)
         return of(kind, err=err)
 
     def _expr_Namespace(self, e: ir.Namespace, env: Env) -> V:
@@ -582,13 +595,17 @@ def json_options(e: ir.Filter) -> bool | None:
 
 
 def string_method(e: ir.Method) -> str | None:
-    """The kind of *e*'s value (bool, str) if it is a str method the
+    """The kind of *e*'s value (bool, str, strs) if it is a str method the
     translation knows with arguments it knows: startswith / endswith of a
     constant string; strip / lstrip / rstrip of none or of constant ASCII
-    characters (UTF-8: never a part of another character)."""
+    characters (UTF-8: never a part of another character); split of a
+    constant non-empty separator (strs: its pieces, only to be indexed)."""
     if e.kwargs or len(e.args) > 1:
         return None
     arg = e.args[0] if e.args else None
+    if e.name == "split":
+        ok = isinstance(arg, ir.Const) and type(arg.value) is str and arg.value != ""
+        return "strs" if ok else None
     if e.name in ("startswith", "endswith"):
         ok = isinstance(arg, ir.Const) and type(arg.value) is str
         return "bool" if ok else None
@@ -599,9 +616,10 @@ def string_method(e: ir.Method) -> str | None:
     return None
 
 
-# Jinja's tests of a value and constants that never fail (of a string,
-# none, undefined).
-_SAFE_TESTS = {"equalto", "eq", "==", "ne", "!=", "defined", "undefined", "none", "string"}
+# Jinja's tests that never fail (of a string, none, undefined and the
+# constants), with their number of arguments (other counts: a TypeError).
+_SAFE_TESTS = {"equalto": 1, "eq": 1, "==": 1, "ne": 1, "!=": 1,
+               "defined": 0, "undefined": 0, "none": 0, "string": 0}
 
 
 def _attr_test(e: ir.Filter) -> bool:
@@ -612,8 +630,8 @@ def _attr_test(e: ir.Filter) -> bool:
     name, *test = (x.value for x in e.args)
     if type(name) is not str or not test:
         return type(name) is str  # its truth value
-    return test[0] in _SAFE_TESTS and all(type(x) in (str, int, bool, type(None))
-                                          for x in test[1:])
+    return _SAFE_TESTS.get(test[0]) == len(test) - 1 \
+        and all(type(x) in (str, int, bool, type(None)) for x in test[1:])
 
 
 def _stringish(v: V) -> bool:

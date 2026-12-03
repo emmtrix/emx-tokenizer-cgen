@@ -13,6 +13,9 @@ Kinds:
 * ``msgs``: the messages (or a slice of them); ``msg``: one message;
 * ``loop``: a for's ``loop``; ``ns``: a namespace (its value: the symbol
   it is set to, whose attributes the analysis tracks);
+* ``strs``: a string's ``split`` (its pieces; exact: a tuple), only indexed;
+* ``sel``: a selection of the messages (``selectattr`` / ``rejectattr``,
+  ``| list``), its items not tracked;
 * ``other``: anything else (what the translation does not know).
 """
 
@@ -22,7 +25,7 @@ import math
 from dataclasses import dataclass, replace
 
 KINDS = frozenset({"undefined", "none", "bool", "int", "str", "msgs", "msg", "loop", "ns",
-                   "sel", "other"})
+                   "strs", "sel", "other"})
 SCALARS = frozenset({"undefined", "none", "bool", "int", "str"})
 
 # Most messages a conversation may have: each takes more than 16 bytes of
@@ -117,7 +120,7 @@ class V:
 TESTS = {"defined": lambda k: k != "undefined", "undefined": lambda k: k == "undefined",
          "none": lambda k: k == "none", "string": lambda k: k == "str",
          # (Jinja's undefined iterates as empty, a loop over itself)
-         "iterable": lambda k: k in ("str", "undefined", "msgs", "msg", "loop", "sel"),
+         "iterable": lambda k: k in ("str", "undefined", "msgs", "msg", "loop", "strs", "sel"),
          "mapping": lambda k: k == "msg"}  # (a namespace, loop: not)
 
 
