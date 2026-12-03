@@ -198,6 +198,9 @@ CASES: dict[str, tuple[str, dict]] = {
 }
 
 _CHAT_TEMPLATE = """\
+{%- if custom_tools is defined %}{% set tools = custom_tools %}{% endif %}
+{%- if date_string is not defined %}{% set date_string = '26 Jul' %}{% endif %}
+{{- date_string }}
 {%- set sep = ': ' %}
 {%- if messages[0]['role'] == 'system' %}
     {%- if messages[0]['content'] is string %}{% set system = messages[0]['content'] %}

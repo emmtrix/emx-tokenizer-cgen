@@ -70,7 +70,7 @@ class _Gen:
     # --- expressions ---------------------------------------------------
 
     def string(self, d: int = 0) -> str:
-        options = ["lit", "lit", "field", "index"]
+        options = ["lit", "lit", "field", "index", "unset"]
         if self.loop:
             options += ["item", "item"]
         if [v for v, k in self.vars.items() if k == "str"]:
@@ -84,6 +84,8 @@ class _Gen:
             return f"({self.string(d + 1)} | trim)"
         if kind == "lit":
             return repr(self.pick("", "a", "<s>", " x ", "user"))
+        if kind == "unset":  # a name the template does not set: undefined
+            return self.pick("custom_tools", "u")
         if kind == "item":
             return f"m.{self.pick('role', 'content', 'role')}"
         if kind == "field":
