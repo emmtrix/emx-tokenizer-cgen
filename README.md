@@ -30,7 +30,7 @@ table has the current numbers.
 | Post-processor | the special tokens of `TemplateProcessing`, `RobertaProcessing`, `BertProcessing` | |
 | Decoder | `ByteLevel`; `Replace`, `ByteFallback`, `Fuse`, `Strip` (SentencePiece); none; transformers' clean-up (`clean_up_tokenization_spaces`, for BPE only with `clean_up_bpe=True`) | `Metaspace`, `WordPiece` |
 | Special tokens | a constant per role of `tokenizer_config.json` (BOS, EOS, UNK, PAD, ...) and per special added token | |
-| Chat template | Jinja to C: `for` over the messages, `if`, comparisons, `and` / `or` / `not`, `+` of strings and ints, `loop`, the special tokens, `raise_exception`, `set` (Jinja's scoping), `messages[k]`, `messages[k:]`, `messages \| length`; no tools (`tools` is none, its branches are left out) | `namespace`, macros, `strftime_now`, most filters, tools, content parts |
+| Chat template | Jinja to C: `for` over the messages, `if`, comparisons, `and` / `or` / `not`, `+` of strings and ints, `loop`, the special tokens, `raise_exception`, `set` (Jinja's scoping), `messages[k]`, `messages[k:]`, `messages \| length`, `namespace` (flags, ints, strings; a string growing in the for over the messages: kept as references in the caller's messages); no tools (`tools` is none, its branches are left out) | `namespace` lists and counters, macros, `strftime_now`, most filters, tools, content parts |
 
 ## Usage
 
@@ -87,7 +87,7 @@ void tok_chat_init(struct tok_chat *st, struct tok_chat_msg *msgs, size_t max_ms
                    char *text, size_t cap);
 bool tok_chat_add(struct tok_chat *st, const char *role, size_t role_len,
                   const char *content, size_t content_len);
-size_t tok_chat_render(const struct tok_chat *st, bool add_generation_prompt,
+size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
                        char *out, size_t cap);
 ```
 
@@ -135,7 +135,7 @@ files, checked by `tests/test_golden.py`, rewritten by
 | gemma: Replace ' ' by U+2581; the Split at ' ' never matches and is left out; decoders Replace, ByteFallback, Fuse | [char_replace_split.json](tests/golden/char_replace_split.json) | [char_replace_split.c](tests/golden/char_replace_split.c) |
 | Phi-3: Prepend U+2581 to every segment, Replace ' ' by U+2581; decoders Replace, ByteFallback, Fuse, Strip | [char_prepend.json](tests/golden/char_prepend.json) | [char_prepend.c](tests/golden/char_prepend.c) |
 | Mistral-7B: Metaspace (prepend_scheme first, split false), byte fallback, fused unk; decoders Replace, ByteFallback, Fuse, Strip | [metaspace.json](tests/golden/metaspace.json) | [metaspace.c](tests/golden/metaspace.c) |
-| Chat template (the config's, in [golden_cases.py](tests/golden_cases.py); prompts: [chat_template.chat.json](tests/golden/chat_template.chat.json)): for over the messages, if / elif / else, ==, !=, and, or, not, + of strings, loop.first / last / index0, is defined, bos_token / eos_token, add_generation_prompt, raise_exception, set (in if / else, in the for body; of a + b), messages[0] / [-1] / [1:] / [loop.index0 - 1], messages \| length, tools (none, its branch left out) | [chat_template.json](tests/golden/chat_template.json) | [chat_template.c](tests/golden/chat_template.c) |
+| Chat template (the config's, in [golden_cases.py](tests/golden_cases.py); prompts: [chat_template.chat.json](tests/golden/chat_template.chat.json)): for over the messages, if / elif / else, ==, !=, and, or, not, + of strings, loop.first / last / index0, is defined, bos_token / eos_token, add_generation_prompt, raise_exception, set (in if / else, in the for body; of a + b), messages[0] / [-1] / [1:] / [loop.index0 - 1], messages \| length, tools (none, its branch left out), namespace (a flag, a string growing in the for) | [chat_template.json](tests/golden/chat_template.json) | [chat_template.c](tests/golden/chat_template.c) |
 
 ## Development
 

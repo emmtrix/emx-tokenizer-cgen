@@ -29,7 +29,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 
 | Oracle | emx-regex-cgen | Texts | Chats | Supported | Chat templates | Models |
 |---|---|---:|---:|---:|---:|---:|
-| `tokenizers 0.23.3`, `transformers 5.25.1` | 0.3.2 | 19 | 7 | 33 | 4 of 17 | 35 |
+| `tokenizers 0.23.3`, `transformers 5.25.1` | 0.3.2 | 19 | 7 | 33 | 5 of 17 | 35 |
 
 ## Models
 
@@ -48,7 +48,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 | mistralai/Mistral-7B-v0.1 | BPE | – | Metaspace | TemplateProcessing | Replace, ByteFallback, Fuse, Strip | – | 15 of 19 | bos, eos, unk; 3 | – | – | ✅ |
 | mistralai/Mistral-Small-24B-Instruct-2501 | BPE | – | Split, ByteLevel | TemplateProcessing | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 1000 | – | ❌ | ✅ |
 | unsloth/Mistral-Nemo-Instruct-2407 | BPE | – | Split, ByteLevel | TemplateProcessing | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk, pad; 1000 | – | ❌ | ✅ |
-| deepseek-ai/DeepSeek-V3 | BPE | – | Split, Split, Split, ByteLevel | ByteLevel | ByteLevel | 3 of 3 | 19 of 19 | bos, eos, pad; 804 | – | ❌ | ✅ |
+| deepseek-ai/DeepSeek-V3 | BPE | – | Split, Split, Split, ByteLevel | ByteLevel | ByteLevel | 3 of 3 | 19 of 19 | bos, eos, pad; 804 | – | ✅ 7 of 7 | ✅ |
 | deepseek-ai/deepseek-coder-6.7b-base | BPE | – | Split, Split, Split, Split, Digits, ByteLevel | ByteLevel | ByteLevel | 4 of 4 | 18 of 19 | bos, eos, pad; 2 | – | – | ✅ |
 | deepseek-ai/deepseek-llm-7b-base | BPE | – | Split, Split, Split, Split, Split, Digits, ByteLevel | ByteLevel | ByteLevel | 5 of 5 | 18 of 19 | bos, eos, pad; 2 | – | – | ✅ |
 | unsloth/gemma-2-2b | BPE | Replace | Split | TemplateProcessing | Replace, ByteFallback, Fuse | – | 18 of 19 | bos, eos, unk, pad; 6 | – | – | ✅ |
@@ -78,16 +78,17 @@ render counts as rendered); ✅ all of them.  It does not count for
 | `UnsupportedError: normalizer Precompiled` | 1 |
 | `UnsupportedError: normalizer BertNormalizer` | 1 |
 
-## Chat template not supported (13)
+## Chat template not supported (12)
 
 | Reason | Models |
 |---|---:|
-| `UnsupportedError: chat template: expression Call` | 5 |
 | `UnsupportedError: chat template: variable custom_tools` | 2 |
 | `renders other prompts` | 2 |
+| `UnsupportedError: chat template: expression Call` | 2 |
+| `UnsupportedError: chat template: [0] of str` | 2 |
 | `UnsupportedError: chat template: statement Macro` | 2 |
+| `UnsupportedError: chat template: slice of the messages other than [k:], k >= 0` | 1 |
 | `UnsupportedError: chat template: filter list` | 1 |
-| `UnsupportedError: chat template: [0] of str` | 1 |
 
 ## Components
 

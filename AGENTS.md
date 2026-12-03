@@ -134,6 +134,11 @@ management.  Every generator change keeps to these rules:
    `size_t <prefix>_chat_render(st, add_generation_prompt, out, cap)`: the
    prompt of transformers' `apply_chat_template`, `(size_t)-1` when *cap*
    is too small, `<PREFIX>_CHAT_ERROR` where the template raises an error.
+   A string the template grows in its for over the messages (a
+   `namespace` attribute) is kept as references in the caller's messages
+   (`r[K]` of `struct <prefix>_chat_msg`, K from the template), which the
+   render writes: K references per message, so the memory grows with
+   *max_msgs*, no extra buffer.
 7. **Several tokenizers per translation unit.**  Every external symbol
    carries the prefix; everything else is `static`.  The macros carry it
    in upper case (`<PREFIX>_...`), so the prefixes of one translation unit
