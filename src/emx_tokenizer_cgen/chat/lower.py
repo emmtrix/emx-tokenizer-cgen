@@ -1,0 +1,264 @@
+"""jinja2's syntax tree of a chat template to the IR (:mod:`.ir`).
+
+Resolves names under Jinja's scoping.  A ``for`` body is a scope: the
+names it sets are its own symbols (also where the body reads them before
+its set: each iteration starts with the enclosing value, as Jinja's code
+generator copies it); its target and ``loop`` are the loop's.  ``if`` is
+no scope.  A name no scope sets is a global: the ones transformers passes
+(``messages``, ``add_generation_prompt``, ``raise_exception``, the special
+tokens of the config, ``tools`` and ``documents``: none, the C API has
+neither), else undefined if the template sets it somewhere (a read before
+its set, outside the body that sets it), else unknown.
+
+The lowering never refuses a template: a construct it does not know
+becomes an :class:`~.ir.Unsupported` node, refused only where it is
+translated.
+"""
+
+from __future__ import annotations
+
+import copy
+
+from jinja2 import nodes
+
+from . import ir
+
+# tokenizer_config.json keys transformers passes as template variables
+# (special_tokens_map).
+SPECIAL_VARS = ("bos_token", "eos_token", "unk_token", "sep_token", "pad_token", "cls_token",
+                "mask_token")
+# The variables transformers always passes, none without tools (the C API
+# has none) or documents.
+PASSED_VARS = ("tools", "documents")
+
+_BINOPS = {nodes.Add: "add", nodes.Sub: "sub", nodes.Mul: "mul", nodes.Div: "div",
+           nodes.FloorDiv: "floordiv", nodes.Mod: "mod", nodes.Pow: "pow"}
+
+
+def _sets(body: list[nodes.Node]) -> list[str]:
+    """The names a scope's statements set (not those of a nested for body),
+    in program order."""
+    names: list[str] = []
+    stack = list(reversed(body))
+    while stack:
+        node = stack.pop()
+        if isinstance(node, nodes.For):
+            continue
+        if isinstance(node, nodes.Assign) and isinstance(node.target, nodes.Name):
+            if node.target.name not in names:
+                names.append(node.target.name)
+        stack += reversed(list(node.iter_child_nodes()))
+    return names
+
+
+class _Scope:
+    def __init__(self, syms: dict[str, ir.Sym], loop: ir.For | None = None,
+                 target: str | None = None):
+        self.syms = syms
+        self.loop = loop
+        self.target = target
+
+    def own(self, name: str) -> ir.Expr | None:
+        """*name* in this scope: its symbol, the for's target or loop."""
+        if name in self.syms:
+            return ir.Name(self.syms[name])
+        if name == self.target:
+            return ir.Item(self.loop)
+        if self.loop is not None and name == "loop":
+            return ir.LoopVar(self.loop)
+        return None
+
+
+class Lowering:
+    def __init__(self, config: dict | None):
+        self.globals: dict[str, ir.Expr] = {
+            "messages": ir.Messages(), "add_generation_prompt": ir.AddGenerationPrompt(),
+            "raise_exception": ir.RaiseException()}
+        for var in PASSED_VARS:
+            self.globals[var] = ir.Const(None)
+        # From the config only: transformers' special_tokens_map is the
+        # config's as well for the models of the report (it checks the
+        # prompts); a token only tokenizer.json names is undefined here.
+        for var in SPECIAL_VARS:
+            value = (config or {}).get(var)
+            if isinstance(value, dict):
+                value = value.get("content")
+            if isinstance(value, str):
+                self.globals[var] = ir.Const(value)
+        self.assigned: set[str] = set()
+        self.scopes: list[_Scope] = []
+
+    def lower(self, template: nodes.Template) -> list[ir.Stmt]:
+        self.assigned = {a.target.name for a in template.find_all(nodes.Assign)
+                         if isinstance(a.target, nodes.Name)}
+        self.scopes = []
+        top = _Scope({})
+        top.syms = {name: self._local(name, top) for name in _sets(template.body)}
+        self.scopes = [top]
+        return self.block(template.body)
+
+    # --- names ---------------------------------------------------------
+
+    def _sym(self, name: str) -> ir.Sym | None:
+        """The symbol *name* resolves to, if a scope sets it."""
+        e = self.name(name)
+        return e.sym if isinstance(e, ir.Name) else None
+
+    def name(self, name: str) -> ir.Expr:
+        for scope in reversed(self.scopes):
+            e = scope.own(name)
+            if e is not None:
+                return e
+        if name in self.globals:  # a node per use
+            return copy.copy(self.globals[name])
+        if name in SPECIAL_VARS or name in self.assigned:
+            return ir.Undefined()
+        return ir.Unsupported(f"variable {name}")
+
+    def _local(self, name: str, scope: _Scope) -> ir.Sym:
+        """A symbol of *scope* (being entered): starting with what *name*
+        means there."""
+        e = scope.own(name) if name in (scope.target, "loop") else None
+        if e is None:
+            e = self.name(name)
+        if isinstance(e, ir.Name):
+            return ir.Sym(name, outer=e.sym)
+        return ir.Sym(name, initial=e)
+
+    # --- statements ----------------------------------------------------
+
+    def block(self, body: list[nodes.Node]) -> list[ir.Stmt]:
+        out: list[ir.Stmt] = []
+        for node in body:
+            out += self.stmt(node)
+        return out
+
+    def stmt(self, node: nodes.Node) -> list[ir.Stmt]:
+        method = getattr(self, f"_stmt_{type(node).__name__}", None)
+        if method is None:
+            return [ir.UnsupportedStmt(f"statement {type(node).__name__}")]
+        return method(node)
+
+    def _stmt_Scope(self, node: nodes.Scope) -> list[ir.Stmt]:
+        return self.block(node.body)
+
+    def _stmt_Output(self, node: nodes.Output) -> list[ir.Stmt]:
+        out: list[ir.Stmt] = []
+        for child in node.nodes:
+            if isinstance(child, nodes.TemplateData):
+                out.append(ir.Text(child.data.encode("utf-8")))
+            elif isinstance(child, nodes.Const) and isinstance(child.value, str):
+                out.append(ir.Text(child.value.encode("utf-8")))
+            elif isinstance(child, nodes.Call) and isinstance(child.node, nodes.Name):
+                # The function first: raise_exception, or what is unknown.
+                callee = self.name(child.node.name)
+                if isinstance(callee, ir.RaiseException):
+                    out.append(ir.Raise())
+                else:
+                    out.append(ir.Out(callee if isinstance(callee, ir.Unsupported)
+                                      else self.expr(child)))
+            else:
+                out.append(ir.Out(self.expr(child)))
+        return out
+
+    def _stmt_Assign(self, node: nodes.Assign) -> list[ir.Stmt]:
+        if isinstance(node.target, nodes.NSRef):
+            return [ir.SetAttr(self._sym(node.target.name), node.target.name,
+                               node.target.attr, self.expr(node.node))]
+        if not isinstance(node.target, nodes.Name):
+            return [ir.UnsupportedStmt(f"set of {type(node.target).__name__}")]
+        sym = self._sym(node.target.name)
+        assert sym is not None  # a scope sets it
+        return [ir.Set(sym, self.expr(node.node))]
+
+    def _stmt_If(self, node: nodes.If) -> list[ir.Stmt]:
+        branches = [(self.expr(node.test), self.block(node.body))]
+        branches += [(self.expr(e.test), self.block(e.body)) for e in node.elif_]
+        return [ir.If(branches, self.block(node.else_))]
+
+    def _stmt_For(self, node: nodes.For) -> list[ir.Stmt]:
+        loop = ir.For(iter=self.expr(node.iter), else_=bool(node.else_),
+                      filtered=node.recursive or node.test is not None,
+                      tuple_target=not isinstance(node.target, nodes.Name))
+        target = node.target.name if isinstance(node.target, nodes.Name) else None
+        scope = _Scope({}, loop, target)
+        scope.syms = {name: self._local(name, scope) for name in _sets(node.body)}
+        loop.locals = list(scope.syms.values())
+        self.scopes.append(scope)
+        loop.body = self.block(node.body)
+        self.scopes.pop()
+        return [loop]
+
+    def _stmt_Break(self, node: nodes.Break) -> list[ir.Stmt]:
+        return [ir.Break()]
+
+    def _stmt_Continue(self, node: nodes.Continue) -> list[ir.Stmt]:
+        return [ir.Continue()]
+
+    # --- expressions ---------------------------------------------------
+
+    def expr(self, node: nodes.Node) -> ir.Expr:
+        if type(node) in _BINOPS:
+            return ir.BinOp(_BINOPS[type(node)], self.expr(node.left), self.expr(node.right))
+        method = getattr(self, f"_expr_{type(node).__name__}", None)
+        e = method(node) if method else ir.Unsupported(f"expression {type(node).__name__}")
+        if isinstance(e, ir.Unsupported) and not e.jinja:
+            e.jinja = type(node).__name__
+        return e
+
+    def _expr_Const(self, node: nodes.Const) -> ir.Expr:
+        if node.value is None or isinstance(node.value, (str, int, bool)):
+            return ir.Const(node.value)
+        return ir.Unsupported(f"constant {type(node.value).__name__}")
+
+    def _expr_Name(self, node: nodes.Name) -> ir.Expr:
+        return self.name(node.name)
+
+    def _expr_Getattr(self, node: nodes.Getattr) -> ir.Expr:
+        return ir.Getattr(self.expr(node.node), node.attr)
+
+    def _expr_Getitem(self, node: nodes.Getitem) -> ir.Expr:
+        return ir.Getitem(self.expr(node.node), self.expr(node.arg))
+
+    def _expr_Slice(self, node: nodes.Slice) -> ir.Expr:
+        def opt(n):
+            return None if n is None else self.expr(n)
+        return ir.Slice(opt(node.start), opt(node.stop), opt(node.step))
+
+    def _expr_Neg(self, node: nodes.Neg) -> ir.Expr:
+        return ir.Neg(self.expr(node.node))
+
+    def _expr_Not(self, node: nodes.Not) -> ir.Expr:
+        return ir.Not(self.expr(node.node))
+
+    def _expr_And(self, node: nodes.And) -> ir.Expr:
+        return ir.And(self.expr(node.left), self.expr(node.right))
+
+    def _expr_Or(self, node: nodes.Or) -> ir.Expr:
+        return ir.Or(self.expr(node.left), self.expr(node.right))
+
+    def _expr_Compare(self, node: nodes.Compare) -> ir.Expr:
+        return ir.Compare(self.expr(node.expr), [(op.op, self.expr(op.expr)) for op in node.ops])
+
+    def _call_args(self, node) -> tuple[list[ir.Expr], dict[str, ir.Expr]] | None:
+        if node.dyn_args is not None or node.dyn_kwargs is not None:
+            return None
+        return ([self.expr(a) for a in node.args], {k.key: self.expr(k.value) for k in node.kwargs})
+
+    def _expr_Test(self, node: nodes.Test) -> ir.Expr:
+        args = self._call_args(node)
+        if args is None:
+            return ir.Unsupported(f"test {node.name} with arguments")
+        return ir.Test(node.name, self.expr(node.node), *args)
+
+    def _expr_Filter(self, node: nodes.Filter) -> ir.Expr:
+        args = self._call_args(node)
+        if args is None or node.node is None:
+            return ir.Unsupported(f"filter {node.name}")
+        return ir.Filter(node.name, self.expr(node.node), *args)
+
+    def _expr_Call(self, node: nodes.Call) -> ir.Expr:
+        if isinstance(node.node, nodes.Name) and node.node.name == "namespace":
+            bad = bool(node.args) or node.dyn_args is not None or node.dyn_kwargs is not None
+            return ir.Namespace([(k.key, self.expr(k.value)) for k in node.kwargs], bad)
+        return ir.Unsupported("expression Call")

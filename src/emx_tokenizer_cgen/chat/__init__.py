@@ -1,0 +1,72 @@
+"""The chat template: its Jinja, as transformers renders it
+(``apply_chat_template``), translated to C.
+
+A compiler in passes:
+
+1. parse (jinja2, under transformers' settings: ``trim_blocks``,
+   ``lstrip_blocks``, loop controls, the ``generation`` tag, so the
+   whitespace of the text between the tags is the one transformers
+   renders);
+2. :mod:`.lower`: the syntax tree to the IR (:mod:`.ir`), names resolved
+   under Jinja's scoping;
+3. :mod:`.emit`: the IR to the body of the C render, with the API of
+   :mod:`.runtime`.
+
+What the translation does not know yet raises :class:`TemplateUnsupported`
+naming it.  The generated C collects the messages in caller buffers (no
+dynamic memory) and renders them on request.
+"""
+
+from __future__ import annotations
+
+import jinja2
+from jinja2 import nodes
+from jinja2.ext import Extension, loopcontrols
+
+from .emit import emit
+from .ir import TemplateUnsupported
+from .lower import PASSED_VARS, SPECIAL_VARS, Lowering
+from .runtime import FIELDS, c_string
+
+__all__ = ["FIELDS", "PASSED_VARS", "SPECIAL_VARS", "TemplateUnsupported", "c_string",
+           "select_template", "translate"]
+
+
+class _Generation(Extension):
+    """transformers' ``{% generation %}`` tag: renders its body (it only
+    marks the assistant's tokens)."""
+
+    tags = {"generation"}
+
+    def parse(self, parser):
+        lineno = next(parser.stream).lineno
+        body = parser.parse_statements(("name:endgeneration",), drop_needle=True)
+        return nodes.Scope(body).set_lineno(lineno)
+
+
+_ENV = jinja2.Environment(trim_blocks=True, lstrip_blocks=True,
+                          extensions=[_Generation, loopcontrols])
+
+
+def select_template(config: dict | None, jinja: str | None) -> str | None:
+    """The template transformers uses for a conversation without tools:
+    *jinja* (the model's ``chat_template.jinja``) if not empty, else the
+    config's ``chat_template`` (of a list of named templates the one named
+    ``default``)."""
+    if jinja:
+        return jinja
+    template = (config or {}).get("chat_template")
+    if isinstance(template, list):
+        template = {t["name"]: t["template"] for t in template}.get("default")
+    return template or None
+
+
+def translate(prefix: str, template: str, config: dict | None) -> str:
+    """C code rendering *template* (Jinja) as transformers does, the
+    special tokens from *config* (``tokenizer_config.json``).  Raises
+    :class:`TemplateUnsupported`."""
+    try:
+        ast = _ENV.parse(template)
+    except jinja2.TemplateSyntaxError as e:
+        raise TemplateUnsupported(f"syntax error: {e}") from e
+    return emit(prefix, Lowering(config).lower(ast))

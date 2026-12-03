@@ -17,7 +17,12 @@ decides the whitespace of a chat template.
 ```
 src/emx_tokenizer_cgen/        # the package
   generator.py                 # tokenizer.json -> C (generate, UnsupportedError)
-  chat.py                      # chat template (Jinja) -> C
+  chat/                        # chat template (Jinja) -> C, a compiler in passes:
+    __init__.py                #   parse (transformers' settings), translate
+    ir.py                      #   the IR: names resolved to symbols
+    lower.py                   #   jinja2's syntax tree -> IR (never refuses)
+    emit.py                    #   IR -> the body of the C render
+    runtime.py                 #   the C API around it (state, helpers)
   nfc.py                       # NFC: Python reference and the C stage
   nfc_data.py                  # Unicode 9.0 tables (unicode_nfc.py), as tokenizers
   category_data.py             # character classes of Digits / Punctuation
@@ -177,7 +182,7 @@ management.  Every generator change keeps to these rules:
     - the chat template (from `tokenizer_config.json` or
       `chat_template.jinja`, not `tokenizer.json`): a list of messages to
       the prompt text.  The goal is the template's Jinja translated to C
-      (`chat.py`), so tools and reasoning blocks work too; low priority, after encoding
+      (`chat/`), so tools and reasoning blocks work too; low priority, after encoding
       and decoding.
 
     No offsets.

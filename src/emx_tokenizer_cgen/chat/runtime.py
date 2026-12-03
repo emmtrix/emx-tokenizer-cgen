@@ -1,0 +1,283 @@
+"""The C text of the chat API: the helpers a render uses, the state and
+its functions.  :mod:`.emit` translates the template to the body of the
+render."""
+
+from __future__ import annotations
+
+FIELDS = ("role", "content")  # the message fields the C API stores, in order
+
+LITERAL_MAX = 4000  # bytes per C string literal (C99 guarantees 4095)
+
+
+def c_string(data: bytes) -> str:
+    """*data* as a C string literal: printable ASCII as is (``"``, ``\\``
+    and ``?`` escaped, no trigraphs), all else as three-digit octal."""
+    out = []
+    for b in data:
+        ch = chr(b)
+        if ch in '"\\?':
+            out.append("\\" + ch)
+        elif 0x20 <= b < 0x7F:
+            out.append(ch)
+        else:
+            out.append(f"\\{b:03o}")
+    return '"' + "".join(out) + '"'
+
+
+def helpers(p: str, used: set[str]) -> list[str]:
+    """The static functions named in *used* (without the prefix *p*)."""
+    helpers = []
+    if used & {"put", "put_v"}:
+        helpers.append(f"""
+static void {p}_put(struct {p}_out *o, const char *s, size_t n)
+{{
+    size_t i;
+    if (o->n <= o->cap && n <= o->cap - o->n)
+        for (i = 0; i < n; i++)
+            o->p[o->n + i] = s[i];
+    o->n = n <= (size_t)-1 - o->n ? o->n + n : (size_t)-1;
+}}
+""")
+    if "put_v" in used:
+        helpers.append(f"""
+/* Jinja's str() of a string, none or undefined value. */
+static void {p}_put_v(struct {p}_out *o, struct {p}_v v)
+{{
+    if (v.k == 2)
+        {p}_put(o, v.p, v.n);
+    else if (v.k == 1)
+        {p}_put(o, "None", 4);
+}}
+""")
+    if "eq" in used:
+        helpers.append(f"""
+/* Python's ==: undefined only equals undefined, none only none. */
+static bool {p}_eq(struct {p}_v a, struct {p}_v b)
+{{
+    size_t i;
+    if (a.k != b.k || a.n != b.n)
+        return false;
+    for (i = 0; i < a.n; i++)
+        if (a.p[i] != b.p[i])
+            return false;
+    return true;
+}}
+""")
+    if "true" in used:
+        helpers.append(f"""
+static bool {p}_true(struct {p}_v v)
+{{
+    return v.k == 2 && v.n != 0;
+}}
+""")
+    if "field" in used:
+        helpers.append(f"""
+/* Field f of message m; of a message out of range (undefined in Jinja,
+ * whose fields raise an error) the error flag, the render fails. */
+static struct {p}_v {p}_field(const struct {p}_chat *st, struct {p}_out *o,
+                              size_t m, int f)
+{{
+    struct {p}_v v = {{0, 0, 0}};
+    if (m >= st->n) {{
+        o->err = true;
+        return v;
+    }}
+    v.p = st->text + st->msgs[m].off[f];
+    v.n = st->msgs[m].len[f];
+    v.k = st->msgs[m].kind[f];
+    return v;
+}}
+""")
+    if "nofield" in used:
+        helpers.append(f"""
+/* A field the C API does not set (undefined) of message m; of a message
+ * out of range the error flag, as {p}_field. */
+static struct {p}_v {p}_nofield(const struct {p}_chat *st, struct {p}_out *o, size_t m)
+{{
+    struct {p}_v v = {{0, 0, 0}};
+    if (m >= st->n)
+        o->err = true;
+    return v;
+}}
+""")
+    if "s" in used:
+        helpers.append(f"""
+/* v, a string operand of +: else Jinja's error (the error flag) and "". */
+static struct {p}_v {p}_s(struct {p}_out *o, struct {p}_v v)
+{{
+    static const struct {p}_v empty = {{"", 0, 2}};
+    if (v.k != 2) {{
+        o->err = true;
+        return empty;
+    }}
+    return v;
+}}
+""")
+    if "cat" in used:
+        helpers.append(f"""
+/* Set the parts dst[0, n) of a variable: src[0, k) (k <= n), the rest
+ * empty. */
+static void {p}_cat(struct {p}_v *dst, size_t n, const struct {p}_v *src, size_t k)
+{{
+    static const struct {p}_v empty = {{0, 0, 0}};
+    size_t i;
+    for (i = 0; i < n; i++)
+        dst[i] = i < k ? src[i] : empty;
+}}
+""")
+    if "eq_cat" in used:
+        helpers.append(f"""
+/* Python's == of two strings of parts (a[0, na), b[0, nb)): the kinds of
+ * their first parts unless both are strings, else their bytes.  Serial
+ * (rule 9): two cursors walk both part lists at their own pace. */
+static bool {p}_eq_cat(const struct {p}_v *a, size_t na, const struct {p}_v *b, size_t nb)
+{{
+    size_t i = 0, j = 0, x = 0, y = 0;
+    if (a[0].k != 2 || b[0].k != 2)
+        return a[0].k == b[0].k;
+    for (;;) {{
+        while (i < na && x == a[i].n) {{
+            i++;
+            x = 0;
+        }}
+        while (j < nb && y == b[j].n) {{
+            j++;
+            y = 0;
+        }}
+        if (i == na || j == nb)
+            return i == na && j == nb;
+        if (a[i].p[x] != b[j].p[y])
+            return false;
+        x++;
+        y++;
+    }}
+}}
+""")
+    if "at" in used:
+        helpers.append(f"""
+/* messages[k] of the messages from start on: its index, st->n when out of
+ * range (k < 0: from the end, as Python). */
+static size_t {p}_at(const struct {p}_chat *st, size_t start, long k)
+{{
+    size_t len = st->n - start;
+    if (k < 0)
+        return (size_t)-(k + 1) < len ? st->n - (size_t)-(k + 1) - 1 : st->n;
+    return (size_t)k < len ? start + (size_t)k : st->n;
+}}
+""")
+    if "from" in used:
+        helpers.append(f"""
+/* messages[k:] of the messages from start on (k >= 0): its start. */
+static size_t {p}_from(const struct {p}_chat *st, size_t start, long k)
+{{
+    return (size_t)k < st->n - start ? start + (size_t)k : st->n;
+}}
+""")
+    return helpers
+
+
+def api(p: str, used: set[str], slots: int, body: str) -> str:
+    """The chat API of prefix *p*: *slots* columns r[] per message, *body*
+    the statements of the render (after ``struct <p>_out o;``)."""
+    P = p.upper()
+    n = len(FIELDS)
+    fields = ", ".join(f"{i} {f}" for i, f in enumerate(FIELDS))
+    # The strings a loop appends to (namespace), per message: written by
+    # the render.
+    slots_decl = (f"\n    struct {p}_v r[{slots}]; /* {p}_chat_render's: the strings "
+                  "a loop appends */" if slots else "")
+    return f"""
+/* The chat template.  The caller owns the state and its buffers: msgs, an
+ * array of max_msgs messages, and text, cap bytes the strings are copied
+ * to.  A message has the fields ({fields}), each with a kind
+ * (0 undefined: left out, 2 string) and its bytes text[off, off + len). */
+#define {P}_CHAT_ERROR ((size_t)-2)
+
+struct {p}_v {{
+    const char *p;
+    size_t n;
+    int k;
+}};
+
+struct {p}_chat_msg {{
+    size_t off[{n}], len[{n}];
+    unsigned char kind[{n}];{slots_decl}
+}};
+
+struct {p}_chat {{
+    struct {p}_chat_msg *msgs;
+    size_t max_msgs, n;
+    char *text;
+    size_t cap, used;
+}};
+
+struct {p}_out {{
+    char *p;
+    size_t cap, n;
+    bool err;
+}};
+{"".join(helpers(p, used))}
+/* An empty conversation in the caller's buffers. */
+void {p}_chat_init(struct {p}_chat *st, struct {p}_chat_msg *msgs, size_t max_msgs,
+                   char *text, size_t cap)
+{{
+    st->msgs = msgs;
+    st->max_msgs = max_msgs;
+    st->n = 0;
+    st->text = text;
+    st->cap = cap;
+    st->used = 0;
+}}
+
+static void {p}_chat_set(struct {p}_chat *st, struct {p}_chat_msg *m, int f,
+                         const char *s, size_t len)
+{{
+    size_t i;
+    m->off[f] = st->used;
+    m->len[f] = s ? len : 0;
+    m->kind[f] = s ? 2 : 0;
+    for (i = 0; s && i < len; i++)
+        st->text[st->used + i] = s[i];
+    if (s)
+        st->used += len;
+}}
+
+/* Append a message: role and content (UTF-8, role_len and content_len
+ * bytes; NULL: the field is left out, undefined in the template, as
+ * transformers drops the keys whose value is None).  Returns false, the
+ * state unchanged, when msgs or text is full. */
+bool {p}_chat_add(struct {p}_chat *st, const char *role, size_t role_len,
+                  const char *content, size_t content_len)
+{{
+    struct {p}_chat_msg *m;
+    size_t need = (role ? role_len : 0), more = (content ? content_len : 0);
+    int f;
+    if (st->n >= st->max_msgs || need > st->cap - st->used
+        || more > st->cap - st->used - need)
+        return false;
+    m = &st->msgs[st->n];
+    for (f = 0; f < {n}; f++) {{
+        m->off[f] = m->len[f] = 0;
+        m->kind[f] = 0;
+    }}
+    {p}_chat_set(st, m, {FIELDS.index("role")}, role, role_len);
+    {p}_chat_set(st, m, {FIELDS.index("content")}, content, content_len);
+    st->n++;
+    return true;
+}}
+
+/* Render the conversation as transformers' apply_chat_template does.
+ * Returns the length of the prompt written to out (not NUL-terminated),
+ * (size_t)-1 when cap is too small, {P}_CHAT_ERROR where the template
+ * raises an error (raise_exception, + of an undefined field, a field of a
+ * message out of range). */
+size_t {p}_chat_render(struct {p}_chat *st, bool add_generation_prompt,
+                       char *out, size_t cap)
+{{
+    struct {p}_out o;
+{body}
+    if (o.err)
+        return {P}_CHAT_ERROR;
+    return o.n <= cap ? o.n : (size_t)-1;
+}}
+"""
