@@ -256,7 +256,8 @@ class _Gen:
                     text += f"{{% else %}}{self.block(1)}"
                 return text + "{% endif %}"
             self.loop += 1
-            target = self.pick("messages", "messages", "messages[1:]")
+            target = self.pick("messages", "messages", "messages[1:]", "messages[::-1]",
+                               "messages[1:][::-1]")
             text = f"{{% for m in {target} %}}{self.block(3)}{{% endfor %}}"
             self.loop -= 1
             return text
