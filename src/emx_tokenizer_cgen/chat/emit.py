@@ -85,6 +85,13 @@ def _is_add(e: ir.Expr) -> bool:
     return isinstance(e, ir.BinOp) and e.op == "add"
 
 
+def _has_add(e: ir.Expr) -> bool:
+    """*e* is ``a + b``, or a conditional with such a branch."""
+    if isinstance(e, ir.CondExpr):
+        return _has_add(e.then) or _has_add(e.else_)
+    return _is_add(e)
+
+
 _LONG_MAX = 2**31 - 1  # a long has 32 bits at least
 
 
@@ -812,11 +819,12 @@ class _Compiler:
 
     def translate(self, stmts: list[ir.Stmt]) -> str:
         sets = [s for s in ir.walk(stmts) if isinstance(s, ir.Set)]
-        # A variable set to a + b of strings somewhere is a "cat" (its
+        # A variable set to a + b of strings somewhere (or a conditional
+        # of such) is a "cat" (its
         # kinds from the analysis), or set to such a variable.
         while True:
             more = {s.sym.name for s in sets
-                    if _is_add(s.expr) and self.values.get(s.expr) is not None
+                    if _has_add(s.expr) and self.values.get(s.expr) is not None
                     and self.values[s.expr].kinds != {"int"}
                     or isinstance(s.expr, ir.Name) and s.expr.sym.name in self.ropes}
             if more <= self.ropes:
