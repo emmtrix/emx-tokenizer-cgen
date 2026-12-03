@@ -697,7 +697,8 @@ static bool {p}_in_acc(struct {p}_out *o, const struct {p}_chat *st,
     struct {p}_v u, v;
     if (pb != 0 && {p}_seg_v(st, b, nb, 0).k == 0)
         return false;
-    if ((pa != 0 && {p}_seg_v(st, a, na, 0).k != 2) || (pb != 0 && {p}_seg_v(st, b, nb, 0).k != 2)) {{
+    if ((pa != 0 && {p}_seg_v(st, a, na, 0).k != 2)
+            || (pb != 0 && {p}_seg_v(st, b, nb, 0).k != 2)) {{
         o->err = true;
         return false;
     }}

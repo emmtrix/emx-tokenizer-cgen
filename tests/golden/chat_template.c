@@ -1582,7 +1582,8 @@ static bool tok_in_acc(struct tok_out *o, const struct tok_chat *st,
     struct tok_v u, v;
     if (pb != 0 && tok_seg_v(st, b, nb, 0).k == 0)
         return false;
-    if ((pa != 0 && tok_seg_v(st, a, na, 0).k != 2) || (pb != 0 && tok_seg_v(st, b, nb, 0).k != 2)) {
+    if ((pa != 0 && tok_seg_v(st, a, na, 0).k != 2)
+            || (pb != 0 && tok_seg_v(st, b, nb, 0).k != 2)) {
         o->err = true;
         return false;
     }
