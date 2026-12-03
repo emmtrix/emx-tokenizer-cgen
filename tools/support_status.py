@@ -205,7 +205,8 @@ def main() -> None:
         clean = "forced" if "decoded_cleanup" in entry else "–"
         chat = "–"
         if "chat" in entry:  # not translated to C yet
-            chat = f"❌ {sum(isinstance(c, str) for c in entry['chat'])} of {len(entry['chat'])}"
+            n = sum(isinstance(c, str) for c in entry["chat"])
+            chat = f"{n} of {len(entry['chat'])} rendered; ❌"
         rows.append((model, kind, sections, ok_pats, len(pats), round_trip, special, clean,
                      chat, status))
 
@@ -232,11 +233,11 @@ def main() -> None:
         "mode, syntax `oniguruma`).  *Round trip*: the texts the oracle's",
         "`decode` of the ids (without special tokens) gives back unchanged.",
         "*Chat template*: the model has one (`tokenizer_config.json` or",
-        "`chat_template.jinja`); the conversations of",
+        "`chat_template.jinja`); *rendered*: the conversations of",
         "[`chat_corpus.py`](chat_corpus.py) the oracle renders with it",
-        "(transformers' `apply_chat_template`; the template raises an error for",
-        "the others); ❌: not translated to C yet.  It does not count for",
-        "*Supported*.",
+        "(transformers' `apply_chat_template`; the template rejects the others",
+        "or cannot render them); ❌: not translated to C yet.  It does not count",
+        "for *Supported*.",
         "",
         "| Oracle | emx-regex-cgen | Texts | Chats | Supported | Models |",
         "|---|---|---:|---:|---:|---:|",

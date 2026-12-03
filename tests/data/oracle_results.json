@@ -3991,13 +3991,13 @@
         ["I", " '", "m", " sure", " it", " '", "s", " fine", " ,", " is", " n't", " it", " ?", " They", " '", "ve", " said", " we", " '", "re", " done", " .", " Wow", " !", " a", " '", " b"]
       ],
       "chat": [
-        {"error": "UndefinedError: 'str object' has no attribute 'text'"},
-        {"error": "UndefinedError: 'str object' has no attribute 'text'"},
-        {"error": "UndefinedError: 'str object' has no attribute 'text'"},
-        {"error": "UndefinedError: 'str object' has no attribute 'text'"},
-        {"error": "UndefinedError: 'str object' has no attribute 'text'"},
-        {"error": "UndefinedError: 'str object' has no attribute 'text'"},
-        {"error": "UndefinedError: 'str object' has no attribute 'text'"}
+        {"unsupported": "UndefinedError: 'str object' has no attribute 'text'"},
+        {"unsupported": "UndefinedError: 'str object' has no attribute 'text'"},
+        {"unsupported": "UndefinedError: 'str object' has no attribute 'text'"},
+        {"unsupported": "UndefinedError: 'str object' has no attribute 'text'"},
+        {"unsupported": "UndefinedError: 'str object' has no attribute 'text'"},
+        {"unsupported": "UndefinedError: 'str object' has no attribute 'text'"},
+        {"unsupported": "UndefinedError: 'str object' has no attribute 'text'"}
       ]
     },
     "Salesforce/codegen-350M-mono": {

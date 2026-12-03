@@ -25,8 +25,8 @@ A model with a chat template (``tokenizer_config.json`` or
 ``chat_template.jinja``) gets the prompt text transformers'
 ``apply_chat_template`` renders of every conversation of
 ``tests/data/chat_corpus.py`` (``chat``), ``{"error": ...}`` where the
-template fails (e.g. ``raise_exception``); ``strftime_now`` returns the
-corpus's ``DATE``.
+template rejects it (``raise_exception``), ``{"unsupported": ...}`` where it
+cannot render it; ``strftime_now`` returns the corpus's ``DATE``.
 ``tools/support_status.py`` checks the generator against them; neither it
 nor the tests need ``tokenizers`` or ``transformers``.
 """
@@ -41,6 +41,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+import jinja2
 import tokenizers
 import transformers
 import transformers.utils.chat_template_utils as chat_template_utils
@@ -92,7 +93,10 @@ class _FixedDate(datetime.datetime):
 
 def chat(model: str) -> list | None:
     """The prompt text of every conversation of the chat corpus, or
-    ``{"error": message}``; ``None`` without a chat template."""
+    ``{"error": message}`` where the template rejects it itself
+    (``raise_exception``), ``{"unsupported": message}`` where rendering fails
+    otherwise (e.g. a message format the template does not expect); ``None``
+    without a chat template."""
     with tempfile.TemporaryDirectory() as tmp:
         shutil.copy(fetch(model), f"{tmp}/tokenizer.json")
         if json.loads(config_path(model).read_text(encoding="utf-8")) is not None:
@@ -102,15 +106,17 @@ def chat(model: str) -> list | None:
         hf = AutoTokenizer.from_pretrained(tmp)
     if not hf.chat_template:
         return None
-    chat_template_utils.datetime = _FixedDate
     out = []
     for conv in CHATS:
         try:
             out.append(hf.apply_chat_template(
                 copy.deepcopy(conv["messages"]), tools=conv.get("tools"), tokenize=False,
                 add_generation_prompt=conv["add_generation_prompt"]))
-        except Exception as exc:  # the template's own error (raise_exception) or a bad field
-            out.append({"error": f"{type(exc).__name__}: {exc}"})
+        except jinja2.TemplateError as exc:
+            # raise_exception raises exactly TemplateError; its subclasses
+            # (UndefinedError, ...) mean the template cannot render the input.
+            kind = "error" if type(exc) is jinja2.TemplateError else "unsupported"
+            out.append({kind: f"{type(exc).__name__}: {exc}"})
     return out
 
 
@@ -120,6 +126,7 @@ def main() -> None:
     if transformers.__version__ != TRANSFORMERS_VERSION:
         sys.exit(f"transformers {TRANSFORMERS_VERSION} expected,"
                  f" {transformers.__version__} installed")
+    chat_template_utils.datetime = _FixedDate  # strftime_now of the templates: DATE
     models = {}
     for model, revision in MODELS.items():
         tok = tokenizers.Tokenizer.from_file(str(fetch(model)))
