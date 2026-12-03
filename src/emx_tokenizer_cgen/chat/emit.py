@@ -24,6 +24,7 @@ import re
 from dataclasses import dataclass, field
 
 from . import ir, runtime
+from .analyze import json_options
 from .domain import TOP, V
 from .ir import TemplateUnsupported
 from .runtime import FIELDS, LITERAL_MAX, c_string
@@ -582,6 +583,20 @@ class _Compiler:
 
     def _stmt_Out(self, s: ir.Out) -> None:
         """Append the expression's text (Jinja's ``str`` of its value)."""
+        if isinstance(s.expr, ir.Filter) and s.expr.name == "tojson" \
+                and json_options(s.expr):
+            # transformers' tojson of a string, none, undefined, a bool:
+            # written as escaped (no string of it kept).
+            t = self.expr(s.expr.operand)
+            if t.kind in ("str", "cat"):  # (a + b: its parts in one string)
+                self.helpers.add("put_json")
+                self.emit(f"{self.p}_put_json(&o, {self._array(t)});")
+                return
+            if t.kind == "bool":
+                self.helpers.add("put")
+                self.emit(f'if ({t.c}) {self.p}_put(&o, "true", 4); '
+                          f'else {self.p}_put(&o, "false", 5);')
+                return
         if _is_add(s.expr):
             self._concat(s.expr)
             return

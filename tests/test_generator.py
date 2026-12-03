@@ -1431,6 +1431,29 @@ def test_chat_mapping(chat):
     assert chat("{{ (1 % (messages | length)) is mapping }}")([]) == -2
 
 
+def test_chat_tojson(chat):
+    # transformers' tojson (json.dumps, ensure_ascii false) in an output: a
+    # string escaped (", \\, the control characters), none null, a bool;
+    # undefined fails; the options change nothing of a scalar.
+    render = chat("{% for m in messages %}{{ m.content | tojson }}"
+                  "{{ m.role | tojson(indent=4) }}{{ (m.role == 'u') | tojson }}"
+                  "{{ none | tojson(sort_keys=true) }}{% endfor %}{{ 'a\\u00e9' | tojson }}")
+    assert render([("u", 'q"\\\x01\n\r\t\b\f\x1f\x7f \u2028\u00e9')]) == \
+        '"q\\"\\\\\\u0001\\n\\r\\t\\b\\f\\u001f\x7f \u2028\u00e9""u"truenull"a\u00e9"'
+    assert render([("u", None)]) == -2
+    # Of a + b: one string.
+    render = chat("{% for m in messages %}{{ ('\\n' + m.role + m.content) | tojson }}{% endfor %}")
+    assert render([("a", '"')]) == '"\\na\\""'
+    assert render([("a", None)]) == -2
+    # Elsewhere than an output (+), with other options: refused.
+    for template, reason in [("{% for m in messages %}{{ 'a' + m.role | tojson }}{% endfor %}",
+                              "filter tojson of str"),
+                             ("{% for m in messages %}{{ m.role | tojson(ensure_ascii=true) }}"
+                              "{% endfor %}", "filter tojson")]:
+        with pytest.raises(UnsupportedError, match=reason):
+            chat(template)
+
+
 def test_chat_int_intervals(chat):
     # Int arithmetic is translated where the bounds of its values fit 32
     # bits: of the loop attributes, the message count, int attributes.
@@ -1532,7 +1555,7 @@ def test_chat_namespace_append(chat):
      "for with else"),
     ("{% for m in messages %}{{ messages[m.role].role }}{% endfor %}",
      "index of the messages of str"),
-    ("{% for m in messages %}{{ m.role | tojson }}{% endfor %}", "filter tojson of str"),
+    ("{% for m in messages %}{{ m | tojson }}{% endfor %}", "filter tojson of msg"),
     ("{% for m in messages %}{{ m.content is defined }}{% for c in m.content %}{% endfor %}"
      "{% endfor %}", "for over str"),
     ("{% for m in messages %}{{ (loop.index - 2147483000 - loop.length) > 0 }}{% endfor %}",
