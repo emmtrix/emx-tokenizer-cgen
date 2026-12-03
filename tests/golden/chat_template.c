@@ -1233,6 +1233,55 @@ static struct tok_v tok_strip(struct tok_out *o, struct tok_v v, const char *c, 
     return v;
 }
 
+/* Python's str.split(s)[k] of v (s[0, n), n > 0): piece k (from the end
+ * if k is negative), a view into v; out of range undefined; of none,
+ * undefined Jinja's error (the error flag).  Serial (rule 9): counts the
+ * separators left to right (not overlapping), then finds piece k's ends. */
+static struct tok_v tok_split(struct tok_out *o, struct tok_v v, const char *s, size_t n,
+                              long k)
+{
+    struct tok_v u = {0, 0, 0};
+    size_t i, j, next = 0, c = 0, at, a = 0, b = v.n;
+    if (v.k != 2) {
+        o->err = true;
+        return u;
+    }
+    for (i = 0; i + n <= v.n; i++) {
+        if (i < next)
+            continue;
+        for (j = 0; j < n && v.p[i + j] == s[j]; j++)
+            ;
+        if (j == n) {
+            c++;
+            next = i + n;
+        }
+    }
+    if (k >= 0 && (unsigned long)k <= c)
+        at = (size_t)k;
+    else if (k < 0 && (unsigned long)-(k + 1) <= c)
+        at = c - (size_t)-(k + 1);
+    else
+        return u;
+    for (i = 0, c = 0, next = 0; i + n <= v.n && c <= at; i++) {
+        if (i < next)
+            continue;
+        for (j = 0; j < n && v.p[i + j] == s[j]; j++)
+            ;
+        if (j == n) {
+            if (c == at)
+                b = i;
+            c++;
+            next = i + n;
+            if (c == at)
+                a = next;
+        }
+    }
+    u.p = v.p + a;
+    u.n = b - a;
+    u.k = 2;
+    return u;
+}
+
 /* Python's str.startswith (end false), endswith (end true) of v and the
  * string s[0, n) (UTF-8: bytes compare as code points); of none,
  * undefined Jinja's error (the error flag). */
@@ -1594,6 +1643,13 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             tok_put(&o, "(", 1);
             tok_put_v(&o, tok_strip(&o, v3, "ru", 2, 3));
             tok_put(&o, ")", 1);
+        }
+        if ((st->n - 1 - i0 == 0)) {
+            tok_put(&o, "<", 1);
+            tok_put_v(&o, tok_split(&o, v3, "s", 1, 0L));
+            tok_put(&o, "|", 1);
+            tok_put_v(&o, tok_split(&o, v3, "s", 1, -1L));
+            tok_put(&o, ">", 1);
         }
         if ((!(tok_field(st, &o, i0, 1).k != 0) && (tok_cmp((long)(i0 - s0), 0L) > 0))) {
             return TOK_CHAT_ERROR;
