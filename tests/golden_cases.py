@@ -230,6 +230,7 @@ _CHAT_TEMPLATE = """\
     {%- if loop.first %}{{ '[' + role | tojson(indent=4) + ']' }}{% endif %}
     {%- if loop.first %}{{ (role == 'user') | string }}{% endif %}
     {%- if loop.last %}({{ role[1:-1] }}{{ role[:2] }}){% endif %}
+    {%- if loop.first %}[{{ (' ' + role + ' \n') | trim }}]{% endif %}
     {%- set head = '<|im_start|>' + role + '\n' + ('(first) ' if loop.first else '') %}
     {%- set ns.roles = ns.roles + role + ' ' %}
     {%- if role == 'user' %}{% set ns.user = true %}{% endif %}

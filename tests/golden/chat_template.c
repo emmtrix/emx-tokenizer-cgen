@@ -1172,21 +1172,22 @@ static struct tok_v tok_string(struct tok_v v)
     return v.k == 2 ? v : v.k == 1 ? none : empty;
 }
 
-/* Jinja's trim: Python's str.strip of the string of v (undefined: "",
- * none: "None"), a part of v.  Serial (rule 9): scans from each end. */
-static struct tok_v tok_trim(struct tok_v v)
+/* Python's str.lstrip (lead), rstrip (trail) of the string of v
+ * (undefined: "", none: "None"), a part of v.  Serial (rule 9): scans from
+ * each end. */
+static struct tok_v tok_trims(struct tok_v v, bool lead, bool trail)
 {
     static const struct tok_v none = {"None", 4, 2}, empty = {"", 0, 2};
     size_t k;
     if (v.k == 1)
-        return none;
+        v = none;
     if (v.k != 2)
         return empty;
-    while ((k = tok_space(v.p, v.n)) != 0) {
+    while (lead && (k = tok_space(v.p, v.n)) != 0) {
         v.p += k;
         v.n -= k;
     }
-    for (;;) {
+    while (trail) {
         if (v.n >= 1 && tok_space(v.p + v.n - 1, 1) == 1)
             k = 1;
         else if (v.n >= 2 && tok_space(v.p + v.n - 2, 2) == 2)
@@ -1198,6 +1199,30 @@ static struct tok_v tok_trim(struct tok_v v)
         v.n -= k;
     }
     return v;
+}
+
+/* Jinja's trim: Python's str.strip of the string of v. */
+static struct tok_v tok_trim(struct tok_v v)
+{
+    return tok_trims(v, true, true);
+}
+
+/* Jinja's trim of the string of parts a[0, n) (each as Jinja's str: none
+ * "None", undefined ""): its part i.  Python's str.strip of the whole: the
+ * part's leading whitespace where all before it is whitespace, its
+ * trailing where all after it is (a part is whole code points: valid
+ * UTF-8, as the strings Jinja gets).  Serial (rule 9): per call, the other
+ * parts up to their first non-whitespace (of n parts, n calls: each part
+ * evaluated in the C expression of each). */
+static struct tok_v tok_trimpart(const struct tok_v *a, size_t n, size_t i)
+{
+    size_t j;
+    bool lead = true, trail = true;
+    for (j = 0; j < i && lead; j++)
+        lead = tok_trims(a[j], true, false).n == 0;
+    for (j = i + 1; j < n && trail; j++)
+        trail = tok_trims(a[j], true, false).n == 0;
+    return tok_trims(a[i], lead, trail);
 }
 
 /* Python's str.strip (mode 3), lstrip (1), rstrip (2) of v: of the ASCII
@@ -1683,6 +1708,13 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             tok_put_v(&o, tok_slice(&o, v4, 1L, 1, -1L, 1));
             tok_put_v(&o, tok_slice(&o, v4, 0L, 0, 2L, 1));
             tok_put(&o, ")", 1);
+        }
+        if ((i0 - s0 == 0)) {
+            tok_put(&o, "[", 1);
+            tok_put_v(&o, tok_trimpart((const struct tok_v[]){(struct tok_v){" ", 1, 2}, tok_s(&o, v4), (struct tok_v){" \012", 2, 2}}, 3, 0));
+            tok_put_v(&o, tok_trimpart((const struct tok_v[]){(struct tok_v){" ", 1, 2}, tok_s(&o, v4), (struct tok_v){" \012", 2, 2}}, 3, 1));
+            tok_put_v(&o, tok_trimpart((const struct tok_v[]){(struct tok_v){" ", 1, 2}, tok_s(&o, v4), (struct tok_v){" \012", 2, 2}}, 3, 2));
+            tok_put(&o, "]", 1);
         }
         tok_cat(v5, sizeof v5 / sizeof v5[0], (const struct tok_v[]){(struct tok_v){"<|im_start|>", 12, 2}, tok_s(&o, v4), (struct tok_v){"\012", 1, 2}, tok_s(&o, ((i0 - s0 == 0) ? (struct tok_v){"(first) ", 8, 2} : (struct tok_v){"", 0, 2}))}, 4);
         st->msgs[i0].r[1] = tok_s(&o, v4);
