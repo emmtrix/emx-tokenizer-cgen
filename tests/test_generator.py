@@ -1491,6 +1491,30 @@ def test_chat_str_split(chat):
         chat("{% for m in messages %}{{ m.content.split('a') }}{% endfor %}")
 
 
+def test_chat_selectattr(chat):
+    # selectattr / rejectattr of the messages (and | list): never fails (a
+    # message lacking the attribute: undefined, the test false), so a set
+    # never read is removed; its tests known.
+    render = chat("{% set u = messages | selectattr('role', 'equalto', 'user') | list %}"
+                  "{% set v = messages[1:] | rejectattr('x') %}"
+                  "{{ (messages | selectattr('content', 'none')) is iterable }}"
+                  "{{ (messages | selectattr('role') | list) is mapping }}"
+                  "{% for m in messages %}{{ m.role }}{% endfor %}")
+    assert render([("user", "a"), ("v", None)]) == "TrueFalseuserv"
+    assert render([]) == "TrueFalse"
+    # Its items are not translated; a test that may fail keeps the set.
+    with pytest.raises(UnsupportedError, match="filter list"):
+        chat("{% set u = messages | selectattr('role', 'equalto', 'user') | list %}"
+             "{{ u[-1].content }}")
+    with pytest.raises(UnsupportedError, match="filter selectattr"):
+        chat("{% set u = messages | selectattr('role', 'in', 'user') %}x")
+    # A test of the wrong arity: Jinja's TypeError, the set kept.
+    with pytest.raises(UnsupportedError, match="filter list"):
+        chat("{% set u = messages | selectattr('role', 'equalto') | list %}x")
+    with pytest.raises(UnsupportedError, match="filter list"):
+        chat("{% set u = messages | rejectattr('role', 'none', 1) | list %}x")
+
+
 def test_chat_mapping(chat):
     # is mapping: a message (a dict) in range; not the messages, a string,
     # undefined, none, an int, loop, a namespace.  The operand evaluated.

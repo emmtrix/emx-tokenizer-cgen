@@ -171,7 +171,8 @@ class _Gen:
                              "mapping")
             if self.r.random() < 0.15:  # of an int, of the messages, of loop
                 x = self.pick(self.integer(d + 1), "messages", "messages[1]",
-                              "loop" if self.loop else "none")
+                              "loop" if self.loop else "none",
+                              "(messages | selectattr('role', 'equalto', 'u') | list)")
                 return f"{x} is {self.pick('iterable', 'not iterable', 'mapping')}"
             return f"{self.string(d + 1)} is {test}"
         if kind == "in":  # a key in a message, a substring, (not) in
@@ -225,6 +226,11 @@ class _Gen:
             return f"{{{{ {self.string()} }}}}"
         if kind == "raise":
             return f"{{% if {self.boolean()} %}}{{{{ raise_exception('no') }}}}{{% endif %}}"
+        if kind == "set" and self.r.random() < 0.2:  # a selection of the messages, unread
+            test = self.pick("'equalto', 'u'", "'equalto', 'a'", "'none'", "'defined'", "")
+            sel = f"messages{self.pick('', '[1:]')} | {self.pick('selectattr', 'rejectattr')}"
+            return f"{{% set s = {sel}('{self.pick('role', 'content', 'x')}'" \
+                   f"{', ' + test if test else ''}){self.pick('', ' | list')} %}}"
         if kind == "set":
             name = self.pick("v", "w")
             if name in self.vars:
