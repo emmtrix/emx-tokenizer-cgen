@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 
 from . import ir, runtime
@@ -120,7 +121,8 @@ class _Rope(Exception):
 
 
 class _Compiler:
-    def __init__(self, prefix: str, values: dict[ir.Expr, V], ropes: set[str] = frozenset()):
+    def __init__(self, prefix: str, values: dict[ir.Expr, V],
+                 ropes: AbstractSet[str] = frozenset()):
         self.p = prefix
         self.values = values  # of the analysis (.analyze)
         self.lines: list[str] = []
@@ -1256,5 +1258,6 @@ def emit(prefix: str, stmts: list[ir.Stmt], values: dict[ir.Expr, V]) -> str:
         try:
             return _Compiler(prefix, values, ropes).translate(stmts)
         except _Rope as r:
-            assert r.name not in ropes
+            if r.name in ropes:  # not a fixpoint: a defect, refused all the same
+                raise TemplateUnsupported(f"set of cat: {r.name}") from None
             ropes.add(r.name)
