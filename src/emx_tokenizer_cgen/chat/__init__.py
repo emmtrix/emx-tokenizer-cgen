@@ -9,7 +9,10 @@ A compiler in passes:
    renders);
 2. :mod:`.lower`: the syntax tree to the IR (:mod:`.ir`), names resolved
    under Jinja's scoping;
-3. :mod:`.emit`: the IR to the body of the C render, with the API of
+3. :mod:`.analyze`: abstract interpretation, the value every reached
+   expression may have (:mod:`.domain`);
+4. :mod:`.fold`: constant folding and dead-code elimination from them;
+5. :mod:`.emit`: the IR to the body of the C render, with the API of
    :mod:`.runtime`.
 
 What the translation does not know yet raises :class:`TemplateUnsupported`
@@ -23,7 +26,9 @@ import jinja2
 from jinja2 import nodes
 from jinja2.ext import Extension, loopcontrols
 
+from .analyze import analyze
 from .emit import emit
+from .fold import fold
 from .ir import TemplateUnsupported
 from .lower import PASSED_VARS, SPECIAL_VARS, Lowering
 from .runtime import FIELDS, c_string
@@ -69,4 +74,5 @@ def translate(prefix: str, template: str, config: dict | None) -> str:
         ast = _ENV.parse(template)
     except jinja2.TemplateSyntaxError as e:
         raise TemplateUnsupported(f"syntax error: {e}") from e
-    return emit(prefix, Lowering(config).lower(ast))
+    stmts = Lowering(config).lower(ast)
+    return emit(prefix, fold(stmts, analyze(stmts)))

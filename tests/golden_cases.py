@@ -190,20 +190,22 @@ CASES: dict[str, tuple[str, dict]] = {
         " not, + of strings (of an undefined field: error), loop.first / last / index0,"
         " is defined, bos_token / eos_token,"
         " add_generation_prompt, raise_exception, namespace (a flag, a string growing in"
-        " the for)",
+        " the for); folded: a variable of a constant, a test the C API rules out (a field"
+        " is none)",
         _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<|im_start|>", {}),
                                   ("<|im_end|>", {})]),
     ),
 }
 
 _CHAT_TEMPLATE = """\
+{%- set sep = ': ' %}
 {%- if messages[0]['role'] == 'system' %}
     {%- set system = messages[0]['content'] %}
     {%- set loop_messages = messages[1:] %}
 {%- else %}
     {%- set loop_messages = messages %}
 {%- endif %}
-{%- if system is defined %}<|im_start|>system: {{ system }}<|im_end|>
+{%- if system is defined %}<|im_start|>system{{ sep }}{{ system }}<|im_end|>
 {% endif %}
 {%- if tools %}<tools>{{ tools | tojson }}</tools>{% endif %}
 {%- set ns = namespace(roles='', user=false) %}
@@ -214,6 +216,7 @@ _CHAT_TEMPLATE = """\
     {%- set ns.roles = ns.roles + role + ' ' %}
     {%- if role == 'user' %}{% set ns.user = true %}{% endif %}
     {%- if loop.index0 > 0 and messages[loop.index0 - 1].role == role %}(again){% endif %}
+    {%- if message['content'] is none and sep %}(none){% endif %}
     {%- for call in message.tool_calls %}{{ call | tojson }}{% endfor %}
     {%- if message['content'] is not defined and loop.index0 > 0 %}
         {{- raise_exception('no content') }}

@@ -1331,7 +1331,7 @@ def test_chat_namespace_append(chat):
      "growing namespace attribute s starting other than with a string"),
     ("{% set ns = namespace(n=0) %}{% set ns.n = ns.n + 1 %}",
      "namespace attribute n of int set other than to counts"),
-    ("{% set ns = namespace(n=0) %}{% set ns.n = 1 + ns.n %}",
+    ("{% set ns = namespace(n=0) %}{% for m in messages %}{% set ns.n = 1 + ns.n %}{% endfor %}",
      "namespace attribute n of int set other than to counts"),
     ("{% set ns = namespace(n=0) %}{% for m in messages %}{% set x = ns.n - 1 %}"
      "{% set ns.n = x %}{% endfor %}", "namespace attribute n of int set other than to counts"),
@@ -1342,7 +1342,8 @@ def test_chat_namespace_append(chat):
     ("{% set ns = namespace(s='') %}{% for m in messages %}{% for n in messages %}"
      "{% set ns.s = ns.s + 'a' %}{% endfor %}{% endfor %}",
      "growing namespace attribute s in a nested for"),
-    ("{% set ns = namespace(s='') %}{% set ns.s = ns.s + 'a' %}{% if ns.s %}{% endif %}",
+    ("{% set ns = namespace(s='') %}{% for m in messages %}"
+     "{% set ns.s = ns.s + 'a' %}{% endfor %}{% if ns.s %}{% endif %}",
      "truth value of acc"),
     ("{% for m in messages %}{% for t in m.tool_calls %}{% else %}E{% endfor %}{% endfor %}",
      "for with else"),
@@ -1351,7 +1352,7 @@ def test_chat_namespace_append(chat):
     ("{% for m in messages %}{{ m.role | tojson }}{% endfor %}", "filter tojson of str"),
     ("{% for m in messages %}{{ m.content is defined }}{% for c in m.content %}{% endfor %}"
      "{% endfor %}", "for over str"),
-    ("{% for m in messages %}{{ (loop.index0 - (1 + 1)) > 0 }}{% endfor %}",
+    ("{% for m in messages %}{{ (loop.index0 - (loop.index + 1)) > 0 }}{% endfor %}",
      "- of ints other than"),
     ("{% set x = 1 %}{% set x = 'a' %}", "variable x set to int and str"),
     ("{% if messages %}{% set x = 1 %}{% endif %}{% if x %}{% endif %}",
@@ -1370,8 +1371,10 @@ def test_chat_namespace_append(chat):
     ("{% if %}", "syntax error"),
     # `or` gives an operand (here the content), not True / False.
     ("{% for m in messages %}{{ m.content or 'x' }}{% endfor %}", "output of cond"),
-    ("{% if (bos_token or 'x') == 'x' %}{% endif %}", "comparison eq of cond"),
-    ("{% if messages and 4294967296 %}{% endif %}", "integer 4294967296"),
+    ("{% for m in messages %}{% if (m.content or 'x') == 'x' %}{% endif %}{% endfor %}",
+     "comparison eq of cond"),
+    ("{% for m in messages %}{% if loop.index == 4294967296 %}{% endif %}{% endfor %}",
+     "integer 4294967296"),
 ])
 def test_chat_unsupported(template, reason):
     with pytest.raises(UnsupportedError, match=f"chat template: {reason}"):
