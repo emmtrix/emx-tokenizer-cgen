@@ -95,8 +95,8 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
 
 The `size_t` functions return `(size_t)-1` when a buffer of the caller is
 too small; `tok_chat_add` returns false when the conversation is full
-(`NULL`: the field is left out); `tok_chat_render` returns
-`TOK_CHAT_ERROR` where the template raises an error (also where it calls
+or holds 2^16 messages (`NULL`: the field is left out);
+`tok_chat_render` returns `TOK_CHAT_ERROR` where the template raises an error (also where it calls
 `strftime_now` without a valid date: `struct tok_date {int year, month,
 day;}`, year 1..9999).  Each function's
 comment in the generated code states its exact contract (the sizes that

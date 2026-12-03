@@ -28,10 +28,11 @@ KINDS = frozenset({"undefined", "none", "bool", "int", "str", "msgs", "msg", "lo
                    "strs", "sel", "func", "other"})
 SCALARS = frozenset({"undefined", "none", "bool", "int", "str"})
 
-# Most messages a conversation may have: each takes more than 16 bytes of
-# the caller's memory (a struct of offsets and lengths), so with 32-bit
-# addresses fewer than 2^28; the C API refuses more (chat_add).
-MAX_MESSAGES = 2**28
+# Most messages a conversation may have (the C API refuses more,
+# chat_add): far beyond any chat, and small enough that the template's int
+# arithmetic over the message count (loop.index, messages | length, a
+# counter per message) mostly stays within 32 bits without checks.
+MAX_MESSAGES = 2**16
 
 
 class _Any:

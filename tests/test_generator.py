@@ -1065,8 +1065,8 @@ _CHAT_DRIVER = r"""
  * length (-1: cap too small, -2: the template's error) and the prompt. */
 int main(int argc, char **argv)
 {
-    static struct tok_chat_msg msgs[64];
-    static char text[4096], out[4096], buf[4096];
+    static struct tok_chat_msg msgs[65537];
+    static char text[1 << 17], out[4096], buf[4096];
     struct tok_chat st;
     struct tok_date date;
     unsigned long rl, k = 0;
@@ -1157,6 +1157,14 @@ def test_chat_add_full(chat):
     assert render([("user", "abc"), ("x", "defg"), ("y", "z")], text_cap=9) == \
         "full 1;<user>abc<y>z"
     assert render([("user", "a"), ("b", "c")], max_msgs=1) == "full 1;<user>a"
+
+
+def test_chat_add_max_messages(chat):
+    # chat_add refuses the 2^16 + 1st message, room or not: the analysis
+    # bounds the int arithmetic over the message count by that.
+    render = chat("{{ messages | length == 65536 }}")
+    assert render([("u", "")] * 65537, text_cap=1 << 17, max_msgs=65537) == \
+        "full 65536;True"
 
 
 def test_chat_undefined_field(chat):
@@ -1471,12 +1479,12 @@ def test_chat_rope_by_kind(chat):
 
 def test_chat_int_checked(chat):
     # Int arithmetic the analysis cannot bound to 32 bits (a counter growing
-    # per message by 8: 2^28 messages; in a nested for; set through a
+    # per message by 2^16: 2^16 messages; in a nested for; set through a
     # variable) is checked at run time: within 32 bits Python's result.
     render = chat("{% set ns = namespace(a=0, b=0, c=0) %}{% for m in messages %}"
-                  "{% set ns.a = 8 + ns.a %}{% for k in messages %}{% set ns.b = ns.b + 1 %}"
+                  "{% set ns.a = 65536 + ns.a %}{% for k in messages %}{% set ns.b = ns.b + 1 %}"
                   "{% endfor %}{% set x = ns.c - 1 %}{% set ns.c = x %}{% endfor %}"
-                  "{{ ns.a == 16 }}{{ ns.b == 4 }}{{ ns.c == -2 }}"
+                  "{{ ns.a == 131072 }}{{ ns.b == 4 }}{{ ns.c == -2 }}"
                   "{% for m in messages %}{{ (loop.index - 2147483000 - loop.length) < 0 }}"
                   "{% endfor %}")
     assert render([("a", "x"), ("b", "y")]) == "TrueTrueTrueTrueTrue"
@@ -1966,11 +1974,24 @@ def test_chat_int_intervals(chat):
     # bits: of the loop attributes, the message count, int attributes.
     assert chat("{% for m in messages %}{{ loop.index0 - (loop.index + 1) == -2 }}"
                 "{{ loop.revindex - loop.length < 0 }}{% endfor %}"
-                "{{ messages | length + 268435456 == 268435458 }}")(
+                "{{ messages | length + 2147418111 == 2147418113 }}")(
         [("u", ""), ("v", "")]) == "TrueFalseTrueTrueTrue"
     assert chat("{% set ns = namespace(n=1) %}{% for m in messages %}"
                 "{% set ns.n = loop.index0 - 1 %}{% endfor %}{{ messages[ns.n].role }}")(
         [("u", ""), ("v", ""), ("w", "")]) == "v"
+
+
+def test_chat_int_bound_by_max_messages():
+    # chat_add refuses the 2^16 + 1st message: a counter growing per message
+    # by 32767 stays within 2^31 - 1 (no check), by 32768 it is checked.
+    def checked(step):
+        template = ("{% set ns = namespace(a=0) %}{% for m in messages %}"
+                    "{% set ns.a = STEP + ns.a %}{% endfor %}{{ ns.a > 0 }}")
+        src = generate(_tokenizer(["a b"]), prefix="tok",
+                       chat_template=template.replace("STEP", str(step)))
+        return "tok_add(&o" in src
+    assert not checked(32767)
+    assert checked(32768)
 
 
 def test_chat_message_field_out_of_range_prefix_i():
