@@ -123,8 +123,8 @@ class Folding:
             return [ir.Raise()]
         if isinstance(s, ir.Out):
             e = self.expr(s.expr)
-            if isinstance(e, ir.Const) and isinstance(e.value, str):
-                return [ir.Text(e.value.encode("utf-8"))]
+            if isinstance(e, ir.Const):  # Jinja's str() of it
+                return [ir.Text(str(e.value).encode("utf-8"))]
             return [ir.Out(e)]
         if isinstance(s, ir.Set):
             return [ir.Set(s.sym, self.expr(s.expr))]

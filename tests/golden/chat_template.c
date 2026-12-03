@@ -1209,6 +1209,13 @@ static struct tok_v tok_field(const struct tok_chat *st, struct tok_out *o,
     return v;
 }
 
+/* Python's key in a message (a dict): its field f set; of a message out
+ * of range (undefined: no items) false. */
+static bool tok_has(const struct tok_chat *st, size_t m, int f)
+{
+    return m < st->n && st->msgs[m].kind[f] != 0;
+}
+
 /* v, a string operand of +: else Jinja's error (the error flag) and "". */
 static struct tok_v tok_s(struct tok_out *o, struct tok_v v)
 {
@@ -1368,6 +1375,9 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         }
         if (!(tok_field(st, &o, i0, 1).k == 2)) {
             tok_put(&o, "(parts)", 7);
+        }
+        if (!tok_has(st, i0, 1)) {
+            tok_put(&o, "(no content)", 12);
         }
         if ((!(tok_field(st, &o, i0, 1).k != 0) && (tok_cmp((long)(i0 - s0), 0L) > 0))) {
             return TOK_CHAT_ERROR;

@@ -129,7 +129,7 @@ class _Gen:
     def boolean(self, d: int = 0, plain: bool = False) -> str:
         """A condition (*plain*: a bool, not and / or / a string's truth,
         whose value is an operand)."""
-        options = ["streq", "streq", "intcmp", "test", "agp"]
+        options = ["streq", "streq", "intcmp", "test", "agp", "in"]
         if self.loop:
             options += ["first"]
         if [a for a, k in self.ns.items() if k == "bool"]:
@@ -149,6 +149,14 @@ class _Gen:
                               "loop" if self.loop else "none")
                 return f"{x} is {self.pick('iterable', 'not iterable')}"
             return f"{self.string(d + 1)} is {test}"
+        if kind == "in":  # a key in a message, a substring, (not) in
+            op = self.pick("in", "not in")
+            if self.r.random() < 0.5:
+                return f"{self.string(d + 1)} {op} {self.string(d + 1)}"
+            key = self.pick("'role'", "'content'", "'tool_calls'", "1", "none")
+            obj = self.pick("m" if self.loop else "messages[0]", "messages[0]",
+                            "messages[-1]", f"messages[{self.integer(d + 1)}]")
+            return f"{key} {op} {obj}"
         if kind == "agp":
             return "add_generation_prompt"
         if kind == "first":
@@ -212,7 +220,11 @@ class _Gen:
                 self.depth -= 1
             if test.startswith("not"):
                 string, other = other, string
-            return f"{{% if {field} is {test} %}}{string}{{% else %}}{other}{{% endif %}}"
+            cond = f"{field} is {test}"
+            obj, _, name = field.rpartition(".")
+            if obj == "m" and test in ("defined", "not defined") and self.r.random() < 0.5:
+                cond = f"'{name}' {test[:-7]}in m"  # the field in the for's message
+            return f"{{% if {cond} %}}{string}{{% else %}}{other}{{% endif %}}"
         if kind == "ctl":
             return f"{{% if {self.boolean()} %}}{{% {self.pick('break', 'continue')} %}}" \
                    "{% endif %}"

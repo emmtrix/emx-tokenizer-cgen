@@ -193,6 +193,64 @@ static struct {p}_v {p}_nofield(const struct {p}_chat *st, struct {p}_out *o, si
     return v;
 }}
 """)
+    if "has" in used:
+        helpers.append(f"""
+/* Python's key in a message (a dict): its field f set; of a message out
+ * of range (undefined: no items) false. */
+static bool {p}_has(const struct {p}_chat *st, size_t m, int f)
+{{
+    return m < st->n && st->msgs[m].kind[f] != 0;
+}}
+""")
+    if "in" in used:
+        helpers.append(f"""
+/* Python's a in b of strings of parts (a[0, na), b[0, nb)): a substring
+ * of b.  Of b undefined (no items) false; of a or b none, of a undefined
+ * Jinja's error (the error flag).  Serial (rule 9): from each start (part
+ * i, byte x) of b, cursors walk a's and b's parts at their own pace. */
+static bool {p}_in(struct {p}_out *o, const struct {p}_v *a, size_t na,
+                   const struct {p}_v *b, size_t nb)
+{{
+    size_t i = 0, x = 0, j, y, k, z;
+    if (b[0].k == 0)
+        return false;
+    if (a[0].k != 2 || b[0].k != 2) {{
+        o->err = true;
+        return false;
+    }}
+    for (;;) {{
+        j = i;
+        y = x;
+        k = 0;
+        z = 0;
+        for (;;) {{
+            while (k < na && z == a[k].n) {{
+                k++;
+                z = 0;
+            }}
+            while (j < nb && y == b[j].n) {{
+                j++;
+                y = 0;
+            }}
+            if (k == na)
+                return true;
+            if (j == nb)  /* b ends first: no later start has room */
+                return false;
+            if (a[k].p[z] != b[j].p[y])
+                break;
+            z++;
+            y++;
+        }}
+        x++;
+        while (i < nb && x >= b[i].n) {{
+            i++;
+            x = 0;
+        }}
+        if (i == nb)
+            return false;
+    }}
+}}
+""")
     if "s" in used:
         helpers.append(f"""
 /* v, a string operand of +: else Jinja's error (the error flag) and "". */

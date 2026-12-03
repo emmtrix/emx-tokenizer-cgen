@@ -175,12 +175,41 @@ class Analysis:
         values = [self.expr(e.left, env)] + [self.expr(x, env) for _, x in e.ops]
         err = any(v.err for v in values) or any(
             not _comparable(op, a, b) for (op, _), a, b in zip(e.ops, values, values[1:]))
+        if len(e.ops) == 1 and e.ops[0][0] in ("in", "notin"):
+            t = self._contains(values[0], e.ops[0][1], values[1], env)
+            if t is not None:
+                return of("bool", value=t == (e.ops[0][0] == "in"), err=err)
         if len(e.ops) == 1 and all(v.exact() for v in values):
             op = e.ops[0][0]
             a, b = (_py(v) for v in values)
             if op in ("eq", "ne"):
                 return of("bool", value=(a == b) == (op == "eq"), err=err)
         return of("bool", err=err)
+
+    def _contains(self, a: V, right: ir.Expr, b: V, env: Env) -> bool | None:
+        """``a in b`` (*right*: b's expression) where known: of a message
+        (a dict: its keys, the fields the C API sets), of undefined (no
+        items), of strings (a substring)."""
+        if b.kinds == {"undefined"}:
+            return False
+        if b.kinds <= {"msg", "undefined"}:
+            if a.kinds <= {"int", "bool", "none", "undefined"}:  # no key of it
+                return False
+            if a.kinds != {"str"} or not isinstance(a.value, str):
+                return None
+            if a.value not in FIELDS:  # the C API sets no other field
+                return False
+            path = _path(right)
+            if b.kinds != {"msg"} or path is None:  # (out of range: false)
+                return None
+            field = env.get(path + (a.value,))
+            if field is not None and "undefined" not in field:
+                return True
+            return False if field == {"undefined"} else None
+        if a.kinds == b.kinds == {"str"} and isinstance(a.value, str) \
+                and isinstance(b.value, str):
+            return a.value in b.value
+        return None
 
     def _expr_Not(self, e: ir.Not, env: Env) -> V:
         a = self.expr(e.operand, env)
@@ -353,6 +382,19 @@ class Analysis:
             test, outcome = test.operand, not outcome
         if isinstance(test, ir.And if outcome else ir.Or):  # both operands have it
             return self._narrow(self._narrow(env, test.left, outcome), test.right, outcome)
+        if isinstance(test, ir.Compare) and len(test.ops) == 1 \
+                and test.ops[0][0] in ("in", "notin") and isinstance(test.left, ir.Const) \
+                and test.left.value in FIELDS:
+            # A field in a message: it is defined; not in a for's message
+            # (in range): undefined.
+            right = test.ops[0][1]
+            path = _path(right)
+            outcome = outcome == (test.ops[0][0] == "in")
+            if path is not None and (outcome or isinstance(right, ir.Item)):
+                kinds = passing("defined", outcome)
+                path += (test.left.value,)
+                env[path] = env.get(path, kinds) & kinds
+            return env
         if not isinstance(test, ir.Test) or test.args or test.kwargs:
             return env
         try:
@@ -491,6 +533,9 @@ def _comparable(op: str, a: V, b: V) -> bool:
         return True
     if op in ("lt", "lteq", "gt", "gteq"):
         return a.kinds == b.kinds and a.kinds in ({"int"}, {"str"})
-    if op in ("in", "notin"):
-        return b.kinds == {"msgs"} or a.kinds == b.kinds == {"str"}
+    if op in ("in", "notin"):  # (of a dict: a key hashable; of undefined: no items)
+        return b.kinds == {"msgs"} or a.kinds == b.kinds == {"str"} \
+            or b.kinds == {"undefined"} \
+            or b.kinds <= {"msg", "undefined"} and a.kinds <= {"str", "int", "bool", "none",
+                                                               "undefined"}
     return False
