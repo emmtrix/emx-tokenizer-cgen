@@ -1121,6 +1121,12 @@ static bool tok_eq(struct tok_v a, struct tok_v b)
     return true;
 }
 
+/* The order of two ints: -1, 0, 1. */
+static int tok_cmp(long a, long b)
+{
+    return (a > b) - (a < b);
+}
+
 /* Field f of message m; of a message out of range (undefined in Jinja,
  * whose fields raise an error) the error flag, the render fails. */
 static struct tok_v tok_field(const struct tok_chat *st, struct tok_out *o,
@@ -1283,10 +1289,10 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         if (tok_eq(v3, (struct tok_v){"user", 4, 2})) {
             v2 = true;
         }
-        if ((((long)(i0 - s0) > 0L) && tok_eq(tok_field(st, &o, tok_at(st, 0, ((long)(i0 - s0) - 1L)), 0), v3))) {
+        if (((tok_cmp((long)(i0 - s0), 0L) > 0) && tok_eq(tok_field(st, &o, tok_at(st, 0, ((long)(i0 - s0) - 1L)), 0), v3))) {
             tok_put(&o, "(again)", 7);
         }
-        if ((!(tok_field(st, &o, i0, 1).k != 0) && ((long)(i0 - s0) > 0L))) {
+        if ((!(tok_field(st, &o, i0, 1).k != 0) && (tok_cmp((long)(i0 - s0), 0L) > 0))) {
             return TOK_CHAT_ERROR;
         } else if ((tok_eq(v3, (struct tok_v){"user", 4, 2}) || tok_eq(v3, (struct tok_v){"system", 6, 2}))) {
             if (v4[0].k != 2 || tok_field(st, &o, i0, 1).k != 2)
@@ -1316,7 +1322,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put(&o, "]", 1);
     }
     if ((add_generation_prompt && !tok_eq(tok_field(st, &o, tok_at(st, 0, -1L), 0), (struct tok_v){"assistant", 9, 2}))) {
-        if (((long)(st->n - 0) > 2L)) {
+        if ((tok_cmp((long)(st->n - 0), 2L) > 0)) {
             tok_put(&o, "(long) ", 7);
         }
         tok_put(&o, "<|im_start|>assistant \"\?\?=\"\012", 28);
