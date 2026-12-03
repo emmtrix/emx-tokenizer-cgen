@@ -12,5 +12,6 @@
   "error": "TemplateError: unknown role"
  },
  "<s><|im_start|>user\na<|im_end|>\n<|im_start|>assistant → b</s><|im_end|>\n",
- "<|im_start|>system: s<|im_end|>\n<|im_start|>assistant \"??=\"\n"
+ "<|im_start|>system: s<|im_end|>\n<|im_start|>assistant \"??=\"\n",
+ "<s><|im_start|>user\na<|im_end|>\n(again)<|im_start|>user\nb<|im_end|>\n"
 ]

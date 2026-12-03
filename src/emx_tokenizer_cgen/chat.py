@@ -72,9 +72,9 @@ def select_template(config: dict | None, jinja: str | None) -> str | None:
     return template or None
 
 
-# The variables transformers always passes (none when unused): defined,
-# even in a template that sets them later.
-PASSED_VARS = {"tools", "documents"}
+# The variables transformers always passes, none without tools (the C API
+# has none) or documents.
+PASSED_VARS = ("tools", "documents")
 
 
 @dataclass
@@ -94,6 +94,7 @@ class _T:
     loop: dict | None = None  # kind "loop": the C names of its counters
     data: bytes | None = None  # a string known when translating: its bytes
     parts: list[_T] | None = None  # kind "cat": its parts (kind str)
+    known: int | None = None  # kind "str": its kind when known (0 undefined, 1 none)
 
 
 def c_string(data: bytes) -> str:
@@ -137,6 +138,8 @@ class _Compiler:
         names = {"messages": _T("msgs", "0"),
                  "add_generation_prompt": _T("bool", "add_generation_prompt"),
                  "raise_exception": _T("raise", "")}
+        for var in PASSED_VARS:
+            names[var] = self._none()
         # From the config only: transformers' special_tokens_map is the
         # config's as well for the models of the report (it checks the
         # prompts); a token only tokenizer.json names is undefined here.
@@ -157,11 +160,17 @@ class _Compiler:
                 return scope[name]
         # A special token the config does not name, a variable before (or
         # without) its set: undefined.
-        if name in SPECIAL_VARS or name in self.assigned - PASSED_VARS:
-            return _T("str", f"(struct {self.p}_v){{0, 0, 0}}")
+        if name in SPECIAL_VARS or name in self.assigned:
+            return self._undefined()
         raise TemplateUnsupported(f"variable {name}")
 
     # --- expressions ---------------------------------------------------
+
+    def _undefined(self) -> _T:
+        return _T("str", f"(struct {self.p}_v){{0, 0, 0}}", known=0)
+
+    def _none(self) -> _T:
+        return _T("str", f"(struct {self.p}_v){{0, 0, 1}}", known=1)
 
     def _literal(self, value: str) -> _T:
         data = value.encode("utf-8")
@@ -187,7 +196,7 @@ class _Compiler:
         if isinstance(v, str):
             return self._literal(v)
         if v is None:  # none: only from the template (transformers drops None fields)
-            return _T("str", f"(struct {self.p}_v){{0, 0, 1}}")
+            return self._none()
         raise TemplateUnsupported(f"constant {type(v).__name__}")
 
     def _expr_Name(self, node: nodes.Name) -> _T:
@@ -225,6 +234,18 @@ class _Compiler:
             return isinstance(node.node, nodes.Name) and node.node.name == "loop"
         return isinstance(node, nodes.Filter) and node.name == "length"
 
+    def _expr_Sub(self, node: nodes.Sub) -> _T:
+        """``a - b`` of ints: each a count or a literal below 2^28 (no + or
+        -), so the difference stays below 2^29 (see _expr_Add)."""
+        operands = [node.left, node.right]
+        a, b = (self.expr(x) for x in operands)
+        if a.kind != "int" or b.kind != "int":
+            raise TemplateUnsupported(f"- of {a.kind} and {b.kind}")
+        if any(isinstance(x, (nodes.Add, nodes.Sub, nodes.Neg)) or isinstance(x, nodes.Const)
+               and abs(x.value) >= 2**28 for x in operands):
+            raise TemplateUnsupported("- of ints other than counts and literals below 2^28")
+        return _T("int", f"({a.c} - {b.c})")
+
     def _expr_Add(self, node: nodes.Add) -> _T:
         """``a + b``: of ints their sum; of strings a "cat" of their parts,
         each checked to be a string (else Jinja's error: the error flag)."""
@@ -232,7 +253,7 @@ class _Compiler:
         if all(t.kind == "int" for t in typed):
             # No overflow of a long (32 bits at least): a count of messages
             # is below 2^28 (each takes more than 16 bytes), so are the
-            # literals, at most 4 operands.
+            # literals, at most 4 operands (a difference: below 2^29).
             if len(typed) > 4 or any(isinstance(a, nodes.Const) and abs(a.value) >= 2**28
                                      for a in self._operands(node)):
                 raise TemplateUnsupported("+ of ints beyond 4 operands below 2^28")
@@ -259,8 +280,11 @@ class _Compiler:
         obj = self.expr(node.node)
         key = self._key(node)
         if obj.kind == "msg" and key is not None:
-            if key not in FIELDS:
-                raise TemplateUnsupported(f"message field {key}")
+            if key not in FIELDS:  # the C API sets none of the others: undefined
+                if obj.c.startswith("i"):  # a for's message: in range
+                    return self._undefined()
+                self.helpers.add("nofield")
+                return _T("str", f"{self.p}_nofield(st, &o, {obj.c})")
             self.helpers.add("field")
             return _T("str", f"{self.p}_field(st, &o, {obj.c}, {FIELDS.index(key)})")
         if obj.kind == "msgs" and isinstance(node, nodes.Getitem):
@@ -305,7 +329,10 @@ class _Compiler:
             return _T("msgs", f"{self.p}_from(st, {obj.c}, {start})")
         k = const(arg)
         if k is None:
-            raise TemplateUnsupported("index of the messages other than a constant")
+            t = self.expr(arg)
+            if t.kind != "int":
+                raise TemplateUnsupported(f"index of the messages of {t.kind}")
+            k = t.c
         self.helpers.add("at")
         return _T("msg", f"{self.p}_at(st, {obj.c}, {k})")
 
@@ -315,6 +342,12 @@ class _Compiler:
             if t.kind == "msgs":
                 return _T("int", f"(long)(st->n - {t.c})")
             raise TemplateUnsupported(f"filter length of {t.kind}")
+        if node.name == "tojson" and not node.args and set(
+                k.key for k in node.kwargs) <= {"indent"}:
+            t = self.expr(node.node)
+            if t.kind == "str" and t.known == 1:
+                return self._literal("null")
+            raise TemplateUnsupported(f"filter tojson of {t.kind}")
         raise TemplateUnsupported(f"filter {node.name}")
 
     def truth(self, node: nodes.Node) -> str:
@@ -324,6 +357,8 @@ class _Compiler:
             return t.c
         if t.kind == "int":
             return f"({t.c} != 0)"
+        if t.kind == "str" and t.known is not None:  # undefined, none: false
+            return "false"
         if t.kind == "str":
             self.helpers.add("true")
             return f"{self.p}_true({t.c})"
@@ -335,16 +370,29 @@ class _Compiler:
             return f"({t.c} < st->n)"
         raise TemplateUnsupported(f"truth value of {t.kind}")
 
+    # A truth value known when translating is folded ("true" / "false"):
+    # the branches it rules out are not translated (tools: none).
     def _expr_Not(self, node: nodes.Not) -> _T:
-        return _T("bool", f"!{self.truth(node.node)}")
+        c = self.truth(node.node)
+        return _T("bool", {"true": "false", "false": "true"}.get(c, f"!{c}"))
 
     # Jinja's `and` / `or` give an operand, not a bool: kind "cond", only
     # its truth value is known (a condition, not a value to print or compare).
+    # The right operand is not evaluated (nor translated) when the left
+    # decides.
     def _expr_And(self, node: nodes.And) -> _T:
-        return _T("cond", f"({self.truth(node.left)} && {self.truth(node.right)})")
+        left = self.truth(node.left)
+        if left == "false":
+            return _T("cond", "false")
+        right = self.truth(node.right)
+        return _T("cond", right if left == "true" else f"({left} && {right})")
 
     def _expr_Or(self, node: nodes.Or) -> _T:
-        return _T("cond", f"({self.truth(node.left)} || {self.truth(node.right)})")
+        left = self.truth(node.left)
+        if left == "true":
+            return _T("cond", "true")
+        right = self.truth(node.right)
+        return _T("cond", right if left == "false" else f"({left} || {right})")
 
     def _expr_Compare(self, node: nodes.Compare) -> _T:
         if len(node.ops) != 1:
@@ -372,6 +420,10 @@ class _Compiler:
         t = self.expr(node.node)
         if t.kind in ("str", "cat"):
             kinds = {"defined": "!= 0", "undefined": "== 0", "none": "== 1", "string": "== 2"}
+            if node.name in kinds and t.kind == "str" and t.known is not None:
+                value = {"defined": t.known != 0, "undefined": t.known == 0,
+                         "none": t.known == 1, "string": False}[node.name]
+                return _T("bool", "true" if value else "false")
             if node.name in kinds:
                 c = t.parts[0].c if t.kind == "cat" else t.c
                 return _T("bool", f"({c}.k {kinds[node.name]})")
@@ -480,18 +532,33 @@ class _Compiler:
             self.block(body)
             sets.append(frame.branches.pop())
 
-        self.emit(f"if ({self.truth(node.test)}) {{")
-        branch(node.body)
-        for elif_ in node.elif_:
-            self.emit(f"}} else if ({self.truth(elif_.test)}) {{")
-            branch(elif_.body)
-        if node.else_:
+        # A test known false when translating: its branch is left out (not
+        # translated); known true: it is the else, the rest is left out.
+        else_ = node.else_
+        live = []
+        for test, body in [(node.test, node.body)] + [(e.test, e.body) for e in node.elif_]:
+            c = self.truth(test)
+            if c == "true":
+                else_ = body
+                break
+            if c != "false":
+                live.append((c, body))
+        if not live:  # no test left: the else, if any, always
+            if else_:
+                self.emit("{")
+                self.block(else_)
+                self.emit("}")
+            return
+        for i, (c, body) in enumerate(live):
+            self.emit(f"if ({c}) {{" if i == 0 else f"}} else if ({c}) {{")
+            branch(body)
+        if else_:
             self.emit("} else {")
-            branch(node.else_)
+            branch(else_)
         self.emit("}")
         # Set in every branch, else included: surely set after the if (in
         # the enclosing branch, if any).
-        both = set.intersection(*sets) if node.else_ else set()
+        both = set.intersection(*sets) if else_ else set()
         if frame.branches:
             frame.branches[-1] |= both
         else:
@@ -592,11 +659,16 @@ class _Compiler:
         # Rendering is serial by nature (rule 9): the template's control
         # flow depends on each message and appends to one output in order,
         # so there is no data-parallel form; its copies are countable loops.
+        it = self.expr(node.iter)
+        if it.kind == "str" and it.known == 0:  # undefined: no items, not translated
+            return
+        if it.kind == "str" and it.known == 1:  # none: not iterable, Jinja's error
+            self.emit(f"return {self.p.upper()}_CHAT_ERROR;")
+            return
         if node.recursive or node.test is not None or node.else_:
             raise TemplateUnsupported("for with recursive, if or else")
         if not isinstance(node.target, nodes.Name):
             raise TemplateUnsupported("for over a tuple")
-        it = self.expr(node.iter)
         if it.kind != "msgs":
             raise TemplateUnsupported(f"for over {it.kind}")
         i = f"i{self.depth}"
@@ -716,6 +788,18 @@ static struct {p}_v {p}_field(const struct {p}_chat *st, struct {p}_out *o,
     v.p = st->text + st->msgs[m].off[f];
     v.n = st->msgs[m].len[f];
     v.k = st->msgs[m].kind[f];
+    return v;
+}}
+""")
+        if "nofield" in self.helpers:
+            helpers.append(f"""
+/* A field the C API does not set (undefined) of message m; of a message
+ * out of range the error flag, as {p}_field. */
+static struct {p}_v {p}_nofield(const struct {p}_chat *st, struct {p}_out *o, size_t m)
+{{
+    struct {p}_v v = {{0, 0, 0}};
+    if (m >= st->n)
+        o->err = true;
     return v;
 }}
 """)

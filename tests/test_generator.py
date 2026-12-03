@@ -1249,9 +1249,43 @@ def test_chat_concat_compare(chat):
         [("u", "1"), ("v", "2")]) == "True"
 
 
+def test_chat_no_tools(chat):
+    # The C API has no tools: tools and documents are none, the other
+    # message fields undefined; what that rules out is not translated
+    # (here: filters not supported yet).
+    assert chat("{{ tools }}|{{ tools is none }}|{{ tools | tojson }}|{{ documents is defined }}|"
+                "{{ tools | tojson(indent=2) }}")([]) == "None|True|null|True|null"
+    assert chat("{% if tools %}{{ tools | first }}{% elif not documents %}n{% else %}"
+                "{{ x | first }}{% endif %}")([]) == "n"
+    assert chat("{% for m in messages %}{{ m.tool_calls is defined }}"
+                "{% for t in m.tool_calls %}{{ t | first }}{% endfor %}{% endfor %}")(
+        [("u", "1")]) == "False"
+    assert chat("{% if tools and tools | first %}a{% endif %}{% if documents or 1 %}b{% endif %}")(
+        []) == "b"
+    # Iterating none: Jinja's error; a field of a message out of range too.
+    assert chat("{% for t in tools %}x{% endfor %}")([]) == -2
+    assert chat("{{ messages[5].tool_calls is defined }}")([("u", "")]) == -2
+
+
+def test_chat_messages_index_runtime(chat):
+    # messages[i] with i known only when rendering; - of ints.
+    assert chat("{% for m in messages %}{% if loop.index0 == 0 or "
+                "messages[loop.index0 - 1].role != m.role %}[{% endif %}{{ m.role }}"
+                "{% endfor %}")([("u", ""), ("u", ""), ("v", "")]) == "[uu[v"
+    assert chat("{% for m in messages %}{{ messages[loop.index0 - 1].role }}{% endfor %}")(
+        [("a", ""), ("b", "")]) == "ba"
+
+
 @pytest.mark.parametrize("template, reason", [
-    ("{{ tools }}", "variable tools"),
+    ("{{ custom_tools }}", "variable custom_tools"),
     ("{% set x, y = 1, 2 %}", "set of Tuple"),
+    ("{% for m in messages %}{{ messages[m.role].role }}{% endfor %}",
+     "index of the messages of str"),
+    ("{% for m in messages %}{{ m.role | tojson }}{% endfor %}", "filter tojson of str"),
+    ("{% for m in messages %}{{ m.content is defined }}{% for c in m.content %}{% endfor %}"
+     "{% endfor %}", "for over str"),
+    ("{% for m in messages %}{{ (loop.index0 - (1 + 1)) > 0 }}{% endfor %}",
+     "- of ints other than"),
     ("{% set x = 1 %}{% set x = 'a' %}", "variable x set to int and str"),
     ("{% if messages %}{% set x = 1 %}{% endif %}{% if x %}{% endif %}",
      "variable x maybe not set"),
@@ -1259,18 +1293,13 @@ def test_chat_concat_compare(chat):
      "{% endif %}{% if x %}{% endif %}", "variable x maybe not set"),
     ("{% if messages %}{% if bos_token %}{% set x = 1 %}{% endif %}{% else %}{% set x = 2 %}"
      "{% endif %}{% if x %}{% endif %}", "variable x maybe not set"),
-    ("{% for m in messages %}{{ messages[loop.index0].role }}{% endfor %}",
-     "index of the messages other than a constant"),
     ("{{ messages[:1] }}", "slice of the messages other than"),
     ("{{ messages[-1:] }}", "slice of the messages other than"),
     ("{{ messages | length }}", "output of int"),
     ("{% if messages | length + 268435456 > 0 %}{% endif %}", r"\+ of ints beyond"),
-    ("{% for m in messages %}{{ m.name }}{% endfor %}", "message field name"),
     ("{% macro f() %}{% endmacro %}", "statement Macro"),
     ("{{ messages | first }}", "filter first"),
     ("{{ (bos_token | length) > 0 }}", "filter length of str"),
-    # transformers passes tools (none): defined before a set, not undefined.
-    ("{% if tools is defined %}{% endif %}{% set tools = 'x' %}", "variable tools"),
     ("{% if %}", "syntax error"),
     # `or` gives an operand (here the content), not True / False.
     ("{% for m in messages %}{{ m.content or 'x' }}{% endfor %}", "output of cond"),
