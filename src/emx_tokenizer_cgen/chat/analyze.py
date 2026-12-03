@@ -513,6 +513,8 @@ class Analysis:
         unless an induction variable (see _induction): it changes by at most
         its step per iteration, for at most MAX_MESSAGES iterations."""
         v = old.widen(new)
+        if v == old or not isinstance(key, tuple):  # unchanged; a variable, not an attribute
+            return v
         step = self._induction(s, key) if "int" in v.kinds and it.kinds == {"msgs"} else None
         start = entry[key] if key in entry else self._start(key, entry)
         if step is None or "int" not in start.kinds:

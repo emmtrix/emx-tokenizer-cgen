@@ -1548,6 +1548,12 @@ def test_chat_namespace_counter(chat):
         "FalseFalseTrue|FalseFalseTrue"
     assert render([("user", "a"), ("user", "b")]) == "FalseTrue|TrueTrueTrue"
     assert render([]) == "|FalseFalseFalse"
+    # Variables (not attributes) in the for's head beside the counter.
+    render = chat("{% set n = messages | length %}{% set x = 1 %}{% set ns = namespace(n=0) %}"
+                  "{% for m in messages %}{% set ns.n = ns.n + 1 %}{% endfor %}"
+                  "{{ ns.n == n }}{{ x }}")
+    assert render([("a", "x"), ("b", "y")]) == "True1"
+    assert render([]) == "True1"
 
 
 def test_chat_mapping(chat):
