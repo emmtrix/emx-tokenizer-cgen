@@ -348,9 +348,13 @@ class _Compiler:
                 parts[0] = _T("str", f"((void)({t.c}), {parts[0].c})")
         return parts[0] if len(parts) == 1 else _T("cat", "", parts=parts)
 
-    def _body_parts(self, name: str, stmts: list[ir.Stmt]) -> list[_T]:
-        """The parts (kind str) of the output of *stmts* of macro *name*."""
+    def _body_parts(self, name: str, stmts: list[ir.Stmt], top: bool = True) -> list[_T]:
+        """The parts (kind str) of the output of *stmts* of macro *name*
+        (*top*: its body, not a branch).  A ``set`` in the body binds the
+        symbol to the value's C expression (each read evaluates it: no
+        effect but the error flag; it may fail: evaluated here too)."""
         parts: list[_T] = []
+        empty = _T("str", f"(struct {self.p}_v){{\"\", 0, 2}}")
         for s in stmts:
             if isinstance(s, ir.Text):
                 if s.data:
@@ -363,14 +367,23 @@ class _Compiler:
             elif isinstance(s, ir.If):  # part by part (as a if c else b)
                 (test, body), rest = s.branches[0], s.branches[1:]
                 c = self.truth(test)
-                pa = self._body_parts(name, body)
-                pb = self._body_parts(name, [ir.If(rest, s.orelse)] if rest else s.orelse)
-                empty = _T("str", f"(struct {self.p}_v){{\"\", 0, 2}}")
+                pa = self._body_parts(name, body, False)
+                pb = self._body_parts(name, [ir.If(rest, s.orelse)] if rest else s.orelse, False)
                 n = max(len(pa), len(pb))
                 if not n and self.values.get(test, TOP).err:  # no output: its test's effect
                     parts.append(_T("str", f"((void)({c}), {empty.c})"))
                 pa, pb = pa + [empty] * (n - len(pa)), pb + [empty] * (n - len(pb))
                 parts += [_T("str", f"({c} ? {x.c} : {y.c})") for x, y in zip(pa, pb)]
+            elif isinstance(s, ir.Set) and top and not isinstance(s.expr, ir.Namespace):
+                t = self.expr(s.expr)
+                if t.kind not in ("str", "cat", "int", "bool"):
+                    raise TemplateUnsupported(f"macro {name} set of {t.kind}")
+                if self.values.get(s.expr, TOP).err:
+                    c = ", ".join(f"(void)({x.c})" for x in t.parts) if t.kind == "cat" \
+                        else f"(void)({t.c})"
+                    parts.append(_T("str", f"({c}, {empty.c})"))
+                self.vars[s.sym] = t
+                self.sure[s.sym] = True
             elif isinstance(s, ir.UnsupportedStmt):
                 raise TemplateUnsupported(s.reason)
             else:
