@@ -88,7 +88,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 | `UnsupportedError: chat template: variable strftime_now` | 1 |
 | `UnsupportedError: chat template: slice of the messages other than [k:], k >= 0` | 1 |
 | `UnsupportedError: chat template: filter list` | 1 |
-| `UnsupportedError: chat template: [0] of str` | 1 |
+| `UnsupportedError: chat template: comparison ne of acc and str` | 1 |
 
 ## Components
 

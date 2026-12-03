@@ -232,6 +232,51 @@ static void {p}_put_json(struct {p}_out *o, const struct {p}_v *v, size_t n)
     {p}_put(o, "\\"", 1);
 }}
 """)
+    if "noattr" in used:
+        helpers.append(f"""
+/* An attribute a string (none) lacks: undefined; of undefined Jinja's
+ * error (the error flag). */
+static struct {p}_v {p}_noattr(struct {p}_out *o, struct {p}_v v)
+{{
+    struct {p}_v u = {{0, 0, 0}};
+    if (v.k == 0)
+        o->err = true;
+    return u;
+}}
+""")
+    if "char" in used:
+        helpers.append(f"""
+/* Jinja's v[k] of a string: its code point k (UTF-8; from the end if k is
+ * negative); out of range, of none undefined; of undefined the error
+ * flag.  Serial (rule 9): counts the lead bytes up to it. */
+static struct {p}_v {p}_char(struct {p}_out *o, struct {p}_v v, long k)
+{{
+    struct {p}_v u = {{0, 0, 0}};
+    size_t i, s, n = 0, at;
+    if (v.k != 2) {{
+        if (v.k == 0)
+            o->err = true;
+        return u;
+    }}
+    for (i = 0; i < v.n; i++)
+        n += ((unsigned char)v.p[i] & 0xC0) != 0x80;
+    if (k >= 0 && (unsigned long)k < n)
+        at = (size_t)k;
+    else if (k < 0 && (unsigned long)-(k + 1) < n)
+        at = n - 1 - (size_t)-(k + 1);
+    else
+        return u;
+    for (i = 0, n = 0;; i++)
+        if (((unsigned char)v.p[i] & 0xC0) != 0x80 && n++ == at)
+            break;
+    for (s = i++; i < v.n && ((unsigned char)v.p[i] & 0xC0) == 0x80; i++)
+        ;
+    u.p = v.p + s;
+    u.n = i - s;
+    u.k = 2;
+    return u;
+}}
+""")
     if "has" in used:
         helpers.append(f"""
 /* Python's key in a message (a dict): its field f set; of a message out

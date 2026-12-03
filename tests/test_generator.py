@@ -1415,6 +1415,29 @@ def test_chat_in(chat):
     assert render([("u", None)]) == -2
 
 
+def test_chat_str_index(chat):
+    # Jinja's getitem of a string: its code point (UTF-8), from the end if
+    # negative; out of range, of none: undefined; of undefined an error. An
+    # attribute a string lacks (an item of a str key): undefined.
+    render = chat("{% for m in messages %}[{{ m.content[0] }}|{{ m.content[-1] }}|"
+                  "{{ m.content[loop.index0 + 1] }}|{{ m.content[-4] is defined }}|"
+                  "{{ m.content.text is defined }}{{ m.content['text'] is defined }}]"
+                  "{% endfor %}{{ none[0] is defined }}{{ 'a\u00e9'[1] }}")
+    assert render([("u", "a\u00e9\U0001f642")]) == \
+        "[a|\U0001f642|\u00e9|False|FalseFalse]False\u00e9"
+    assert render([("u", "")]) == "[|||False|FalseFalse]False\u00e9"
+    assert render([("u", "abcd")]) == "[a|d|b|True|FalseFalse]False\u00e9"
+    assert render([("u", None)]) == -2  # undefined[0]
+    # Of a code point its attribute: undefined; of undefined an error.
+    render = chat("{% for m in messages %}{{ m.content[0]['text'] is defined }}{% endfor %}"
+                  "{{ none.text is defined }}{{ none['text'] is defined }}")
+    assert render([("u", "ab")]) == "FalseFalseFalse"
+    assert render([("u", "")]) == -2
+    # A string's method is not an attribute the translation knows.
+    with pytest.raises(UnsupportedError, match=r"\[strip\] of str"):
+        chat("{% for m in messages %}{{ m.content['strip'] }}{% endfor %}")
+
+
 def test_chat_mapping(chat):
     # is mapping: a message (a dict) in range; not the messages, a string,
     # undefined, none, an int, loop, a namespace.  The operand evaluated.

@@ -126,6 +126,15 @@ class Analysis:
                 return of("msgs", err=err)
             if key.kinds == {"int"}:  # out of range: undefined
                 return of("msg", "undefined", err=key.err)
+        if _stringish(obj) and key is not None and key.kinds == {"int"}:
+            # Jinja's getitem of a string: its code point k (from the end if
+            # negative); out of range, of none: undefined; of undefined fails.
+            err = obj.err or key.err or "undefined" in obj.kinds
+            if obj.exact() and key.exact():
+                if isinstance(obj.value, str) and -len(obj.value) <= key.value < len(obj.value):
+                    return of("str", value=obj.value[key.value], err=err)
+                return of("undefined", err=err)
+            return of(*({"str", "undefined"} if "str" in obj.kinds else {"undefined"}), err=err)
         if key is not None and key.kinds == {"str"} and isinstance(key.value, str):
             return self._item(obj, key.value, isinstance(e.obj, ir.Item), env, attr=False)
         return TOP
@@ -138,6 +147,10 @@ class Analysis:
             if key in FIELDS:  # NULL: left out
                 return of("str", "undefined", err=err)
             return of("undefined", err=err)  # the C API sets no other field
+        if _stringish(obj) and no_attribute(key):
+            # Jinja: of a string (none) an attribute it lacks is undefined
+            # (an item of a str key: the attribute); of undefined it fails.
+            return of("undefined", err=obj.err or "undefined" in obj.kinds)
         if obj.kinds == {"ns"} and obj.value is not ANY and attr:
             return env.get((obj.value, key), UNDEFINED).failing(obj.err)
         if obj.kinds == {"loop"} and attr:
@@ -536,6 +549,17 @@ def json_options(e: ir.Filter) -> bool | None:
         return None
     x = e.kwargs.get("ensure_ascii")
     return False if x is None else x.value
+
+
+def _stringish(v: V) -> bool:
+    """*v* a string or none (or undefined), not surely undefined."""
+    return bool(v.kinds & {"str", "none"}) and v.kinds <= {"str", "none", "undefined"}
+
+
+def no_attribute(key: str) -> bool:
+    """A string and none lack the attribute *key* (Python's: its methods,
+    its dunders are the template's; the sandbox's unsafe ones aside)."""
+    return not key.startswith("_") and not hasattr(str, key) and not hasattr(None, key)
 
 
 def _py(v: V) -> object:

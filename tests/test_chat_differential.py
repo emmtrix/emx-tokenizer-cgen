@@ -86,8 +86,13 @@ class _Gen:
         if [a for a, k in self.ns.items() if k == "str"]:
             options.append("ns")
         if d < 2:
-            options += ["add", "cond", "trim"]
+            options += ["add", "cond", "trim", "char"]
         kind = self.r.choice(options)
+        if kind == "char":  # of a string its code point, an attribute (undefined)
+            base = self.pick(*(["m.content", "m.role"] if self.loop else []),
+                             "messages[0].content", "'aé🙂'", "''", "u", "none")
+            key = self.pick(0, 1, -1, -4, self.integer(d + 1), "'text'")
+            return self.pick(f"{base}[{key}]", f"{base}.text")
         if kind == "trim":
             return f"({self.string(d + 1)} | trim)"
         if kind == "lit":

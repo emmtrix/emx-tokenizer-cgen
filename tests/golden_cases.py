@@ -222,6 +222,7 @@ _CHAT_TEMPLATE = """\
     {%- if role == 'user' %}{% set ns.user = true %}{% endif %}
     {%- if (role == 'user') != (loop.index0 % 2 == 0) %}(turn){% endif %}
     {%- if loop.index0 > 0 and messages[loop.index0 - 1].role == role %}(again){% endif %}
+    {%- if loop.last %}<{{ role[0] }}{{ role[-1] }}{{ role.text is defined }}>{% endif %}
     {%- if message['content'] is none and sep %}(none){% endif %}
     {%- if message['content'] is not string and message['content'] is iterable %}(parts){% endif %}
     {%- for call in message.tool_calls %}{{ call | tojson }}{% endfor %}
