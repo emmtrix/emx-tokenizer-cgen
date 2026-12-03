@@ -1165,6 +1165,13 @@ static size_t tok_space(const char *s, size_t n)
     return 0;
 }
 
+/* Jinja's string filter of v: a string itself, none "None", undefined "". */
+static struct tok_v tok_string(struct tok_v v)
+{
+    static const struct tok_v none = {"None", 4, 2}, empty = {"", 0, 2};
+    return v.k == 2 ? v : v.k == 1 ? none : empty;
+}
+
 /* Jinja's trim: Python's str.strip of the string of v (undefined: "",
  * none: "None"), a part of v.  Serial (rule 9): scans from each end. */
 static struct tok_v tok_trim(struct tok_v v)
@@ -1658,6 +1665,10 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             tok_put(&o, "|", 1);
             tok_put_v(&o, tok_split(&o, v4, "s", 1, -1L));
             tok_put(&o, ">", 1);
+        }
+        if ((st->n - 1 - i0 == 0)) {
+            tok_put_v(&o, ((tok_field(st, &o, i0, 1).k == 2) ? (struct tok_v){">", 1, 2} : (struct tok_v){"(no text)", 9, 2}));
+            tok_put_v(&o, ((tok_field(st, &o, i0, 1).k == 2) ? tok_string(tok_field(st, &o, i0, 1)) : (struct tok_v){"", 0, 2}));
         }
         if ((!(tok_field(st, &o, i0, 1).k != 0) && (tok_cmp((long)(i0 - s0), 0L) > 0))) {
             return TOK_CHAT_ERROR;

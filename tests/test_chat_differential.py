@@ -71,6 +71,7 @@ class _Gen:
         self.ns: dict[str, str] = {}  # attribute of the namespace ns: kind
         self.depth = 0
         self.loop = 0  # inside for bodies
+        self.macro = False  # the macro mac(x, y='-') is defined
 
     def pick(self, *options):
         return self.r.choice(options)
@@ -87,7 +88,14 @@ class _Gen:
             options.append("ns")
         if d < 2:
             options += ["add", "cond", "trim", "char", "strip", "split", "tostr"]
+        if self.macro:
+            options += ["macro"]
         kind = self.r.choice(options)
+        if kind == "macro":  # its arguments: a message's field, a literal, undefined, ...
+            safe = ["m.content", "m.role"] if self.loop else []
+            x = self.pick(self.string(d + 1), *safe, "'a'", "u", "none")
+            return self.pick(f"mac({x})", f"mac({x}, {self.string(d + 1)})",
+                             f"mac(y={self.pick(*safe, 'u', 'none')}, x={x})")
         if kind == "char":  # of a string its code point, an attribute (undefined)
             base = self.pick(*(["m.content", "m.role"] if self.loop else []),
                              "messages[0].content", "'aé🙂'", "''", "u", "none")
@@ -292,6 +300,23 @@ class _Gen:
         finally:
             self.depth -= 1
 
+    def macro_body(self, n: int, d: int = 0) -> str:
+        """The body of mac(x, y): texts, its parameters, ifs on them."""
+        out = ""
+        for _ in range(n):
+            kind = self.pick("text", "x", "x", "y", "if" if d < 2 else "x")
+            if kind == "text":
+                out += self.pick("<", "|", "ab", " ")
+            elif kind in ("x", "y"):
+                out += f"{{{{ {kind} }}}}"
+            else:
+                test = self.pick("x is string", "x is defined", "x is none", "x == 'a'", "y",
+                                 "x is iterable and x is not mapping", "not x")
+                orelse = f"{{% else %}}{self.macro_body(2, d + 1)}" if self.r.random() < 0.6 \
+                    else ""
+                out += f"{{% if {test} %}}{self.macro_body(2, d + 1)}{orelse}{{% endif %}}"
+        return out
+
     def template(self) -> str:
         head = ""
         if self.r.random() < 0.7:
@@ -300,6 +325,9 @@ class _Gen:
             if self.r.random() < 0.3:  # attributes set after namespace(), read before
                 head = ("{% set ns = namespace() %}{{ ns.n is defined }}{{ ns.f }}"
                         "{% set ns.s = '' %}{% set ns.n = 0 %}{% set ns.f = false %}")
+        if self.r.random() < 0.3:
+            self.macro = True
+            head += f"{{% macro mac(x, y='-') %}}{self.macro_body(3)}{{% endmacro %}}"
         return head + self.block(4)
 
 

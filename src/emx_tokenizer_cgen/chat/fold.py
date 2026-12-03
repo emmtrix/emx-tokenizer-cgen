@@ -68,6 +68,11 @@ class Folding:
             t = self._decided(e.left)
             if t is not None:  # the left operand decides, or the right is the value
                 return self.expr(e.left if t == isinstance(e, ir.Or) else e.right)
+        if isinstance(e, ir.MacroCall):  # its body folded (in the context of this call)
+            new = ir.MacroCall(e.name, e.params, [self.expr(a) for a in e.args],
+                               self.block(e.body))
+            self.values[new] = v
+            return new
         return self._children(e)
 
     def cond(self, e: ir.Expr) -> ir.Expr:
@@ -208,8 +213,16 @@ def _constant(v: V) -> ir.Expr | None:
 
 
 def _exprs(e: ir.Expr):
-    """*e* and its subexpressions."""
+    """*e* and its subexpressions (of a macro call: its arguments and the
+    expressions of its body)."""
     yield e
+    if isinstance(e, ir.MacroCall):
+        for a in e.args:
+            yield from _exprs(a)
+        for s in ir.walk(e.body):
+            for x in _stmt_exprs(s):
+                yield from _exprs(x)
+        return
     for f in dataclasses.fields(e):
         x = getattr(e, f.name)
         if isinstance(x, ir.Expr):

@@ -1575,6 +1575,46 @@ def test_chat_filter_string(chat):
         chat("{{ (messages | length) | string }}")
 
 
+def test_chat_macro(chat):
+    # A macro expanded at each call (folded there: the branches the call
+    # rules out left out), its output a string; an if left: a conditional.
+    render = chat("{% macro vis(c) %}{% if c is string %}{{ c }}{% elif c is iterable and c "
+                  "is not mapping %}{% for i in c %}{{ i }}{% endfor %}{% else %}{{ c }}"
+                  "{% endif %}{% endmacro %}{% for m in messages %}<{{ vis(m.content) }}>"
+                  "{% set t = vis(m.content) %}{{ t.endswith('y') }}{{ vis(m.role) + '!' }}"
+                  "{% endfor %}")
+    assert render([("a", "x"), ("b", "y")]) == "<x>Falsea!<y>Trueb!"
+    assert render([]) == ""
+    assert render([("b", None)]) == "<>Falseb!"
+    assert render([("a", None), ("c", "zy")]) == "<>Falsea!<zy>Truec!"
+    # Defaults, keyword arguments, a parameter not given (undefined).
+    render = chat("{% macro g(a, b='-', c=none) %}{{ a }}{{ b }}{{ c }}{% endmacro %}"
+                  "{{ g('x') }}|{{ g('y', c='z') }}|{% for m in messages %}{{ g(m.role, 'q') }}"
+                  "{% endfor %}|{{ g() }}")
+    assert render([("a", "x"), ("b", "y")]) == "x-None|y-z|aqNonebqNone|-None"
+    assert render([]) == "x-None|y-z||-None"
+    # A macro calling a macro; texts in the body.
+    render = chat("{% macro inner(x) %}[{{ x }}]{% endmacro %}{% macro outer(x, f) %}"
+                  "{% if f %}{{ inner(x) }}{% else %}{{ x }}{% endif %}={% endmacro %}"
+                  "{% for m in messages %}{{ outer(m.role, loop.first) }}"
+                  "{{ outer(m.content, m.role == 'b') }}{% endfor %}")
+    assert render([("a", "x"), ("b", "y")]) == "[a]=x=b=[y]="
+    assert render([("b", None)]) == "[b]=[]="
+    assert render([("a", None), ("c", "zy")]) == "[a]==c=zy="
+    # An argument maybe failing: evaluated at the call (also where unused).
+    render = chat("{% macro f(a, b) %}<{{ b }}>{% endmacro %}{{ f(messages[0].role, 'x') }}|"
+                  "{{ f('y', messages[1].content) }}|{% if messages %}"
+                  "{{ f(messages[0].role.x, 'z') }}{% endif %}")
+    assert render([("a", "x"), ("b", "y")]) == "<x>|<y>|<z>"
+    assert render([]) == -2
+    assert render([("b", None)]) == -2
+    assert render([("a", None), ("c", "zy")]) == "<x>|<zy>|<z>"
+    # (A set of it never read is kept: it may fail.)
+    render = chat("{% macro f(a) %}x{% endmacro %}{% set v = f(messages[1].role) %}y")
+    assert render([("a", "x"), ("b", "y")]) == "y"
+    assert render([("a", "x")]) == -2
+
+
 def test_chat_mapping(chat):
     # is mapping: a message (a dict) in range; not the messages, a string,
     # undefined, none, an int, loop, a namespace.  The operand evaluated.
@@ -1789,7 +1829,20 @@ def test_chat_namespace_append_read(chat):
     ("{{ messages | length }}", "output of int"),
     ("{% if messages | length + 2147483000 > 0 %}{% endif %}",
      "int arithmetic maybe beyond 32 bits"),
-    ("{% macro f() %}{% endmacro %}", "statement Macro"),
+    ("{% macro f(n) %}{{ f(n) }}{% endmacro %}{{ f(1) }}", "recursive macro f"),
+    ("{% set x = 'a' %}{% macro f() %}{{ x }}{% endmacro %}{{ f() }}",
+     "macro f reading variable x"),
+    ("{% macro f() %}{{ caller() }}{% endmacro %}{{ f() }}", "macro f reading caller"),
+    ("{% if messages %}{% macro f() %}a{% endmacro %}{% endif %}{{ f() }}",
+     "macro f not defined at the top level"),
+    ("{% macro f(a) %}{{ a }}{% endmacro %}{{ f(1, 2) }}",
+     "macro f called with other arguments than its parameters"),
+    ("{% macro f(a) %}{{ a }}{% endmacro %}{{ f(b=2) }}",
+     "macro f called with other arguments than its parameters"),
+    ("{% macro f() %}{% for m in messages %}{{ m.role }}{% endfor %}{% endmacro %}{{ f() }}",
+     "macro f with a for left after folding"),
+    ("{% macro f(a) %}{{ a }}{% endmacro %}{{ f(messages | length) }}",
+     "macro f output of int"),
     ("{{ messages | first }}", "filter first"),
     ("{{ (bos_token | length) > 0 }}", "filter length of str"),
     ("{% if %}", "syntax error"),

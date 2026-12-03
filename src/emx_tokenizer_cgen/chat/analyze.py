@@ -56,6 +56,7 @@ class Analysis:
         self.loops: list[_Loop] = []
         self.dead = 0  # analyzing statements that never run
         self.last: dict[ir.Expr, V] = {}  # per expression its value last evaluated
+        self.captures: list[list[V]] = []  # per macro call being analyzed: its values
 
     def run(self, stmts: list[ir.Stmt]) -> dict[ir.Expr, V]:
         self.block(stmts, {})
@@ -72,6 +73,8 @@ class Analysis:
         if path in env and not v.fails():  # a test's outcome known here (evaluated: no fail)
             v = replace(v.restrict(env[path]), err=False)
         self.last[e] = v
+        if self.captures:
+            self.captures[-1].append(v)
         old = self.values.get(e)
         self.values[e] = v if old is None else old.join(v)
         return v
@@ -346,6 +349,20 @@ class Analysis:
             return of(kind, value=tuple(value) if kind == "strs" else value, err=err)
         return of(kind, err=err)
 
+    def _expr_MacroCall(self, e: ir.MacroCall, env: Env) -> V:
+        """Its output: a string, failing if every path of the body fails,
+        maybe failing if an expression in it may (its arguments evaluated
+        at the call: operands)."""
+        args = [self.expr(x, env) for x in e.args]
+        self.captures.append([])
+        end = self.block(e.body, dict(env))
+        seen = self.captures.pop()
+        if self.captures:
+            self.captures[-1] += seen
+        if end is None:
+            return FAILS
+        return of("str", err=any(v.err for v in args + seen))
+
     def _expr_Namespace(self, e: ir.Namespace, env: Env) -> V:
         for _, x in e.attrs:
             self.expr(x, env)
@@ -373,6 +390,8 @@ class Analysis:
         return None if self.expr(s.expr, env).fails() else env
 
     def _stmt_Raise(self, s: ir.Raise, env: Env) -> Env | None:
+        if self.captures:  # a macro's call may fail
+            self.captures[-1].append(FAILS)
         return None
 
     def _stmt_UnsupportedStmt(self, s: ir.UnsupportedStmt, env: Env) -> Env | None:
@@ -645,6 +664,8 @@ def _operands(e: ir.Expr) -> list[ir.Expr]:
         return [e.operand, *e.args, *e.kwargs.values()]
     if isinstance(e, ir.Method):
         return [e.obj, *e.args, *e.kwargs.values()]
+    if isinstance(e, ir.MacroCall):
+        return list(e.args)
     return []
 
 

@@ -192,6 +192,20 @@ class Namespace(Expr):
 
 
 @dataclass(eq=False)
+class MacroCall(Expr):
+    """A call of macro *name*, expanded inline (per call: the analysis sees
+    it in its context): its value is the output of *body* (a string).
+    *params*: its parameters, each a symbol whose initial is its argument
+    (call by name: the arguments cannot assign); *args*: the arguments,
+    evaluated at the call."""
+
+    name: str
+    params: list[Sym]
+    args: list[Expr]
+    body: list[Stmt]
+
+
+@dataclass(eq=False)
 class Unsupported(Expr):
     """A construct the translation does not know (yet): *reason*; *jinja*:
     the jinja2 node type it was lowered from (for messages)."""
