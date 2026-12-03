@@ -1383,6 +1383,38 @@ def test_chat_unset_names(chat):
     assert chat("{{ custom_tools + 'a' }}")([]) == -2  # Jinja's error
 
 
+def test_chat_in(chat):
+    # in of a message: a key of it (the fields the C API sets; out of
+    # range: undefined, no items), narrowing the field; of strings: a
+    # substring; of undefined: false.
+    render = chat("{% for m in messages %}{{ 'tool_calls' in m }}{{ 'content' in m }}"
+                  "{% if 'content' not in m %}-{% else %}{{ m.content | trim }}{% endif %}"
+                  "{% endfor %}|{{ 'role' in messages[1] }}{{ 1 in messages[0] }}"
+                  "{{ none in messages[0] }}{{ 'a' in messages[0].role }}{{ '' in 'x' }}"
+                  "{{ 'x' not in messages[0].tool_calls }}")
+    assert render([("ab", " c "), ("u", None)]) == \
+        "FalseTruecFalseFalse-|TrueFalseFalseTrueTrueTrue"
+    assert render([("u", "a")]) == "FalseTruea|FalseFalseFalseFalseTrueTrue"
+    # Jinja's errors: none in a string, undefined in one; a message index
+    # failing.  A string in undefined: false.
+    assert chat("{{ none in messages[0].role }}")([("u", "a")]) == -2
+    assert chat("{{ messages[0].content in 'abc' }}")([("u", None)]) == -2
+    assert chat("{{ 'a' in messages[0].content }}")([("u", None)]) == "False"
+    assert chat("{{ 'x' in messages[1 % (messages | length)] }}")([]) == -2
+    assert chat("{{ 'x' in messages[1 % (messages | length)] }}")([("u", "a")]) == "False"
+    # Of strings of parts (a + b): across the parts, either side.
+    render = chat("{% for m in messages %}{{ (m.role + 'c') in ('x' + m.content + 'cd') }}"
+                  "{{ ('a' + '') in (m.role + m.content) }}{{ ('' + '') in ('' + m.role) }}"
+                  "{{ m.content in ('' + m.role + '') }}{% endfor %}")
+    assert render([("b", "ab"), ("ab", "")]) == "TrueTrueTrueFalseFalseTrueTrueTrue"
+    assert render([("", "")]) == "TrueFalseTrueTrue"
+    # In undefined: false, the operands still evaluated (a + b of an
+    # undefined field fails).
+    render = chat("{% for m in messages %}{{ ('a' + m.content) in m.x }}{% endfor %}")
+    assert render([("u", "b")]) == "False"
+    assert render([("u", None)]) == -2
+
+
 def test_chat_int_intervals(chat):
     # Int arithmetic is translated where the bounds of its values fit 32
     # bits: of the loop attributes, the message count, int attributes.

@@ -86,7 +86,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 | `UnsupportedError: chat template: expression Call` | 2 |
 | `UnsupportedError: chat template: statement Macro` | 2 |
 | `UnsupportedError: chat template: variable strftime_now` | 1 |
-| `UnsupportedError: chat template: comparison in of str and msg` | 1 |
+| `UnsupportedError: chat template: filter tojson of str` | 1 |
 | `UnsupportedError: chat template: slice of the messages other than [k:], k >= 0` | 1 |
 | `UnsupportedError: chat template: filter list` | 1 |
 | `UnsupportedError: chat template: [0] of str` | 1 |

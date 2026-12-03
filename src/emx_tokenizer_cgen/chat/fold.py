@@ -3,6 +3,8 @@ of :mod:`.analyze`.
 
 * An expression with one known scalar value that cannot fail becomes a
   constant (its operands are not evaluated: they cannot fail either).
+* An output of a constant becomes text (Jinja's str() of it: ``True``,
+  ``None``, ``3``).
 * ``a if c else b`` with *c* known becomes the branch taken (*c* is a
   condition: only its truth value used);
 * ``a and b`` / ``a or b`` whose left operand decides (and cannot fail)
@@ -123,8 +125,8 @@ class Folding:
             return [ir.Raise()]
         if isinstance(s, ir.Out):
             e = self.expr(s.expr)
-            if isinstance(e, ir.Const) and isinstance(e.value, str):
-                return [ir.Text(e.value.encode("utf-8"))]
+            if isinstance(e, ir.Const):  # Jinja's str() of it
+                return [ir.Text(str(e.value).encode("utf-8"))]
             return [ir.Out(e)]
         if isinstance(s, ir.Set):
             return [ir.Set(s.sym, self.expr(s.expr))]

@@ -457,7 +457,42 @@ class _Compiler:
             return _T("bool", f"({self.p}_cmp({a.c}, {b.c}) {ops[op]} 0)")
         if op in ("eq", "ne") and a.kind == b.kind == "bool":
             return _T("bool", f"({a.c} {ops[op]} {b.c})")
+        if op in ("in", "notin"):
+            c = self._contains(a, b, e.left)
+            return _T("bool", c if op == "in" else f"!{c}")
         raise TemplateUnsupported(f"comparison {op} of {a.kind} and {b.kind}")
+
+    def _never(self, t: _T) -> str:
+        """C condition, always false, evaluating *t* (it may fail)."""
+        if t.kind in ("int", "bool", "msgs", "msg"):  # a number: compared, never 2
+            self.helpers.add("cmp")
+            return f"({self.p}_cmp((long)({t.c}), 0L) == 2)"
+        if t.kind in ("str", "cat"):  # (every part evaluated) no kind 3
+            c = f"(({self._literal_array(t)})[0])" if t.kind == "cat" else t.c
+            return f"({c}.k == 3)"
+        raise TemplateUnsupported(f"comparison in of {t.kind}")
+
+    def _contains(self, a: _T, b: _T, left: ir.Expr) -> str:
+        """C condition: Python's ``a in b`` (*left*: a's expression) of a
+        message (a dict: a key of it, the fields the C API sets), of
+        undefined (no items), of strings (a substring)."""
+        def false() -> str:  # both evaluated (may fail)
+            return f"({self._never(a)} | {self._never(b)})"
+
+        if b.kind == "str" and b.known == 0:
+            return false()
+        if b.kind == "msg":
+            if a.kind in ("int", "bool") or a.kind == "str" and a.known is not None:
+                return false()  # no key of the message (hashable: no error)
+            if a.kind == "str" and isinstance(left, ir.Const):
+                if left.value not in FIELDS:  # the C API sets no other field
+                    return false()
+                self.helpers.add("has")
+                return f"{self.p}_has(st, {b.c}, {FIELDS.index(left.value)})"
+        if a.kind in ("str", "cat") and b.kind in ("str", "cat"):
+            self.helpers.add("in")
+            return f"{self.p}_in(&o, {self._array(a)}, {self._array(b)})"
+        raise TemplateUnsupported(f"comparison in of {a.kind} and {b.kind}")
 
     def _iterable(self, t: _T) -> _T:
         """``is iterable``: a string, undefined (iterates as empty), the
