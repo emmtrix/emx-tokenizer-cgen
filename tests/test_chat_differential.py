@@ -143,11 +143,12 @@ class _Gen:
             op = self.pick("==", "!=", "<", ">", "<=", ">=")
             return f"{self.integer(d + 1)} {op} {self.integer(d + 1)}"
         if kind == "test":
-            test = self.pick("defined", "not defined", "none", "string", "iterable")
+            test = self.pick("defined", "not defined", "none", "string", "iterable",
+                             "mapping")
             if self.r.random() < 0.15:  # of an int, of the messages, of loop
                 x = self.pick(self.integer(d + 1), "messages", "messages[1]",
                               "loop" if self.loop else "none")
-                return f"{x} is {self.pick('iterable', 'not iterable')}"
+                return f"{x} is {self.pick('iterable', 'not iterable', 'mapping')}"
             return f"{self.string(d + 1)} is {test}"
         if kind == "in":  # a key in a message, a substring, (not) in
             op = self.pick("in", "not in")

@@ -521,6 +521,12 @@ class _Compiler:
         t = self.expr(e.operand)
         if e.name == "iterable":
             return self._iterable(t)
+        if e.name == "mapping":  # a message (a dict) in range; nothing else
+            if t.kind == "msg":
+                return _T("bool", f"({t.c} < st->n)")
+            if t.kind in ("acc", "loop", "ns"):
+                return _T("bool", "false")
+            return _T("bool", self._never(t))
         if t.kind in ("str", "cat"):
             kinds = {"defined": "!= 0", "undefined": "== 0", "none": "== 1", "string": "== 2"}
             if e.name in kinds and t.kind == "str" and t.known is not None:

@@ -1415,6 +1415,22 @@ def test_chat_in(chat):
     assert render([("u", None)]) == -2
 
 
+def test_chat_mapping(chat):
+    # is mapping: a message (a dict) in range; not the messages, a string,
+    # undefined, none, an int, loop, a namespace.  The operand evaluated.
+    render = chat("{% set ns = namespace(a=1) %}{% for m in messages %}{{ m is mapping }}"
+                  "{{ m.content is mapping }}{{ loop is mapping }}{% endfor %}|"
+                  "{{ messages[1] is mapping }}{{ messages is mapping }}{{ ns is mapping }}"
+                  "{{ (messages | length) is mapping }}{{ none is mapping }}"
+                  "{% if messages[0].content is mapping or messages[0].content is iterable %}"
+                  "it{% endif %}")
+    assert render([("u", "a")]) == "TrueFalseFalse|FalseFalseFalseFalseFalseit"
+    assert render([("u", None), ("v", "b")]) == \
+        "TrueFalseFalseTrueFalseFalse|TrueFalseFalseFalseFalseit"
+    assert chat("{{ messages[1].content is mapping }}")([("u", "a")]) == -2
+    assert chat("{{ (1 % (messages | length)) is mapping }}")([]) == -2
+
+
 def test_chat_int_intervals(chat):
     # Int arithmetic is translated where the bounds of its values fit 32
     # bits: of the loop attributes, the message count, int attributes.
