@@ -26,11 +26,14 @@ tests/golden/                  # its <name>.json, generated <name>.c and the
                                # (<name>.oracle.json)
 tests/data/models.py           # models checked, each pinned to a revision
 tests/data/corpus.py           # texts every model encodes
+tests/data/chat_corpus.py      # conversations every chat template renders
 tests/data/oracle_results.json # ids, decoded texts and special token ids
-                               # from `tokenizers` (record_oracle.py)
+                               # from `tokenizers`, chat prompts from
+                               # `transformers` (record_oracle.py)
 tests/data/support_status.md   # generated report (support_status.py)
-tests/data/hf_tokenizers/      # downloaded tokenizer.json and
-                               # tokenizer_config.json files, not committed
+tests/data/hf_tokenizers/      # downloaded tokenizer.json,
+                               # tokenizer_config.json and
+                               # chat_template.jinja files, not committed
 tools/fetch_tokenizers.py      # downloads them at the pinned revisions
 tools/record_oracle.py         # writes oracle_results.json (needs `tokenizers`,
                                # `transformers`: the `oracle` extra)
@@ -171,7 +174,8 @@ pipeline components it uses, and why it is not supported yet.
 1. **Data first, in its own PR.**  A new model goes into
    `tests/data/models.py` with its pinned revision (the commit of its HF
    repository; public models only, CI has no HF token), a new text into
-   `tests/data/corpus.py`; then re-record the oracle and regenerate (needs
+   `tests/data/corpus.py`, a new conversation into
+   `tests/data/chat_corpus.py`; then re-record the oracle and regenerate (needs
    network and `pip install -e ".[oracle]"`):
    ```bash
    python tools/fetch_tokenizers.py

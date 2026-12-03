@@ -6,8 +6,9 @@ Usage:
     python tools/fetch_tokenizers.py
     python tools/record_oracle.py
 
-Writes ``tests/data/oracle_results.json``: the ``tokenizers`` version, the
-texts of ``tests/data/corpus.py`` and, per model, its revision, the token
+Writes ``tests/data/oracle_results.json``: the ``tokenizers`` and
+``transformers`` versions, the texts of ``tests/data/corpus.py``, the
+conversations of ``tests/data/chat_corpus.py`` and its date and, per model, its revision, the token
 ids of every text (``Tokenizer.encode(text)``: with the special tokens the
 post-processor adds) and the text ``Tokenizer.decode`` makes of them, without
 the special tokens (``decoded``, the default ``skip_special_tokens=True``)
@@ -20,26 +21,38 @@ special added tokens (``special``).  A model whose config asks for the
 clean-up of ``decode`` (``clean_up_tokenization_spaces``) also gets the texts
 of transformers' ``decode`` with it, forced for BPE (``decoded_cleanup``,
 ``decoded_special_cleanup``), for ``generate(..., clean_up_bpe=True)``.
+A model with a chat template (``tokenizer_config.json`` or
+``chat_template.jinja``) gets the prompt text transformers'
+``apply_chat_template`` renders of every conversation of
+``tests/data/chat_corpus.py`` (``chat``), ``{"error": ...}`` where the
+template fails (e.g. ``raise_exception``); ``strftime_now`` returns the
+corpus's ``DATE``.
 ``tools/support_status.py`` checks the generator against them; neither it
 nor the tests need ``tokenizers`` or ``transformers``.
 """
 
 from __future__ import annotations
 
+import copy
+import datetime
 import json
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 import tokenizers
 import transformers
+import transformers.utils.chat_template_utils as chat_template_utils
 from tokenizers.decoders import DecodeStream
-from transformers import PreTrainedTokenizerFast
+from transformers import AutoTokenizer, PreTrainedTokenizerFast
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests" / "data"))
 sys.path.insert(0, str(ROOT / "tools"))
+from chat_corpus import CHATS, DATE  # noqa: E402
 from corpus import TEXTS  # noqa: E402
-from fetch_tokenizers import config_path, fetch  # noqa: E402
+from fetch_tokenizers import config_path, fetch, template_path  # noqa: E402
 from models import MODELS  # noqa: E402
 
 OUT = ROOT / "tests" / "data" / "oracle_results.json"
@@ -64,6 +77,40 @@ def roles(tok: tokenizers.Tokenizer, config: dict | None) -> dict[str, int]:
             value = value.get("content")
         if isinstance(value, str) and value and tok.token_to_id(value) is not None:
             out[role] = tok.token_to_id(value)
+    return out
+
+
+class _FixedDate(datetime.datetime):
+    """``datetime`` of the chat templates' ``strftime_now``: always ``DATE``
+    (a keyword argument cannot replace it: transformers turns those into
+    plain data)."""
+
+    @classmethod
+    def now(cls, tz=None):
+        return DATE
+
+
+def chat(model: str) -> list | None:
+    """The prompt text of every conversation of the chat corpus, or
+    ``{"error": message}``; ``None`` without a chat template."""
+    with tempfile.TemporaryDirectory() as tmp:
+        shutil.copy(fetch(model), f"{tmp}/tokenizer.json")
+        if json.loads(config_path(model).read_text(encoding="utf-8")) is not None:
+            shutil.copy(config_path(model), f"{tmp}/tokenizer_config.json")
+        if template_path(model).read_bytes():
+            shutil.copy(template_path(model), f"{tmp}/chat_template.jinja")
+        hf = AutoTokenizer.from_pretrained(tmp)
+    if not hf.chat_template:
+        return None
+    chat_template_utils.datetime = _FixedDate
+    out = []
+    for conv in CHATS:
+        try:
+            out.append(hf.apply_chat_template(
+                copy.deepcopy(conv["messages"]), tools=conv.get("tools"), tokenize=False,
+                add_generation_prompt=conv["add_generation_prompt"]))
+        except Exception as exc:  # the template's own error (raise_exception) or a bad field
+            out.append({"error": f"{type(exc).__name__}: {exc}"})
     return out
 
 
@@ -95,21 +142,27 @@ def main() -> None:
                 clean_up_tokenization_spaces_for_bpe_even_though_it_will_corrupt_output=True)
             for key, skip in (("decoded_cleanup", True), ("decoded_special_cleanup", False)):
                 models[model][key] = [hf.decode(i, skip_special_tokens=skip) for i in ids]
+        rendered = chat(model)
+        if rendered is not None:
+            models[model]["chat"] = rendered
     result = {"tokenizers": tokenizers.__version__, "transformers": transformers.__version__,
-              "texts": TEXTS, "models": models}
+              "texts": TEXTS, "chats": CHATS, "date": DATE.isoformat(), "models": models}
     # One line per model and text keeps the diff of a re-recording readable.
     lines = ["{", f'  "tokenizers": {json.dumps(result["tokenizers"])},',
              f'  "transformers": {json.dumps(result["transformers"])},', '  "texts": [']
     lines += [f"    {json.dumps(t, ensure_ascii=False)}," for t in TEXTS]
     lines[-1] = lines[-1].rstrip(",")
-    lines += ["  ],", '  "models": {']
+    lines += ["  ],", '  "chats": [']
+    lines += [f"    {json.dumps(c, ensure_ascii=False)}," for c in CHATS]
+    lines[-1] = lines[-1].rstrip(",")
+    lines += ["  ],", f'  "date": {json.dumps(result["date"])},', '  "models": {']
     for i, (model, entry) in enumerate(models.items()):
         lines.append(f"    {json.dumps(model)}: {{")
         lines.append(f'      "revision": {json.dumps(entry["revision"])},')
         lines.append(f'      "roles": {json.dumps(entry["roles"])},')
         lines.append(f'      "special": {json.dumps(entry["special"])},')
         keys = [k for k in ("ids", "decoded", "decoded_special", "stream", "stream_special",
-                            "decoded_cleanup", "decoded_special_cleanup") if k in entry]
+                            "decoded_cleanup", "decoded_special_cleanup", "chat") if k in entry]
         for key in keys:
             lines.append(f'      "{key}": [')
             lines += [f"        {json.dumps(x, ensure_ascii=False)}," for x in entry[key]]

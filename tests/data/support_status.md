@@ -18,50 +18,56 @@ against transformers' `decode` with the clean-up forced.  *Regexes*: the pattern
 normalizer and the pre-tokenizer that emx-regex-cgen compiles (scan
 mode, syntax `oniguruma`).  *Round trip*: the texts the oracle's
 `decode` of the ids (without special tokens) gives back unchanged.
+*Chat template*: the model has one (`tokenizer_config.json` or
+`chat_template.jinja`); the conversations of
+[`chat_corpus.py`](chat_corpus.py) the oracle renders with it
+(transformers' `apply_chat_template`; the template raises an error for
+the others); ❌: not translated to C yet.  It does not count for
+*Supported*.
 
-| Oracle | emx-regex-cgen | Texts | Supported | Models |
-|---|---|---:|---:|---:|
-| `tokenizers 0.23.3`, `transformers 5.25.1` | 0.3.2 | 19 | 33 | 35 |
+| Oracle | emx-regex-cgen | Texts | Chats | Supported | Models |
+|---|---|---:|---:|---:|---:|
+| `tokenizers 0.23.3`, `transformers 5.25.1` | 0.3.2 | 19 | 7 | 33 | 35 |
 
 ## Models
 
-| Model | Type | Normalizer | Pre-tokenizer | Post-processor | Decoder | Regexes | Round trip | Special tokens | Clean-up | |
-|---|---|---|---|---|---|---:|---:|---|---|---|
-| openai-community/gpt2 | BPE | – | ByteLevel | ByteLevel | ByteLevel | – | 18 of 19 | –; 1 | – | ✅ |
-| EleutherAI/gpt-neox-20b | BPE | NFC | ByteLevel | ByteLevel | ByteLevel | – | 17 of 19 | bos, eos, unk; 2 | – | ✅ |
-| FacebookAI/roberta-base | BPE | – | ByteLevel | RobertaProcessing | ByteLevel | – | 18 of 19 | –; 5 | – | ✅ |
-| microsoft/phi-2 | BPE | – | ByteLevel | ByteLevel | ByteLevel | – | 18 of 19 | bos, eos, unk; 1 | forced | ✅ |
-| microsoft/phi-4 | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, pad; 96 | – | ✅ |
-| microsoft/Phi-3-mini-4k-instruct | BPE | Prepend, Replace | – | TemplateProcessing | Replace, ByteFallback, Fuse, Strip | – | 18 of 19 | bos, eos, unk, pad; 13 | – | ✅ |
-| unsloth/Llama-3.2-1B-Instruct | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | ByteLevel | 1 of 1 | 19 of 19 | bos, eos, pad; 256 | forced | ✅ |
-| unsloth/Meta-Llama-3.1-8B-Instruct | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | ByteLevel | 1 of 1 | 19 of 19 | bos, eos, pad; 256 | forced | ✅ |
-| Qwen/Qwen2.5-7B-Instruct | BPE | NFC | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 17 of 19 | eos, pad; 14 | – | ✅ |
-| Qwen/Qwen3-8B | BPE | NFC | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 17 of 19 | eos, pad; 14 | – | ✅ |
-| mistralai/Mistral-7B-v0.1 | BPE | – | Metaspace | TemplateProcessing | Replace, ByteFallback, Fuse, Strip | – | 15 of 19 | bos, eos, unk; 3 | – | ✅ |
-| mistralai/Mistral-Small-24B-Instruct-2501 | BPE | – | Split, ByteLevel | TemplateProcessing | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 1000 | – | ✅ |
-| unsloth/Mistral-Nemo-Instruct-2407 | BPE | – | Split, ByteLevel | TemplateProcessing | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk, pad; 1000 | – | ✅ |
-| deepseek-ai/DeepSeek-V3 | BPE | – | Split, Split, Split, ByteLevel | ByteLevel | ByteLevel | 3 of 3 | 19 of 19 | bos, eos, pad; 804 | – | ✅ |
-| deepseek-ai/deepseek-coder-6.7b-base | BPE | – | Split, Split, Split, Split, Digits, ByteLevel | ByteLevel | ByteLevel | 4 of 4 | 18 of 19 | bos, eos, pad; 2 | – | ✅ |
-| deepseek-ai/deepseek-llm-7b-base | BPE | – | Split, Split, Split, Split, Split, Digits, ByteLevel | ByteLevel | ByteLevel | 5 of 5 | 18 of 19 | bos, eos, pad; 2 | – | ✅ |
-| unsloth/gemma-2-2b | BPE | Replace | Split | TemplateProcessing | Replace, ByteFallback, Fuse | – | 18 of 19 | bos, eos, unk, pad; 6 | – | ✅ |
-| unsloth/gemma-3-1b-it | BPE | Replace | Split | TemplateProcessing | Replace, ByteFallback, Fuse | – | 18 of 19 | bos, eos, unk, pad; 9 | – | ✅ |
-| tiiuae/falcon-7b | BPE | – | Punctuation, ByteLevel, Digits, Split | – | ByteLevel | 1 of 1 | 18 of 19 | eos; 12 | – | ✅ |
-| tiiuae/Falcon3-7B-Instruct | BPE | – | Punctuation, ByteLevel, Digits | – | ByteLevel | – | 18 of 19 | eos, pad; 2022 | forced | ✅ |
-| bigscience/bloom | BPE | – | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk, pad; 4 | – | ✅ |
-| bigcode/starcoder2-7b | BPE | – | Digits, ByteLevel | – | ByteLevel | – | 18 of 19 | bos, eos, unk; 38 | forced | ✅ |
-| allenai/OLMo-2-1124-7B | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk, pad; 8 | – | ✅ |
-| HuggingFaceTB/SmolLM2-1.7B | BPE | – | Digits, ByteLevel | – | ByteLevel | – | 18 of 19 | bos, eos, unk; 17 | – | ✅ |
-| ibm-granite/granite-3.1-8b-instruct | BPE | – | ByteLevel | ByteLevel | ByteLevel | – | 19 of 19 | bos, eos, unk, pad; 22 | forced | ✅ |
-| openai/gpt-oss-20b | BPE | – | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, pad; 21 | – | ✅ |
-| Xenova/gpt-4o | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 2 | – | ✅ |
-| Xenova/gpt-4 | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 7 | – | ✅ |
-| zai-org/GLM-4.5 | BPE | – | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 18 of 19 | eos, pad; 22 | – | ✅ |
-| THUDM/glm-4-9b-chat-hf | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | ByteLevel | 1 of 1 | 18 of 19 | eos, pad; 14 | – | ✅ |
-| stabilityai/stablelm-2-1_6b | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 33 | forced | ✅ |
-| MiniMaxAI/MiniMax-M1-80k | BPE | NFC | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 36 | – | ✅ |
-| Salesforce/codegen-350M-mono | BPE | – | ByteLevel | ByteLevel | ByteLevel | – | 18 of 19 | bos, eos, unk; 1 | – | ✅ |
-| google-t5/t5-base | Unigram | Precompiled | WhitespaceSplit, Metaspace | TemplateProcessing | Metaspace | – | 8 of 19 | –; 103 | – | ❌ |
-| google-bert/bert-base-uncased | WordPiece | BertNormalizer | BertPreTokenizer | TemplateProcessing | WordPiece | – | 1 of 19 | –; 5 | – | ❌ |
+| Model | Type | Normalizer | Pre-tokenizer | Post-processor | Decoder | Regexes | Round trip | Special tokens | Clean-up | Chat template | |
+|---|---|---|---|---|---|---:|---:|---|---|---|---|
+| openai-community/gpt2 | BPE | – | ByteLevel | ByteLevel | ByteLevel | – | 18 of 19 | –; 1 | – | – | ✅ |
+| EleutherAI/gpt-neox-20b | BPE | NFC | ByteLevel | ByteLevel | ByteLevel | – | 17 of 19 | bos, eos, unk; 2 | – | – | ✅ |
+| FacebookAI/roberta-base | BPE | – | ByteLevel | RobertaProcessing | ByteLevel | – | 18 of 19 | –; 5 | – | – | ✅ |
+| microsoft/phi-2 | BPE | – | ByteLevel | ByteLevel | ByteLevel | – | 18 of 19 | bos, eos, unk; 1 | forced | – | ✅ |
+| microsoft/phi-4 | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, pad; 96 | – | ❌ 7 of 7 | ✅ |
+| microsoft/Phi-3-mini-4k-instruct | BPE | Prepend, Replace | – | TemplateProcessing | Replace, ByteFallback, Fuse, Strip | – | 18 of 19 | bos, eos, unk, pad; 13 | – | ❌ 7 of 7 | ✅ |
+| unsloth/Llama-3.2-1B-Instruct | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | ByteLevel | 1 of 1 | 19 of 19 | bos, eos, pad; 256 | forced | ❌ 7 of 7 | ✅ |
+| unsloth/Meta-Llama-3.1-8B-Instruct | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | ByteLevel | 1 of 1 | 19 of 19 | bos, eos, pad; 256 | forced | ❌ 7 of 7 | ✅ |
+| Qwen/Qwen2.5-7B-Instruct | BPE | NFC | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 17 of 19 | eos, pad; 14 | – | ❌ 7 of 7 | ✅ |
+| Qwen/Qwen3-8B | BPE | NFC | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 17 of 19 | eos, pad; 14 | – | ❌ 7 of 7 | ✅ |
+| mistralai/Mistral-7B-v0.1 | BPE | – | Metaspace | TemplateProcessing | Replace, ByteFallback, Fuse, Strip | – | 15 of 19 | bos, eos, unk; 3 | – | – | ✅ |
+| mistralai/Mistral-Small-24B-Instruct-2501 | BPE | – | Split, ByteLevel | TemplateProcessing | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 1000 | – | ❌ 7 of 7 | ✅ |
+| unsloth/Mistral-Nemo-Instruct-2407 | BPE | – | Split, ByteLevel | TemplateProcessing | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk, pad; 1000 | – | ❌ 7 of 7 | ✅ |
+| deepseek-ai/DeepSeek-V3 | BPE | – | Split, Split, Split, ByteLevel | ByteLevel | ByteLevel | 3 of 3 | 19 of 19 | bos, eos, pad; 804 | – | ❌ 7 of 7 | ✅ |
+| deepseek-ai/deepseek-coder-6.7b-base | BPE | – | Split, Split, Split, Split, Digits, ByteLevel | ByteLevel | ByteLevel | 4 of 4 | 18 of 19 | bos, eos, pad; 2 | – | – | ✅ |
+| deepseek-ai/deepseek-llm-7b-base | BPE | – | Split, Split, Split, Split, Split, Digits, ByteLevel | ByteLevel | ByteLevel | 5 of 5 | 18 of 19 | bos, eos, pad; 2 | – | – | ✅ |
+| unsloth/gemma-2-2b | BPE | Replace | Split | TemplateProcessing | Replace, ByteFallback, Fuse | – | 18 of 19 | bos, eos, unk, pad; 6 | – | – | ✅ |
+| unsloth/gemma-3-1b-it | BPE | Replace | Split | TemplateProcessing | Replace, ByteFallback, Fuse | – | 18 of 19 | bos, eos, unk, pad; 9 | – | ❌ 6 of 7 | ✅ |
+| tiiuae/falcon-7b | BPE | – | Punctuation, ByteLevel, Digits, Split | – | ByteLevel | 1 of 1 | 18 of 19 | eos; 12 | – | – | ✅ |
+| tiiuae/Falcon3-7B-Instruct | BPE | – | Punctuation, ByteLevel, Digits | – | ByteLevel | – | 18 of 19 | eos, pad; 2022 | forced | ❌ 7 of 7 | ✅ |
+| bigscience/bloom | BPE | – | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk, pad; 4 | – | – | ✅ |
+| bigcode/starcoder2-7b | BPE | – | Digits, ByteLevel | – | ByteLevel | – | 18 of 19 | bos, eos, unk; 38 | forced | – | ✅ |
+| allenai/OLMo-2-1124-7B | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk, pad; 8 | – | – | ✅ |
+| HuggingFaceTB/SmolLM2-1.7B | BPE | – | Digits, ByteLevel | – | ByteLevel | – | 18 of 19 | bos, eos, unk; 17 | – | – | ✅ |
+| ibm-granite/granite-3.1-8b-instruct | BPE | – | ByteLevel | ByteLevel | ByteLevel | – | 19 of 19 | bos, eos, unk, pad; 22 | forced | ❌ 7 of 7 | ✅ |
+| openai/gpt-oss-20b | BPE | – | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, pad; 21 | – | ❌ 7 of 7 | ✅ |
+| Xenova/gpt-4o | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 2 | – | – | ✅ |
+| Xenova/gpt-4 | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 7 | – | ❌ 7 of 7 | ✅ |
+| zai-org/GLM-4.5 | BPE | – | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 18 of 19 | eos, pad; 22 | – | ❌ 7 of 7 | ✅ |
+| THUDM/glm-4-9b-chat-hf | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | ByteLevel | 1 of 1 | 18 of 19 | eos, pad; 14 | – | ❌ 7 of 7 | ✅ |
+| stabilityai/stablelm-2-1_6b | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 33 | forced | – | ✅ |
+| MiniMaxAI/MiniMax-M1-80k | BPE | NFC | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 36 | – | ❌ 0 of 7 | ✅ |
+| Salesforce/codegen-350M-mono | BPE | – | ByteLevel | ByteLevel | ByteLevel | – | 18 of 19 | bos, eos, unk; 1 | – | – | ✅ |
+| google-t5/t5-base | Unigram | Precompiled | WhitespaceSplit, Metaspace | TemplateProcessing | Metaspace | – | 8 of 19 | –; 103 | – | – | ❌ |
+| google-bert/bert-base-uncased | WordPiece | BertNormalizer | BertPreTokenizer | TemplateProcessing | WordPiece | – | 1 of 19 | –; 5 | – | – | ❌ |
 
 ## Not supported (2)
 
