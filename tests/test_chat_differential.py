@@ -48,7 +48,7 @@ def _reference(template: str, messages, agp: bool):
     msgs = [{"role": r} | ({} if c is None else {"content": c}) for r, c in messages]
     try:
         return env.from_string(template).render(messages=msgs, add_generation_prompt=agp)
-    except (jinja2.TemplateError, TypeError):  # Jinja's failures: the render's error
+    except (jinja2.TemplateError, TypeError, ZeroDivisionError):  # the render's error
         return -2
 
 
@@ -103,7 +103,7 @@ class _Gen:
         if [a for a, k in self.ns.items() if k == "int"]:
             options.append("ns")
         if d < 2:
-            options += ["add", "sub", "cond"]
+            options += ["add", "sub", "cond", "mod"]
         kind = self.r.choice(options)
         if kind == "lit":
             return str(self.pick(0, 1, 2, 3))
@@ -115,6 +115,9 @@ class _Gen:
             return "ns." + self.pick(*[a for a, k in self.ns.items() if k == "int"])
         if kind == "cond":
             return f"({self.integer(d + 1)} if {self.boolean(d + 1)} else {self.integer(d + 1)})"
+        if kind == "mod":  # Python's (by a negative int, by 0: fails)
+            divisor = self.pick(2, 3, -2, self.integer(d + 1), f"(0 - {self.integer(d + 1)})")
+            return f"({self.integer(d + 1)} % {divisor})"
         op = "+" if kind == "add" else "-"
         return f"({self.integer(d + 1)} {op} {self.integer(d + 1)})"
 

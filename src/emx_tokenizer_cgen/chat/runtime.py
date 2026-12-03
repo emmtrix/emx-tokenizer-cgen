@@ -78,6 +78,23 @@ static int {p}_cmp(long a, long b)
     return (a > b) - (a < b);
 }}
 """)
+    if "mod" in used:
+        helpers.append(f"""
+/* a % b of Python: the sign of b (C's: of a); of b 0 Jinja's error (the
+ * error flag) and 0. */
+static long {p}_mod(struct {p}_out *o, long a, long b)
+{{
+    long r;
+    if (b == 0) {{
+        o->err = true;
+        return 0;
+    }}
+    r = a % b;
+    if (r != 0 && (r < 0) != (b < 0))
+        r += b;
+    return r;
+}}
+""")
     if "true_cat" in used:
         helpers.append(f"""
 /* The truth value of a string of parts a[0, n): a string, one part not

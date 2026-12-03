@@ -88,7 +88,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 | `UnsupportedError: chat template: statement Macro` | 2 |
 | `UnsupportedError: chat template: slice of the messages other than [k:], k >= 0` | 1 |
 | `UnsupportedError: chat template: filter list` | 1 |
-| `UnsupportedError: chat template: expression Mod` | 1 |
+| `UnsupportedError: chat template: filter trim` | 1 |
 | `UnsupportedError: chat template: [0] of str` | 1 |
 
 ## Components
