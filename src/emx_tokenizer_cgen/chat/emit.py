@@ -377,6 +377,12 @@ class _Compiler:
                 self.helpers.add("s")
                 return _T("str", f"{self.p}_s(&o, {t.c})")
             raise TemplateUnsupported(f"filter tojson of {t.kind}")
+        if e.name == "trim" and not e.args and not e.kwargs:
+            t = self.expr(e.operand)
+            if t.kind != "str":
+                raise TemplateUnsupported(f"filter trim of {t.kind}")
+            self.helpers.add("trim")
+            return _T("str", f"{self.p}_trim({t.c})")
         raise TemplateUnsupported(f"filter {e.name}")
 
     def truth(self, e: ir.Expr) -> str:

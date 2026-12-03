@@ -95,6 +95,59 @@ static long {p}_mod(struct {p}_out *o, long a, long b)
     return r;
 }}
 """)
+    if "trim" in used:
+        helpers.append(f"""
+/* The length of the whitespace character (Python's str.isspace: ASCII's,
+ * U+001C..U+001F, U+0085, U+00A0, U+1680, U+2000..U+200A, U+2028, U+2029,
+ * U+202F, U+205F, U+3000) that is s[0, n) or starts it, else 0. */
+static size_t {p}_space(const char *s, size_t n)
+{{
+    const unsigned char *u = (const unsigned char *)s;
+    if (n == 0)
+        return 0;
+    if (u[0] == ' ' || (u[0] >= 9 && u[0] <= 13) || (u[0] >= 0x1c && u[0] <= 0x1f))
+        return 1;
+    if (n >= 2 && u[0] == 0xc2 && (u[1] == 0x85 || u[1] == 0xa0))
+        return 2;
+    if (n < 3)
+        return 0;
+    if ((u[0] == 0xe1 && u[1] == 0x9a && u[2] == 0x80)
+        || (u[0] == 0xe2 && u[1] == 0x80
+            && ((u[2] >= 0x80 && u[2] <= 0x8a) || u[2] == 0xa8 || u[2] == 0xa9 || u[2] == 0xaf))
+        || (u[0] == 0xe2 && u[1] == 0x81 && u[2] == 0x9f)
+        || (u[0] == 0xe3 && u[1] == 0x80 && u[2] == 0x80))
+        return 3;
+    return 0;
+}}
+
+/* Jinja's trim: Python's str.strip of the string of v (undefined: "",
+ * none: "None"), a part of v.  Serial (rule 9): scans from each end. */
+static struct {p}_v {p}_trim(struct {p}_v v)
+{{
+    static const struct {p}_v none = {{"None", 4, 2}}, empty = {{"", 0, 2}};
+    size_t k;
+    if (v.k == 1)
+        return none;
+    if (v.k != 2)
+        return empty;
+    while ((k = {p}_space(v.p, v.n)) != 0) {{
+        v.p += k;
+        v.n -= k;
+    }}
+    for (;;) {{
+        if (v.n >= 1 && {p}_space(v.p + v.n - 1, 1) == 1)
+            k = 1;
+        else if (v.n >= 2 && {p}_space(v.p + v.n - 2, 2) == 2)
+            k = 2;
+        else if (v.n >= 3 && {p}_space(v.p + v.n - 3, 3) == 3)
+            k = 3;
+        else
+            break;
+        v.n -= k;
+    }}
+    return v;
+}}
+""")
     if "true_cat" in used:
         helpers.append(f"""
 /* The truth value of a string of parts a[0, n): a string, one part not

@@ -28,6 +28,7 @@ CONVERSATIONS = [
     [("system", "S"), ("user", "a"), ("assistant", "b")],
     [("user", None)],
     [("a", "x"), ("a", "y"), ("b", "")],
+    [("\u3000 u\x85", " \u2028a b\xa0\t"), ("v", "\u200b")],
 ]
 
 SEEDS = range(160)
@@ -77,8 +78,10 @@ class _Gen:
         if [a for a, k in self.ns.items() if k == "str"]:
             options.append("ns")
         if d < 2:
-            options += ["add", "cond"]
+            options += ["add", "cond", "trim"]
         kind = self.r.choice(options)
+        if kind == "trim":
+            return f"({self.string(d + 1)} | trim)"
         if kind == "lit":
             return repr(self.pick("", "a", "<s>", " x ", "user"))
         if kind == "item":
