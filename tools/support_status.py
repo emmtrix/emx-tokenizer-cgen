@@ -92,7 +92,8 @@ def regex_supported(pattern: str) -> bool:
 CFLAGS = ["-std=c99", "-O1", "-Wall", "-Wextra", "-pedantic", "-Werror"]
 
 
-def check(tokenizer: dict, config: dict | None, texts: list[str], expected: dict) -> None:
+def check(tokenizer: dict, config: dict | None, texts: list[str], expected: dict,
+          clean_up_bpe: bool = False) -> None:
     """Raise when the generated tokenizer does not encode *texts* to the
     oracle's ids, does not decode them to its texts or names other special
     token ids: *expected* is the model's entry of the oracle (``ids``,
@@ -101,9 +102,15 @@ def check(tokenizer: dict, config: dict | None, texts: list[str], expected: dict
 
     The check is the generator's contract: generate C code from
     *tokenizer*, compile it with ``gcc -Werror`` and compare its token ids,
-    texts and special token constants with the oracle's.
+    texts and special token constants with the oracle's.  With
+    *clean_up_bpe* the decoded texts are those with the clean-up
+    (``decoded_cleanup``, ``decoded_special_cleanup``).
     """
-    src = emx_tokenizer_cgen.generate(tokenizer, emit_main=True, config=config)
+    src = emx_tokenizer_cgen.generate(tokenizer, emit_main=True, config=config,
+                                      clean_up_bpe=clean_up_bpe)
+    if clean_up_bpe:
+        expected = {**expected, "decoded": expected["decoded_cleanup"],
+                    "decoded_special": expected["decoded_special_cleanup"]}
     with tempfile.TemporaryDirectory() as tmp:
         c, exe = Path(tmp) / "tok.c", Path(tmp) / "tok"
         c.write_text(src, encoding="utf-8")
@@ -153,6 +160,8 @@ def _status(model: str, texts: list[str], entry: dict) -> tuple[str, str]:
     config = json.loads(config_path(model).read_text(encoding="utf-8"))
     try:
         check(tok, config, texts, entry)
+        if "decoded_cleanup" in entry:
+            check(tok, config, texts, entry, clean_up_bpe=True)
     except Exception as exc:  # noqa: BLE001 - reported, not raised
         return "❌", f"{type(exc).__name__}: {exc}"
     return "✅", ""
@@ -193,7 +202,9 @@ def main() -> None:
         special = ", ".join(entry["roles"]) or "–"
         if entry["special"]:
             special += f"; {len(entry['special'])}"
-        rows.append((model, kind, sections, ok_pats, len(pats), round_trip, special, status))
+        clean = "forced" if "decoded_cleanup" in entry else "–"
+        rows.append((model, kind, sections, ok_pats, len(pats), round_trip, special, clean,
+                     status))
 
     supported = sum(r[-1] == "✅" for r in rows)
     md = [
@@ -209,29 +220,34 @@ def main() -> None:
         "after the other, as `DecodeStream`), and its constants of the special",
         "token ids are the oracle's.  *Special tokens*: the roles",
         "`tokenizer_config.json` names a token for (a constant each) and the",
-        "number of special added tokens (a constant each).  *Regexes*: the patterns of the",
+        "number of special added tokens (a constant each).  *Clean-up*: the",
+        "config asks for transformers' clean-up of `decode`",
+        "(`clean_up_tokenization_spaces`), which transformers 5 skips for BPE;",
+        "*forced*: checked with `generate(..., clean_up_bpe=True)` as well,",
+        "against transformers' `decode` with the clean-up forced.  *Regexes*: the patterns of the",
         "normalizer and the pre-tokenizer that emx-regex-cgen compiles (scan",
         "mode, syntax `oniguruma`).  *Round trip*: the texts the oracle's",
         "`decode` of the ids (without special tokens) gives back unchanged.",
         "",
         "| Oracle | emx-regex-cgen | Texts | Supported | Models |",
         "|---|---|---:|---:|---:|",
-        f"| `tokenizers {oracle['tokenizers']}` | {version('emx-regex-cgen')} "
+        f"| `tokenizers {oracle['tokenizers']}`, `transformers {oracle['transformers']}` "
+        f"| {version('emx-regex-cgen')} "
         f"| {len(texts)} | {supported} | {len(rows)} |",
         "",
         "## Models",
         "",
         "| Model | Type | Normalizer | Pre-tokenizer | Post-processor | Decoder | Regexes "
-        "| Round trip | Special tokens | |",
-        "|---|---|---|---|---|---|---:|---:|---|---|",
+        "| Round trip | Special tokens | Clean-up | |",
+        "|---|---|---|---|---|---|---:|---:|---|---|---|",
     ]
-    for model, kind, sections, ok_pats, n_pats, round_trip, special, status in rows:
+    for model, kind, sections, ok_pats, n_pats, round_trip, special, clean, status in rows:
         regex_cell = f"{ok_pats} of {n_pats}" if n_pats else "–"
         md.append(
             f"| {model} | {kind} | {_cell(sections['normalizer'])} "
             f"| {_cell(sections['pre_tokenizer'])} | {_cell(sections['post_processor'])} "
             f"| {_cell(sections['decoder'])} | {regex_cell} | {round_trip} of {len(texts)} "
-            f"| {special} | {status} |"
+            f"| {special} | {clean} | {status} |"
         )
     md += ["", f"## Not supported ({len(rows) - supported})", ""]
     if reasons:

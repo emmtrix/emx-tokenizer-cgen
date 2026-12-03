@@ -32,10 +32,11 @@ tests/data/support_status.md   # generated report (support_status.py)
 tests/data/hf_tokenizers/      # downloaded tokenizer.json and
                                # tokenizer_config.json files, not committed
 tools/fetch_tokenizers.py      # downloads them at the pinned revisions
-tools/record_oracle.py         # writes oracle_results.json (needs `tokenizers`)
+tools/record_oracle.py         # writes oracle_results.json (needs `tokenizers`,
+                               # `transformers`: the `oracle` extra)
 tools/support_status.py        # writes support_status.md (generates, compiles
                                # with gcc and runs every model)
-tools/update_golden.py         # writes tests/golden/ (needs `tokenizers`)
+tools/update_golden.py         # writes tests/golden/ (the `oracle` extra)
 tools/unicode_nfc.py           # writes nfc_data.py from the UCD 9.0 files
 tools/unicode_categories.py    # writes category_data.py from the UCD files
 ```
@@ -98,12 +99,18 @@ management.  Every generator change keeps to these rules:
    tokens if *skip_special*; not NUL-terminated), the return value is its
    length, or `(size_t)-1` when *cap* is too small; the generated code
    states the *cap* that always suffices as a function of *n*.  An id
-   without a token is skipped, as `tokenizers` does.  Streaming decoding,
+   without a token is skipped, as `tokenizers` does.  Then the clean-up of
+   `transformers`' `decode` where the model's `tokenizer_config.json` asks
+   for it (`clean_up_tokenization_spaces`): as transformers 5, not for BPE
+   unless forced (`clean_up_bpe` of `generate` or the config's
+   `clean_up_tokenization_spaces_for_bpe_even_though_it_will_corrupt_output`;
+   transformers 4 cleaned up BPE as well).  Streaming decoding,
    `size_t <prefix>_decode_step(struct <prefix>_stream *st, uint32_t id, char *text, size_t cap)`:
    the text `tokenizers`' `DecodeStream.step` returns for *id* (length 0:
    none yet), `(size_t)-1` when *cap* or the caller's id buffer in *st* is
    too small (the id is not added), `(size_t)-2` where `DecodeStream`
-   fails (invalid prefix).  The caller owns the state and its buffer.
+   fails (invalid prefix), without the clean-up (as `DecodeStream`).  The
+   caller owns the state and its buffer.
    Special tokens, from the model's `tokenizer_config.json` (optional
    `config` of `generate`): `#define <PREFIX>_<ROLE>_ID` per role
    (`bos`, `eos`, `unk`, `pad`, `sep`, `cls`, `mask`) that names a token of

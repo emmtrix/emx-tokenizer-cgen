@@ -15,7 +15,7 @@ import subprocess
 
 import pytest
 
-from emx_tokenizer_cgen import UnsupportedError, generate
+from emx_tokenizer_cgen import UnsupportedError, generate, generator
 from emx_tokenizer_cgen.generator import bytes_to_unicode
 
 CFLAGS = ["-std=c99", "-O1", "-Wall", "-Wextra", "-pedantic", "-Werror"]
@@ -572,11 +572,12 @@ int main(int argc, char **argv)
 
 @pytest.fixture
 def decoder(tmp_path):
-    """Compile a tokenizer; returns decode(ids, skip=True, cap=4096) -> str or -1."""
+    """Compile a tokenizer (keyword arguments: of generate); returns
+    decode(ids, skip=True, cap=4096) -> str or -1."""
 
-    def build(tokenizer):
+    def build(tokenizer, **kwargs):
         c, exe = tmp_path / "dec.c", tmp_path / "dec"
-        c.write_text(generate(tokenizer) + _DECODE_DRIVER, encoding="utf-8")
+        c.write_text(generate(tokenizer, **kwargs) + _DECODE_DRIVER, encoding="utf-8")
         subprocess.run(["gcc", *CFLAGS, "-o", str(exe), str(c)], check=True)
 
         def decode(ids, skip=True, cap=4096):
@@ -745,12 +746,13 @@ int main(int argc, char **argv)
 
 @pytest.fixture
 def streamer(tmp_path):
-    """Compile a tokenizer; returns stream(ids, skip=True, window=64, cap=4096)
-    -> per id the new text, None, "cap" or "invalid prefix"."""
+    """Compile a tokenizer (keyword arguments: of generate); returns
+    stream(ids, skip=True, window=64, cap=4096) -> per id the new text, None,
+    "cap" or "invalid prefix"."""
 
-    def build(tokenizer):
+    def build(tokenizer, **kwargs):
         c, exe = tmp_path / "stream.c", tmp_path / "stream"
-        c.write_text(generate(tokenizer) + _STREAM_DRIVER, encoding="utf-8")
+        c.write_text(generate(tokenizer, **kwargs) + _STREAM_DRIVER, encoding="utf-8")
         subprocess.run(["gcc", *CFLAGS, "-o", str(exe), str(c)], check=True)
 
         def stream(ids, skip=True, window=64, cap=4096):
@@ -839,12 +841,15 @@ def test_only_the_api_is_external(tmp_path):
     b = _sp_decoding()
     b["pre_tokenizer"] = _split(" ", "Isolated", kind="String")["pretokenizers"][0]
     c = tmp_path / "two.c"
-    c.write_text(generate(a, prefix="a") + generate(b, prefix="b"), encoding="utf-8")
+    # c: with the clean-up (static decode_raw, clean and its tables).
+    c.write_text(generate(a, prefix="a") + generate(b, prefix="b")
+                 + generate(_BYTES, prefix="c", config=_CLEAN, clean_up_bpe=True),
+                 encoding="utf-8")
     subprocess.run(["gcc", *CFLAGS, "-c", "-o", str(tmp_path / "two.o"), str(c)], check=True)
     out = subprocess.run(["nm", "-g", "--defined-only", str(tmp_path / "two.o")],
                          capture_output=True, text=True, check=True).stdout
     assert sorted(line.split()[-1] for line in out.splitlines()) == sorted(
-        f"{p}_{f}" for p in "ab" for f in ("encode", "decode", "decode_step"))
+        f"{p}_{f}" for p in "abc" for f in ("encode", "decode", "decode_step"))
 
 
 @pytest.mark.parametrize("prefix", ["gguf", "most", "ntok"])
@@ -855,6 +860,59 @@ def test_prefix_with_placeholder(prefix, tmp_path):
     subprocess.run(["gcc", *CFLAGS, "-c", "-o", str(tmp_path / "p.o"), str(c)], check=True)
     assert f"return {prefix.upper()}_NONE;" in c.read_text(encoding="utf-8")
 
+
+
+def _clean_up_tokenization(text):
+    """transformers' PreTrainedTokenizerBase.clean_up_tokenization (5.25.1)."""
+    return (text.replace(" .", ".").replace(" ?", "?").replace(" !", "!")
+            .replace(" ,", ",").replace(" ' ", "'").replace(" n't", "n't")
+            .replace(" 'm", "'m").replace(" 's", "'s").replace(" 've", "'ve")
+            .replace(" 're", "'re"))
+
+
+_BYTES = _decoding(_tokenizer([]), _BYTE_LEVEL_DEC)  # byte b: id b
+_CLEAN = {"clean_up_tokenization_spaces": True}
+
+
+def test_cleanup(decoder):
+    decode = decoder(_BYTES, config=_CLEAN, clean_up_bpe=True)
+    rnd = random.Random(5)
+    texts = ["I 'm sure it 's fine , is n't it ? a ' b", " ' ' ", "  ..", " n'tn't",
+             "x  , y", "", " "]
+    texts += ["".join(rnd.choice(" .?!,'ntmsvera") for _ in range(rnd.randrange(40)))
+              for _ in range(150)]
+    for text in texts:
+        assert decode(list(text.encode())) == _clean_up_tokenization(text), text
+
+
+@pytest.mark.parametrize("config, clean_up_bpe, cleaned", [
+    (_CLEAN, False, False),  # transformers 5: not for BPE
+    ({**_CLEAN, generator._FORCE_BPE: True}, False, True),  # unless the config forces it
+    ({"clean_up_tokenization_spaces": False}, True, False),
+    (None, True, False),
+])
+def test_cleanup_when(decoder, config, clean_up_bpe, cleaned):
+    decode = decoder(_BYTES, config=config, clean_up_bpe=clean_up_bpe)
+    assert decode(list(b"a , b")) == ("a, b" if cleaned else "a , b")
+
+
+def test_cleanup_not_bpe():
+    wordpiece = {"model": {"type": "WordPiece", "vocab": {}}}
+    assert generator.cleanup(wordpiece, _CLEAN)
+    assert not generator.cleanup(wordpiece, None)
+
+
+def test_cleanup_cap(decoder):
+    # The text is decoded first, then cleaned up: cap is that of the decode.
+    decode = decoder(_BYTES, config=_CLEAN, clean_up_bpe=True)
+    assert decode(list(b"a , b"), cap=4) == -1
+    assert decode(list(b"a , b"), cap=5) == "a, b"
+
+
+def test_cleanup_not_streaming(streamer):
+    # DecodeStream has no clean-up.
+    stream = streamer(_BYTES, config=_CLEAN, clean_up_bpe=True)
+    assert stream(list(b"a , b !")) == ["a", " ", ",", " ", "b", " ", "!"]
 
 def _constants(tmp_path, tokenizer, config, prefix="tok"):
     """The special token constants of the generated code (name: value), the

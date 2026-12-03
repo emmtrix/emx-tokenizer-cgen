@@ -93,7 +93,7 @@ _MERGES = ["a b", "ab c"]
 # Every golden is run on these texts; tools/update_golden.py records the ids
 # of tokenizers and their decoded texts in tests/golden/<name>.oracle.json.
 TEXTS = ["ab c abc", "123 4567, x.y", "e\u0301 \u00e9 \u00b2", "<s>ab  <m> xyz</s>", "",
-         " a  b", "q\u00e9\U0001f600"]
+         " a  b", "q\u00e9\U0001f600", "x , y ! I 'm a ' b ."]
 
 # name: (what it shows, the tokenizer.json)
 CASES: dict[str, tuple[str, dict]] = {
@@ -144,6 +144,11 @@ CASES: dict[str, tuple[str, dict]] = {
             "special_tokens": {"<s>": {"id": "<s>", "ids": [258], "tokens": ["<s>"]},
                                "</s>": {"id": "</s>", "ids": [259], "tokens": ["</s>"]}}}),
     ),
+    "cleanup": (
+        "decode with transformers' clean-up (clean_up_tokenization_spaces), forced for BPE"
+        " (CONFIGS)",
+        _byte_bpe(_MERGES),
+    ),
     "char_bpe": (
         "BPE over characters: a character without a token is dropped; no decoder: the"
         " tokens joined by ' '",
@@ -187,4 +192,6 @@ CONFIGS: dict[str, dict] = {
     "template_processing": {"bos_token": "<s>",
                             "eos_token": {"__type": "AddedToken", "content": "</s>"},
                             "pad_token": None},
+    "cleanup": {"clean_up_tokenization_spaces": True,
+                "clean_up_tokenization_spaces_for_bpe_even_though_it_will_corrupt_output": True},
 }
