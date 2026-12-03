@@ -1539,6 +1539,8 @@ def test_chat_for_reversed(chat):
         "[bFalseFalseFalseTrueFalseFalseFalse]cub|True"
     assert render([]) == "|False"
     assert render([("u", "x")]) == "[uFalseTrueTrueFalseFalseTrueTrue]|False"
+    assert chat("{% for m in messages[none:None:-1] %}{{ m.role }}{% endfor %}")(
+        [("a", ""), ("b", "")]) == "ba"
     # A growing string appended in it: its parts would be in message order.
     with pytest.raises(UnsupportedError, match="in a reversed for"):
         chat("{% set ns = namespace(s='') %}{% for m in messages[::-1] %}"

@@ -1487,7 +1487,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     }
     v2 = false;
     s0 = 0;
-    for (i0 = st->n; i0-- > s0;) {
+    for (i0 = st->n - 1; i0 + 1 > s0; i0--) {
         if ((st->n - 1 - i0 == 0)) {
             tok_put(&o, "(", 1);
             tok_put_v(&o, tok_field(st, &o, i0, 0));

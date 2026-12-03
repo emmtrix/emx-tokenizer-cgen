@@ -74,8 +74,11 @@ def _reversed(e: ir.Expr) -> bool:
     """*e* is ``x[::-1]``."""
     if not (isinstance(e, ir.Getitem) and isinstance(e.key, ir.Slice)):
         return False
+    def absent(x):  # no bound, or none
+        return x is None or isinstance(x, ir.Const) and x.value is None
+
     step = e.key.step
-    return (e.key.start is None and e.key.stop is None
+    return (absent(e.key.start) and absent(e.key.stop)
             and (isinstance(step, ir.Const) and type(step.value) is int and step.value == -1
                  or isinstance(step, ir.Neg) and isinstance(step.operand, ir.Const)
                  and type(step.operand.value) is int and step.operand.value == 1))
@@ -956,7 +959,8 @@ class _Compiler:
         self.loops = max(self.loops, self.depth)
         self.emit(f"{start} = {it.c};")
         if rev:  # from the last message down to start
-            self.emit(f"for ({i} = st->n; {i}-- > {start};) {{")
+            # (i + 1: past 0 i wraps to SIZE_MAX, i + 1 to 0)
+            self.emit(f"for ({i} = st->n - 1; {i} + 1 > {start}; {i}--) {{")
         else:
             self.emit(f"for ({i} = {start}; {i} < st->n; {i}++) {{")
         self.counters[s] = {"i": i, "start": start, "rev": rev}
