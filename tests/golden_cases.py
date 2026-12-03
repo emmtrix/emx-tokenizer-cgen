@@ -225,7 +225,8 @@ _CHAT_TEMPLATE = """\
 {%- for message in loop_messages %}
     {%- if loop.first and system is not defined %}{{ bos_token }}{% endif %}
     {%- set role = message['role'] %}
-    {%- if loop.first %}{{ role | tojson(indent=4) }}{{ (role == 'user') | string }}{% endif %}
+    {%- if loop.first %}{{ '[' + role | tojson(indent=4) + ']' }}{% endif %}
+    {%- if loop.first %}{{ (role == 'user') | string }}{% endif %}
     {%- set head = '<|im_start|>' + role + '\n' + ('(first) ' if loop.first else '') %}
     {%- set ns.roles = ns.roles + role + ' ' %}
     {%- if role == 'user' %}{% set ns.user = true %}{% endif %}

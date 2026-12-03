@@ -233,6 +233,8 @@ class _Gen:
             if self.r.random() < 0.2:  # transformers' tojson (of an output's value only)
                 x = self.pick(self.string(1), self.boolean(1, plain=True), "none")
                 opts = self.pick("", "", "(indent=4)", "(sort_keys=true)")
+                if self.r.random() < 0.4:  # an operand of its a + b
+                    return f"{{{{ {self.string(1)} + ({x}) | tojson{opts} + {self.string(1)} }}}}"
                 return f"{{{{ ({x}) | tojson{opts} }}}}"
             return f"{{{{ {self.string()} }}}}"
         if kind == "raise":
