@@ -1193,6 +1193,65 @@ static struct tok_v tok_trim(struct tok_v v)
     return v;
 }
 
+/* Python's str.strip (mode 3), lstrip (1), rstrip (2) of v: of the ASCII
+ * characters c[0, nc), of whitespace if c is NULL; of none, undefined
+ * Jinja's error (the error flag).  Serial (rule 9): scans from each end. */
+static struct tok_v tok_strip(struct tok_out *o, struct tok_v v, const char *c, size_t nc,
+                              int mode)
+{
+    size_t j, k;
+    if (v.k != 2) {
+        o->err = true;
+        return v;
+    }
+    while (mode & 1 && v.n != 0) {
+        if (c == 0)
+            k = tok_space(v.p, v.n);
+        else
+            for (j = 0, k = 0; j < nc && k == 0; j++)
+                k = v.p[0] == c[j];
+        if (k == 0)
+            break;
+        v.p += k;
+        v.n -= k;
+    }
+    while (mode & 2 && v.n != 0) {
+        k = 0;
+        if (c != 0)
+            for (j = 0; j < nc && k == 0; j++)
+                k = v.p[v.n - 1] == c[j];
+        else if (tok_space(v.p + v.n - 1, 1) == 1)
+            k = 1;
+        else if (v.n >= 2 && tok_space(v.p + v.n - 2, 2) == 2)
+            k = 2;
+        else if (v.n >= 3 && tok_space(v.p + v.n - 3, 3) == 3)
+            k = 3;
+        if (k == 0)
+            break;
+        v.n -= k;
+    }
+    return v;
+}
+
+/* Python's str.startswith (end false), endswith (end true) of v and the
+ * string s[0, n) (UTF-8: bytes compare as code points); of none,
+ * undefined Jinja's error (the error flag). */
+static bool tok_affix(struct tok_out *o, struct tok_v v, const char *s, size_t n, bool end)
+{
+    size_t i, at;
+    if (v.k != 2) {
+        o->err = true;
+        return false;
+    }
+    if (n > v.n)
+        return false;
+    at = end ? v.n - n : 0;
+    for (i = 0; i < n; i++)
+        if (v.p[at + i] != s[i])
+            return false;
+    return true;
+}
+
 /* Field f of message m; of a message out of range (undefined in Jinja,
  * whose fields raise an error) the error flag, the render fails. */
 static struct tok_v tok_field(const struct tok_chat *st, struct tok_out *o,
@@ -1531,6 +1590,11 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             tok_put(&o, "(no content)", 12);
         }
         tok_put(&o, "(dict)", 6);
+        if ((tok_affix(&o, v3, "u", 1, false) && tok_affix(&o, v3, "r", 1, true))) {
+            tok_put(&o, "(", 1);
+            tok_put_v(&o, tok_strip(&o, v3, "ru", 2, 3));
+            tok_put(&o, ")", 1);
+        }
         if ((!(tok_field(st, &o, i0, 1).k != 0) && (tok_cmp((long)(i0 - s0), 0L) > 0))) {
             return TOK_CHAT_ERROR;
         } else if ((tok_eq(v3, (struct tok_v){"user", 4, 2}) || tok_eq(v3, (struct tok_v){"system", 6, 2}))) {

@@ -231,6 +231,7 @@ _CHAT_TEMPLATE = """\
     {%- if 'tool_calls' in message %}(calls){% endif %}
     {%- if 'content' not in message %}(no content){% endif %}
     {%- if message is mapping and message['content'] is not mapping %}(dict){% endif %}
+    {%- if role.startswith('u') and role.endswith('r') %}({{ role.strip('ru') }}){% endif %}
     {%- if message['content'] is not defined and loop.index0 > 0 %}
         {{- raise_exception('no content') }}
     {%- elif role == 'user' or role == 'system' %}

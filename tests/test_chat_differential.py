@@ -86,13 +86,18 @@ class _Gen:
         if [a for a, k in self.ns.items() if k == "str"]:
             options.append("ns")
         if d < 2:
-            options += ["add", "cond", "trim", "char"]
+            options += ["add", "cond", "trim", "char", "strip"]
         kind = self.r.choice(options)
         if kind == "char":  # of a string its code point, an attribute (undefined)
             base = self.pick(*(["m.content", "m.role"] if self.loop else []),
                              "messages[0].content", "'aé🙂'", "''", "u", "none")
             key = self.pick(0, 1, -1, -4, self.integer(d + 1), "'text'")
             return self.pick(f"{base}[{key}]", f"{base}.text")
+        if kind == "strip":  # str.strip / lstrip / rstrip (of whitespace, of characters)
+            base = self.pick(*(["m.content", "m.role"] if self.loop else []),
+                             "messages[0].content", "' a\\n'", "u", "none")
+            arg = self.pick("", "'\\n'", "' a'", "none")
+            return f"{base}.{self.pick('strip', 'lstrip', 'rstrip')}({arg})"
         if kind == "trim":
             return f"({self.string(d + 1)} | trim)"
         if kind == "lit":
@@ -142,7 +147,7 @@ class _Gen:
     def boolean(self, d: int = 0, plain: bool = False) -> str:
         """A condition (*plain*: a bool, not and / or / a string's truth,
         whose value is an operand)."""
-        options = ["streq", "streq", "intcmp", "test", "agp", "in"]
+        options = ["streq", "streq", "intcmp", "test", "agp", "in", "affix"]
         if self.loop:
             options += ["first"]
         if [a for a, k in self.ns.items() if k == "bool"]:
@@ -171,6 +176,11 @@ class _Gen:
             obj = self.pick("m" if self.loop else "messages[0]", "messages[0]",
                             "messages[-1]", f"messages[{self.integer(d + 1)}]")
             return f"{key} {op} {obj}"
+        if kind == "affix":  # str.startswith / endswith
+            base = self.pick(*(["m.content", "m.role"] if self.loop else []),
+                             "messages[-1].content", "'ab'", "u")
+            arg = self.pick("''", "'a'", "'b'", "'<s>'")
+            return f"{base}.{self.pick('startswith', 'endswith')}({arg})"
         if kind == "agp":
             return "add_generation_prompt"
         if kind == "first":

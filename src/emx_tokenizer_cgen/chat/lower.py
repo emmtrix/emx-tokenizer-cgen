@@ -268,4 +268,8 @@ class Lowering:
         if isinstance(node.node, nodes.Name) and node.node.name == "namespace":
             bad = bool(node.args) or node.dyn_args is not None or node.dyn_kwargs is not None
             return ir.Namespace([(k.key, self.expr(k.value)) for k in node.kwargs], bad)
+        if isinstance(node.node, nodes.Getattr):  # a method
+            args = self._call_args(node)
+            if args is not None:
+                return ir.Method(node.node.attr, self.expr(node.node.node), *args)
         return ir.Unsupported("expression Call")
