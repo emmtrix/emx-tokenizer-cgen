@@ -24,7 +24,9 @@ tokens as named constants (the roles BOS, EOS, ... of the model's
 tracks, per model of a pinned set of popular Hugging Face models, whether
 the generated tokenizer encodes a text corpus to the same token ids as
 `tokenizers` and decodes them to the same texts (also streaming), whether
-its special token constants are those ids, and which pipeline components each model needs.
+its special token constants are those ids, and which pipeline components each model needs;
+for the chat template (not translated to C yet), the prompts transformers'
+`apply_chat_template` renders of a few conversations.
 
 ```python
 import json
@@ -80,7 +82,7 @@ python -m venv .venv
 .venv/bin/pip install -e ".[dev]"
 .venv/bin/ruff check src/ tests/
 .venv/bin/python -m pytest
-.venv/bin/python tools/fetch_tokenizers.py    # ~300 MB, pinned revisions (+ configs)
+.venv/bin/python tools/fetch_tokenizers.py    # ~300 MB, pinned revisions (+ configs, chat templates)
 .venv/bin/python tools/support_status.py      # tests/data/support_status.md
 .venv/bin/python tools/update_golden.py       # tests/golden/, needs `tokenizers`; review the diff
 ```

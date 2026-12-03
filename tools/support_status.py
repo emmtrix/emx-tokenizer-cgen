@@ -203,8 +203,12 @@ def main() -> None:
         if entry["special"]:
             special += f"; {len(entry['special'])}"
         clean = "forced" if "decoded_cleanup" in entry else "–"
+        chat = "–"
+        if "chat" in entry:  # not translated to C yet
+            n = sum(isinstance(c, str) for c in entry["chat"])
+            chat = f"{n} of {len(entry['chat'])} rendered; ❌"
         rows.append((model, kind, sections, ok_pats, len(pats), round_trip, special, clean,
-                     status))
+                     chat, status))
 
     supported = sum(r[-1] == "✅" for r in rows)
     md = [
@@ -228,26 +232,33 @@ def main() -> None:
         "normalizer and the pre-tokenizer that emx-regex-cgen compiles (scan",
         "mode, syntax `oniguruma`).  *Round trip*: the texts the oracle's",
         "`decode` of the ids (without special tokens) gives back unchanged.",
+        "*Chat template*: the model has one (`tokenizer_config.json` or",
+        "`chat_template.jinja`); *rendered*: the conversations of",
+        "[`chat_corpus.py`](chat_corpus.py) the oracle renders with it",
+        "(transformers' `apply_chat_template`; the template rejects the others",
+        "or cannot render them); ❌: not translated to C yet.  It does not count",
+        "for *Supported*.",
         "",
-        "| Oracle | emx-regex-cgen | Texts | Supported | Models |",
-        "|---|---|---:|---:|---:|",
+        "| Oracle | emx-regex-cgen | Texts | Chats | Supported | Models |",
+        "|---|---|---:|---:|---:|---:|",
         f"| `tokenizers {oracle['tokenizers']}`, `transformers {oracle['transformers']}` "
         f"| {version('emx-regex-cgen')} "
-        f"| {len(texts)} | {supported} | {len(rows)} |",
+        f"| {len(texts)} | {len(oracle['chats'])} | {supported} | {len(rows)} |",
         "",
         "## Models",
         "",
         "| Model | Type | Normalizer | Pre-tokenizer | Post-processor | Decoder | Regexes "
-        "| Round trip | Special tokens | Clean-up | |",
-        "|---|---|---|---|---|---|---:|---:|---|---|---|",
+        "| Round trip | Special tokens | Clean-up | Chat template | |",
+        "|---|---|---|---|---|---|---:|---:|---|---|---|---|",
     ]
-    for model, kind, sections, ok_pats, n_pats, round_trip, special, clean, status in rows:
+    for (model, kind, sections, ok_pats, n_pats, round_trip, special, clean, chat,
+         status) in rows:
         regex_cell = f"{ok_pats} of {n_pats}" if n_pats else "–"
         md.append(
             f"| {model} | {kind} | {_cell(sections['normalizer'])} "
             f"| {_cell(sections['pre_tokenizer'])} | {_cell(sections['post_processor'])} "
             f"| {_cell(sections['decoder'])} | {regex_cell} | {round_trip} of {len(texts)} "
-            f"| {special} | {clean} | {status} |"
+            f"| {special} | {clean} | {chat} | {status} |"
         )
     md += ["", f"## Not supported ({len(rows) - supported})", ""]
     if reasons:
