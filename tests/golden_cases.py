@@ -207,10 +207,11 @@ _CHAT_TEMPLATE = """\
 {%- for message in loop_messages %}
     {%- if loop.first and system is not defined %}{{ bos_token }}{% endif %}
     {%- set role = message['role'] %}
+    {%- set head = '<|im_start|>' + role + '\n' %}
     {%- if message['content'] is not defined and loop.index0 > 0 %}
         {{- raise_exception('no content') }}
     {%- elif role == 'user' or role == 'system' %}
-<|im_start|>{{ role + '\n' + message['content'] }}<|im_end|>
+{{ head + message['content'] }}<|im_end|>
     {% elif not (role == 'assistant') %}
         {{- raise_exception('unknown role') }}
     {%- else %}
