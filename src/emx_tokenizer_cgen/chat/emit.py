@@ -750,6 +750,10 @@ class _Compiler:
             self.helpers.add("eq_acc")
             c = f"{self.p}_eq_acc(st, {self._segments(acc)}, {self._array(other)})"
             return _T("bool", c if op == "eq" else f"!{c}")
+        if op in ("eq", "ne") and {a.kind, b.kind} <= {"acc", "segs"}:
+            self.helpers.add("eq_segs")
+            c = f"{self.p}_eq_segs(st, {self._segments(a)}, {self._segments(b)})"
+            return _T("bool", c if op == "eq" else f"!{c}")
         ops = {"eq": "==", "ne": "!=", "lt": "<", "lteq": "<=", "gt": ">", "gteq": ">="}
         if op in ops and a.kind == b.kind == "int":
             # Through a function: a comparison the C compiler sees to be

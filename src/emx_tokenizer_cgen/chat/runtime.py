@@ -618,7 +618,7 @@ static bool {p}_eq_cat(const struct {p}_v *a, size_t na, const struct {p}_v *b, 
     }}
 }}
 """)
-    if used & {"eq_acc", "true_acc", "seg", "put_segs", "in_acc"}:
+    if used & {"eq_acc", "true_acc", "seg", "put_segs", "in_acc", "eq_segs"}:
         helpers.append(f"""
 /* A segment of a growing string: parts a[0, n); or (a NULL) the columns
  * c[0, n) of every message (r: from the last one down, of a reversed for). */
@@ -653,7 +653,7 @@ static bool {p}_true_acc(const struct {p}_chat *st, const struct {p}_seg *s, siz
     return false;
 }}
 """)
-    if "in_acc" in used:
+    if used & {"in_acc", "eq_segs"}:
         cols = """
         m = t / s[i].n;
         return st->msgs[s[i].r ? st->n - 1 - m : m].r[s[i].c[t % s[i].n]];""" if slots else """
@@ -689,7 +689,44 @@ static struct {p}_v {p}_seg_v(const struct {p}_chat *st, const struct {p}_seg *s
     }}
     return none;  /* (not reached: t < {p}_seg_n) */
 }}
-
+""")
+    if "eq_segs" in used:
+        helpers.append(f"""
+/* Python's == of the strings of segments a[0, na), b[0, nb) (their parts
+ * through {p}_seg_v).  Serial (rule 9): a cursor through each (part,
+ * byte), compared byte by byte. */
+static bool {p}_eq_segs(const struct {p}_chat *st, const struct {p}_seg *a, size_t na,
+                        const struct {p}_seg *b, size_t nb)
+{{
+    size_t pa = {p}_seg_n(st, a, na), pb = {p}_seg_n(st, b, nb);
+    size_t i = 0, x = 0, j = 0, y = 0;
+    struct {p}_v u = {{0, 0, 0}}, v = {{0, 0, 0}};
+    if (pa != 0)
+        u = {p}_seg_v(st, a, na, 0);
+    if (pb != 0)
+        v = {p}_seg_v(st, b, nb, 0);
+    for (;;) {{
+        while (i < pa && x == u.n) {{
+            x = 0;
+            if (++i < pa)
+                u = {p}_seg_v(st, a, na, i);
+        }}
+        while (j < pb && y == v.n) {{
+            y = 0;
+            if (++j < pb)
+                v = {p}_seg_v(st, b, nb, j);
+        }}
+        if (i == pa || j == pb)
+            return i == pa && j == pb;
+        if (u.p[x] != v.p[y])
+            return false;
+        x++;
+        y++;
+    }}
+}}
+""")
+    if "in_acc" in used:
+        helpers.append(f"""
 /* Python's a in b of the strings of segments a[0, na), b[0, nb) (see
  * {p}_in; their parts through {p}_seg_v).  Serial (rule 9): as {p}_in. */
 static bool {p}_in_acc(struct {p}_out *o, const struct {p}_chat *st,

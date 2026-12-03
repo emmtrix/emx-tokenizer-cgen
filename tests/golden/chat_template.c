@@ -1572,6 +1572,39 @@ static struct tok_v tok_seg_v(const struct tok_chat *st, const struct tok_seg *s
     return none;  /* (not reached: t < tok_seg_n) */
 }
 
+/* Python's == of the strings of segments a[0, na), b[0, nb) (their parts
+ * through tok_seg_v).  Serial (rule 9): a cursor through each (part,
+ * byte), compared byte by byte. */
+static bool tok_eq_segs(const struct tok_chat *st, const struct tok_seg *a, size_t na,
+                        const struct tok_seg *b, size_t nb)
+{
+    size_t pa = tok_seg_n(st, a, na), pb = tok_seg_n(st, b, nb);
+    size_t i = 0, x = 0, j = 0, y = 0;
+    struct tok_v u = {0, 0, 0}, v = {0, 0, 0};
+    if (pa != 0)
+        u = tok_seg_v(st, a, na, 0);
+    if (pb != 0)
+        v = tok_seg_v(st, b, nb, 0);
+    for (;;) {
+        while (i < pa && x == u.n) {
+            x = 0;
+            if (++i < pa)
+                u = tok_seg_v(st, a, na, i);
+        }
+        while (j < pb && y == v.n) {
+            y = 0;
+            if (++j < pb)
+                v = tok_seg_v(st, b, nb, j);
+        }
+        if (i == pa || j == pb)
+            return i == pa && j == pb;
+        if (u.p[x] != v.p[y])
+            return false;
+        x++;
+        y++;
+    }
+}
+
 /* Python's a in b of the strings of segments a[0, na), b[0, nb) (see
  * tok_in; their parts through tok_seg_v).  Serial (rule 9): as tok_in. */
 static bool tok_in_acc(struct tok_out *o, const struct tok_chat *st,
@@ -1964,6 +1997,9 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     }
     if (tok_in_acc(&o, st, (const struct tok_seg[]){{(const struct tok_v[]){(struct tok_v){"assistant user", 14, 2}}, 1, 0, 0}}, 1, (const struct tok_seg[]){{(const struct tok_v[]){(struct tok_v){"", 0, 2}}, 1, 0, 0}, {0, 2, (const int[]){1, 2}, 0}, {(const struct tok_v[]){(struct tok_v){"x", 1, 2}}, 1, 0, 0}}, 3)) {
         tok_put(&o, "(asst)", 6);
+    }
+    if (tok_eq_segs(st, (const struct tok_seg[]){{(const struct tok_v[]){(struct tok_v){"", 0, 2}}, 1, 0, 0}, {0, 1, (const int[]){0}, 1}, {(const struct tok_v[]){(struct tok_v){"ser ", 4, 2}}, 1, 0, 0}}, 3, (const struct tok_seg[]){{(const struct tok_v[]){(struct tok_v){"", 0, 2}}, 1, 0, 0}, {0, 2, (const int[]){1, 2}, 0}}, 2)) {
+        tok_put(&o, "(same)", 6);
     }
     if (((tok_cmp((long)(st->n - 0), 1L) > 0) && (tok_field(st, &o, tok_at(st, 0, 1L), 2).k != 0))) {
         if (tok_field(st, &o, tok_at(st, 0, 1L), 2).k != 2)
