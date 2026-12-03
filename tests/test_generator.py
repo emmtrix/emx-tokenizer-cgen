@@ -1370,6 +1370,19 @@ def test_chat_iterable(chat):
     assert render([("u", "a")], agp=True) == "FalseFalseTrue"
 
 
+def test_chat_unset_names(chat):
+    # A name the template does not set (nor transformers passes) is
+    # undefined, as in transformers' render (Llama 3's custom_tools,
+    # date_string): defined in a branch, undefined in the other.
+    render = chat("{% if custom_tools is defined %}{% set tools = custom_tools %}{% endif %}"
+                  "{{ tools is none }}{{ custom_tools }}{{ custom_tools is defined }}"
+                  "{% if messages | length > 1 %}{% set d = 'x' %}{% endif %}"
+                  "{% if d is not defined %}{% set d = 'y' %}{% endif %}{{ d }}")
+    assert render([("u", "a")]) == "TrueFalsey"
+    assert render([("u", "a"), ("v", "b")]) == "TrueFalsex"
+    assert chat("{{ custom_tools + 'a' }}")([]) == -2  # Jinja's error
+
+
 def test_chat_int_intervals(chat):
     # Int arithmetic is translated where the bounds of its values fit 32
     # bits: of the loop attributes, the message count, int attributes.
@@ -1434,7 +1447,8 @@ def test_chat_namespace_append(chat):
 
 
 @pytest.mark.parametrize("template, reason", [
-    ("{{ custom_tools }}", "variable custom_tools"),
+    ("{{ strftime_now }}", "variable strftime_now"),
+    ("{% if range is defined %}{{ range }}{% endif %}", "variable range"),
     ("{% set x, y = 1, 2 %}", "set of Tuple"),
     ("{% for m in messages %}{% set ns = namespace(a=1) %}{% set ns.a = loop.index %}"
      "{{ ns.a == 1 }}{% endfor %}",

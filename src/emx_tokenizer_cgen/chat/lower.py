@@ -30,6 +30,10 @@ SPECIAL_VARS = ("bos_token", "eos_token", "unk_token", "sep_token", "pad_token",
 # The variables transformers always passes, none without tools (the C API
 # has none) or documents.
 PASSED_VARS = ("tools", "documents")
+# The globals of transformers' Jinja environment (functions and Jinja's own):
+# defined, not translated.  Every other name not set in the template is
+# undefined (transformers passes no more variables).
+ENV_GLOBALS = ("cycler", "dict", "joiner", "lipsum", "namespace", "range", "strftime_now")
 
 _BINOPS = {nodes.Add: "add", nodes.Sub: "sub", nodes.Mul: "mul", nodes.Div: "div",
            nodes.FloorDiv: "floordiv", nodes.Mod: "mod", nodes.Pow: "pow"}
@@ -111,9 +115,9 @@ class Lowering:
                 return e
         if name in self.globals:  # a node per use
             return copy.copy(self.globals[name])
-        if name in SPECIAL_VARS or name in self.assigned:
-            return ir.Undefined()
-        return ir.Unsupported(f"variable {name}")
+        if name in ENV_GLOBALS:
+            return ir.Unsupported(f"variable {name}")
+        return ir.Undefined()
 
     def _local(self, name: str, scope: _Scope) -> ir.Sym:
         """A symbol of *scope* (being entered): starting with what *name*

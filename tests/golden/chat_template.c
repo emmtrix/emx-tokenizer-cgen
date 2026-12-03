@@ -1328,6 +1328,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     (void)v2;
     (void)v3;
     (void)v4;
+    tok_put(&o, "26 Jul", 6);
     if (tok_eq(tok_field(st, &o, tok_at(st, 0, 0L), 0), (struct tok_v){"system", 6, 2})) {
         if ((tok_field(st, &o, tok_at(st, 0, 0L), 1).k == 2)) {
             v0 = tok_field(st, &o, tok_at(st, 0, 0L), 1);
