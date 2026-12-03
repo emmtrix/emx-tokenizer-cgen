@@ -1519,6 +1519,26 @@ struct tok_seg {
     int r;
 };
 
+/* The truth value of a growing string (its segments s[0, ns)): one part
+ * not empty.  Serial (rule 9): a scan for the first part not empty. */
+static bool tok_true_acc(const struct tok_chat *st, const struct tok_seg *s, size_t ns)
+{
+    size_t i, k, m;
+    for (i = 0; i < ns; i++) {
+        if (s[i].a != 0) {
+            for (k = 0; k < s[i].n; k++)
+                if (s[i].a[k].n != 0)
+                    return true;
+            continue;
+        }
+        for (m = 0; m < st->n; m++)
+            for (k = 0; k < s[i].n; k++)
+                if (st->msgs[m].r[s[i].c[k]].n != 0)
+                    return true;
+    }
+    return false;
+}
+
 /* Compare part v to the string of parts b[0, nb) at the cursor (part j,
  * byte y), the cursor moved past it: false at a difference.  Serial
  * (rule 9): a cursor through both. */
@@ -1825,6 +1845,9 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             tok_put_v(&o, st->msgs[j].r[2]);
         }
         tok_put(&o, "]", 1);
+    }
+    if ((tok_true_acc(st, (const struct tok_seg[]){{(const struct tok_v[]){(struct tok_v){"", 0, 2}}, 1, 0, 0}, {0, 2, (const int[]){1, 2}, 0}}, 2) && !tok_eq_acc(st, (const struct tok_seg[]){{(const struct tok_v[]){(struct tok_v){"", 0, 2}}, 1, 0, 0}, {0, 2, (const int[]){1, 2}, 0}, {(const struct tok_v[]){(struct tok_v){"x", 1, 2}}, 1, 0, 0}}, 3, (const struct tok_v[]){(struct tok_v){"user x", 6, 2}}, 1))) {
+        tok_put(&o, "(more)", 6);
     }
     if ((add_generation_prompt && !tok_eq(tok_field(st, &o, tok_at(st, 0, -1L), 0), (struct tok_v){"assistant", 9, 2}))) {
         if ((tok_cmp((long)(st->n - 0), 2L) > 0)) {

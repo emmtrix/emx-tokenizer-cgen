@@ -11,7 +11,11 @@ Every expression gets a type at translation time:
   part's, the other parts are strings;
 * ``bool``, ``int``: C ``bool`` / ``long`` expressions;
 * ``msgs``: the messages from an index on; ``msg``: one message (its index);
-* ``loop``: the ``loop`` of a ``for`` over the messages.
+* ``loop``: the ``loop`` of a ``for`` over the messages;
+* ``acc``: a string growing in a namespace (its segments: see _segments);
+  ``segs``: a value of ``a + b`` with such a string, its segments (C
+  initializers of ``struct <p>_seg``) as of that point: compared, a truth
+  value, tested.
 
 What the translation does not know yet raises :class:`TemplateUnsupported`
 naming it.
@@ -71,6 +75,7 @@ class _T:
     parts: list[_T] | None = None  # kind "cat": its parts (kind str)
     known: int | None = None  # kind "str": its kind when known (0 undefined, 1 none)
     sep: bytes | None = None  # kind "strs" (a split's pieces of string c): the separator
+    segs: list[str] | None = None  # kind "segs": its segments (see _seg_list)
 
     def pieces(self) -> list[_T]:
         """The parts of a "cat" (its parts known), else [self]."""
@@ -327,6 +332,14 @@ class _Compiler:
             for t, s in zip(typed[1:], sums[1:]):
                 c = f"({c} + {t.c})" if self._fits(s) else self._checked("add", c, t.c)
             return _T("int", c)
+        if any(t.kind in ("acc", "segs") for t in typed):
+            # With a growing string: its segments as of here (a snapshot:
+            # the string may grow later), the other operands' parts.
+            segs: list[str] = []
+            for t in typed:
+                segs += self._seg_list(t) if t.kind in ("acc", "segs") \
+                    else self._seg_list(_T("cat", "", parts=self._string_parts([t])))
+            return _T("segs", "", segs=segs)
         return _T("cat", "", parts=self._string_parts(typed))
 
     def _string_parts(self, typed: list[_T]) -> list[_T]:
@@ -617,6 +630,9 @@ class _Compiler:
         if t.kind == "cat":  # a string: one part not empty (each part evaluated)
             self.helpers.add("true_cat")
             return f"{self.p}_true_cat({self._array(t)})"
+        if t.kind in ("acc", "segs"):  # a string: one part not empty
+            self.helpers.add("true_acc")
+            return f"{self.p}_true_acc(st, {self._segments(t)})"
         if t.kind == "msgs":
             return f"(st->n > {t.c})"
         if t.kind == "msg":  # a dict, not empty; undefined out of range
@@ -666,8 +682,9 @@ class _Compiler:
             self.helpers.add("eq_cat")
             c = f"{self.p}_eq_cat({self._array(a)}, {self._array(b)})"
             return _T("bool", c if op == "eq" else f"!{c}")
-        if op in ("eq", "ne") and {a.kind, b.kind} in ({"acc", "str"}, {"acc", "cat"}):
-            acc, other = (a, b) if a.kind == "acc" else (b, a)
+        if op in ("eq", "ne") and {a.kind, b.kind} in ({"acc", "str"}, {"acc", "cat"},
+                                                        {"segs", "str"}, {"segs", "cat"}):
+            acc, other = (a, b) if a.kind in ("acc", "segs") else (b, a)
             self.helpers.add("eq_acc")
             c = f"{self.p}_eq_acc(st, {self._segments(acc)}, {self._array(other)})"
             return _T("bool", c if op == "eq" else f"!{c}")
@@ -735,8 +752,8 @@ class _Compiler:
         if t.kind in ("str", "cat"):
             c = f"(({self._literal_array(t)})[0])" if t.kind == "cat" else t.c
             return _T("bool", f"({c}.k != 1)")
-        if t.kind in ("acc", "msgs", "msg", "loop", "bool", "int", "ns", "strs"):
-            return self._known(t, t.kind in ("acc", "msgs", "msg", "loop", "strs"))
+        if t.kind in ("acc", "segs", "msgs", "msg", "loop", "bool", "int", "ns", "strs"):
+            return self._known(t, t.kind in ("acc", "segs", "msgs", "msg", "loop", "strs"))
         raise TemplateUnsupported(f"test iterable of {t.kind}")
 
     def _known(self, t: _T, value: bool) -> _T:
@@ -747,6 +764,10 @@ class _Compiler:
             return _T("bool", f"({self.p}_cmp((long)({t.c}), 0L) {'!=' if value else '=='} 2)")
         if t.kind == "strs":  # its string evaluated: a list (of none, undefined: fails)
             return _T("bool", f"({self._piece(t).c}.k {'==' if value else '!='} 2)")
+        if t.kind == "segs":  # its parts evaluated (one not a string: the error flag)
+            self.helpers.add("seg")
+            return _T("bool", f"((void)(const struct {self.p}_seg[]){{{', '.join(t.segs or [])}}}, "
+                              f"{'true' if value else 'false'})")
         return _T("bool", "true" if value else "false")
 
     def _expr_Test(self, e: ir.Test) -> _T:
@@ -760,6 +781,8 @@ class _Compiler:
                 return _T("bool", f"({t.c} < st->n)")
             if t.kind in ("acc", "loop", "ns"):
                 return _T("bool", "false")
+            if t.kind == "segs":
+                return self._known(t, False)
             return _T("bool", self._never(t, "test mapping"))
         if t.kind in ("str", "cat"):
             kinds = {"defined": "!= 0", "undefined": "== 0", "none": "== 1", "string": "== 2"}
@@ -772,9 +795,9 @@ class _Compiler:
                 # error flag), its first part's kind the result.
                 c = f"(({self._literal_array(t)})[0])" if t.kind == "cat" else t.c
                 return _T("bool", f"({c}.k {kinds[e.name]})")
-        elif t.kind == "acc" and e.name in ("defined", "undefined", "none", "string"):
-            # A growing string: always a string.
-            return _T("bool", "true" if e.name in ("defined", "string") else "false")
+        elif t.kind in ("acc", "segs") and e.name in ("defined", "undefined", "none", "string"):
+            # A growing string (+ strings): always a string.
+            return self._known(t, e.name in ("defined", "string"))
         elif t.kind == "msg" and e.name in ("defined", "undefined"):
             return _T("bool", f"({t.c} {'<' if e.name == 'defined' else '>='} st->n)")
         elif t.kind != "cond" and e.name in ("defined", "undefined", "none", "string"):
@@ -931,7 +954,18 @@ class _Compiler:
         count: its initial parts, the parts of each append at the top level,
         the columns of each loop (known once the loop is translated: a
         marker, expanded by _source)."""
-        p = self.p
+        segs = self._seg_list(t)
+        return f"(const struct {self.p}_seg[]){{{', '.join(segs)}}}, {len(segs)}"
+
+    def _seg_list(self, t: _T) -> list[str]:
+        """The segments (C initializers) of *t*: of a "segs" its own; of a
+        growing string so far its initial parts, then its appends; of a
+        string or "cat" its parts."""
+        if t.kind == "segs":
+            assert t.segs is not None
+            return t.segs
+        if t.kind != "acc":
+            return [f"{{{self._literal_array(t)}, {len(t.pieces())}, 0, 0}}"]
         assert t.parts is not None
         segs = [f"{{{self._literal_array(_T('cat', '', parts=t.parts))}, {len(t.parts)}, 0, 0}}"]
         for seg in self.segments.get(tuple(t.c.split(".")), []):
@@ -940,7 +974,7 @@ class _Compiler:
             else:
                 self.markers[id(seg)] = seg
                 segs.append(f"{{0, {_COLS}{id(seg)}\0, {int(seg[3])}}}")
-        return f"(const struct {p}_seg[]){{{', '.join(segs)}}}, {len(segs)}"
+        return segs
 
     def _literal_array(self, t: _T) -> str:
         """A C array (compound literal) of *t*'s parts (str: one)."""
