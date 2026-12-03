@@ -66,7 +66,7 @@ class Analysis:
         if any(self.last.get(x, TOP).fails() for x in _operands(e)):  # an operand fails
             v = FAILS
         path = _path(e)
-        if path in env:  # a test's outcome known here (evaluated: it did not fail)
+        if path in env and not v.fails():  # a test's outcome known here (evaluated: no fail)
             v = replace(v.restrict(env[path]), err=False)
         self.last[e] = v
         old = self.values.get(e)
@@ -360,6 +360,8 @@ class Analysis:
 
     def _stmt_For(self, s: ir.For, env: Env) -> Env | None:
         it = self.expr(s.iter, env)
+        if it.fails():
+            return None
         if it.kinds == {"undefined"}:  # no items
             return env
         if it.kinds == {"none"}:  # not iterable: fails

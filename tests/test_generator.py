@@ -1307,7 +1307,16 @@ def test_chat_narrowing(chat):
     assert render([("u", None)]) == -2
     assert render([("u", "a"), ("v", None)]) == -2
     assert render([]) == -2  # messages[0]: undefined, its content fails
-    # Narrowed by not, and, or; a variable too.
+    # Narrowed by not, and (true), or (false); a variable too: its
+    # attribute where undefined fails.
+    render = chat("{% set c = messages[0].content %}"
+                  "{% if not (c is defined or add_generation_prompt) %}{{ c.text }}{% endif %}"
+                  "{% if c is not defined and add_generation_prompt %}{{ c[0] }}{% endif %}"
+                  "{% if messages[0].role is defined %}{{ messages[0].role }}{% endif %}")
+    assert render([("u", "a")], agp=False) == "u"
+    assert render([("u", None)], agp=False) == -2
+    assert render([("u", None)], agp=True) == -2
+    assert render([("u", "a")], agp=True) == "u"
     assert chat("{% set c = messages[0].content %}"
                 "{% if not (c is defined and add_generation_prompt) %}x"
                 "{% elif c is string or c.text %}{{ c }}{% endif %}")(

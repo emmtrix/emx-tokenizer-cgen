@@ -16,7 +16,9 @@ of :mod:`.analyze`.
 * A ``for`` over undefined is removed (no items), over none it becomes a
   raise (not iterable).
 * A statement whose expression always fails (``undefined[0]``, an
-  operand of it) becomes a raise; an ``if`` branch whose test always fails
+  operand of it) becomes a raise (one in a part of it, a conditional's
+  branch, the right operand of and / or, is left: the C translation
+  refuses it); an ``if`` branch whose test always fails
   becomes a raise in place of it and the branches after it.
 * A dead store is removed: a ``set`` of a variable never read (or of an
   attribute of such a namespace) whose value cannot fail.
