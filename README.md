@@ -25,7 +25,7 @@ tokens as named constants (the roles BOS, EOS, ... of the model's
 strings (also into a variable, as its parts: no memory of its own) and
 ints, `loop`, the special tokens, `raise_exception`, `set` with Jinja's
 scoping, `messages[k]`, `messages[k:]`, `messages | length`; no tools:
-`tools` is none, the other message fields undefined, the branches that
+`tools` is none, the other message fields undefined, the branches this
 rules out are left out).  [`tests/data/support_status.md`](tests/data/support_status.md)
 tracks, per model of a pinned set of popular Hugging Face models, whether
 the generated tokenizer encodes a text corpus to the same token ids as

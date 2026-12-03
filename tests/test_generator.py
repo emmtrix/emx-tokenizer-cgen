@@ -1265,6 +1265,14 @@ def test_chat_no_tools(chat):
     # Iterating none: Jinja's error; a field of a message out of range too.
     assert chat("{% for t in tools %}x{% endfor %}")([]) == -2
     assert chat("{{ messages[5].tool_calls is defined }}")([("u", "")]) == -2
+    assert chat("{% for m in messages %}{{ m.x | tojson }}{% endfor %}")([("u", "")]) == -2
+
+
+def test_chat_message_field_out_of_range_prefix_i():
+    # A prefix starting with "i" is not a for's message index.
+    src = generate(_tokenizer(["a b"]), prefix="id",
+                   chat_template="{{ messages[5].tool_calls is defined }}")
+    assert "id_nofield(st, &o, id_at(" in src
 
 
 def test_chat_messages_index_runtime(chat):
@@ -1279,6 +1287,8 @@ def test_chat_messages_index_runtime(chat):
 @pytest.mark.parametrize("template, reason", [
     ("{{ custom_tools }}", "variable custom_tools"),
     ("{% set x, y = 1, 2 %}", "set of Tuple"),
+    ("{% for m in messages %}{% for t in m.tool_calls %}{% else %}E{% endfor %}{% endfor %}",
+     "for with else"),
     ("{% for m in messages %}{{ messages[m.role].role }}{% endfor %}",
      "index of the messages of str"),
     ("{% for m in messages %}{{ m.role | tojson }}{% endfor %}", "filter tojson of str"),

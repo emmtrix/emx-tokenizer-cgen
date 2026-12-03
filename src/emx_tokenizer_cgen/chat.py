@@ -23,6 +23,7 @@ dynamic memory) and renders them on request.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 import jinja2
@@ -281,7 +282,7 @@ class _Compiler:
         key = self._key(node)
         if obj.kind == "msg" and key is not None:
             if key not in FIELDS:  # the C API sets none of the others: undefined
-                if obj.c.startswith("i"):  # a for's message: in range
+                if re.fullmatch(r"i\d+", obj.c):  # a for's message: in range
                     return self._undefined()
                 self.helpers.add("nofield")
                 return _T("str", f"{self.p}_nofield(st, &o, {obj.c})")
@@ -347,6 +348,9 @@ class _Compiler:
             t = self.expr(node.node)
             if t.kind == "str" and t.known == 1:
                 return self._literal("null")
+            if t.kind == "str" and t.known == 0:  # not serializable: Jinja's error
+                self.helpers.add("s")
+                return _T("str", f"{self.p}_s(&o, {t.c})")
             raise TemplateUnsupported(f"filter tojson of {t.kind}")
         raise TemplateUnsupported(f"filter {node.name}")
 
@@ -660,13 +664,15 @@ class _Compiler:
         # flow depends on each message and appends to one output in order,
         # so there is no data-parallel form; its copies are countable loops.
         it = self.expr(node.iter)
+        if node.else_:  # also over undefined: its else would render
+            raise TemplateUnsupported("for with else")
         if it.kind == "str" and it.known == 0:  # undefined: no items, not translated
             return
         if it.kind == "str" and it.known == 1:  # none: not iterable, Jinja's error
             self.emit(f"return {self.p.upper()}_CHAT_ERROR;")
             return
-        if node.recursive or node.test is not None or node.else_:
-            raise TemplateUnsupported("for with recursive, if or else")
+        if node.recursive or node.test is not None:
+            raise TemplateUnsupported("for with recursive or if")
         if not isinstance(node.target, nodes.Name):
             raise TemplateUnsupported("for over a tuple")
         if it.kind != "msgs":
