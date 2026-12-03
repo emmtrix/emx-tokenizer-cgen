@@ -1075,7 +1075,7 @@ struct tok_v {
 struct tok_chat_msg {
     size_t off[2], len[2];
     unsigned char kind[2];
-    struct tok_v r[2]; /* tok_chat_render's: the strings a loop appends */
+    struct tok_v r[3]; /* tok_chat_render's: the strings a loop appends */
 };
 
 struct tok_chat {
@@ -1475,11 +1475,12 @@ static void tok_cat(struct tok_v *dst, size_t n, const struct tok_v *src, size_t
 }
 
 /* A segment of a growing string: parts a[0, n); or (a NULL) the columns
- * c[0, n) of every message. */
+ * c[0, n) of every message (r: from the last one down, of a reversed for). */
 struct tok_seg {
     const struct tok_v *a;
     size_t n;
     const int *c;
+    int r;
 };
 
 /* Compare part v to the string of parts b[0, nb) at the cursor (part j,
@@ -1519,7 +1520,7 @@ static bool tok_eq_acc(const struct tok_chat *st, const struct tok_seg *s, size_
         }
         for (m = 0; m < st->n; m++)
             for (k = 0; k < s[i].n; k++)
-                if (!tok_feed(b, nb, &j, &y, st->msgs[m].r[s[i].c[k]]))
+                if (!tok_feed(b, nb, &j, &y, st->msgs[s[i].r ? st->n - 1 - m : m].r[s[i].c[k]]))
                     return false;
     }
     while (j < nb && y == b[j].n) {
@@ -1616,6 +1617,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     for (j = 0; j < st->n; j++) {
         st->msgs[j].r[0] = (struct tok_v){0, 0, 0};
         st->msgs[j].r[1] = (struct tok_v){0, 0, 0};
+        st->msgs[j].r[2] = (struct tok_v){0, 0, 0};
     }
     o.p = out;
     o.cap = cap;
@@ -1655,6 +1657,10 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             tok_put_v(&o, tok_field(st, &o, i0, 0));
             tok_put(&o, " last)", 6);
         }
+        st->msgs[i0].r[0] = tok_s(&o, tok_char(&o, tok_field(st, &o, i0, 0), 0L));
+    }
+    for (j = st->n; j-- > 0;) {
+        tok_put_v(&o, st->msgs[j].r[0]);
     }
     s0 = v1;
     for (i0 = s0; i0 < st->n; i0++) {
@@ -1679,8 +1685,8 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             tok_put(&o, ")", 1);
         }
         tok_cat(v5, sizeof v5 / sizeof v5[0], (const struct tok_v[]){(struct tok_v){"<|im_start|>", 12, 2}, tok_s(&o, v4), (struct tok_v){"\012", 1, 2}, tok_s(&o, ((i0 - s0 == 0) ? (struct tok_v){"(first) ", 8, 2} : (struct tok_v){"", 0, 2}))}, 4);
-        st->msgs[i0].r[0] = tok_s(&o, v4);
-        st->msgs[i0].r[1] = (struct tok_v){" ", 1, 2};
+        st->msgs[i0].r[1] = tok_s(&o, v4);
+        st->msgs[i0].r[2] = (struct tok_v){" ", 1, 2};
         if (tok_eq(v4, (struct tok_v){"user", 4, 2})) {
             v2 = true;
         }
@@ -1746,20 +1752,20 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             tok_put(&o, "<|im_end|>\012", 11);
         }
     }
-    if ((v2 && !tok_eq_acc(st, (const struct tok_seg[]){{(const struct tok_v[]){(struct tok_v){"", 0, 2}}, 1, 0}, {0, 2, (const int[]){0, 1}}}, 2, (const struct tok_v[]){(struct tok_v){"user ", 5, 2}}, 1))) {
+    if ((v2 && !tok_eq_acc(st, (const struct tok_seg[]){{(const struct tok_v[]){(struct tok_v){"", 0, 2}}, 1, 0, 0}, {0, 2, (const int[]){1, 2}, 0}}, 2, (const struct tok_v[]){(struct tok_v){"user ", 5, 2}}, 1))) {
         tok_put(&o, "[", 1);
         tok_put(&o, "<", 1);
         for (j = 0; j < st->n; j++) {
-            tok_put_v(&o, st->msgs[j].r[0]);
             tok_put_v(&o, st->msgs[j].r[1]);
+            tok_put_v(&o, st->msgs[j].r[2]);
         }
         tok_put(&o, ">", 1);
         tok_put(&o, "]", 1);
     } else if (v2) {
         tok_put(&o, "[", 1);
         for (j = 0; j < st->n; j++) {
-            tok_put_v(&o, st->msgs[j].r[0]);
             tok_put_v(&o, st->msgs[j].r[1]);
+            tok_put_v(&o, st->msgs[j].r[2]);
         }
         tok_put(&o, "]", 1);
     }
