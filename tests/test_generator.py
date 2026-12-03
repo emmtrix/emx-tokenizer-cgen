@@ -1363,6 +1363,11 @@ def test_chat_iterable(chat):
     assert render([("u", "a")]) == "TrueTrueTrueTrueFalseFalse"
     assert render([("u", None)]) == "TrueTrueTrueTrueFalseFalse(parts)"
     assert chat("{{ (1 % (messages | length)) is iterable }}")([]) == -2  # % 0
+    # A bool, a namespace: not; a + b of strings: is.
+    render = chat("{% set ns = namespace(a=1) %}{{ add_generation_prompt is iterable }}"
+                  "{{ ns is iterable }}{% for m in messages %}{{ (m.role + 'x') is iterable }}"
+                  "{% endfor %}")
+    assert render([("u", "a")], agp=True) == "FalseFalseTrue"
 
 
 def test_chat_int_intervals(chat):
