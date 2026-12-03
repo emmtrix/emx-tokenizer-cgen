@@ -1625,6 +1625,23 @@ def test_chat_macro(chat):
                   "{% set x = 1 %}{% endmacro %}{% for m in messages %}{{ f(x + m.role) }}"
                   "{% endfor %}")
     assert render([("a", "x"), ("b", "y")]) == "hiahib"
+    # A set in the body (not in a branch after folding): the value bound.
+    render = chat("{% macro f(a) %}{% if b is not defined %}{% set b = 'B' %}{% endif %}"
+                  "{% set c = a + '!' %}{{ b }}{{ c }}{% set c = 'x' %}{{ c }}{% endmacro %}"
+                  "{% for m in messages %}{{ f(m.role) }}{% endfor %}")
+    assert render([("a", "x"), ("bb", "yy")]) == "Ba!xBbb!x"
+    render = chat("{% macro f() %}{% set c = messages[1].role %}z{% endmacro %}{{ f() }}")
+    assert render([("a", "x"), ("bb", "yy")]) == "z"
+    assert render([("a", None)]) == -2
+    # A call translated per read of a parameter: each sees its own sets.
+    render = chat("{% macro g(y) %}{% set y = y + '!' %}{{ y }}{% endmacro %}"
+                  "{% macro f(a) %}{{ a }}{{ a }}{% endmacro %}"
+                  "{% for m in messages %}{{ f(g(m.role)) }}{% endfor %}")
+    assert render([("a", "x")]) == "a!a!"
+    render = chat("{% macro g(y) %}{{ y }}{% set y = 'k' %}{{ y }}{% endmacro %}"
+                  "{% macro f(a) %}{{ a }}|{{ a }}{% endmacro %}"
+                  "{% for m in messages %}{{ f(g(m.role)) }}{% endfor %}")
+    assert render([("a", "x")]) == "ak|ak"
     # (A set of it never read is kept: it may fail.)
     render = chat("{% macro f(a) %}x{% endmacro %}{% set v = f(messages[1].role) %}y")
     assert render([("a", "x"), ("b", "y")]) == "y"
@@ -1863,6 +1880,8 @@ def test_chat_namespace_append_read(chat):
      "macro f called with other arguments than its parameters"),
     ("{% macro f() %}{% for m in messages %}{{ m.role }}{% endfor %}{% endmacro %}{{ f() }}",
      "macro f with a for left after folding"),
+    ("{% macro f(a) %}{% if a == 'a' %}{% set c = 1 %}{% endif %}{{ c }}{% endmacro %}"
+     "{% for m in messages %}{{ f(m.role) }}{% endfor %}", "macro f with a set left after folding"),
     ("{% macro f(a) %}{{ a }}{% endmacro %}{{ f(messages | length) }}",
      "macro f output of int"),
     ("{{ messages | first }}", "filter first"),

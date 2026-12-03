@@ -213,7 +213,8 @@ _CHAT_TEMPLATE = """\
 {% endif %}
 {%- if tools %}<tools>{{ tools | tojson }}</tools>{% endif %}
 {%- macro visible(c, mark='') -%}
-    {%- if c is string -%}{{ mark }}{{ c }}{%- else -%}(no text){%- endif -%}
+    {%- set text = c -%}
+    {%- if c is string -%}{{ mark }}{{ text }}{%- else -%}(no text){%- endif -%}
 {%- endmacro -%}
 {%- set ns = namespace(roles='') %}
 {%- set ns.user = false %}

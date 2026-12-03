@@ -304,8 +304,13 @@ class _Gen:
         """The body of mac(x, y): texts, its parameters, ifs on them."""
         out = ""
         for _ in range(n):
-            kind = self.pick("text", "x", "x", "y", "if" if d < 2 else "x")
-            if kind == "text":
+            kind = self.pick("text", "x", "x", "y", "if" if d < 2 else "x",
+                             "set" if not d else "y")
+            if kind == "set":  # a parameter or a local set (straight-line), then read
+                value = self.pick("x", "(x | string) + '.'", "'k'")
+                target = self.pick("y", "z")
+                out += f"{{% set {target} = {value} %}}{{{{ {target} }}}}"
+            elif kind == "text":
                 out += self.pick("<", "|", "ab", " ")
             elif kind in ("x", "y"):
                 out += f"{{{{ {kind} }}}}"
