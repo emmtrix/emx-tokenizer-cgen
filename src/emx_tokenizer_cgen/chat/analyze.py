@@ -157,8 +157,8 @@ class Analysis:
             if all(b is None or b.kinds == {"int"} for b in bounds):
                 err = (obj.err or "undefined" in obj.kinds
                        or any(b is not None and b.err for b in bounds))
-                if isinstance(obj.value, str) and all(b is None or b.exact() for b in bounds):
-                    # (exact: of kinds {"str"}; the bounds of kinds {"int"})
+                if obj.exact() and isinstance(obj.value, str) \
+                        and all(b is None or b.exact() for b in bounds):  # (bounds: ints)
                     lo, hi = (b.value if b is not None and isinstance(b.value, int) else None
                               for b in bounds)
                     return of("str", value=obj.value[lo:hi], err=err)

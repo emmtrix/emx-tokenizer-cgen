@@ -13,7 +13,7 @@ requires-python = ">=3.10"
 dependencies = ["emx-regex-cgen==0.4.0", "jinja2==3.1.6"]  # jinja2: parses chat templates
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-xdist", "ruff", "ty"]
+dev = ["pytest", "pytest-xdist", "ruff", "ty==1.1.0"]  # ty pinned: new rules per release
 oracle = ["tokenizers==0.23.3", "transformers==5.25.1"]  # tools/record_oracle.py
 
 [tool.setuptools.packages.find]
