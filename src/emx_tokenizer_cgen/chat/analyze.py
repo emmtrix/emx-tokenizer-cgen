@@ -501,11 +501,62 @@ class Analysis:
             loop = self.loops.pop()
             new = self._join([head] + [outside(x) for x in [end, *loop.continues]])
             if new is not None and rounds > _ROUNDS:  # an int still growing: unbounded
-                new = {k: head[k].widen(v) if k in head and not _is_path(k) else v
-                       for k, v in new.items()}
+                new = {k: self._widen(k, head[k], v, env, s, it)
+                       if k in head and not _is_path(k) else v for k, v in new.items()}
             if new == head:
                 return self._join([head] + [outside(x) for x in loop.breaks])
             head = new
+
+    def _widen(self, key, old: V, new: V, entry: Env, s: ir.For, it: V) -> V:
+        """*key*'s value at the head of for *s* (entered with *entry*, over
+        *it*), *new* after another round: unbounded where it still grows,
+        unless an induction variable (see _induction): it changes by at most
+        its step per iteration, for at most MAX_MESSAGES iterations."""
+        v = old.widen(new)
+        if v == old or not isinstance(key, tuple):  # unchanged; a variable, not an attribute
+            return v
+        step = self._induction(s, key) if "int" in v.kinds and it.kinds == {"msgs"} else None
+        start = entry[key] if key in entry else self._start(key, entry)
+        if step is None or "int" not in start.kinds:
+            return v
+        lo, hi = start.lo + step[0] * MAX_MESSAGES, start.hi + step[1] * MAX_MESSAGES
+        return replace(v, lo=max(v.lo, lo), hi=min(v.hi, hi))
+
+    def _induction(self, s: ir.For, key) -> tuple[int, int] | None:
+        """The change per iteration of for *s* of namespace attribute *key*
+        if a basic induction variable: every set of it in the body (none in
+        a nested for) is ``ns.a + c``, ``c + ns.a`` or ``ns.a - c`` (c a
+        constant int): [the sum of the negative c, the sum of the positive];
+        else None.  (Sets on no path add 0: the sums bound every path.)"""
+        lo = hi = 0
+
+        def ours(ns: V | None) -> bool | None:  # sets in key's namespace (None: maybe)
+            if ns is None or ns.kinds != {"ns"} or ns.value is ANY:
+                return None
+            return ns.value == key[0]
+
+        def visit(stmts: list[ir.Stmt], nested: bool) -> bool:
+            nonlocal lo, hi
+            for x in stmts:
+                if isinstance(x, ir.If):
+                    if not all(visit(b, nested) for _, b in x.branches) \
+                            or not visit(x.orelse, nested):
+                        return False
+                elif isinstance(x, ir.For):
+                    if not visit(x.body, True):
+                        return False
+                elif isinstance(x, ir.SetAttr) and x.attr == key[1] and x.sym is not None \
+                        and x in self.values:
+                    mine = ours(self.values[x])
+                    if mine is False:
+                        continue
+                    c = _step(x.expr, key[1], lambda e: ours(self.values.get(e)))
+                    if mine is None or nested or c is None:
+                        return False
+                    lo, hi = lo + min(c, 0), hi + max(c, 0)
+            return True
+
+        return (lo, hi) if visit(s.body, False) else None
 
     def _stmt_Break(self, s: ir.Break, env: Env) -> Env | None:
         if not self.dead:
@@ -516,6 +567,27 @@ class Analysis:
         if not self.dead:
             self.loops[-1].continues.append(env)
         return None
+
+
+def _step(e: ir.Expr, attr: str, ours) -> int | None:
+    """c if *e* is ``ns.attr + c``, ``c + ns.attr`` or ``ns.attr - c`` (as
+    -c; c a constant int, ns of the namespace: *ours* of the name true)."""
+    if not isinstance(e, ir.BinOp) or e.op not in ("add", "sub"):
+        return None
+
+    def own(x: ir.Expr) -> bool:
+        return isinstance(x, ir.Getattr) and x.attr == attr and isinstance(x.obj, ir.Name) \
+            and ours(x.obj) is True
+
+    def number(x: ir.Expr) -> int | None:
+        ok = isinstance(x, ir.Const) and type(x.value) is int
+        return x.value if ok else None
+
+    if own(e.left) and number(e.right) is not None:
+        return number(e.right) if e.op == "add" else -number(e.right)
+    if e.op == "add" and own(e.right) and number(e.left) is not None:
+        return number(e.left)
+    return None
 
 
 def _path(e: ir.Expr) -> tuple | None:

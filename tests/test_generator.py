@@ -1535,6 +1535,27 @@ def test_chat_selectattr(chat):
         chat("{% set u = messages | rejectattr('role', 'none', 1) | list %}x")
 
 
+def test_chat_namespace_counter(chat):
+    # A namespace int counted per message (an induction variable: + / - a
+    # constant on any path): bounded by the steps times the most messages.
+    render = chat("{% set ns = namespace(n=0, k=5) %}{% for m in messages %}"
+                  "{% if m.role == 'user' %}{% set ns.n = ns.n + 1 %}{% endif %}"
+                  "{% set ns.k = 2 + ns.k %}{% set ns.k = ns.k - 3 %}"
+                  "{{ ns.n % 2 == 0 }}{% endfor %}"
+                  "{% for m in messages %}{% set ns.n = ns.n + 3 %}{% endfor %}"
+                  "|{{ ns.n == 8 }}{{ ns.k == 3 }}{{ ns.k - ns.n < 0 }}")
+    assert render([("user", "a"), ("x", "b"), ("user", "c")]) == \
+        "FalseFalseTrue|FalseFalseTrue"
+    assert render([("user", "a"), ("user", "b")]) == "FalseTrue|TrueTrueTrue"
+    assert render([]) == "|FalseFalseFalse"
+    # Variables (not attributes) in the for's head beside the counter.
+    render = chat("{% set n = messages | length %}{% set x = 1 %}{% set ns = namespace(n=0) %}"
+                  "{% for m in messages %}{% set ns.n = ns.n + 1 %}{% endfor %}"
+                  "{{ ns.n == n }}{{ x }}")
+    assert render([("a", "x"), ("b", "y")]) == "True1"
+    assert render([]) == "True1"
+
+
 def test_chat_mapping(chat):
     # is mapping: a message (a dict) in range; not the messages, a string,
     # undefined, none, an int, loop, a namespace.  The operand evaluated.
@@ -1707,8 +1728,11 @@ def test_chat_namespace_append_read(chat):
      "growing namespace attribute s starting other than with a string"),
     ("{% set ns = namespace(n=0) %}{% for m in messages %}{% set ns.n = ns.n + m.content %}"
      "{% endfor %}", "growing namespace attribute n starting with an int"),
-    # A counter growing per message: no bound known (yet).
-    ("{% set ns = namespace(n=0) %}{% for m in messages %}{% set ns.n = 1 + ns.n %}{% endfor %}",
+    # A counter growing per message by too much (2^28 messages), in a nested for.
+    ("{% set ns = namespace(n=0) %}{% for m in messages %}{% set ns.n = 8 + ns.n %}{% endfor %}"
+     "{{ ns.n == 1 }}", "int arithmetic maybe beyond 32 bits"),
+    ("{% set ns = namespace(n=0) %}{% for m in messages %}{% for k in messages %}"
+     "{% set ns.n = ns.n + 1 %}{% endfor %}{% endfor %}{{ ns.n == 1 }}",
      "int arithmetic maybe beyond 32 bits"),
     ("{% set ns = namespace(n=0) %}{% for m in messages %}{% set x = ns.n - 1 %}"
      "{% set ns.n = x %}{% endfor %}", "int arithmetic maybe beyond 32 bits"),
