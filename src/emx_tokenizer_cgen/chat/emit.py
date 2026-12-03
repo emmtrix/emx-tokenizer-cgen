@@ -551,7 +551,7 @@ class _Compiler:
         if e.name == "trim" and not e.args and not e.kwargs:
             t = self.expr(e.operand)
             if t.kind == "cat":  # part by part (strip of the whole), no copy
-                self.helpers |= {"trim", "trimpart"}
+                self.helpers.add("trimpart")
                 arr = self._array(t)
                 return _T("cat", "", parts=[_T("str", f"{self.p}_trimpart({arr}, {i})")
                                             for i in range(len(t.parts))])

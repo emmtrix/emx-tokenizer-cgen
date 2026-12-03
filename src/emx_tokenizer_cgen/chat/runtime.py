@@ -96,7 +96,7 @@ static long {p}_mod(struct {p}_out *o, long a, long b)
     return r;
 }}
 """)
-    if used & {"trim", "strip"}:
+    if used & {"trim", "trimpart", "strip"}:
         helpers.append(f"""
 /* The length of the whitespace character (Python's str.isspace: ASCII's,
  * U+001C..U+001F, U+0085, U+00A0, U+1680, U+2000..U+200A, U+2028, U+2029,
@@ -130,7 +130,7 @@ static struct {p}_v {p}_string(struct {p}_v v)
     return v.k == 2 ? v : v.k == 1 ? none : empty;
 }}
 """)
-    if "trim" in used:
+    if used & {"trim", "trimpart"}:
         helpers.append(f"""
 /* Python's str.lstrip (lead), rstrip (trail) of the string of v
  * (undefined: "", none: "None"), a part of v.  Serial (rule 9): scans from
@@ -160,7 +160,9 @@ static struct {p}_v {p}_trims(struct {p}_v v, bool lead, bool trail)
     }}
     return v;
 }}
-
+""")
+    if "trim" in used:
+        helpers.append(f"""
 /* Jinja's trim: Python's str.strip of the string of v. */
 static struct {p}_v {p}_trim(struct {p}_v v)
 {{
@@ -172,19 +174,18 @@ static struct {p}_v {p}_trim(struct {p}_v v)
 /* Jinja's trim of the string of parts a[0, n) (each as Jinja's str: none
  * "None", undefined ""): its part i.  Python's str.strip of the whole: the
  * part's leading whitespace where all before it is whitespace, its
- * trailing where all after it is (a part is whole code points).  Serial
- * (rule 9): scans the other parts once. */
+ * trailing where all after it is (a part is whole code points: valid
+ * UTF-8, as the strings Jinja gets).  Serial (rule 9): per call, the other
+ * parts up to their first non-whitespace (of n parts, n calls: each part
+ * evaluated in the C expression of each). */
 static struct {p}_v {p}_trimpart(const struct {p}_v *a, size_t n, size_t i)
 {{
     size_t j;
     bool lead = true, trail = true;
-    for (j = 0; j < n; j++)
-        if (j != i && {p}_trim(a[j]).n != 0) {{
-            if (j < i)
-                lead = false;
-            else
-                trail = false;
-        }}
+    for (j = 0; j < i && lead; j++)
+        lead = {p}_trims(a[j], true, false).n == 0;
+    for (j = i + 1; j < n && trail; j++)
+        trail = {p}_trims(a[j], true, false).n == 0;
     return {p}_trims(a[i], lead, trail);
 }}
 """)

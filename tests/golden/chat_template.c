@@ -1210,19 +1210,18 @@ static struct tok_v tok_trim(struct tok_v v)
 /* Jinja's trim of the string of parts a[0, n) (each as Jinja's str: none
  * "None", undefined ""): its part i.  Python's str.strip of the whole: the
  * part's leading whitespace where all before it is whitespace, its
- * trailing where all after it is (a part is whole code points).  Serial
- * (rule 9): scans the other parts once. */
+ * trailing where all after it is (a part is whole code points: valid
+ * UTF-8, as the strings Jinja gets).  Serial (rule 9): per call, the other
+ * parts up to their first non-whitespace (of n parts, n calls: each part
+ * evaluated in the C expression of each). */
 static struct tok_v tok_trimpart(const struct tok_v *a, size_t n, size_t i)
 {
     size_t j;
     bool lead = true, trail = true;
-    for (j = 0; j < n; j++)
-        if (j != i && tok_trim(a[j]).n != 0) {
-            if (j < i)
-                lead = false;
-            else
-                trail = false;
-        }
+    for (j = 0; j < i && lead; j++)
+        lead = tok_trims(a[j], true, false).n == 0;
+    for (j = i + 1; j < n && trail; j++)
+        trail = tok_trims(a[j], true, false).n == 0;
     return tok_trims(a[i], lead, trail);
 }
 
