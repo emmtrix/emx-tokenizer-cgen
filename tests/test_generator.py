@@ -1476,6 +1476,12 @@ def test_chat_str_split(chat):
     assert render([("u", "\u00e9aa\u00e9aaaa")]) == \
         "[\u00e9aa\u00e9aaaa|\u00e9aa\u00e9aaaa|\u00e9||False|\u00e9aa\u00e9aaaa]b"
     assert render([("u", None)]) == -2
+    # A test of the pieces evaluates the string (of none, undefined: fails).
+    render = chat("{% for m in messages %}{% if m.content.split('a') is defined %}D{% endif %}"
+                  "{{ m.content.split('a') is none }}{{ m.content.split('a') is iterable }}"
+                  "{{ m.content.split('a') is mapping }}{% endfor %}")
+    assert render([("u", "xay")]) == "DFalseTrueFalse"
+    assert render([("u", None)]) == -2
     # Not translated: an empty or a variable separator, the pieces unindexed.
     with pytest.raises(UnsupportedError, match="method split of str"):
         chat("{% for m in messages %}{{ m.content.split('')[0] }}{% endfor %}")

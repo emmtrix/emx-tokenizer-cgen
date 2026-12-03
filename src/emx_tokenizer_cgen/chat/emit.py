@@ -525,9 +525,17 @@ class _Compiler:
             return _T("bool", c if op == "in" else f"!{c}")
         raise TemplateUnsupported(f"comparison {op} of {a.kind} and {b.kind}")
 
+    def _piece(self, t: _T) -> _T:
+        """A split's (kind strs) first piece: its string evaluated (none,
+        undefined: the error flag), a string (kind 2) where it is one."""
+        self.helpers.add("split")
+        return _T("str", f"{self.p}_split(&o, {t.c}, {c_string(t.sep)}, {len(t.sep)}, 0)")
+
     def _never(self, t: _T, what: str) -> str:
         """C condition, always false, evaluating *t* (it may fail); *what*:
         the construct (for the refusal)."""
+        if t.kind == "strs":
+            t = self._piece(t)
         if t.kind in ("int", "bool", "msgs", "msg"):  # a number: compared, never 2
             self.helpers.add("cmp")
             return f"({self.p}_cmp((long)({t.c}), 0L) == 2)"
@@ -567,8 +575,8 @@ class _Compiler:
         if t.kind in ("str", "cat"):
             c = f"(({self._literal_array(t)})[0])" if t.kind == "cat" else t.c
             return _T("bool", f"({c}.k != 1)")
-        if t.kind in ("acc", "msgs", "msg", "loop", "bool", "int", "ns"):
-            return self._known(t, t.kind in ("acc", "msgs", "msg", "loop"))
+        if t.kind in ("acc", "msgs", "msg", "loop", "bool", "int", "ns", "strs"):
+            return self._known(t, t.kind in ("acc", "msgs", "msg", "loop", "strs"))
         raise TemplateUnsupported(f"test iterable of {t.kind}")
 
     def _known(self, t: _T, value: bool) -> _T:
@@ -577,6 +585,8 @@ class _Compiler:
         if t.kind in ("int", "bool", "msgs", "msg"):  # a number: compared, never 2
             self.helpers.add("cmp")
             return _T("bool", f"({self.p}_cmp((long)({t.c}), 0L) {'!=' if value else '=='} 2)")
+        if t.kind == "strs":  # its string evaluated: a list (of none, undefined: fails)
+            return _T("bool", f"({self._piece(t).c}.k {'==' if value else '!='} 2)")
         return _T("bool", "true" if value else "false")
 
     def _expr_Test(self, e: ir.Test) -> _T:
