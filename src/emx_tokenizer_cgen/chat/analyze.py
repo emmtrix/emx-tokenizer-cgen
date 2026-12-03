@@ -272,13 +272,16 @@ class Analysis:
             if a.exact():
                 value = "" if a.kinds == {"undefined"} else str(a.value).strip()
             return of("str", value=value, err=a.err)
-        if e.name == "tojson" and json_options(e) and a.kinds \
-                and a.kinds <= {"str", "none", "int", "bool", "undefined"}:
-            # transformers' tojson: json.dumps (ensure_ascii False; of a
-            # scalar its other options change nothing); of undefined an error.
+        ascii_ = json_options(e)
+        if e.name == "tojson" and ascii_ is not None and a.kinds \
+                and a.kinds <= {"str", "none", "int", "bool", "undefined"} \
+                and (not ascii_ or a.exact() or "str" not in a.kinds):
+            # transformers' tojson: json.dumps (of a scalar indent and
+            # sort_keys change nothing; ensure_ascii only of a string); of
+            # undefined an error.
             value = ANY
             if a.exact() and a.kinds != {"undefined"}:
-                value = json.dumps(a.value, ensure_ascii=False)
+                value = json.dumps(a.value, ensure_ascii=ascii_)
             return of("str", value=value, err=a.err or "undefined" in a.kinds)
         return TOP
 
@@ -521,14 +524,18 @@ def _mod(a: V, b: V, err: bool) -> V:
     return interval(min(0, b.lo + 1), max(0, b.hi - 1), True)  # b maybe 0
 
 
-def json_options(e: ir.Filter) -> bool:
-    """*e*'s options (tojson) are known and keep Python's json.dumps of a
-    scalar as without them: no positional ones, indent an int or none,
-    sort_keys a bool, ensure_ascii false."""
+def json_options(e: ir.Filter) -> bool | None:
+    """*e*'s ensure_ascii (tojson; transformers' default false) where its
+    options are known and, but for it, keep Python's json.dumps of a scalar
+    as without them: no positional ones, indent an int or none, sort_keys
+    and ensure_ascii a bool; else None."""
     ok = {"indent": lambda v: v is None or type(v) is int,
-          "sort_keys": lambda v: type(v) is bool, "ensure_ascii": lambda v: v is False}
-    return not e.args and all(
-        k in ok and isinstance(x, ir.Const) and ok[k](x.value) for k, x in e.kwargs.items())
+          "sort_keys": lambda v: type(v) is bool, "ensure_ascii": lambda v: type(v) is bool}
+    if e.args or not all(k in ok and isinstance(x, ir.Const) and ok[k](x.value)
+                         for k, x in e.kwargs.items()):
+        return None
+    x = e.kwargs.get("ensure_ascii")
+    return False if x is None else x.value
 
 
 def _py(v: V) -> object:

@@ -1445,7 +1445,13 @@ def test_chat_tojson(chat):
     render = chat("{% for m in messages %}{{ ('\\n' + m.role + m.content) | tojson }}{% endfor %}")
     assert render([("a", '"')]) == '"\\na\\""'
     assert render([("a", None)]) == -2
-    # Elsewhere than an output (+), with other options: refused.
+    # ensure_ascii true: of a constant, none, a bool (unchanged by it).
+    render = chat("{% for m in messages %}{{ (m.role == 'u') | tojson(ensure_ascii=true) }}"
+                  "{% endfor %}{{ none | tojson(ensure_ascii=true) }}"
+                  "{{ '\u00e9' | tojson(ensure_ascii=true) }}")
+    assert render([("u", "")]) == 'truenull"\\u00e9"'
+    # Elsewhere than an output (+), other options, ensure_ascii true of a
+    # string: refused.
     for template, reason in [("{% for m in messages %}{{ 'a' + m.role | tojson }}{% endfor %}",
                               "filter tojson of str"),
                              ("{% for m in messages %}{{ m.role | tojson(ensure_ascii=true) }}"

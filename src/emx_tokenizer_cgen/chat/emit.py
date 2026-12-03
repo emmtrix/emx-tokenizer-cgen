@@ -584,11 +584,11 @@ class _Compiler:
     def _stmt_Out(self, s: ir.Out) -> None:
         """Append the expression's text (Jinja's ``str`` of its value)."""
         if isinstance(s.expr, ir.Filter) and s.expr.name == "tojson" \
-                and json_options(s.expr):
+                and json_options(s.expr) is not None:
             # transformers' tojson of a string, none, undefined, a bool:
             # written as escaped (no string of it kept).
             t = self.expr(s.expr.operand)
-            if t.kind in ("str", "cat"):  # (a + b: its parts in one string)
+            if t.kind in ("str", "cat") and not json_options(s.expr):  # (a + b: one string)
                 self.helpers.add("put_json")
                 self.emit(f"{self.p}_put_json(&o, {self._array(t)});")
                 return
