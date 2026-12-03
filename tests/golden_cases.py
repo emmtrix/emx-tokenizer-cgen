@@ -204,10 +204,13 @@ _CHAT_TEMPLATE = """\
 {%- endif %}
 {%- if system is defined %}<|im_start|>system: {{ system }}<|im_end|>
 {% endif %}
+{%- if tools %}<tools>{{ tools | tojson }}</tools>{% endif %}
 {%- for message in loop_messages %}
     {%- if loop.first and system is not defined %}{{ bos_token }}{% endif %}
     {%- set role = message['role'] %}
     {%- set head = '<|im_start|>' + role + '\n' %}
+    {%- if loop.index0 > 0 and messages[loop.index0 - 1].role == role %}(again){% endif %}
+    {%- for call in message.tool_calls %}{{ call | tojson }}{% endfor %}
     {%- if message['content'] is not defined and loop.index0 > 0 %}
         {{- raise_exception('no content') }}
     {%- elif role == 'user' or role == 'system' %}
@@ -253,4 +256,6 @@ CHATS: list[dict] = [
     {"messages": [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}],
      "add_generation_prompt": True},
     {"messages": [{"role": "system", "content": "s"}], "add_generation_prompt": True},
+    {"messages": [{"role": "user", "content": "a"}, {"role": "user", "content": "b"}],
+     "add_generation_prompt": False},
 ]

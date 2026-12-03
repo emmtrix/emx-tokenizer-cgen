@@ -29,7 +29,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 
 | Oracle | emx-regex-cgen | Texts | Chats | Supported | Chat templates | Models |
 |---|---|---:|---:|---:|---:|---:|
-| `tokenizers 0.23.3`, `transformers 5.25.1` | 0.3.2 | 19 | 7 | 33 | 3 of 17 | 35 |
+| `tokenizers 0.23.3`, `transformers 5.25.1` | 0.3.2 | 19 | 7 | 33 | 4 of 17 | 35 |
 
 ## Models
 
@@ -43,7 +43,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 | microsoft/Phi-3-mini-4k-instruct | BPE | Prepend, Replace | – | TemplateProcessing | Replace, ByteFallback, Fuse, Strip | – | 18 of 19 | bos, eos, unk, pad; 13 | – | ✅ 7 of 7 | ✅ |
 | unsloth/Llama-3.2-1B-Instruct | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | ByteLevel | 1 of 1 | 19 of 19 | bos, eos, pad; 256 | forced | ❌ | ✅ |
 | unsloth/Meta-Llama-3.1-8B-Instruct | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | ByteLevel | 1 of 1 | 19 of 19 | bos, eos, pad; 256 | forced | ❌ | ✅ |
-| Qwen/Qwen2.5-7B-Instruct | BPE | NFC | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 17 of 19 | eos, pad; 14 | – | ❌ | ✅ |
+| Qwen/Qwen2.5-7B-Instruct | BPE | NFC | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 17 of 19 | eos, pad; 14 | – | ❌ 6 of 7 | ✅ |
 | Qwen/Qwen3-8B | BPE | NFC | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 17 of 19 | eos, pad; 14 | – | ❌ | ✅ |
 | mistralai/Mistral-7B-v0.1 | BPE | – | Metaspace | TemplateProcessing | Replace, ByteFallback, Fuse, Strip | – | 15 of 19 | bos, eos, unk; 3 | – | – | ✅ |
 | mistralai/Mistral-Small-24B-Instruct-2501 | BPE | – | Split, ByteLevel | TemplateProcessing | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 1000 | – | ❌ | ✅ |
@@ -54,7 +54,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 | unsloth/gemma-2-2b | BPE | Replace | Split | TemplateProcessing | Replace, ByteFallback, Fuse | – | 18 of 19 | bos, eos, unk, pad; 6 | – | – | ✅ |
 | unsloth/gemma-3-1b-it | BPE | Replace | Split | TemplateProcessing | Replace, ByteFallback, Fuse | – | 18 of 19 | bos, eos, unk, pad; 9 | – | ❌ | ✅ |
 | tiiuae/falcon-7b | BPE | – | Punctuation, ByteLevel, Digits, Split | – | ByteLevel | 1 of 1 | 18 of 19 | eos; 12 | – | – | ✅ |
-| tiiuae/Falcon3-7B-Instruct | BPE | – | Punctuation, ByteLevel, Digits | – | ByteLevel | – | 18 of 19 | eos, pad; 2022 | forced | ❌ | ✅ |
+| tiiuae/Falcon3-7B-Instruct | BPE | – | Punctuation, ByteLevel, Digits | – | ByteLevel | – | 18 of 19 | eos, pad; 2022 | forced | ❌ 6 of 7 | ✅ |
 | bigscience/bloom | BPE | – | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk, pad; 4 | – | – | ✅ |
 | bigcode/starcoder2-7b | BPE | – | Digits, ByteLevel | – | ByteLevel | – | 18 of 19 | bos, eos, unk; 38 | forced | – | ✅ |
 | allenai/OLMo-2-1124-7B | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk, pad; 8 | – | – | ✅ |
@@ -64,7 +64,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 | Xenova/gpt-4o | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 2 | – | – | ✅ |
 | Xenova/gpt-4 | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 7 | – | ✅ 7 of 7 | ✅ |
 | zai-org/GLM-4.5 | BPE | – | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 18 of 19 | eos, pad; 22 | – | ❌ | ✅ |
-| THUDM/glm-4-9b-chat-hf | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | ByteLevel | 1 of 1 | 18 of 19 | eos, pad; 14 | – | ❌ | ✅ |
+| THUDM/glm-4-9b-chat-hf | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | ByteLevel | 1 of 1 | 18 of 19 | eos, pad; 14 | – | ✅ 7 of 7 | ✅ |
 | stabilityai/stablelm-2-1_6b | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 33 | forced | – | ✅ |
 | MiniMaxAI/MiniMax-M1-80k | BPE | NFC | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 36 | – | ❌ | ✅ |
 | Salesforce/codegen-350M-mono | BPE | – | ByteLevel | ByteLevel | ByteLevel | – | 18 of 19 | bos, eos, unk; 1 | – | – | ✅ |
@@ -78,16 +78,16 @@ render counts as rendered); ✅ all of them.  It does not count for
 | `UnsupportedError: normalizer Precompiled` | 1 |
 | `UnsupportedError: normalizer BertNormalizer` | 1 |
 
-## Chat template not supported (14)
+## Chat template not supported (13)
 
 | Reason | Models |
 |---|---:|
-| `UnsupportedError: chat template: variable tools` | 5 |
-| `UnsupportedError: chat template: expression Call` | 4 |
+| `UnsupportedError: chat template: expression Call` | 5 |
 | `UnsupportedError: chat template: variable custom_tools` | 2 |
+| `renders other prompts` | 2 |
+| `UnsupportedError: chat template: statement Macro` | 2 |
+| `UnsupportedError: chat template: filter list` | 1 |
 | `UnsupportedError: chat template: [0] of str` | 1 |
-| `UnsupportedError: chat template: statement Macro` | 1 |
-| `UnsupportedError: chat template: message field tools` | 1 |
 
 ## Components
 
