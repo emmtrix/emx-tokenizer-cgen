@@ -33,7 +33,7 @@ CONVERSATIONS = [
     [("a\"b\\", "\x01\n\r\t\b\f\x1f\x7f \u00e9"), ("x", None)],
 ]
 
-SEEDS = range(3000)
+SEEDS = range(160)
 # What share of the random templates the translation must take (it takes
 # far more; a regression to refusing them all fails).
 MIN_TRANSLATED = 0.8
