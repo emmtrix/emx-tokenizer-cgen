@@ -459,10 +459,33 @@ class _Compiler:
             return _T("bool", f"({a.c} {ops[op]} {b.c})")
         raise TemplateUnsupported(f"comparison {op} of {a.kind} and {b.kind}")
 
+    def _iterable(self, t: _T) -> _T:
+        """``is iterable``: a string, undefined (iterates as empty), the
+        messages, a message, a loop; not none, a bool, an int, a
+        namespace."""
+        if t.kind == "str" and t.known is not None:
+            return _T("bool", "true" if t.known == 0 else "false")
+        if t.kind in ("str", "cat"):
+            c = f"(({self._literal_array(t)})[0])" if t.kind == "cat" else t.c
+            return _T("bool", f"({c}.k != 1)")
+        if t.kind in ("acc", "msgs", "msg", "loop", "bool", "int", "ns"):
+            return self._known(t, t.kind in ("acc", "msgs", "msg", "loop"))
+        raise TemplateUnsupported(f"test iterable of {t.kind}")
+
+    def _known(self, t: _T, value: bool) -> _T:
+        """A test's result *value* known from *t*'s kind: *t* still
+        evaluated (an int, a message index may fail: % 0)."""
+        if t.kind in ("int", "bool", "msgs", "msg"):  # a number: compared, never 2
+            self.helpers.add("cmp")
+            return _T("bool", f"({self.p}_cmp((long)({t.c}), 0L) {'!=' if value else '=='} 2)")
+        return _T("bool", "true" if value else "false")
+
     def _expr_Test(self, e: ir.Test) -> _T:
         if e.args or e.kwargs:
             raise TemplateUnsupported(f"test {e.name} with arguments")
         t = self.expr(e.operand)
+        if e.name == "iterable":
+            return self._iterable(t)
         if t.kind in ("str", "cat"):
             kinds = {"defined": "!= 0", "undefined": "== 0", "none": "== 1", "string": "== 2"}
             if e.name in kinds and t.kind == "str" and t.known is not None:
@@ -481,7 +504,7 @@ class _Compiler:
             return _T("bool", f"({t.c} {'<' if e.name == 'defined' else '>='} st->n)")
         elif t.kind != "cond" and e.name in ("defined", "undefined", "none", "string"):
             # A bool, an int, the messages: defined, not none, not a string.
-            return _T("bool", "true" if e.name == "defined" else "false")
+            return self._known(t, e.name == "defined")
         raise TemplateUnsupported(f"test {e.name} of {t.kind}")
 
     # --- statements ----------------------------------------------------

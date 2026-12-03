@@ -115,7 +115,9 @@ class V:
 
 # The tests the analysis knows, per kind (other: either outcome).
 TESTS = {"defined": lambda k: k != "undefined", "undefined": lambda k: k == "undefined",
-         "none": lambda k: k == "none", "string": lambda k: k == "str"}
+         "none": lambda k: k == "none", "string": lambda k: k == "str",
+         # (Jinja's undefined iterates as empty, a loop over itself)
+         "iterable": lambda k: k in ("str", "undefined", "msgs", "msg", "loop")}
 
 
 def passing(name: str, outcome: bool) -> frozenset[str]:

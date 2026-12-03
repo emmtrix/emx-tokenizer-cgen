@@ -2,7 +2,7 @@
  "<s><|im_start|>user\n(first) Hi<|im_end|>\n[user ]<|im_start|>assistant \"??=\"\n",
  "<|im_start|>system: Be brief.<|im_end|>\n<|im_start|>user\n(first) x\ny<|im_end|>\n<|im_start|>assistant → é 🙂 ??/</s><|im_end|>\n[user assistant ]",
  "<s><|im_start|>user\n(first) a<|im_end|>\n<|im_start|>assistant → b<|im_end|>\n<|im_start|>user\n<|im_end|>\n[user assistant user ](long) <|im_start|>assistant \"??=\"\n",
- "<s><|im_start|>user\n(first) <|im_end|>\n[user ]<|im_start|>assistant \"??=\"\n",
+ "<s>(parts)<|im_start|>user\n(first) <|im_end|>\n[user ]<|im_start|>assistant \"??=\"\n",
  {
   "error": "TemplateError: no content"
  },

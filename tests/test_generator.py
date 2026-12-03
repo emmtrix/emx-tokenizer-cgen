@@ -1352,6 +1352,19 @@ def test_chat_trim(chat):
     assert render([("u", " a ")]) == "a"
 
 
+def test_chat_iterable(chat):
+    # is iterable: a string, undefined (Jinja's iterates as empty), the
+    # messages, a message, loop; not none, an int; the operand evaluated.
+    render = chat("{% for m in messages %}{{ m.content is iterable }}{{ loop is iterable }}"
+                  "{% endfor %}{{ messages is iterable }}{{ messages[3] is iterable }}"
+                  "{{ none is iterable }}{{ (messages | length) is iterable }}"
+                  "{% if messages[0].content is not string and messages[0].content is iterable %}"
+                  "{% for x in messages[0].content %}{{ x.text }}{% endfor %}(parts){% endif %}")
+    assert render([("u", "a")]) == "TrueTrueTrueTrueFalseFalse"
+    assert render([("u", None)]) == "TrueTrueTrueTrueFalseFalse(parts)"
+    assert chat("{{ (1 % (messages | length)) is iterable }}")([]) == -2  # % 0
+
+
 def test_chat_int_intervals(chat):
     # Int arithmetic is translated where the bounds of its values fit 32
     # bits: of the loop attributes, the message count, int attributes.
