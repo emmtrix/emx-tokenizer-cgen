@@ -137,8 +137,9 @@ class _Compiler:
         self.accs: set[tuple[str, str]] = set()  # (namespace, attribute) of kind acc
         # Per acc: its value after its initial string, in program order:
         # ("local", C array, parts) of an append at the top level, ("slots",
-        # loop, columns) of the appends in a for over the messages (per
-        # message i, msgs[i].r[column]).
+        # loop, columns, rev) of the appends in a for over the messages (per
+        # message i, msgs[i].r[column]; rev: a reversed for's, read from the
+        # last message down).
         self.segments: dict[tuple[str, str], list] = {}
         self.slots = 0  # columns r[] of a message (K)
         self.loop_id = 0  # the for loop over the messages at the top level

@@ -1804,6 +1804,10 @@ def test_chat_for_reversed(chat):
         "<c.|<c.b.|<c.b.a.|<c.b.a.yz!bTrue"
     assert render([]) == "<False"
     assert render([("a", "x")]) == "<a.|<a.False"
+    # Compared in the loop (the messages not done yet: empty).
+    render = chat("{% set ns = namespace(s='') %}{% for m in messages[::-1] %}"
+                  "{% set ns.s = ns.s + m.role %}{{ ns.s == 'cb' }}{% endfor %}")
+    assert render([("a", "x"), ("b", "y"), ("c", "z")]) == "FalseTrueFalse"
 
 
 def test_chat_namespace_append(chat):
