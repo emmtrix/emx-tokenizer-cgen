@@ -1362,6 +1362,19 @@ def test_chat_trim(chat):
             assert render([(role, content)]) == "[" + whole + "|" + v + "]", (role, content)
 
 
+def test_chat_rope_by_kind(chat):
+    # A variable set to a value translated as parts with no + at its top (a
+    # macro's output of several, a filter of a + b): a rope too (in one
+    # branch, a string in the other).
+    render = chat("{% macro g(a, b) %}{{ a }}{{ b }}{% endmacro %}{% for m in messages %}"
+                  "{% set t = g(m.role, 'x') %}{{ t }}{{ t == m.role + 'x' }}|"
+                  "{% if m.role == 'a' %}{% set y = m.content %}"
+                  "{% else %}{% set y = (' ' + m.role + '!') | trim %}{% endif %}{{ y }}|"
+                  "{% set w = (messages[0].role + m.content) | string %}{{ w }}]{% endfor %}")
+    assert render([("a", "x"), ("b", " y")]) == "axTrue|x|ax]bxTrue|b!|a y]"
+    assert render([("a", None)]) == -2
+
+
 def test_chat_iterable(chat):
     # is iterable: a string, undefined (Jinja's iterates as empty), the
     # messages, a message, loop; not none, an int; the operand evaluated.
@@ -1935,8 +1948,6 @@ def test_chat_namespace_append_read(chat):
      "macro raise_exception of a name also set or global"),
     ("{% macro f() %}a{% endmacro %}{% macro f() %}b{% endmacro %}{{ f() }}",
      "macro f defined twice"),
-    ("{% macro g(a, b) %}{{ a }}{{ b }}{% endmacro %}{% for m in messages %}"
-     "{% set t = g(m.role, 'x') %}{{ t }}{% endfor %}", "set of cat"),
     ("{% macro f(a) %}{{ a }}{% endmacro %}{{ f(1, 2) }}",
      "macro f called with other arguments than its parameters"),
     ("{% macro f(a) %}{{ a }}{% endmacro %}{{ f(b=2) }}",

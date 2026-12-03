@@ -1639,6 +1639,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     long v3 = 0;
     struct tok_v v4 = {0, 0, 0};
     struct tok_v v5[4] = {{0, 0, 0}};
+    struct tok_v v6[2] = {{0, 0, 0}};
     for (j = 0; j < st->n; j++) {
         st->msgs[j].r[0] = (struct tok_v){0, 0, 0};
         st->msgs[j].r[1] = (struct tok_v){0, 0, 0};
@@ -1656,6 +1657,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     (void)v3;
     (void)v4;
     (void)v5;
+    (void)v6;
     tok_put(&o, "26 Jul", 6);
     if (tok_eq(tok_field(st, &o, tok_at(st, 0, 0L), 0), (struct tok_v){"system", 6, 2})) {
         if ((tok_field(st, &o, tok_at(st, 0, 0L), 1).k == 2)) {
@@ -1691,6 +1693,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     for (i0 = s0; i0 < st->n; i0++) {
         v4 = (struct tok_v){0, 0, 0};
         tok_cat(v5, sizeof v5 / sizeof v5[0], (const struct tok_v[]){(struct tok_v){0, 0, 0}}, 1);
+        tok_cat(v6, sizeof v6 / sizeof v6[0], (const struct tok_v[]){(struct tok_v){0, 0, 0}}, 1);
         if (((i0 - s0 == 0) && !(v0.k != 0))) {
             tok_put(&o, "<s>", 3);
         }
@@ -1761,6 +1764,9 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         if ((st->n - 1 - i0 == 0)) {
             tok_put_v(&o, ((tok_field(st, &o, i0, 1).k == 2) ? (struct tok_v){">", 1, 2} : (struct tok_v){"(no text)", 9, 2}));
             tok_put_v(&o, ((tok_field(st, &o, i0, 1).k == 2) ? tok_string(tok_field(st, &o, i0, 1)) : (struct tok_v){"", 0, 2}));
+            tok_cat(v6, sizeof v6 / sizeof v6[0], (const struct tok_v[]){((tok_field(st, &o, i0, 1).k == 2) ? (struct tok_v){"<", 1, 2} : (struct tok_v){"(no text)", 9, 2}), ((tok_field(st, &o, i0, 1).k == 2) ? tok_string(tok_field(st, &o, i0, 1)) : (struct tok_v){"", 0, 2})}, 2);
+            tok_put_v(&o, v6[0]);
+            tok_put_v(&o, v6[1]);
         }
         if ((!(tok_field(st, &o, i0, 1).k != 0) && (tok_cmp((long)(i0 - s0), 0L) > 0))) {
             return TOK_CHAT_ERROR;
