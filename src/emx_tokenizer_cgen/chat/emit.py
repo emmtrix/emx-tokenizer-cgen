@@ -24,7 +24,7 @@ import re
 from dataclasses import dataclass, field
 
 from . import ir, runtime
-from .analyze import json_options
+from .analyze import json_options, no_attribute
 from .domain import TOP, V
 from .ir import TemplateUnsupported
 from .runtime import FIELDS, LITERAL_MAX, c_string
@@ -334,6 +334,16 @@ class _Compiler:
             if key == "last":
                 return _T("bool", f"({i} + 1 == st->n)")
             raise TemplateUnsupported(f"loop.{key}")
+        if obj.kind == "str" and key is not None and no_attribute(key):
+            # A string's (none's) attribute it lacks: undefined; of undefined
+            # Jinja's error.
+            self.helpers.add("noattr")
+            return _T("str", f"{self.p}_noattr(&o, {obj.c})")
+        if obj.kind == "str" and arg is not None and key is None:
+            k = self.expr(arg)
+            if k.kind == "int":  # its code point k (from the end if negative)
+                self.helpers.add("char")
+                return _T("str", f"{self.p}_char(&o, {obj.c}, {k.c})")
         what = (key if key is not None else repr(arg.value) if isinstance(arg, ir.Const)
                 else _jinja_type(arg))
         raise TemplateUnsupported(f"[{what}] of {obj.kind}")

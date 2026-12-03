@@ -1246,6 +1246,47 @@ static void tok_put_json(struct tok_out *o, const struct tok_v *v, size_t n)
     tok_put(o, "\"", 1);
 }
 
+/* An attribute a string (none) lacks: undefined; of undefined Jinja's
+ * error (the error flag). */
+static struct tok_v tok_noattr(struct tok_out *o, struct tok_v v)
+{
+    struct tok_v u = {0, 0, 0};
+    if (v.k == 0)
+        o->err = true;
+    return u;
+}
+
+/* Jinja's v[k] of a string: its code point k (UTF-8; from the end if k is
+ * negative); out of range, of none undefined; of undefined the error
+ * flag.  Serial (rule 9): counts the lead bytes up to it. */
+static struct tok_v tok_char(struct tok_out *o, struct tok_v v, long k)
+{
+    struct tok_v u = {0, 0, 0};
+    size_t i, s, n = 0, at;
+    if (v.k != 2) {
+        if (v.k == 0)
+            o->err = true;
+        return u;
+    }
+    for (i = 0; i < v.n; i++)
+        n += ((unsigned char)v.p[i] & 0xC0) != 0x80;
+    if (k >= 0 && (unsigned long)k < n)
+        at = (size_t)k;
+    else if (k < 0 && (unsigned long)-(k + 1) < n)
+        at = n - 1 - (size_t)-(k + 1);
+    else
+        return u;
+    for (i = 0, n = 0;; i++)
+        if (((unsigned char)v.p[i] & 0xC0) != 0x80 && n++ == at)
+            break;
+    for (s = i++; i < v.n && ((unsigned char)v.p[i] & 0xC0) == 0x80; i++)
+        ;
+    u.p = v.p + s;
+    u.n = i - s;
+    u.k = 2;
+    return u;
+}
+
 /* Python's key in a message (a dict): its field f set; of a message out
  * of range (undefined: no items) false. */
 static bool tok_has(const struct tok_chat *st, size_t m, int f)
@@ -1412,6 +1453,13 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         }
         if (((tok_cmp((long)(i0 - s0), 0L) > 0) && tok_eq(tok_field(st, &o, tok_at(st, 0, ((long)(i0 - s0) - 1L)), 0), v3))) {
             tok_put(&o, "(again)", 7);
+        }
+        if ((i0 + 1 == st->n)) {
+            tok_put(&o, "<", 1);
+            tok_put_v(&o, tok_char(&o, v3, 0L));
+            tok_put_v(&o, tok_char(&o, v3, -1L));
+            if ((tok_noattr(&o, v3).k != 0)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
+            tok_put(&o, ">", 1);
         }
         if (!(tok_field(st, &o, i0, 1).k == 2)) {
             tok_put(&o, "(parts)", 7);
