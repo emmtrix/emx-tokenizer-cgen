@@ -1869,7 +1869,8 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     tok_put(&o, "{", 1);
     tok_put_segs(&o, st, (const struct tok_seg[]){((tok_cmp((long)(st->n - 0), 1L) > 0) ? (struct tok_seg){(const struct tok_v[]){(struct tok_v){"", 0, 2}}, 1, 0, 0} : (struct tok_seg){0, 0, 0, 0}), ((tok_cmp((long)(st->n - 0), 1L) > 0) ? (struct tok_seg){0, 2, (const int[]){1, 2}, 0} : (struct tok_seg){0, 0, 0, 0}), ((tok_cmp((long)(st->n - 0), 1L) > 0) ? (struct tok_seg){0, 0, 0, 0} : (struct tok_seg){(const struct tok_v[]){(struct tok_v){"-", 1, 2}}, 1, 0, 0})}, 3);
     tok_put(&o, "}", 1);
-    if ((v2 ? (tok_field(st, &o, tok_at(st, 0, 0L), 1).k == 1) : false)) {
+    if ((v2 ? (tok_field(st, &o, tok_at(st, 0, 0L), 1).k != 0) : true)) {
+        tok_put(&o, "(def)", 5);
     }
     if ((add_generation_prompt && !tok_eq(tok_field(st, &o, tok_at(st, 0, -1L), 0), (struct tok_v){"assistant", 9, 2}))) {
         if ((tok_cmp((long)(st->n - 0), 2L) > 0)) {
