@@ -1452,6 +1452,22 @@ def test_chat_acc_cond(chat):
     assert render([]) == -2
 
 
+def test_chat_acc_in(chat):
+    # in with a growing namespace string (either side): a substring across
+    # its segments (the loop's columns of every message); none: the error.
+    render = chat("{% set ns = namespace(s='<') %}{% for m in messages %}"
+                  "{% if m.role in ns.s %}D{% endif %}"
+                  "{% if (ns.s + m.role) in 'x<abc' %}P{% endif %}"
+                  "{% if 'b<' in (m.content + ns.s) %}Q{% endif %}"
+                  "{% if ns.s in ns.s + 'z' %}S{% endif %}"
+                  "{% if m.content not in ns.s %}N{% endif %};"
+                  "{% set ns.s = ns.s + m.role %}{% endfor %}"
+                  "{% if 'ac' in ns.s %}E{% endif %}")
+    assert render([("a", "b"), ("b", "<"), ("a", ""), ("c", "x")]) == "PQSN;PS;DS;SN;E"
+    assert render([("a", None)]) == -2
+    assert render([]) == ""
+
+
 def test_chat_iterable(chat):
     # is iterable: a string, undefined (Jinja's iterates as empty), the
     # messages, a message, loop; not none, an int; the operand evaluated.

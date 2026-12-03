@@ -795,6 +795,10 @@ class _Compiler:
         if a.kind in ("str", "cat") and b.kind in ("str", "cat"):
             self.helpers.add("in")
             return f"{self.p}_in(&o, {self._array(a)}, {self._array(b)})"
+        strings = ("str", "cat", "acc", "segs")
+        if a.kind in strings and b.kind in strings:  # one a growing string
+            self.helpers.add("in_acc")
+            return f"{self.p}_in_acc(&o, st, {self._segments(a)}, {self._segments(b)})"
         raise TemplateUnsupported(f"comparison in of {a.kind} and {b.kind}")
 
     def _iterable(self, t: _T) -> _T:

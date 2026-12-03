@@ -615,7 +615,7 @@ static bool {p}_eq_cat(const struct {p}_v *a, size_t na, const struct {p}_v *b, 
     }}
 }}
 """)
-    if used & {"eq_acc", "true_acc", "seg", "put_segs"}:
+    if used & {"eq_acc", "true_acc", "seg", "put_segs", "in_acc"}:
         helpers.append(f"""
 /* A segment of a growing string: parts a[0, n); or (a NULL) the columns
  * c[0, n) of every message (r: from the last one down, of a reversed for). */
@@ -648,6 +648,92 @@ static bool {p}_true_acc(const struct {p}_chat *st, const struct {p}_seg *s, siz
         }}{cols}
     }}
     return false;
+}}
+""")
+    if "in_acc" in used:
+        cols = """
+        m = t / s[i].n;
+        return st->msgs[s[i].r ? st->n - 1 - m : m].r[s[i].c[t % s[i].n]];""" if slots else """
+        (void)st;  /* (no loop appends) */"""
+        helpers.append(f"""
+/* The number of parts of the segments s[0, ns) (of a loop's: its columns
+ * of every message). */
+static size_t {p}_seg_n(const struct {p}_chat *st, const struct {p}_seg *s, size_t ns)
+{{
+    size_t i, n = 0;
+    for (i = 0; i < ns; i++)
+        n += s[i].a != 0 ? s[i].n : st->n * s[i].n;
+    return n;
+}}
+
+/* Part t (< {p}_seg_n) of the segments s[0, ns). */
+static struct {p}_v {p}_seg_v(const struct {p}_chat *st, const struct {p}_seg *s, size_t ns,
+                              size_t t)
+{{
+    static const struct {p}_v none = {{0, 0, 0}};
+    size_t i{", m" if slots else ""};
+    for (i = 0; i < ns; i++) {{
+        if (s[i].a != 0) {{
+            if (t < s[i].n)
+                return s[i].a[t];
+            t -= s[i].n;
+            continue;
+        }}
+        if (t >= st->n * s[i].n) {{
+            t -= st->n * s[i].n;
+            continue;
+        }}{cols}
+    }}
+    return none;  /* (not reached: t < {p}_seg_n) */
+}}
+
+/* Python's a in b of the strings of segments a[0, na), b[0, nb) (see
+ * {p}_in; their parts through {p}_seg_v).  Serial (rule 9): as {p}_in. */
+static bool {p}_in_acc(struct {p}_out *o, const struct {p}_chat *st,
+                       const struct {p}_seg *a, size_t na, const struct {p}_seg *b, size_t nb)
+{{
+    size_t pa = {p}_seg_n(st, a, na), pb = {p}_seg_n(st, b, nb);
+    size_t i = 0, x = 0, j, y, k, z;
+    struct {p}_v u, v;
+    if (pb != 0 && {p}_seg_v(st, b, nb, 0).k == 0)
+        return false;
+    if ((pa != 0 && {p}_seg_v(st, a, na, 0).k != 2) || (pb != 0 && {p}_seg_v(st, b, nb, 0).k != 2)) {{
+        o->err = true;
+        return false;
+    }}
+    for (;;) {{
+        j = i;
+        y = x;
+        k = 0;
+        z = 0;
+        for (;;) {{
+            while (k < pa && z == {p}_seg_v(st, a, na, k).n) {{
+                k++;
+                z = 0;
+            }}
+            while (j < pb && y == {p}_seg_v(st, b, nb, j).n) {{
+                j++;
+                y = 0;
+            }}
+            if (k == pa)
+                return true;
+            if (j == pb)  /* b ends first: no later start has room */
+                return false;
+            u = {p}_seg_v(st, a, na, k);
+            v = {p}_seg_v(st, b, nb, j);
+            if (u.p[z] != v.p[y])
+                break;
+            z++;
+            y++;
+        }}
+        x++;
+        while (i < pb && x >= {p}_seg_v(st, b, nb, i).n) {{
+            i++;
+            x = 0;
+        }}
+        if (i == pb)
+            return false;
+    }}
 }}
 """)
     if "put_segs" in used:
