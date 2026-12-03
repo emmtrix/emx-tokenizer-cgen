@@ -265,6 +265,7 @@ _CHAT_TEMPLATE = """\
 {%- if ns.roles and (ns.roles + 'x') != 'user x' %}(more){% endif %}
 {{- '{' + (ns.roles if messages | length > 1 else '-') + '}' }}
 {%- if (messages[0].content if ns.user else ns.roles) is defined %}(def){% endif %}
+{%- if 'assistant user' in ns.roles + 'x' %}(asst){% endif %}
 {%- if add_generation_prompt and messages[-1].role != 'assistant' %}
     {%- if messages | length > 2 %}(long) {% endif %}<|im_start|>assistant "??="
 {% endif %}

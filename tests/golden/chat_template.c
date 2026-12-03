@@ -1539,6 +1539,89 @@ static bool tok_true_acc(const struct tok_chat *st, const struct tok_seg *s, siz
     return false;
 }
 
+/* The number of parts of the segments s[0, ns) (of a loop's: its columns
+ * of every message). */
+static size_t tok_seg_n(const struct tok_chat *st, const struct tok_seg *s, size_t ns)
+{
+    size_t i, n = 0;
+    for (i = 0; i < ns; i++)
+        n += s[i].a != 0 ? s[i].n : st->n * s[i].n;
+    return n;
+}
+
+/* Part t (< tok_seg_n) of the segments s[0, ns). */
+static struct tok_v tok_seg_v(const struct tok_chat *st, const struct tok_seg *s, size_t ns,
+                              size_t t)
+{
+    static const struct tok_v none = {0, 0, 0};
+    size_t i, m;
+    for (i = 0; i < ns; i++) {
+        if (s[i].a != 0) {
+            if (t < s[i].n)
+                return s[i].a[t];
+            t -= s[i].n;
+            continue;
+        }
+        if (t >= st->n * s[i].n) {
+            t -= st->n * s[i].n;
+            continue;
+        }
+        m = t / s[i].n;
+        return st->msgs[s[i].r ? st->n - 1 - m : m].r[s[i].c[t % s[i].n]];
+    }
+    return none;  /* (not reached: t < tok_seg_n) */
+}
+
+/* Python's a in b of the strings of segments a[0, na), b[0, nb) (see
+ * tok_in; their parts through tok_seg_v).  Serial (rule 9): as tok_in. */
+static bool tok_in_acc(struct tok_out *o, const struct tok_chat *st,
+                       const struct tok_seg *a, size_t na, const struct tok_seg *b, size_t nb)
+{
+    size_t pa = tok_seg_n(st, a, na), pb = tok_seg_n(st, b, nb);
+    size_t i = 0, x = 0, j, y, k, z;
+    struct tok_v u, v;
+    if (pb != 0 && tok_seg_v(st, b, nb, 0).k == 0)
+        return false;
+    if ((pa != 0 && tok_seg_v(st, a, na, 0).k != 2)
+            || (pb != 0 && tok_seg_v(st, b, nb, 0).k != 2)) {
+        o->err = true;
+        return false;
+    }
+    for (;;) {
+        j = i;
+        y = x;
+        k = 0;
+        z = 0;
+        for (;;) {
+            while (k < pa && z == tok_seg_v(st, a, na, k).n) {
+                k++;
+                z = 0;
+            }
+            while (j < pb && y == tok_seg_v(st, b, nb, j).n) {
+                j++;
+                y = 0;
+            }
+            if (k == pa)
+                return true;
+            if (j == pb)  /* b ends first: no later start has room */
+                return false;
+            u = tok_seg_v(st, a, na, k);
+            v = tok_seg_v(st, b, nb, j);
+            if (u.p[z] != v.p[y])
+                break;
+            z++;
+            y++;
+        }
+        x++;
+        while (i < pb && x >= tok_seg_v(st, b, nb, i).n) {
+            i++;
+            x = 0;
+        }
+        if (i == pb)
+            return false;
+    }
+}
+
 /* Append the string of segments s[0, ns) (see tok_seg). */
 static void tok_put_segs(struct tok_out *o, const struct tok_chat *st,
                          const struct tok_seg *s, size_t ns)
@@ -1871,6 +1954,9 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     tok_put(&o, "}", 1);
     if ((v2 ? (tok_field(st, &o, tok_at(st, 0, 0L), 1).k != 0) : true)) {
         tok_put(&o, "(def)", 5);
+    }
+    if (tok_in_acc(&o, st, (const struct tok_seg[]){{(const struct tok_v[]){(struct tok_v){"assistant user", 14, 2}}, 1, 0, 0}}, 1, (const struct tok_seg[]){{(const struct tok_v[]){(struct tok_v){"", 0, 2}}, 1, 0, 0}, {0, 2, (const int[]){1, 2}, 0}, {(const struct tok_v[]){(struct tok_v){"x", 1, 2}}, 1, 0, 0}}, 3)) {
+        tok_put(&o, "(asst)", 6);
     }
     if ((add_generation_prompt && !tok_eq(tok_field(st, &o, tok_at(st, 0, -1L), 0), (struct tok_v){"assistant", 9, 2}))) {
         if ((tok_cmp((long)(st->n - 0), 2L) > 0)) {
