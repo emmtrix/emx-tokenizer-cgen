@@ -1323,6 +1323,18 @@ def test_chat_narrowing(chat):
         [("u", "a")], agp=True) == "a"
 
 
+def test_chat_mod(chat):
+    # Python's %: the sign of the divisor; by 0 the render fails.
+    render = chat("{% for m in messages %}{% if (loop.index0 - 1) % 3 == 2 %}a{% endif %}"
+                  "{% if loop.index % -2 == -1 %}b{% endif %}"
+                  "{% if loop.index0 % (messages | length - 2) == 0 %}z{% endif %}"
+                  "{% if (loop.index0 - 7) % 3 == 2 %}c{% endif %}|"
+                  "{% endfor %}")
+    assert render([("u", ""), ("v", ""), ("w", "")]) == "abzc|z|bz|"
+    assert render([("u", ""), ("v", "")]) == -2  # % 0
+    assert chat("{{ 7 % -3 == -2 and -7 % 3 == 2 }}")([]) == "True"
+
+
 def test_chat_int_intervals(chat):
     # Int arithmetic is translated where the bounds of its values fit 32
     # bits: of the loop attributes, the message count, int attributes.

@@ -156,6 +156,8 @@ class Analysis:
             if e.op == "add":
                 return interval(a.lo + b.lo, a.hi + b.hi, err)
             return interval(a.lo - b.hi, a.hi - b.lo, err)
+        if e.op == "mod" and a.kinds == b.kinds == {"int"}:
+            return _mod(a, b, err)
         if e.op == "add" and a.kinds <= {"str", "undefined", "none"} \
                 and b.kinds <= {"str", "undefined", "none"}:
             # Of strings; any other operand fails.
@@ -448,6 +450,17 @@ def _operands(e: ir.Expr) -> list[ir.Expr]:
     if isinstance(e, (ir.Test, ir.Filter)):
         return [e.operand, *e.args, *e.kwargs.values()]
     return []
+
+
+def _mod(a: V, b: V, err: bool) -> V:
+    """``a % b`` of ints: Python's (the sign of b); of b 0 it fails."""
+    if a.value is not ANY and b.value is not ANY and b.value != 0:
+        return interval(a.value % b.value, a.value % b.value, err)
+    if b.lo > 0:  # in [0, b)
+        return interval(0, b.hi - 1 if a.lo < 0 else min(a.hi, b.hi - 1), err)
+    if b.hi < 0:  # in (b, 0]
+        return interval(b.lo + 1 if a.hi > 0 else max(a.lo, b.lo + 1), 0, err)
+    return interval(min(0, b.lo + 1), max(0, b.hi - 1), True)  # b maybe 0
 
 
 def _py(v: V) -> object:

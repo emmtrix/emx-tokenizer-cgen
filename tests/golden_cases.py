@@ -216,6 +216,7 @@ _CHAT_TEMPLATE = """\
     {%- set head = '<|im_start|>' + role + '\n' + ('(first) ' if loop.first else '') %}
     {%- set ns.roles = ns.roles + role + ' ' %}
     {%- if role == 'user' %}{% set ns.user = true %}{% endif %}
+    {%- if (role == 'user') != (loop.index0 % 2 == 0) %}(turn){% endif %}
     {%- if loop.index0 > 0 and messages[loop.index0 - 1].role == role %}(again){% endif %}
     {%- if message['content'] is none and sep %}(none){% endif %}
     {%- for call in message.tool_calls %}{{ call | tojson }}{% endfor %}

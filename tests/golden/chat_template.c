@@ -1127,6 +1127,21 @@ static int tok_cmp(long a, long b)
     return (a > b) - (a < b);
 }
 
+/* a % b of Python: the sign of b (C's: of a); of b 0 Jinja's error (the
+ * error flag) and 0. */
+static long tok_mod(struct tok_out *o, long a, long b)
+{
+    long r;
+    if (b == 0) {
+        o->err = true;
+        return 0;
+    }
+    r = a % b;
+    if (r != 0 && (r < 0) != (b < 0))
+        r += b;
+    return r;
+}
+
 /* Field f of message m; of a message out of range (undefined in Jinja,
  * whose fields raise an error) the error flag, the render fails. */
 static struct tok_v tok_field(const struct tok_chat *st, struct tok_out *o,
@@ -1292,6 +1307,9 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         st->msgs[i0].r[1] = (struct tok_v){" ", 1, 2};
         if (tok_eq(v3, (struct tok_v){"user", 4, 2})) {
             v2 = true;
+        }
+        if ((tok_eq(v3, (struct tok_v){"user", 4, 2}) != (tok_cmp(tok_mod(&o, (long)(i0 - s0), 2L), 0L) == 0))) {
+            tok_put(&o, "(turn)", 6);
         }
         if (((tok_cmp((long)(i0 - s0), 0L) > 0) && tok_eq(tok_field(st, &o, tok_at(st, 0, ((long)(i0 - s0) - 1L)), 0), v3))) {
             tok_put(&o, "(again)", 7);

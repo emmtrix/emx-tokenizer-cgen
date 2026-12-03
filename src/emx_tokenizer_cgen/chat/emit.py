@@ -228,6 +228,8 @@ class _Compiler:
             return self._add(e)
         if e.op == "sub":
             return self._sub(e)
+        if e.op == "mod":
+            return self._mod(e)
         raise TemplateUnsupported(f"expression {_jinja_type(e)}")
 
     def _fits(self, *intervals: tuple[float, float]) -> None:
@@ -248,6 +250,16 @@ class _Compiler:
             raise TemplateUnsupported(f"- of {a.kind} and {b.kind}")
         self._fits(self._bounds(e))
         return _T("int", f"({a.c} - {b.c})")
+
+    def _mod(self, e: ir.BinOp) -> _T:
+        """``a % b`` of ints: Python's (the sign of b); of b 0 Jinja's
+        error (the error flag)."""
+        a, b = self.expr(e.left), self.expr(e.right)
+        if a.kind != "int" or b.kind != "int":
+            raise TemplateUnsupported(f"% of {a.kind} and {b.kind}")
+        self._fits(self._bounds(e.left), self._bounds(e.right))
+        self.helpers.add("mod")
+        return _T("int", f"{self.p}_mod(&o, {a.c}, {b.c})")
 
     def _add(self, e: ir.BinOp) -> _T:
         """``a + b``: of ints their sum; of strings a "cat" of their parts,
