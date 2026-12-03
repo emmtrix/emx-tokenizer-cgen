@@ -1,0 +1,870 @@
+"""The IR of a chat template (:mod:`.ir`) translated to C: the body of
+``<p>_chat_render`` (the rest of the API: :mod:`.runtime`).
+
+Every expression gets a type at translation time:
+
+* ``str``: a C ``struct <p>_v`` (bytes and a kind: undefined, none or
+  string): message fields, string literals, the special tokens;
+* ``cat``: a string of parts (``a + b``; a variable set to one: a C array
+  of ``struct <p>_v``, its parts after the value empty), no dynamic memory:
+  the parts point into the messages and literals; the kind is the first
+  part's, the other parts are strings;
+* ``bool``, ``int``: C ``bool`` / ``long`` expressions;
+* ``msgs``: the messages from an index on; ``msg``: one message (its index);
+* ``loop``: the ``loop`` of a ``for`` over the messages.
+
+What the translation does not know yet raises :class:`TemplateUnsupported`
+naming it.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+from . import ir, runtime
+from .ir import TemplateUnsupported
+from .runtime import FIELDS, LITERAL_MAX, c_string
+
+_SEG = "\0seg "  # a line: the read of a segment of a growing string (see _put_acc)
+
+_JINJA_BINOPS = {"add": "Add", "sub": "Sub", "mul": "Mul", "div": "Div",
+                 "floordiv": "FloorDiv", "mod": "Mod", "pow": "Pow"}
+_JINJA_NAMES = (ir.Name, ir.Item, ir.LoopVar, ir.Undefined, ir.Messages,
+                ir.AddGenerationPrompt, ir.RaiseException)
+
+
+def _jinja_type(e: ir.Expr) -> str:
+    """The jinja2 node type *e* was lowered from (for messages)."""
+    if isinstance(e, ir.BinOp):
+        return _JINJA_BINOPS[e.op]
+    if isinstance(e, _JINJA_NAMES):
+        return "Name"
+    if isinstance(e, ir.Namespace):
+        return "Call"
+    return type(e).__name__
+
+
+@dataclass
+class _Frame:
+    insert: int  # index into the lines: where the scope's variables are initialized
+    indent: int = 1
+    branches: list[set[ir.Sym]] = field(default_factory=list)
+
+
+@dataclass
+class _T:
+    """A typed expression: *kind* (see the module) and its C code."""
+
+    kind: str
+    c: str
+    loop: dict | None = None  # kind "loop": the C names of its counters
+    data: bytes | None = None  # a string known when translating: its bytes
+    parts: list[_T] | None = None  # kind "cat": its parts (kind str)
+    known: int | None = None  # kind "str": its kind when known (0 undefined, 1 none)
+
+
+def _operands(e: ir.Expr) -> list[ir.Expr]:
+    """The operands of a chain of ``+``, left to right."""
+    parts: list[ir.Expr] = []
+    stack = [e]
+    while stack:
+        n = stack.pop()
+        if isinstance(n, ir.BinOp) and n.op == "add":
+            stack += [n.right, n.left]
+        else:
+            parts.append(n)
+    return parts
+
+
+def _is_add(e: ir.Expr) -> bool:
+    return isinstance(e, ir.BinOp) and e.op == "add"
+
+
+class _Compiler:
+    def __init__(self, prefix: str):
+        self.p = prefix
+        self.lines: list[str] = []
+        self.helpers: set[str] = set()
+        self.depth = 0  # nesting of for loops (names of their counters)
+        self.loops = 0  # most for loops nested
+        self.indent = 1
+        # Per symbol set so far: its C variable; whether it is surely set
+        # (bool, int and the messages have no undefined value).
+        self.vars: dict[ir.Sym, _T] = {}
+        self.sure: dict[ir.Sym, bool] = {}
+        self.counters: dict[ir.For, dict] = {}  # per open for: its C counters
+        # Per scope (the template, a for body): the line its variables are
+        # initialized at and the symbols surely set in the open branches of
+        # an if (a list per if level).
+        self.frames: list[_Frame] = [_Frame(0)]
+        self.decls: list[str] = []  # C declarations of the variables
+        self.ropes: set[str] = set()  # the names set to a "cat" somewhere
+        self.ints: set[str] = set()  # the names set to int expressions only
+        self.parts: dict[str, int] = {}  # per cat variable: most parts so far
+        # Namespaces (set at the top level only): per name its attributes,
+        # each a C variable (kind bool, int, str) or kind "acc", a string
+        # that only grows (set ns.a = ns.a + ...), see _append.
+        self.ns: dict[str, dict[str, _T]] = {}
+        self.accs: set[tuple[str, str]] = set()  # (namespace, attribute) of kind acc
+        # Per acc: its value after its initial string, in program order:
+        # ("local", C array, parts) of an append at the top level, ("slots",
+        # loop, columns) of the appends in a for over the messages (per
+        # message i, msgs[i].r[column]).
+        self.segments: dict[tuple[str, str], list] = {}
+        self.slots = 0  # columns r[] of a message (K)
+        self.loop_id = 0  # the for loop over the messages at the top level
+        self.j = False  # the counter j is used
+        self.markers: dict[int, tuple] = {}  # a read of a segment: see _put_acc
+
+    # --- symbols -------------------------------------------------------
+
+    def _value(self, sym: ir.Sym) -> _T:
+        """*sym*'s value: its C variable once set, else the value it starts
+        with (its outer symbol's, its initial)."""
+        var = self.vars.get(sym)
+        if var is not None:
+            if var.kind not in ("str", "cat") and not self.sure.get(sym, True):
+                raise TemplateUnsupported(f"variable {sym.name} maybe not set")
+            return var
+        if sym.outer is not None:
+            return self._value(sym.outer)
+        return self.expr(sym.initial)
+
+    def _outer(self, sym: ir.Sym) -> _T | None:
+        """The value *sym* starts with, if surely set (not undefined)."""
+        s = sym
+        while s.outer is not None:
+            s = s.outer
+            if s in self.vars:
+                break
+        if s not in self.vars and isinstance(s.initial, (ir.Undefined, ir.Unsupported)):
+            return None
+        try:
+            return self._read(s) if s is not sym else self.expr(s.initial)
+        except TemplateUnsupported:
+            return None
+
+    def _read(self, sym: ir.Sym) -> _T:
+        t = self._value(sym)
+        if t.kind == "cat" and t.parts is None:  # a variable: its parts so far
+            return _T("cat", t.c, parts=[_T("str", f"{t.c}[{i}]")
+                                         for i in range(self.parts[t.c])])
+        return t
+
+    # --- expressions ---------------------------------------------------
+
+    def _undefined(self) -> _T:
+        return _T("str", f"(struct {self.p}_v){{0, 0, 0}}", known=0)
+
+    def _none(self) -> _T:
+        return _T("str", f"(struct {self.p}_v){{0, 0, 1}}", known=1)
+
+    def _literal(self, value: str) -> _T:
+        data = value.encode("utf-8")
+        if len(data) > LITERAL_MAX:
+            raise TemplateUnsupported("string literal longer than 4000 bytes in an expression")
+        return _T("str", f"(struct {self.p}_v){{{c_string(data)}, {len(data)}, 2}}",
+                  data=data)
+
+    def expr(self, e: ir.Expr) -> _T:
+        method = getattr(self, f"_expr_{type(e).__name__}", None)
+        if method is None:
+            raise TemplateUnsupported(f"expression {_jinja_type(e)}")
+        return method(e)
+
+    def _expr_Unsupported(self, e: ir.Unsupported) -> _T:
+        raise TemplateUnsupported(e.reason)
+
+    def _expr_Undefined(self, e: ir.Undefined) -> _T:
+        return self._undefined()
+
+    def _expr_Messages(self, e: ir.Messages) -> _T:
+        return _T("msgs", "0")
+
+    def _expr_AddGenerationPrompt(self, e: ir.AddGenerationPrompt) -> _T:
+        return _T("bool", "add_generation_prompt")
+
+    def _expr_RaiseException(self, e: ir.RaiseException) -> _T:
+        return _T("raise", "")
+
+    def _expr_Item(self, e: ir.Item) -> _T:
+        return _T("msg", self.counters[e.loop]["i"])
+
+    def _expr_LoopVar(self, e: ir.LoopVar) -> _T:
+        return _T("loop", "", self.counters[e.loop])
+
+    def _expr_Name(self, e: ir.Name) -> _T:
+        return self._read(e.sym)
+
+    def _expr_Const(self, e: ir.Const) -> _T:
+        v = e.value
+        if isinstance(v, bool):
+            return _T("bool", "true" if v else "false")
+        if isinstance(v, int):
+            if not -(2**31) < v < 2**31:  # long has 32 bits at least
+                raise TemplateUnsupported(f"integer {v} outside of 32 bits")
+            return _T("int", f"{v}L")
+        if isinstance(v, str):
+            return self._literal(v)
+        return self._none()  # none: only from the template (transformers drops None fields)
+
+    def _intlike(self, e: ir.Expr) -> bool:
+        """*e* is of ints only: int constants, loop counters, lengths,
+        variables set to such only (self.ints), sums of them."""
+        if isinstance(e, ir.BinOp) and e.op in ("add", "sub"):
+            return self._intlike(e.left) and self._intlike(e.right)
+        if isinstance(e, ir.Const):
+            return type(e.value) is int
+        if isinstance(e, ir.Name):
+            return e.sym.name in self.ints
+        if isinstance(e, ir.Getattr):
+            return isinstance(e.obj, ir.LoopVar)
+        return isinstance(e, ir.Filter) and e.name == "length"
+
+    def _expr_BinOp(self, e: ir.BinOp) -> _T:
+        if e.op == "add":
+            return self._add(e)
+        if e.op == "sub":
+            return self._sub(e)
+        raise TemplateUnsupported(f"expression {_jinja_type(e)}")
+
+    def _sub(self, e: ir.BinOp) -> _T:
+        """``a - b`` of ints: each a count or a literal below 2^28 (no + or
+        -), so the difference stays below 2^29 (see _add)."""
+        operands = [e.left, e.right]
+        a, b = (self.expr(x) for x in operands)
+        if a.kind != "int" or b.kind != "int":
+            raise TemplateUnsupported(f"- of {a.kind} and {b.kind}")
+        if any(isinstance(x, ir.BinOp) and x.op in ("add", "sub") or isinstance(x, ir.Neg)
+               or isinstance(x, ir.Const) and abs(x.value) >= 2**28 for x in operands):
+            raise TemplateUnsupported("- of ints other than counts and literals below 2^28")
+        return _T("int", f"({a.c} - {b.c})")
+
+    def _add(self, e: ir.BinOp) -> _T:
+        """``a + b``: of ints their sum; of strings a "cat" of their parts,
+        each checked to be a string (else Jinja's error: the error flag)."""
+        operands = _operands(e)
+        typed = [self.expr(x) for x in operands]
+        if all(t.kind == "int" for t in typed):
+            # No overflow of a long (32 bits at least): a count of messages
+            # is below 2^28 (each takes more than 16 bytes), so are the
+            # literals, at most 4 operands (a difference: below 2^29).
+            if len(typed) > 4 or any(isinstance(a, ir.Const) and abs(a.value) >= 2**28
+                                     for a in operands):
+                raise TemplateUnsupported("+ of ints beyond 4 operands below 2^28")
+            return _T("int", "(" + " + ".join(t.c for t in typed) + ")")
+        return _T("cat", "", parts=self._string_parts(typed))
+
+    def _string_parts(self, typed: list[_T]) -> list[_T]:
+        """The parts of the operands of a ``+`` of strings, the first part
+        of each checked to be a string."""
+        parts = []
+        for t in typed:
+            if t.kind not in ("str", "cat"):
+                raise TemplateUnsupported(f"+ of {t.kind}")
+            first, *rest = t.parts if t.kind == "cat" else [t]
+            if first.data is None:
+                self.helpers.add("s")
+                first = _T("str", f"{self.p}_s(&o, {first.c})")
+            parts += [first, *rest]
+        return parts
+
+    def _expr_Getattr(self, e: ir.Getattr) -> _T:
+        return self._item(self.expr(e.obj), e.attr, None)
+
+    def _expr_Getitem(self, e: ir.Getitem) -> _T:
+        obj = self.expr(e.obj)
+        key = e.key.value if isinstance(e.key, ir.Const) and isinstance(e.key.value, str) \
+            else None
+        return self._item(obj, key, e.key)
+
+    def _item(self, obj: _T, key: str | None, arg: ir.Expr | None) -> _T:
+        """``obj.key`` (*arg* None) or ``obj[arg]`` (*key*: a string
+        constant *arg*)."""
+        if obj.kind == "ns" and arg is None:
+            attrs = self.ns[obj.c]
+            if key not in attrs:  # Jinja: undefined
+                return self._undefined()
+            return attrs[key]
+        if obj.kind == "msg" and key is not None:
+            if key not in FIELDS:  # the C API sets none of the others: undefined
+                if re.fullmatch(r"i\d+", obj.c):  # a for's message: in range
+                    return self._undefined()
+                self.helpers.add("nofield")
+                return _T("str", f"{self.p}_nofield(st, &o, {obj.c})")
+            self.helpers.add("field")
+            return _T("str", f"{self.p}_field(st, &o, {obj.c}, {FIELDS.index(key)})")
+        if obj.kind == "msgs" and arg is not None:
+            return self._msgs_item(obj, arg)
+        if obj.kind == "loop" and arg is None:
+            i, start = obj.loop["i"], obj.loop["start"]
+            attrs = {
+                "index0": f"(long)({i} - {start})", "index": f"(long)({i} - {start} + 1)",
+                "length": f"(long)(st->n - {start})",
+                "revindex0": f"(long)(st->n - 1 - {i})", "revindex": f"(long)(st->n - {i})",
+            }
+            if key in attrs:
+                return _T("int", attrs[key])
+            if key == "first":
+                return _T("bool", f"({i} == {start})")
+            if key == "last":
+                return _T("bool", f"({i} + 1 == st->n)")
+            raise TemplateUnsupported(f"loop.{key}")
+        what = (key if key is not None else repr(arg.value) if isinstance(arg, ir.Const)
+                else _jinja_type(arg))
+        raise TemplateUnsupported(f"[{what}] of {obj.kind}")
+
+    def _msgs_item(self, obj: _T, arg: ir.Expr) -> _T:
+        """``messages[k]`` (a message: its index, st->n when out of range,
+        undefined in Jinja) and ``messages[k:]``."""
+        def const(e):  # an int constant (-k: Neg(k))
+            sign = ""
+            if isinstance(e, ir.Neg):
+                e, sign = e.operand, "-"
+            if isinstance(e, ir.Const) and type(e.value) is int:
+                return sign + self._expr_Const(e).c if e.value else "0L"
+            return None
+        if isinstance(arg, ir.Slice):
+            start = const(arg.start) if arg.start is not None else "0L"
+            if (start is None or start.startswith("-") or arg.stop is not None
+                    or arg.step is not None):
+                raise TemplateUnsupported("slice of the messages other than [k:], k >= 0")
+            self.helpers.add("from")
+            return _T("msgs", f"{self.p}_from(st, {obj.c}, {start})")
+        k = const(arg)
+        if k is None:
+            t = self.expr(arg)
+            if t.kind != "int":
+                raise TemplateUnsupported(f"index of the messages of {t.kind}")
+            k = t.c
+        self.helpers.add("at")
+        return _T("msg", f"{self.p}_at(st, {obj.c}, {k})")
+
+    def _expr_Filter(self, e: ir.Filter) -> _T:
+        if e.name == "length" and not e.args and not e.kwargs:
+            t = self.expr(e.operand)
+            if t.kind == "msgs":
+                return _T("int", f"(long)(st->n - {t.c})")
+            raise TemplateUnsupported(f"filter length of {t.kind}")
+        if e.name == "tojson" and not e.args and set(e.kwargs) <= {"indent"}:
+            t = self.expr(e.operand)
+            if t.kind == "str" and t.known == 1:
+                return self._literal("null")
+            if t.kind == "str" and t.known == 0:  # not serializable: Jinja's error
+                self.helpers.add("s")
+                return _T("str", f"{self.p}_s(&o, {t.c})")
+            raise TemplateUnsupported(f"filter tojson of {t.kind}")
+        raise TemplateUnsupported(f"filter {e.name}")
+
+    def truth(self, e: ir.Expr) -> str:
+        """C condition: *e*'s value is true in Jinja."""
+        t = self.expr(e)
+        if t.kind in ("bool", "cond"):
+            return t.c
+        if t.kind == "int":
+            return f"({t.c} != 0)"
+        if t.kind == "str" and t.known is not None:  # undefined, none: false
+            return "false"
+        if t.kind == "str":
+            self.helpers.add("true")
+            return f"{self.p}_true({t.c})"
+        if t.kind == "cat":  # a string: one part not empty
+            return f"({t.parts[0].c}.k == 2 && ({' || '.join(f'{x.c}.n != 0' for x in t.parts)}))"
+        if t.kind == "msgs":
+            return f"(st->n > {t.c})"
+        if t.kind == "msg":  # a dict, not empty; undefined out of range
+            return f"({t.c} < st->n)"
+        raise TemplateUnsupported(f"truth value of {t.kind}")
+
+    # A truth value known when translating is folded ("true" / "false"):
+    # the branches it rules out are not translated (tools: none).
+    def _expr_Not(self, e: ir.Not) -> _T:
+        c = self.truth(e.operand)
+        return _T("bool", {"true": "false", "false": "true"}.get(c, f"!{c}"))
+
+    # Jinja's `and` / `or` give an operand, not a bool: kind "cond", only
+    # its truth value is known (a condition, not a value to print or compare).
+    # The right operand is not evaluated (nor translated) when the left
+    # decides.
+    def _expr_And(self, e: ir.And) -> _T:
+        left = self.truth(e.left)
+        if left == "false":
+            return _T("cond", "false")
+        right = self.truth(e.right)
+        return _T("cond", right if left == "true" else f"({left} && {right})")
+
+    def _expr_Or(self, e: ir.Or) -> _T:
+        left = self.truth(e.left)
+        if left == "true":
+            return _T("cond", "true")
+        right = self.truth(e.right)
+        return _T("cond", right if left == "false" else f"({left} || {right})")
+
+    def _expr_Compare(self, e: ir.Compare) -> _T:
+        if len(e.ops) != 1:
+            raise TemplateUnsupported("chained comparison")
+        op, right = e.ops[0]
+        a, b = self.expr(e.left), self.expr(right)
+        if op in ("eq", "ne") and a.kind == b.kind == "str":
+            self.helpers.add("eq")
+            c = f"{self.p}_eq({a.c}, {b.c})"
+            return _T("bool", c if op == "eq" else f"!{c}")
+        if op in ("eq", "ne") and {a.kind, b.kind} <= {"str", "cat"}:
+            self.helpers.add("eq_cat")
+            c = f"{self.p}_eq_cat({self._array(a)}, {self._array(b)})"
+            return _T("bool", c if op == "eq" else f"!{c}")
+        ops = {"eq": "==", "ne": "!=", "lt": "<", "lteq": "<=", "gt": ">", "gteq": ">="}
+        if op in ops and a.kind == b.kind == "int":
+            return _T("bool", f"({a.c} {ops[op]} {b.c})")
+        if op in ("eq", "ne") and a.kind == b.kind == "bool":
+            return _T("bool", f"({a.c} {ops[op]} {b.c})")
+        raise TemplateUnsupported(f"comparison {op} of {a.kind} and {b.kind}")
+
+    def _expr_Test(self, e: ir.Test) -> _T:
+        if e.args or e.kwargs:
+            raise TemplateUnsupported(f"test {e.name} with arguments")
+        t = self.expr(e.operand)
+        if t.kind in ("str", "cat"):
+            kinds = {"defined": "!= 0", "undefined": "== 0", "none": "== 1", "string": "== 2"}
+            if e.name in kinds and t.kind == "str" and t.known is not None:
+                value = {"defined": t.known != 0, "undefined": t.known == 0,
+                         "none": t.known == 1, "string": False}[e.name]
+                return _T("bool", "true" if value else "false")
+            if e.name in kinds:
+                c = t.parts[0].c if t.kind == "cat" else t.c
+                return _T("bool", f"({c}.k {kinds[e.name]})")
+        elif t.kind == "acc" and e.name in ("defined", "undefined", "none", "string"):
+            # A growing string: always a string.
+            return _T("bool", "true" if e.name in ("defined", "string") else "false")
+        elif t.kind == "msg" and e.name in ("defined", "undefined"):
+            return _T("bool", f"({t.c} {'<' if e.name == 'defined' else '>='} st->n)")
+        elif t.kind != "cond" and e.name in ("defined", "undefined", "none", "string"):
+            # A bool, an int, the messages: defined, not none, not a string.
+            return _T("bool", "true" if e.name == "defined" else "false")
+        raise TemplateUnsupported(f"test {e.name} of {t.kind}")
+
+    # --- statements ----------------------------------------------------
+
+    def emit(self, line: str) -> None:
+        self.lines.append("    " * self.indent + line)
+
+    def block(self, body: list[ir.Stmt]) -> None:
+        self.indent += 1
+        for s in body:
+            self.stmt(s)
+        self.indent -= 1
+
+    def stmt(self, s: ir.Stmt) -> None:
+        getattr(self, f"_stmt_{type(s).__name__}")(s)
+
+    def _stmt_UnsupportedStmt(self, s: ir.UnsupportedStmt) -> None:
+        raise TemplateUnsupported(s.reason)
+
+    def _stmt_Text(self, s: ir.Text) -> None:
+        self._put(s.data)
+
+    def _stmt_Raise(self, s: ir.Raise) -> None:
+        self.emit(f"return {self.p.upper()}_CHAT_ERROR;")
+
+    def _put(self, data: bytes) -> None:
+        self.helpers.add("put")
+        for i in range(0, len(data), LITERAL_MAX):
+            chunk = data[i:i + LITERAL_MAX]
+            self.emit(f"{self.p}_put(&o, {c_string(chunk)}, {len(chunk)});")
+
+    def _stmt_Out(self, s: ir.Out) -> None:
+        """Append the expression's text (Jinja's ``str`` of its value)."""
+        if _is_add(s.expr):
+            self._concat(s.expr)
+            return
+        t = self.expr(s.expr)
+        if t.data is not None:
+            self._put(t.data)
+        elif t.kind == "str":
+            self.helpers.add("put_v")
+            self.emit(f"{self.p}_put_v(&o, {t.c});")
+        elif t.kind == "cat":  # a variable: its empty parts put nothing
+            self._put_parts(t.parts)
+        elif t.kind == "acc":
+            self._put_acc(t)
+        elif t.kind == "bool":
+            self.helpers.add("put")
+            self.emit(f'if ({t.c}) {self.p}_put(&o, "True", 4); '
+                      f'else {self.p}_put(&o, "False", 5);')
+        else:
+            raise TemplateUnsupported(f"output of {t.kind}")
+
+    def _concat(self, e: ir.BinOp) -> None:
+        """``a + b`` of strings: Python's ``+``; any other operand (none,
+        undefined) raises an error in Jinja."""
+        typed = [self.expr(x) for x in _operands(e)]
+        for t in typed:
+            if t.kind not in ("str", "cat"):
+                raise TemplateUnsupported(f"+ of {t.kind}")
+        # All operands are checked before anything is written, as Jinja
+        # evaluates the whole expression first (of a "cat" its first part).
+        checks = [(t.parts[0] if t.kind == "cat" else t).c for t in typed
+                  if (t.parts[0] if t.kind == "cat" else t).data is None]
+        if checks:
+            cond = " || ".join(f"{c}.k != 2" for c in checks)
+            self.emit(f"if ({cond})")
+            self.emit(f"    return {self.p.upper()}_CHAT_ERROR;")
+        self._put_parts([x for t in typed for x in (t.parts if t.kind == "cat" else [t])])
+
+    def _put_parts(self, parts: list[_T]) -> None:
+        for t in parts:
+            if t.data is not None:
+                self._put(t.data)
+            else:
+                self.helpers.add("put_v")
+                self.emit(f"{self.p}_put_v(&o, {t.c});")
+
+    def _put_acc(self, t: _T) -> None:
+        """Append a growing string: its initial string, then its segments
+        so far (the slots of a later message are empty yet)."""
+        key = tuple(t.c.split("."))
+        self._put_parts(t.parts)
+        for seg in self.segments.get(key, []):
+            if seg[0] == "local":
+                self._put_parts([_T("str", f"{seg[1]}[{k}]") for k in range(seg[2])])
+                continue
+            # Its columns are known once its loop is translated (an append
+            # after this read): a marker, expanded by _source.
+            self.j = True
+            self.helpers.add("put_v")
+            self.emit(f"{_SEG}{id(seg)}")
+            self.markers[id(seg)] = seg
+
+    def _array(self, t: _T) -> str:
+        """A C array of *t*'s parts and their count (str: one)."""
+        parts = t.parts if t.kind == "cat" else [t]
+        return (f"(const struct {self.p}_v[]){{{', '.join(x.c for x in parts)}}}, "
+                f"{len(parts)}")
+
+    def _set_here(self, sym: ir.Sym) -> None:
+        """*sym* is set at this point: surely set after it (in an if's
+        branch: if set in every branch)."""
+        frame = self.frames[-1]
+        if frame.branches:
+            frame.branches[-1].add(sym)
+        else:
+            self.sure[sym] = True
+
+    def _stmt_If(self, s: ir.If) -> None:
+        frame = self.frames[-1]
+        sets = []
+
+        def branch(body):
+            frame.branches.append(set())
+            self.block(body)
+            sets.append(frame.branches.pop())
+
+        # A test known false when translating: its branch is left out (not
+        # translated); known true: it is the else, the rest is left out.
+        else_ = s.orelse
+        live = []
+        for test, body in s.branches:
+            c = self.truth(test)
+            if c == "true":
+                else_ = body
+                break
+            if c != "false":
+                live.append((c, body))
+        if not live:  # no test left: the else, if any, always
+            if else_:
+                self.emit("{")
+                self.block(else_)
+                self.emit("}")
+            return
+        for i, (c, body) in enumerate(live):
+            self.emit(f"if ({c}) {{" if i == 0 else f"}} else if ({c}) {{")
+            branch(body)
+        if else_:
+            self.emit("} else {")
+            branch(else_)
+        self.emit("}")
+        # Set in every branch, else included: surely set after the if (in
+        # the enclosing branch, if any).
+        for sym in set.intersection(*sets) if else_ else set():
+            self._set_here(sym)
+
+    def _stmt_Set(self, s: ir.Set) -> None:
+        """``{% set name = value %}``: a C variable of the scope (a for
+        body: per iteration, starting with the outer value, as Jinja)."""
+        sym = s.sym
+        if isinstance(s.expr, ir.Namespace):
+            self._namespace(sym, s.expr)
+            return
+        t = self.expr(s.expr)
+        if sym.name in self.ropes:
+            self._assign_cat(sym, t)
+            return
+        ctypes = {"str": (f"struct {self.p}_v", "{0, 0, 0}"), "bool": ("bool", "false"),
+                  "int": ("long", "0"), "msgs": ("size_t", "0"), "msg": ("size_t", "0")}
+        if t.kind not in ctypes:
+            raise TemplateUnsupported(f"set of {t.kind}")
+        var = self.vars.get(sym)
+        if var is None:
+            outer = self._outer(sym)
+            c = f"v{len(self.decls)}"
+            # Zero (str: undefined) from the start: never read indeterminate.
+            ctype, zero = ctypes[t.kind]
+            self.decls.append(f"{ctype} {c} = {zero};")
+            var = self.vars[sym] = _T(t.kind, c)
+            if outer is not None and outer.kind == t.kind:
+                init = f"{c} = {outer.c};"
+            elif t.kind == "str" and len(self.frames) > 1:  # per iteration
+                init = f"{c} = (struct {self.p}_v){{0, 0, 0}};"
+            elif t.kind == "str":
+                init = ""  # the template's: undefined from the declaration
+            else:
+                init = None
+            self._init(init)
+            self.sure[sym] = init is not None
+        elif var.kind != t.kind:
+            raise TemplateUnsupported(f"variable {sym.name} set to {var.kind} and {t.kind}")
+        self.emit(f"{var.c} = {t.c};")
+        self._set_here(sym)
+
+    def _namespace(self, sym: ir.Sym, call: ir.Namespace) -> None:
+        """``{% set ns = namespace(a=x, ...) %}``: at the top level only
+        (set once, before all its uses), its attributes C variables."""
+        name = sym.name
+        if len(self.frames) > 1 or self.frames[0].branches:
+            raise TemplateUnsupported("namespace in a for or if")
+        if name in self.ns or call.bad:
+            raise TemplateUnsupported(f"namespace {name} set twice or with arguments")
+        self.ns[name] = attrs = {}
+        for key, value in call.attrs:
+            t = self.expr(value)
+            if (name, key) in self.accs:
+                if t.kind == "int":
+                    raise TemplateUnsupported(f"namespace attribute {key} of int set other "
+                                              "than to counts")
+                if t.data is None:
+                    raise TemplateUnsupported(f"growing namespace attribute {key} "
+                                              "starting other than with a string")
+                attrs[key] = _T("acc", f"{name}.{key}", parts=[t])
+                continue
+            attrs[key] = var = self._attr_var(key, t.kind)
+            self.emit(f"{var.c} = {t.c};")
+        self.vars[sym] = _T("ns", name)
+        self.sure[sym] = True
+
+    def _attr_var(self, attr: str, kind: str) -> _T:
+        ctypes = {"str": (f"struct {self.p}_v", "{0, 0, 0}"), "bool": ("bool", "false"),
+                  "int": ("long", "0")}
+        if kind not in ctypes:
+            raise TemplateUnsupported(f"namespace attribute {attr} of {kind}")
+        c = f"v{len(self.decls)}"
+        ctype, zero = ctypes[kind]
+        self.decls.append(f"{ctype} {c} = {zero};")
+        return _T(kind, c)
+
+    def _stmt_SetAttr(self, s: ir.SetAttr) -> None:
+        """``{% set ns.a = x %}``: the attribute keeps its kind; an int not
+        from the namespace itself (bounded as a count, see _add)."""
+        name, attr = s.name, s.attr
+        if name not in self.ns or s.sym is None or self._value(s.sym).kind != "ns":
+            raise TemplateUnsupported(f"set of an attribute of {name}, not a namespace")
+        attrs = self.ns[name]
+        if (name, attr) in self.accs:
+            self._append(name, attr, s.expr)
+            return
+        if attr not in attrs:
+            raise TemplateUnsupported(f"namespace attribute {attr} not in its namespace()")
+        var = attrs[attr]
+        t = self.expr(s.expr)
+        if t.kind != var.kind:
+            raise TemplateUnsupported(f"namespace attribute {attr} set to {var.kind} "
+                                      f"and {t.kind}")
+        if t.kind == "int" and not self._intlike(s.expr):  # a count: not from itself
+            raise TemplateUnsupported(f"namespace attribute {attr} of int set other than "
+                                      "to counts")
+        self.emit(f"{var.c} = {t.c};")
+
+    @staticmethod
+    def _appends(name: str, attr: str, value: ir.Expr) -> bool:
+        """*value* is ``name.attr + ...``."""
+        ops = _operands(value) if _is_add(value) else []
+        first = ops[0] if ops else None
+        return (isinstance(first, ir.Getattr) and isinstance(first.obj, ir.Name)
+                and (first.obj.sym.name, first.attr) == (name, attr))
+
+    def _append(self, name: str, attr: str, value: ir.Expr) -> None:
+        """``{% set ns.a = ns.a + x + ... %}``: a string that grows (kind
+        acc).  At the top level (run once) its new parts go to an array; in
+        a for over the messages to the columns of this statement of the
+        current message, msgs[i].r[...] (owner: the caller's memory, as
+        many as the messages), cleared before the loop."""
+        key = (name, attr)
+        if not self._appends(name, attr, value) or len(_operands(value)) < 2:
+            raise TemplateUnsupported(f"growing namespace attribute {attr} set other than "
+                                      "by appending")
+        if self.depth > 1:
+            raise TemplateUnsupported(f"growing namespace attribute {attr} in a nested for")
+        if attr not in self.ns[name]:
+            raise TemplateUnsupported(f"namespace attribute {attr} not in its namespace()")
+        parts = self._string_parts([self.expr(op) for op in _operands(value)[1:]])
+        segs = self.segments.setdefault(key, [])
+        if self.depth == 0:
+            c = f"v{len(self.decls)}"
+            self.decls.append(c)
+            self.parts[c] = len(parts)
+            segs.append(("local", c, len(parts)))
+            self.helpers.add("cat")
+            new = self._array(_T("cat", "", parts=parts))
+            self.emit(f"{self.p}_cat({c}, {len(parts)}, {new});")
+            return
+        cols = list(range(self.slots, self.slots + len(parts)))
+        self.slots += len(parts)
+        self.j = True  # clears the columns
+        segs[-1][2].extend(cols)  # the loop's segment, from _stmt_For
+        for col, part in zip(cols, parts):
+            self.emit(f"st->msgs[i0].r[{col}] = {part.c};")
+
+    def _init(self, init: str | None) -> None:
+        """Insert *init* at the start of the scope (a for body: every
+        iteration)."""
+        frame = self.frames[-1]
+        if init:
+            self.lines.insert(frame.insert, "    " * frame.indent + init)
+            for f in self.frames:  # later insertion points move down
+                if f.insert > frame.insert:
+                    f.insert += 1
+            frame.insert += 1
+
+    def _assign_cat(self, sym: ir.Sym, t: _T) -> None:
+        """Set a "cat" variable (an array of parts, as many as its longest
+        value): the parts of *t*, the rest empty."""
+        if t.kind not in ("str", "cat"):
+            raise TemplateUnsupported(f"variable {sym.name} set to cat and {t.kind}")
+        self.helpers.add("cat")
+        var = self.vars.get(sym)
+        if var is None or var.kind != "cat":
+            outer = self._outer(sym)
+            c = f"v{len(self.decls)}"
+            self.decls.append(c)  # the size when all is translated
+            self.parts[c] = 1
+            var = self.vars[sym] = _T("cat", c)
+            if len(self.frames) > 1:  # per iteration: the outer value, or undefined
+                src = outer if outer is not None and outer.kind in ("str", "cat") else \
+                    _T("str", f"(struct {self.p}_v){{0, 0, 0}}")
+                self.parts[c] = len(src.parts) if src.kind == "cat" else 1
+                self._init(f"{self.p}_cat({c}, sizeof {c} / sizeof {c}[0], "
+                           f"{self._array(src)});")
+        parts = t.parts if t.kind == "cat" else [t]
+        self.parts[var.c] = max(self.parts[var.c], len(parts))
+        self.emit(f"{self.p}_cat({var.c}, sizeof {var.c} / sizeof {var.c}[0], "
+                  f"{self._array(t)});")
+        self._set_here(sym)
+
+    def _stmt_For(self, s: ir.For) -> None:
+        # Rendering is serial by nature (rule 9): the template's control
+        # flow depends on each message and appends to one output in order,
+        # so there is no data-parallel form; its copies are countable loops.
+        it = self.expr(s.iter)
+        if s.else_:  # also over undefined: its else would render
+            raise TemplateUnsupported("for with else")
+        if it.kind == "str" and it.known == 0:  # undefined: no items, not translated
+            return
+        if it.kind == "str" and it.known == 1:  # none: not iterable, Jinja's error
+            self.emit(f"return {self.p.upper()}_CHAT_ERROR;")
+            return
+        if s.filtered:
+            raise TemplateUnsupported("for with recursive or if")
+        if s.tuple_target:
+            raise TemplateUnsupported("for over a tuple")
+        if it.kind != "msgs":
+            raise TemplateUnsupported(f"for over {it.kind}")
+        i = f"i{self.depth}"
+        start = f"s{self.depth}"
+        if self.depth == 0:  # a segment per string it grows, before any read
+            self.loop_id += 1
+            for a in ir.walk(s.body):
+                key = (a.name, a.attr) if isinstance(a, ir.SetAttr) else None
+                if key in self.accs and not any(seg[0] == "slots" and seg[1] == self.loop_id
+                                                for seg in self.segments.get(key, [])):
+                    self.segments.setdefault(key, []).append(("slots", self.loop_id, []))
+        self.depth += 1
+        self.loops = max(self.loops, self.depth)
+        self.emit(f"{start} = {it.c};")
+        self.emit(f"for ({i} = {start}; {i} < st->n; {i}++) {{")
+        self.counters[s] = {"i": i, "start": start}
+        self.frames.append(_Frame(len(self.lines), indent=self.indent + 1))
+        self.block(s.body)
+        self.frames.pop()
+        del self.counters[s]
+        self.depth -= 1
+        self.emit("}")
+
+    def _stmt_Break(self, s: ir.Break) -> None:
+        self.emit("break;")
+
+    def _stmt_Continue(self, s: ir.Continue) -> None:
+        self.emit("continue;")
+
+    # --- the C code ----------------------------------------------------
+
+    def translate(self, stmts: list[ir.Stmt]) -> str:
+        sets = [s for s in ir.walk(stmts) if isinstance(s, ir.Set)]
+        # A variable set to ints only (literals, loop counters, lengths and
+        # their sums, such variables), the greatest such set; then a
+        # variable set to another a + b (a "cat"; refused when it turns out
+        # to be of ints), or to such a variable.
+        self.ints = {s.sym.name for s in sets}
+        while True:
+            fewer = {s.sym.name for s in sets if not self._intlike(s.expr)}
+            if not fewer & self.ints:
+                break
+            self.ints -= fewer
+        while True:
+            more = {s.sym.name for s in sets
+                    if _is_add(s.expr) and not self._intlike(s.expr)
+                    or isinstance(s.expr, ir.Name) and s.expr.sym.name in self.ropes}
+            if more <= self.ropes:
+                break
+            self.ropes |= more
+        for s in ir.walk(stmts):
+            if isinstance(s, ir.SetAttr) and self._appends(s.name, s.attr, s.expr):
+                self.accs.add((s.name, s.attr))
+        for s in stmts:
+            self.stmt(s)
+        return self._source()
+
+    def _source(self) -> str:
+        p = self.p
+        decls = [f"    size_t {', '.join(f'i{d}, s{d}' for d in range(self.loops))};"
+                 ] if self.loops else []
+        if self.j:
+            decls.append("    size_t j;")
+        decls += [f"    struct {p}_v {d}[{self.parts[d]}] = {{{{0, 0, 0}}}};" if d in self.parts
+                  else f"    {d}" for d in self.decls]
+        lines = []
+        for line in self.lines:
+            pad, _, mark = line.partition(_SEG)
+            if not mark:
+                lines.append(line)
+                continue
+            cols = self.markers[int(mark)][2]
+            if cols:
+                lines += [pad + "for (j = 0; j < st->n; j++) {"] + [
+                    f"{pad}    {p}_put_v(&o, st->msgs[j].r[{c}]);" for c in cols] + [pad + "}"]
+        # The columns are cleared first: a loop that appends runs at most
+        # once (at the top level), maybe not at all.
+        clear = ["    for (j = 0; j < st->n; j++) {"] + [
+            f"        st->msgs[j].r[{c}] = (struct {p}_v){{0, 0, 0}};"
+            for c in range(self.slots)] + ["    }"] if self.slots else []
+        body = "\n".join(decls + clear + ["    o.p = out;", "    o.cap = cap;", "    o.n = 0;",
+                                          "    o.err = false;",
+                                          "    (void)st;", "    (void)add_generation_prompt;"]
+                         + [f"    (void)v{i};" for i in range(len(self.decls))]  # set, not read
+                         + lines)
+        return runtime.api(p, self.helpers, self.slots, body)
+
+
+def emit(prefix: str, stmts: list[ir.Stmt]) -> str:
+    """The C chat API of prefix *prefix* rendering the template *stmts*.
+    Raises :class:`TemplateUnsupported`."""
+    return _Compiler(prefix).translate(stmts)

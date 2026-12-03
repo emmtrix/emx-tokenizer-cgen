@@ -1,0 +1,271 @@
+"""The intermediate representation of a chat template.
+
+:mod:`.lower` translates jinja2's syntax tree to it; :mod:`.emit`
+translates it to C.  It differs from the syntax tree in what the front end
+has decided already:
+
+* names are resolved to symbols (:class:`Sym`) under Jinja's scoping: a
+  name set in a ``for`` body is the body's own symbol, starting each
+  iteration with the value of the enclosing symbol of that name
+  (:attr:`Sym.outer`); the template's globals (``messages``,
+  ``add_generation_prompt``, the special tokens, ``tools``) are nodes of
+  their own;
+* ``elif`` chains are one :class:`If` with several branches;
+* what the front end does not know is an :class:`Unsupported` node, not an
+  exception: it is refused only where it is translated (not in a branch
+  the translation leaves out).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+
+class TemplateUnsupported(Exception):
+    """A construct of the template the translation does not support yet."""
+
+
+@dataclass(eq=False)
+class Sym:
+    """A template variable: one per name and scope (the template, a for
+    body).  Before its first set it has the value of *outer*, the symbol of
+    the same name in the enclosing scope, if any, else *initial*: what the
+    name means there (undefined, a global, the for's target or ``loop``)."""
+
+    name: str
+    outer: Sym | None = None
+    initial: Expr | None = None
+
+    def __repr__(self) -> str:
+        return f"Sym({self.name})"
+
+
+# --- expressions ---------------------------------------------------------
+
+
+class Expr:
+    """An expression."""
+
+
+@dataclass(eq=False)
+class Const(Expr):
+    value: str | int | bool | None
+
+
+@dataclass(eq=False)
+class Undefined(Expr):
+    """Jinja's undefined value (a special token the config does not name)."""
+
+
+@dataclass(eq=False)
+class Messages(Expr):
+    """``messages``."""
+
+
+@dataclass(eq=False)
+class AddGenerationPrompt(Expr):
+    """``add_generation_prompt``."""
+
+
+@dataclass(eq=False)
+class RaiseException(Expr):
+    """``raise_exception`` (only called by an output: :class:`Raise`)."""
+
+
+@dataclass(eq=False)
+class Name(Expr):
+    sym: Sym
+
+
+@dataclass(eq=False)
+class LoopVar(Expr):
+    """``loop`` of the for *loop*."""
+
+    loop: For
+
+
+@dataclass(eq=False)
+class Item(Expr):
+    """The target of the for *loop* (its current item)."""
+
+    loop: For
+
+
+@dataclass(eq=False)
+class Getattr(Expr):
+    obj: Expr
+    attr: str
+
+
+@dataclass(eq=False)
+class Getitem(Expr):
+    obj: Expr
+    key: Expr
+
+
+@dataclass(eq=False)
+class Slice(Expr):
+    start: Expr | None
+    stop: Expr | None
+    step: Expr | None
+
+
+@dataclass(eq=False)
+class BinOp(Expr):
+    """*op*: jinja2's name of the operator (``add``, ``sub``, ...)."""
+
+    op: str
+    left: Expr
+    right: Expr
+
+
+@dataclass(eq=False)
+class Neg(Expr):
+    operand: Expr
+
+
+@dataclass(eq=False)
+class Compare(Expr):
+    left: Expr
+    ops: list[tuple[str, Expr]]
+
+
+@dataclass(eq=False)
+class Not(Expr):
+    operand: Expr
+
+
+@dataclass(eq=False)
+class And(Expr):
+    left: Expr
+    right: Expr
+
+
+@dataclass(eq=False)
+class Or(Expr):
+    left: Expr
+    right: Expr
+
+
+@dataclass(eq=False)
+class Test(Expr):
+    name: str
+    operand: Expr
+    args: list[Expr] = field(default_factory=list)
+    kwargs: dict[str, Expr] = field(default_factory=dict)
+
+
+@dataclass(eq=False)
+class Filter(Expr):
+    name: str
+    operand: Expr
+    args: list[Expr] = field(default_factory=list)
+    kwargs: dict[str, Expr] = field(default_factory=dict)
+
+
+@dataclass(eq=False)
+class Namespace(Expr):
+    """``namespace(a=x, ...)``; *bad*: it has positional or ``*`` / ``**``
+    arguments."""
+
+    attrs: list[tuple[str, Expr]]
+    bad: bool = False
+
+
+@dataclass(eq=False)
+class Unsupported(Expr):
+    """A construct the translation does not know (yet): *reason*."""
+
+    reason: str
+
+
+# --- statements ----------------------------------------------------------
+
+
+class Stmt:
+    """A statement."""
+
+
+@dataclass(eq=False)
+class Text(Stmt):
+    """Template text (or a string literal output): its UTF-8 bytes."""
+
+    data: bytes
+
+
+@dataclass(eq=False)
+class Out(Stmt):
+    """``{{ expr }}``."""
+
+    expr: Expr
+
+
+@dataclass(eq=False)
+class Raise(Stmt):
+    """``{{ raise_exception(...) }}``: the render fails."""
+
+
+@dataclass(eq=False)
+class Set(Stmt):
+    sym: Sym
+    expr: Expr
+
+
+@dataclass(eq=False)
+class SetAttr(Stmt):
+    """``{% set ns.attr = expr %}``; *sym*: the namespace's symbol, None if
+    the name is not set in the template."""
+
+    sym: Sym | None
+    name: str
+    attr: str
+    expr: Expr
+
+
+@dataclass(eq=False)
+class If(Stmt):
+    """``if`` / ``elif`` (*branches*: test and body) / ``else``."""
+
+    branches: list[tuple[Expr, list[Stmt]]]
+    orelse: list[Stmt]
+
+
+@dataclass(eq=False)
+class For(Stmt):
+    """``{% for target in iter %}``; *locals*: the symbols set in the body
+    (its scope).  Not translated yet: *else_* (an ``else`` block),
+    *filtered* (``recursive`` or ``if``), *tuple_target*."""
+
+    iter: Expr = None  # type: ignore[assignment]  # set by the lowering
+    body: list[Stmt] = field(default_factory=list)
+    locals: list[Sym] = field(default_factory=list)
+    else_: bool = False
+    filtered: bool = False
+    tuple_target: bool = False
+
+
+@dataclass(eq=False)
+class Break(Stmt):
+    pass
+
+
+@dataclass(eq=False)
+class Continue(Stmt):
+    pass
+
+
+@dataclass(eq=False)
+class UnsupportedStmt(Stmt):
+    reason: str
+
+
+def walk(stmts: list[Stmt]):
+    """Every statement of *stmts*, nested ones included, in program order."""
+    for s in stmts:
+        yield s
+        if isinstance(s, If):
+            for _, body in s.branches:
+                yield from walk(body)
+            yield from walk(s.orelse)
+        elif isinstance(s, For):
+            yield from walk(s.body)
