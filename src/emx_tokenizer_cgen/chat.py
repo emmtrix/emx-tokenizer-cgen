@@ -132,6 +132,20 @@ class _Compiler:
         self.ropes: set[str] = set()  # the names set to a "cat" somewhere
         self.ints: set[str] = set()  # the names set to int expressions only
         self.parts: dict[str, int] = {}  # per cat variable: most parts so far
+        # Namespaces (set at the top level only): per name its attributes,
+        # each a C variable (kind bool, int, str) or kind "acc", a string
+        # that only grows (set ns.a = ns.a + ...), see _append.
+        self.ns: dict[str, dict[str, _T]] = {}
+        self.accs: set[tuple[str, str]] = set()  # (namespace, attribute) of kind acc
+        # Per acc: its value after its initial string, in program order:
+        # ("local", C array, parts) of an append at the top level, ("slots",
+        # loop, columns) of the appends in a for over the messages (per
+        # message i, msgs[i].r[column]).
+        self.segments: dict[tuple[str, str], list] = {}
+        self.slots = 0  # columns r[] of a message (K)
+        self.loop_id = 0  # the for loop over the messages at the top level
+        self.loop_cols: list[int] = []  # its columns: cleared before it
+        self.j = False  # the counter j is used
 
     # --- names ---------------------------------------------------------
 
@@ -280,6 +294,11 @@ class _Compiler:
     def _expr_Getattr(self, node: nodes.Node) -> _T:
         obj = self.expr(node.node)
         key = self._key(node)
+        if obj.kind == "ns" and isinstance(node, nodes.Getattr):
+            attrs = self.ns[obj.c]
+            if key not in attrs:  # Jinja: undefined
+                return self._undefined()
+            return attrs[key]
         if obj.kind == "msg" and key is not None:
             if key not in FIELDS:  # the C API sets none of the others: undefined
                 if re.fullmatch(r"i\d+", obj.c):  # a for's message: in range
@@ -489,6 +508,8 @@ class _Compiler:
                 self.emit(f"{self.p}_put_v(&o, {t.c});")
             elif t.kind == "cat":  # a variable: its empty parts put nothing
                 self._put_parts(t.parts)
+            elif t.kind == "acc":
+                self._put_acc(t)
             elif t.kind == "bool":
                 self.helpers.add("put")
                 self.emit(f'if ({t.c}) {self.p}_put(&o, "True", 4); '
@@ -520,6 +541,22 @@ class _Compiler:
             else:
                 self.helpers.add("put_v")
                 self.emit(f"{self.p}_put_v(&o, {t.c});")
+
+    def _put_acc(self, t: _T) -> None:
+        """Append a growing string: its initial string, then its segments
+        so far (the slots of a later message are empty yet)."""
+        key = tuple(t.c.split("."))
+        self._put_parts(t.parts)
+        for seg in self.segments.get(key, []):
+            if seg[0] == "local":
+                self._put_parts([_T("str", f"{seg[1]}[{k}]") for k in range(seg[2])])
+                continue
+            self.j = True
+            self.helpers.add("put_v")
+            self.emit("for (j = 0; j < st->n; j++) {")
+            for col in seg[2]:
+                self.emit(f"    {self.p}_put_v(&o, st->msgs[j].r[{col}]);")
+            self.emit("}")
 
     def _array(self, t: _T) -> str:
         """A C array of *t*'s parts and their count (str: one)."""
@@ -572,9 +609,16 @@ class _Compiler:
     def _stmt_Assign(self, node: nodes.Assign) -> None:
         """``{% set name = value %}``: a C variable of the scope (a for
         body: per iteration, starting with the outer value, as Jinja)."""
+        if isinstance(node.target, nodes.NSRef):
+            self._set_attr(node.target.name, node.target.attr, node.node)
+            return
         if not isinstance(node.target, nodes.Name):
             raise TemplateUnsupported(f"set of {type(node.target).__name__}")
         name = node.target.name
+        if (isinstance(node.node, nodes.Call) and isinstance(node.node.node, nodes.Name)
+                and node.node.node.name == "namespace"):
+            self._namespace(name, node.node)
+            return
         t = self.expr(node.node)
         if name in self.ropes:
             self._assign_cat(name, t)
@@ -609,6 +653,108 @@ class _Compiler:
             frame.branches[-1].add(name)
         else:
             frame.sure[name] = True
+
+    def _namespace(self, name: str, call: nodes.Call) -> None:
+        """``{% set ns = namespace(a=x, ...) %}``: at the top level only
+        (set once, before all its uses), its attributes C variables."""
+        if len(self.frames) > 1 or self.frames[0].branches:
+            raise TemplateUnsupported("namespace in a for or if")
+        if name in self.ns or call.args or call.dyn_args or call.dyn_kwargs:
+            raise TemplateUnsupported(f"namespace {name} set twice or with arguments")
+        self.ns[name] = attrs = {}
+        for kw in call.kwargs:
+            t = self.expr(kw.value)
+            if (name, kw.key) in self.accs:
+                if t.kind == "int":
+                    raise TemplateUnsupported(f"namespace attribute {kw.key} of int set from "
+                                              "a namespace")
+                if t.data is None:
+                    raise TemplateUnsupported(f"growing namespace attribute {kw.key} "
+                                              "starting other than with a string")
+                attrs[kw.key] = _T("acc", f"{name}.{kw.key}", parts=[t])
+                continue
+            attrs[kw.key] = var = self._attr_var(name, kw.key, t.kind)
+            self.emit(f"{var.c} = {t.c};")
+        self.scopes[0][name] = _T("ns", name)
+        self.frames[0].sure[name] = True
+
+    def _attr_var(self, name: str, attr: str, kind: str) -> _T:
+        ctypes = {"str": (f"struct {self.p}_v", "{0, 0, 0}"), "bool": ("bool", "false"),
+                  "int": ("long", "0")}
+        if kind not in ctypes:
+            raise TemplateUnsupported(f"namespace attribute {attr} of {kind}")
+        c = f"v{len(self.decls)}"
+        ctype, zero = ctypes[kind]
+        self.decls.append(f"{ctype} {c} = {zero};")
+        return _T(kind, c)
+
+    def _set_attr(self, name: str, attr: str, value: nodes.Node) -> None:
+        """``{% set ns.a = x %}``: the attribute keeps its kind; an int not
+        from the namespace itself (bounded as a count, see _expr_Add)."""
+        if name not in self.ns or self._lookup(name).kind != "ns":
+            raise TemplateUnsupported(f"set of an attribute of {name}, not a namespace")
+        attrs = self.ns[name]
+        if (name, attr) in self.accs:
+            self._append(name, attr, value)
+            return
+        if attr not in attrs:
+            raise TemplateUnsupported(f"namespace attribute {attr} not in its namespace()")
+        var = attrs[attr]
+        t = self.expr(value)
+        if t.kind != var.kind:
+            raise TemplateUnsupported(f"namespace attribute {attr} set to {var.kind} "
+                                      f"and {t.kind}")
+        if t.kind == "int" and any(isinstance(n.node, nodes.Name) and n.node.name in self.ns
+                                   for n in value.find_all(nodes.Getattr)):
+            raise TemplateUnsupported(f"namespace attribute {attr} of int set from a "
+                                      "namespace")
+        self.emit(f"{var.c} = {t.c};")
+
+    def _append(self, name: str, attr: str, value: nodes.Node) -> None:
+        """``{% set ns.a = ns.a + x + ... %}``: a string that grows (kind
+        acc).  At the top level (run once) its new parts go to an array; in
+        a for over the messages to the columns of this statement of the
+        current message, msgs[i].r[...] (owner: the caller's memory, as
+        many as the messages), cleared before the loop."""
+        key = (name, attr)
+        ops = self._operands(value) if isinstance(value, nodes.Add) else []
+        first = ops[0] if ops else None
+        if not (isinstance(first, nodes.Getattr) and isinstance(first.node, nodes.Name)
+                and (first.node.name, first.attr) == key and len(ops) > 1):
+            raise TemplateUnsupported(f"growing namespace attribute {attr} set other than "
+                                      "by appending")
+        if self.depth > 1:
+            raise TemplateUnsupported(f"growing namespace attribute {attr} in a nested for")
+        if attr not in self.ns[name]:
+            raise TemplateUnsupported(f"namespace attribute {attr} not in its namespace()")
+        parts = []
+        for t in (self.expr(op) for op in ops[1:]):
+            if t.kind not in ("str", "cat"):
+                raise TemplateUnsupported(f"+ of {t.kind}")
+            head, *rest = t.parts if t.kind == "cat" else [t]
+            if head.data is None:
+                self.helpers.add("s")
+                head = _T("str", f"{self.p}_s(&o, {head.c})")
+            parts += [head, *rest]
+        segs = self.segments.setdefault(key, [])
+        if self.depth == 0:
+            c = f"v{len(self.decls)}"
+            self.decls.append(c)
+            self.parts[c] = len(parts)
+            segs.append(("local", c, len(parts)))
+            self.helpers.add("cat")
+            new = self._array(_T("cat", "", parts=parts))
+            self.emit(f"{self.p}_cat({c}, {len(parts)}, {new});")
+            return
+        cols = list(range(self.slots, self.slots + len(parts)))
+        self.slots += len(parts)
+        self.loop_cols += cols
+        if segs and segs[-1][0] == "slots" and segs[-1][1] == self.loop_id:
+            segs[-1][2].extend(cols)
+        else:
+            segs.append(("slots", self.loop_id, cols))
+        for col, part in zip(cols, parts):
+            self.emit(f"st->msgs[i0].r[{col}] = {part.c};")
 
     def _outer(self, name: str) -> _T | None:
         """The value of *name* in an enclosing scope, if surely set."""
@@ -679,6 +825,10 @@ class _Compiler:
             raise TemplateUnsupported(f"for over {it.kind}")
         i = f"i{self.depth}"
         start = f"s{self.depth}"
+        top = len(self.lines)  # the columns of its appends are cleared here
+        if self.depth == 0:
+            self.loop_id += 1
+            self.loop_cols = []
         self.depth += 1
         self.loops = max(self.loops, self.depth)
         self.emit(f"{start} = {it.c};")
@@ -691,6 +841,16 @@ class _Compiler:
         self.scopes.pop()
         self.depth -= 1
         self.emit("}")
+        if self.depth == 0 and self.loop_cols:
+            self.j = True
+            clear = ["for (j = 0; j < st->n; j++) {"] + [
+                f"    st->msgs[j].r[{c}] = (struct {self.p}_v){{0, 0, 0}};"
+                for c in self.loop_cols] + ["}"]
+            pad = "    " * self.indent
+            self.lines[top:top] = [pad + line for line in clear]
+            for f in self.frames:
+                if f.insert > top:
+                    f.insert += len(clear)
 
     def _stmt_Break(self, node: nodes.Break) -> None:
         self.emit("break;")
@@ -724,6 +884,12 @@ class _Compiler:
             if more <= self.ropes:
                 break
             self.ropes |= more
+        for a in ast.find_all(nodes.Assign):
+            if isinstance(a.target, nodes.NSRef) and isinstance(a.node, nodes.Add):
+                first = self._operands(a.node)[0]
+                if (isinstance(first, nodes.Getattr) and isinstance(first.node, nodes.Name)
+                        and (first.node.name, first.attr) == (a.target.name, a.target.attr)):
+                    self.accs.add((a.target.name, a.target.attr))
         for node in ast.body:
             self.stmt(node)
         return self._source()
@@ -733,6 +899,8 @@ class _Compiler:
         n = len(FIELDS)
         decls = [f"    size_t {', '.join(f'i{d}, s{d}' for d in range(self.loops))};"
                  ] if self.loops else []
+        if self.j:
+            decls.append("    size_t j;")
         decls += [f"    struct {p}_v {d}[{self.parts[d]}] = {{{{0, 0, 0}}}};" if d in self.parts
                   else f"    {d}" for d in self.decls]
         helpers = []
@@ -888,6 +1056,10 @@ static size_t {p}_from(const struct {p}_chat *st, size_t start, long k)
                          + [f"    (void)v{i};" for i in range(len(self.decls))]  # set, not read
                          + self.lines)
         fields = ", ".join(f"{i} {f}" for i, f in enumerate(FIELDS))
+        # The strings a loop appends to (namespace), per message: written
+        # by the render.
+        slots = (f"\n    struct {p}_v r[{self.slots}]; /* {p}_chat_render's: the strings "
+                 "a loop appends */" if self.slots else "")
         return f"""
 /* The chat template.  The caller owns the state and its buffers: msgs, an
  * array of max_msgs messages, and text, cap bytes the strings are copied
@@ -895,9 +1067,15 @@ static size_t {p}_from(const struct {p}_chat *st, size_t start, long k)
  * (0 undefined: left out, 2 string) and its bytes text[off, off + len). */
 #define {P}_CHAT_ERROR ((size_t)-2)
 
+struct {p}_v {{
+    const char *p;
+    size_t n;
+    int k;
+}};
+
 struct {p}_chat_msg {{
     size_t off[{n}], len[{n}];
-    unsigned char kind[{n}];
+    unsigned char kind[{n}];{slots}
 }};
 
 struct {p}_chat {{
@@ -905,12 +1083,6 @@ struct {p}_chat {{
     size_t max_msgs, n;
     char *text;
     size_t cap, used;
-}};
-
-struct {p}_v {{
-    const char *p;
-    size_t n;
-    int k;
 }};
 
 struct {p}_out {{
@@ -973,7 +1145,7 @@ bool {p}_chat_add(struct {p}_chat *st, const char *role, size_t role_len,
  * (size_t)-1 when cap is too small, {P}_CHAT_ERROR where the template
  * raises an error (raise_exception, + of an undefined field, a field of a
  * message out of range). */
-size_t {p}_chat_render(const struct {p}_chat *st, bool add_generation_prompt,
+size_t {p}_chat_render(struct {p}_chat *st, bool add_generation_prompt,
                        char *out, size_t cap)
 {{
     struct {p}_out o;

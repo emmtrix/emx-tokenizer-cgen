@@ -1284,9 +1284,56 @@ def test_chat_messages_index_runtime(chat):
         [("a", ""), ("b", "")]) == "ba"
 
 
+def test_chat_namespace(chat):
+    # Attributes set in a for body keep their value after it (bool, int, str).
+    assert chat("{% set ns = namespace(seen=false, last=0, name='x') %}"
+                "{% for m in messages %}{% if m.role == 'u' %}{% set ns.seen = true %}"
+                "{% set ns.last = loop.index0 %}{% set ns.name = m.content %}{% endif %}"
+                "{% endfor %}{{ ns.seen }}|{{ messages[ns.last].role }}|{{ ns.name }}|"
+                "{{ ns.missing is defined }}")(
+        [("u", "1"), ("v", "2"), ("u", "3")]) == "True|u|3|False"
+
+
+def test_chat_namespace_append(chat):
+    # A string that grows: at the top level, per message in a for (read in
+    # the loop as well), in two loops, after a break.
+    assert chat("{% set ns = namespace(s='[') %}{% set ns.s = ns.s + '<' %}"
+                "{% for m in messages %}{% if m.role == 'u' %}{% set ns.s = ns.s + m.content %}"
+                "{% else %}{% set ns.s = ns.s + ',' + m.content %}{% endif %}{{ ns.s }};"
+                "{% endfor %}{% set ns.s = ns.s + ']' %}{{ ns.s }}")(
+        [("u", "a"), ("v", "b"), ("u", "c")]) == "[<a;[<a,b;[<a,bc;[<a,bc]"
+    assert chat("{% set ns = namespace(s='') %}{% for m in messages %}"
+                "{% if loop.index0 == 1 %}{% break %}{% endif %}{% set ns.s = ns.s + m.content %}"
+                "{% endfor %}{% for m in messages[1:] %}{% set ns.s = ns.s + m.role %}{% endfor %}"
+                "{{ ns.s }}")([("u", "a"), ("v", "b"), ("w", "c")]) == "avw"
+    # + of an undefined field: Jinja's error.
+    assert chat("{% set ns = namespace(s='') %}{% for m in messages %}"
+                "{% set ns.s = ns.s + m.content %}{% endfor %}{{ ns.s }}")([("u", None)]) == -2
+
+
 @pytest.mark.parametrize("template, reason", [
     ("{{ custom_tools }}", "variable custom_tools"),
     ("{% set x, y = 1, 2 %}", "set of Tuple"),
+    ("{% for m in messages %}{% set ns = namespace(a=1) %}{% endfor %}",
+     "namespace in a for or if"),
+    ("{% set ns = namespace() %}{% set ns = namespace() %}", "namespace ns set twice"),
+    ("{% set ns = namespace(s='') %}{% set ns.s = ns.s + 'a' %}{% set ns.s = 'b' %}",
+     "growing namespace attribute s set other than by appending"),
+    ("{% set ns = namespace(s=none) %}{% set ns.s = ns.s + 'a' %}",
+     "growing namespace attribute s starting other than with a string"),
+    ("{% set ns = namespace(n=0) %}{% set ns.n = ns.n + 1 %}",
+     "namespace attribute n of int set from a namespace"),
+    ("{% set ns = namespace(n=0) %}{% set ns.n = 1 + ns.n %}",
+     "namespace attribute n of int set from a namespace"),
+    ("{% set ns = namespace(n=0) %}{% set ns.n = 'a' %}",
+     "namespace attribute n set to int and str"),
+    ("{% set ns = namespace() %}{% set ns.n = 1 %}",
+     "namespace attribute n not in its namespace"),
+    ("{% set ns = namespace(s='') %}{% for m in messages %}{% for n in messages %}"
+     "{% set ns.s = ns.s + 'a' %}{% endfor %}{% endfor %}",
+     "growing namespace attribute s in a nested for"),
+    ("{% set ns = namespace(s='') %}{% set ns.s = ns.s + 'a' %}{% if ns.s %}{% endif %}",
+     "truth value of acc"),
     ("{% for m in messages %}{% for t in m.tool_calls %}{% else %}E{% endfor %}{% endfor %}",
      "for with else"),
     ("{% for m in messages %}{{ messages[m.role].role }}{% endfor %}",
