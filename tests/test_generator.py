@@ -1423,6 +1423,7 @@ def test_chat_strftime(chat):
         assert render([], date=date) == -2, date
     assert chat("{{ 'x' }}")([], date=None) == "x"  # (no call: no date needed)
     for template in ["{{ strftime_now('%H') }}", "{{ strftime_now('%') }}",
+                     "{{ strftime_now('a\\x00%Y') }}",
                      "{{ strftime_now(fmt) }}", "{{ strftime_now }}"]:
         with pytest.raises(UnsupportedError):
             chat(template)

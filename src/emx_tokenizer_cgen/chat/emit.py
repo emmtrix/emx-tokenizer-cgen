@@ -92,7 +92,10 @@ STRFTIME = {"Y": 4, "y": 2, "m": 2, "d": 2, "e": 2, "j": 3, "b": 3, "B": 9, "a":
 
 def _strftime_max(fmt: str) -> int:
     """The longest output (bytes) of strftime of *fmt* (at least 1: an
-    array's size); another conversion than STRFTIME's refused."""
+    array's size); another conversion than STRFTIME's refused, and a NUL
+    (Python's fails, the C format would end there)."""
+    if "\0" in fmt:
+        raise TemplateUnsupported("strftime_now of a format with NUL")
     n, i, data = 0, 0, fmt.encode("utf-8")
     while i < len(data):
         if data[i] != ord("%"):
