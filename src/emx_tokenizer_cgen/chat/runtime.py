@@ -565,16 +565,17 @@ static bool {p}_eq_cat(const struct {p}_v *a, size_t na, const struct {p}_v *b, 
         cols = f"""
         for (m = 0; m < st->n; m++)
             for (k = 0; k < s[i].n; k++)
-                if (!{p}_feed(b, nb, &j, &y, st->msgs[m].r[s[i].c[k]]))
+                if (!{p}_feed(b, nb, &j, &y, st->msgs[s[i].r ? st->n - 1 - m : m].r[s[i].c[k]]))
                     return false;""" if slots else """
         (void)st;  /* (no loop appends) */"""
         helpers.append(f"""
 /* A segment of a growing string: parts a[0, n); or (a NULL) the columns
- * c[0, n) of every message. */
+ * c[0, n) of every message (r: from the last one down, of a reversed for). */
 struct {p}_seg {{
     const struct {p}_v *a;
     size_t n;
     const int *c;
+    int r;
 }};
 
 /* Compare part v to the string of parts b[0, nb) at the cursor (part j,

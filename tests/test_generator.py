@@ -1791,10 +1791,19 @@ def test_chat_for_reversed(chat):
     assert render([("u", "x")]) == "[uFalseTrueTrueFalseFalseTrueTrue]|False"
     assert chat("{% for m in messages[none:None:-1] %}{{ m.role }}{% endfor %}")(
         [("a", ""), ("b", "")]) == "ba"
-    # A growing string appended in it: its parts would be in message order.
-    with pytest.raises(UnsupportedError, match="in a reversed for"):
-        chat("{% set ns = namespace(s='') %}{% for m in messages[::-1] %}"
-             "{% set ns.s = ns.s + m.role %}{% endfor %}{{ ns.s }}")
+    # A growing string appended in it: its columns read from the last
+    # message down (in the loop, after it, compared), mixed with a forward
+    # loop's; a continue leaves a message's empty.
+    render = chat("{% set ns = namespace(s='<') %}{% for m in messages[::-1] %}"
+                  "{% set ns.s = ns.s + m.role + '.' %}{{ ns.s }}|{% endfor %}"
+                  "{% for m in messages[1:] %}{% set ns.s = ns.s + m.content %}{% endfor %}"
+                  "{% for m in messages[1:][::-1] %}{% if loop.first %}{% continue %}{% endif %}"
+                  "{% set ns.s = ns.s + '!' + m.role %}{% endfor %}"
+                  "{{ ns.s }}{{ ns.s == '<c.b.a.yz!b' }}")
+    assert render([("a", "x"), ("b", "y"), ("c", "z")]) == \
+        "<c.|<c.b.|<c.b.a.|<c.b.a.yz!bTrue"
+    assert render([]) == "<False"
+    assert render([("a", "x")]) == "<a.|<a.False"
 
 
 def test_chat_namespace_append(chat):

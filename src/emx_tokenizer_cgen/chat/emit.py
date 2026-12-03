@@ -882,13 +882,13 @@ class _Compiler:
         the columns of each loop (known once the loop is translated: a
         marker, expanded by _source)."""
         p = self.p
-        segs = [f"{{{self._literal_array(_T('cat', '', parts=t.parts))}, {len(t.parts)}, 0}}"]
+        segs = [f"{{{self._literal_array(_T('cat', '', parts=t.parts))}, {len(t.parts)}, 0, 0}}"]
         for seg in self.segments.get(tuple(t.c.split(".")), []):
             if seg[0] == "local":
-                segs.append(f"{{{seg[1]}, {seg[2]}, 0}}")
+                segs.append(f"{{{seg[1]}, {seg[2]}, 0, 0}}")
             else:
                 self.markers[id(seg)] = seg
-                segs.append(f"{{0, {_COLS}{id(seg)}\0}}")
+                segs.append(f"{{0, {_COLS}{id(seg)}\0, {int(seg[3])}}}")
         return f"(const struct {p}_seg[]){{{', '.join(segs)}}}, {len(segs)}"
 
     def _literal_array(self, t: _T) -> str:
@@ -1058,9 +1058,6 @@ class _Compiler:
                                       "by appending")
         if self.depth > 1:
             raise TemplateUnsupported(f"growing namespace attribute {attr} in a nested for")
-        if self.depth == 1 and any(c["rev"] for c in self.counters.values()):
-            # Its columns are read in message order, not the loop's.
-            raise TemplateUnsupported(f"growing namespace attribute {attr} in a reversed for")
         parts = self._string_parts([self.expr(op) for op in _operands(value)[1:]])
         segs = self.segments.setdefault(key, [])
         if self.depth == 0:
@@ -1144,7 +1141,9 @@ class _Compiler:
                 key = (a.name, a.attr) if isinstance(a, ir.SetAttr) else None
                 if key in self.accs and not any(seg[0] == "slots" and seg[1] == self.loop_id
                                                 for seg in self.segments.get(key, [])):
-                    self.segments.setdefault(key, []).append(("slots", self.loop_id, []))
+                    # (its columns read in the loop's order: of a reversed
+                    # for from the last message down)
+                    self.segments.setdefault(key, []).append(("slots", self.loop_id, [], rev))
         self.depth += 1
         self.loops = max(self.loops, self.depth)
         self.emit(f"{start} = {it.c};")
@@ -1209,9 +1208,10 @@ class _Compiler:
             if not mark:
                 lines.append(line)
                 continue
-            cols = self.markers[int(mark)][2]
+            _, _, cols, rev = self.markers[int(mark)]
             if cols:
-                lines += [pad + "for (j = 0; j < st->n; j++) {"] + [
+                head = "for (j = st->n; j-- > 0;) {" if rev else "for (j = 0; j < st->n; j++) {"
+                lines += [pad + head] + [
                     f"{pad}    {p}_put_v(&o, st->msgs[j].r[{c}]);" for c in cols] + [pad + "}"]
         # The columns are cleared first: a loop that appends runs at most
         # once (at the top level), maybe not at all.

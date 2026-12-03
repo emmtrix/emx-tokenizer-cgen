@@ -220,8 +220,10 @@ _CHAT_TEMPLATE = """\
 {%- set ns.user = false %}
 {%- set users = messages | selectattr('role', 'equalto', 'user') | list %}
 {%- set count = namespace(n=0) %}
+{%- set rv = namespace(s='') %}
 {%- for message in messages[::-1] %}{% if loop.first %}({{ message.role }} last){% endif %}
-{%- endfor %}
+    {%- set rv.s = rv.s + message.role[0] %}
+{%- endfor %}{{ rv.s }}
 {%- for message in loop_messages %}
     {%- if loop.first and system is not defined %}{{ bos_token }}{% endif %}
     {%- set role = message['role'] %}
