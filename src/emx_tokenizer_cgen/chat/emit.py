@@ -1003,11 +1003,11 @@ class _Compiler:
                 return _T("bool", c if op == "in" else f"!{c}")
             const = e.left if b.kind == "jv" else right
             if op in ("eq", "ne") and isinstance(const, ir.Const) \
-                    and type(const.value) in (int, bool):  # by its JSON text
+                    and type(const.value) in (int, bool):  # by its value
                 v = b if b.kind == "jv" else a
                 data = json.dumps(const.value).encode()
                 self.helpers.add("jeqc")
-                c = f"{self.p}_jeqc(&o, {v.c}, {c_string(data)}, {len(data)})"
+                c = f"{self.p}_jeqc({v.c}, {c_string(data)}, {len(data)})"
                 return _T("bool", c if op == "eq" else f"!{c}")
             a, b = self._narrow(a), self._narrow(b)
         if op in ("eq", "ne") and a.kind == b.kind == "str":

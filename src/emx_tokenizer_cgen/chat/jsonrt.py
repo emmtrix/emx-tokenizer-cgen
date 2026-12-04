@@ -824,44 +824,48 @@ static bool P_jeq(struct P_out *o, struct P_v v, struct P_v w)
 _helper("jeqc", (), r"""
 /* Python's v == k (v a template value of the tools, k an int or a bool
  * constant: its JSON text, n bytes): a string, none, undefined, an array,
- * an object never equal; of the same text equal; else not equal where no
- * other spelling of the value is (two bools, two ints without -0, a
- * decimal with a fraction, an int or bool past 0 / 1 with the other); else
- * not translated (2.0 == 2, True == 1, -0 == 0: the error flag). */
-static bool P_jbit(const char *s, size_t n)
+ * an object never equal; numbers and bools by their value (True == 1,
+ * 2.0 == 2, -0 == 0): of an integer value its sign and digits (JSON: no
+ * leading zeros, no exponent: validated). */
+static bool P_jint(const char *s, size_t n, const char **d, size_t *dn, bool *neg)
 {
-    return (n == 1 && (s[0] == '0' || s[0] == '1')) || (n == 2 && s[0] == '-' && s[1] == '0')
-        || s[0] == 't' || s[0] == 'f';
+    size_t i;
+    *neg = false;
+    if (s[0] == 't' || s[0] == 'f') {
+        *d = s[0] == 't' ? "1" : "0";
+        *dn = 1;
+        return true;
+    }
+    if (s[0] == '-') {
+        *neg = true;
+        s++;
+        n--;
+    }
+    for (i = 0; i < n && s[i] != '.'; i++)
+        ;
+    *d = s;
+    *dn = i;
+    for (i++; i < n; i++)
+        if (s[i] != '0')
+            return false;  /* not an integer */
+    if (*dn == 1 && s[0] == '0')
+        *neg = false;  /* -0 */
+    return true;
 }
 
-static bool P_jeqc(struct P_out *o, struct P_v v, const char *k, size_t n)
+static bool P_jeqc(struct P_v v, const char *k, size_t n)
 {
-    size_t i, dot = v.n;
-    bool vb, kb;
-    if (v.k != 3 || v.p[0] == '[' || v.p[0] == '{')
+    const char *a, *b;
+    size_t an, bn, i;
+    bool aneg, bneg;
+    if (v.k != 3 || v.p[0] == '[' || v.p[0] == '{' || v.p[0] == '"' || v.p[0] == 'n')
         return false;
-    if (v.n == n) {
-        for (i = 0; i < n && v.p[i] == k[i]; i++)
-            ;
-        if (i == n)
-            return true;
-    }
-    vb = v.p[0] == 't' || v.p[0] == 'f';
-    kb = k[0] == 't' || k[0] == 'f';
-    if (vb && kb)
+    if (!P_jint(v.p, v.n, &a, &an, &aneg) || !P_jint(k, n, &b, &bn, &bneg)
+        || aneg != bneg || an != bn)
         return false;
-    for (i = 0; i < v.n; i++)
-        if (v.p[i] == '.')
-            dot = i;
-    for (i = dot + 1; i < v.n; i++)
-        if (v.p[i] != '0')
-            return false;  /* not an integer */
-    if (dot == v.n && !(vb || kb) && !P_jbit(v.p, v.n))
-        return false;  /* two ints, v not -0 (k not: its JSON text) */
-    if (dot == v.n && (vb || kb) && !(P_jbit(v.p, v.n) && P_jbit(k, n)))
-        return false;  /* an int past 0 / 1 with a bool */
-    o->err = true;
-    return false;
+    for (i = 0; i < an && a[i] == b[i]; i++)
+        ;
+    return i == an;
 }
 """)
 
