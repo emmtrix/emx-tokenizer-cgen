@@ -29,7 +29,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 
 | Oracle | emx-regex-cgen | Texts | Chats | Supported | Chat templates | Models |
 |---|---|---:|---:|---:|---:|---:|
-| `tokenizers 0.23.3`, `transformers 5.25.1` | 0.4.0 | 19 | 7 | 35 | 7 of 17 | 35 |
+| `tokenizers 0.23.3`, `transformers 5.25.1` | 0.4.0 | 19 | 7 | 35 | 8 of 17 | 35 |
 
 ## Models
 
@@ -66,7 +66,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 | zai-org/GLM-4.5 | BPE | – | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 18 of 19 | eos, pad; 22 | – | ❌ 6 of 7 | ✅ |
 | THUDM/glm-4-9b-chat-hf | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | ByteLevel | 1 of 1 | 18 of 19 | eos, pad; 14 | – | ✅ 7 of 7 | ✅ |
 | stabilityai/stablelm-2-1_6b | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 33 | forced | – | ✅ |
-| MiniMaxAI/MiniMax-M1-80k | BPE | NFC | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 36 | – | ❌ | ✅ |
+| MiniMaxAI/MiniMax-M1-80k | BPE | NFC | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 36 | – | ✅ 7 of 7 | ✅ |
 | Salesforce/codegen-350M-mono | BPE | – | ByteLevel | ByteLevel | ByteLevel | – | 18 of 19 | bos, eos, unk; 1 | – | – | ✅ |
 | google-t5/t5-base | Unigram | Precompiled | WhitespaceSplit, Metaspace | TemplateProcessing | Metaspace | – | 8 of 19 | –; 103 | – | – | ✅ |
 | google-bert/bert-base-uncased | WordPiece | BertNormalizer | BertPreTokenizer | TemplateProcessing | WordPiece | – | 1 of 19 | –; 5 | – | – | ✅ |
@@ -74,13 +74,12 @@ render counts as rendered); ✅ all of them.  It does not count for
 ## Not supported (0)
 
 
-## Chat template not supported (10)
+## Chat template not supported (9)
 
 | Reason | Models |
 |---|---:|
 | `renders other prompts` | 8 |
 | `UnsupportedError: chat template: filter int` | 1 |
-| `UnsupportedError: chat template: for over str` | 1 |
 
 ## Components
 

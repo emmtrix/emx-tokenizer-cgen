@@ -500,6 +500,41 @@ static struct {p}_v {p}_slice(struct {p}_out *o, struct {p}_v v, long a, int ha,
     return u;
 }}
 """)
+    if "chars" in used:
+        helpers.append(f"""
+/* A for over string v: its count of code points (UTF-8); of undefined 0,
+ * of none (not iterable) and beyond 2^31 - 1 (loop's ints) the error flag.
+ * Serial (rule 9): counts the lead bytes. */
+static size_t {p}_chars(struct {p}_out *o, struct {p}_v v)
+{{
+    size_t i, n = 0;
+    if (v.k != 2) {{
+        if (v.k == 1)
+            o->err = true;
+        return 0;
+    }}
+    for (i = 0; i < v.n; i++)
+        n += ((unsigned char)v.p[i] & 0xC0) != 0x80;
+    if (n > 2147483647UL) {{
+        o->err = true;
+        return 0;
+    }}
+    return n;
+}}
+
+/* The character at c (before end): its lead byte and continuation bytes. */
+static struct {p}_v {p}_char1(const char *c, const char *end)
+{{
+    struct {p}_v u;
+    const char *e = c + 1;
+    while (e < end && ((unsigned char)*e & 0xC0) == 0x80)
+        e++;
+    u.p = c;
+    u.n = (size_t)(e - c);
+    u.k = 2;
+    return u;
+}}
+""")
     if "char" in used:
         helpers.append(f"""
 /* Jinja's v[k] of a string: its code point k (UTF-8; from the end if k is
