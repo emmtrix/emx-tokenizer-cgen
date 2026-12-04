@@ -1173,6 +1173,24 @@ static int tok_cmp(long a, long b)
     return (a > b) - (a < b);
 }
 
+/* An int or undefined (-2147483647 - 1) where Jinja takes an int:
+ * undefined is Jinja's error (the error flag and *v*, a value the int may
+ * have: the bounds of the computation hold). */
+static long tok_iu(struct tok_out *o, long x, long v)
+{
+    if (x == -2147483647L - 1) {
+        o->err = true;
+        return v;
+    }
+    return x;
+}
+
+/* An int or undefined (-2147483647 - 1): defined. */
+static bool tok_iu_def(long x)
+{
+    return x != -2147483647L - 1;
+}
+
 /* a + b of ints; beyond [-2147483647, 2147483647] (Python's ints are
  * unbounded) the error flag and 0. */
 static long tok_add(struct tok_out *o, long a, long b)
@@ -3112,6 +3130,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     bool v9 = false;
     struct tok_v v10 = {0, 0, 0};
     struct tok_v v11[2] = {{0, 0, 0}};
+    long v12 = (-2147483647L - 1);
     for (j = 0; j < st->n; j++) {
         st->msgs[j].r[0] = (struct tok_v){0, 0, 0};
         st->msgs[j].r[1] = (struct tok_v){0, 0, 0};
@@ -3146,6 +3165,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     (void)v9;
     (void)v10;
     (void)v11;
+    (void)v12;
     tok_put(&o, "26 Jul", 6);
     tok_put_v(&o, tok_digit(((tok_cmp((long)(st->n - 0), 2L) > 0) ? 1L : 0L), 1UL));
     if ((st->n > 0)) {
@@ -3463,6 +3483,13 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put(&o, "[name ", 6);
         tok_put_v(&o, tok_field(st, &o, tok_at(st, 0, 0L), 3));
         tok_put(&o, "]", 1);
+    }
+    v12 = ((tok_cmp((long)(st->n - 0), 3L) < 0) ? ((tok_cmp((long)(st->n - 0), 0L) == 0) ? 7L : ((tok_cmp((long)(st->n - 0), 1L) == 0) ? 3L : 9L)) : (-2147483647L - 1));
+    if (tok_iu_def(v12)) {
+        tok_put(&o, "(", 1);
+        tok_put_v(&o, tok_digit((tok_iu(&o, v12, 3L) + 1L), 10UL));
+        tok_put_v(&o, tok_digit((tok_iu(&o, v12, 3L) + 1L), 1UL));
+        tok_put(&o, ")", 1);
     }
     if ((add_generation_prompt && !tok_eq(tok_field(st, &o, tok_at(st, 0, -1L), 0), (struct tok_v){"assistant", 9, 2}))) {
         if ((tok_cmp((long)(st->n - 0), 2L) > 0)) {

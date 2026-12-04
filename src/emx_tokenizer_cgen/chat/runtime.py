@@ -90,6 +90,36 @@ static int {p}_cmp(long a, long b)
     return (a > b) - (a < b);
 }}
 """)
+    if "iu" in used:
+        helpers.append(f"""
+/* An int or undefined (-2147483647 - 1) where Jinja takes an int:
+ * undefined is Jinja's error (the error flag and *v*, a value the int may
+ * have: the bounds of the computation hold). */
+static long {p}_iu(struct {p}_out *o, long x, long v)
+{{
+    if (x == -2147483647L - 1) {{
+        o->err = true;
+        return v;
+    }}
+    return x;
+}}
+""")
+    if used & {"iu_def", "iu_true", "idigit"}:
+        helpers.append(f"""
+/* An int or undefined (-2147483647 - 1): defined. */
+static bool {p}_iu_def(long x)
+{{
+    return x != -2147483647L - 1;
+}}
+""")
+    if "iu_true" in used:
+        helpers.append(f"""
+/* Jinja's truth value of an int or undefined (false). */
+static bool {p}_iu_true(long x)
+{{
+    return {p}_iu_def(x) && x != 0;
+}}
+""")
     if "add" in used:
         helpers.append(f"""
 /* a + b of ints; beyond [-2147483647, 2147483647] (Python's ints are
@@ -186,6 +216,17 @@ static struct {p}_v {p}_digit(long x, unsigned long d)
         v.p = digits + 1 + (u / d) % 10;
         v.n = 1;
     }}
+    return v;
+}}
+""")
+    if "idigit" in used:
+        helpers.append(f"""
+/* A part of the decimal of an int or undefined (every part ""). */
+static struct {p}_v {p}_idigit(long x, unsigned long d)
+{{
+    struct {p}_v v = {p}_digit({p}_iu_def(x) ? x : 0L, d);
+    if (!{p}_iu_def(x))
+        v.n = 0;
     return v;
 }}
 """)

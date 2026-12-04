@@ -2815,9 +2815,6 @@ def test_chat_const_list_index(chat, template):
 
 
 def test_chat_const_list_index_refused():
-    # Ints, the index maybe out of range: an int or undefined.
-    with pytest.raises(UnsupportedError, match="conditional of int and undefined"):
-        generate(_BYTES, chat_template="{{ [31, 28][messages | length] }}")
     # An index of the tools (a JSON number: 1.0 no index): not translated.
     src = generate(_BYTES, chat_template="{% if tools %}{{ ['a', 'b'][tools[0].x] }}{% endif %}")
     assert "tools not translated" in src
@@ -3731,3 +3728,47 @@ def test_regex_compiled_once(monkeypatch):
 def test_select_template(config, jinja, extra, want):
     from emx_tokenizer_cgen.chat import select_template
     assert select_template(config, jinja, extra) == want
+
+
+def test_chat_int_or_undefined(chat):
+    # A value maybe an int, maybe undefined (an item of a list of constants
+    # out of range): kept, set, printed (undefined: ""), a truth value,
+    # tested, == an int (undefined: unequal); in arithmetic or an ordering
+    # undefined is Jinja's error.
+    pick = "[10, 2, 30][messages | length]"
+    render = chat(f"{{% set x = {pick} %}}[{{{{ x }}}}]{{{{ x | string }}}}"
+                  "{% if x %}T{% else %}F{% endif %}{{ x is defined }}{{ x is integer }}"
+                  "{{ x == 2 }}{{ x != 30 }}")
+    assert render([]) == "[10]10TTrueTrueFalseTrue"
+    assert render([("a", "x")]) == "[2]2TTrueTrueTrueTrue"
+    assert render([("a", "x")] * 3) == "[]FFalseFalseFalseTrue"
+    render = chat(f"{{% set ns = namespace(d=5) %}}{{% set ns.d = {pick} %}}"
+                  "{{ ns.d + 1 }}{{ ns.d < 5 }}")
+    assert render([("a", "x")]) == "3True"
+    assert render([("a", "x")] * 4) == -2
+    render = chat(f"{{% set ns = namespace(d=5) %}}{{% set ns.d = {pick} %}}"
+                  "{{ ns.d is undefined }}{{ ns.d - 1 }}")
+    assert render([("a", "x")] * 2) == "False29"
+    assert render([("a", "x")] * 3) == -2
+
+
+def test_chat_int_or_undefined_set(chat):
+    # A variable set to an int, then (in a for, an if) to an int or
+    # undefined: an int or undefined from its first set; in a for body it
+    # starts with the outer value.
+    render = chat("{% set x = 1 %}{% for m in messages %}{% if m.role == 'b' %}"
+                  "{% set x = [5][loop.index] %}{% endif %}({{ x }}){% endfor %}")
+    assert render([("a", "x"), ("b", "y")]) == "(1)()"
+    render = chat("{% set x = 0 %}{% if messages %}{% set x = [3, 4][messages | length] %}"
+                  "{% endif %}[{{ x }}]")
+    assert render([]) == "[0]"
+    assert render([("a", "x")]) == "[4]"
+    assert render([("a", "x")] * 2) == "[]"
+
+
+def test_chat_int_or_undefined_in_range():
+    # Undefined in arithmetic: Jinja's error, the value the C goes on with
+    # one in the int's interval (the bounds the overflow checks rest on).
+    # (No red test by behaviour: a long has 64 bits here.)
+    src = generate(_BYTES, chat_template="{{ [10, 20][messages | length] - 1 }}")
+    assert "_iu(&o, " in src and ", 10L) - 1L)" in src

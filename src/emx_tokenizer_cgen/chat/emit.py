@@ -10,6 +10,8 @@ Every expression gets a type at translation time:
   the parts point into the messages and literals; the kind is the first
   part's, the other parts are strings;
 * ``bool``, ``int``: C ``bool`` / ``long`` expressions;
+* ``iu``: an int or undefined (an item of a list out of range): a C
+  ``long``, undefined the value _UNDEF_INT (no int's: see _LONG_MAX);
 * ``msgs``: the messages from an index on; ``msg``: one message (its index);
 * ``loop``: the ``loop`` of a ``for`` over the messages (or the tools);
 * ``jv``: a value of the caller's tools (a C ``struct <p>_v``: a string,
@@ -52,6 +54,11 @@ _JINJA_BINOPS = {"add": "Add", "sub": "Sub", "mul": "Mul", "div": "Div",
                  "floordiv": "FloorDiv", "mod": "Mod", "pow": "Pow"}
 _JINJA_NAMES = (ir.Name, ir.Item, ir.LoopVar, ir.Undefined, ir.Messages,
                 ir.AddGenerationPrompt, ir.RaiseException)
+
+
+def _undefined_or_int(t: _T) -> bool:
+    """*t* is an int, an int or undefined, or undefined."""
+    return t.kind in ("int", "iu") or t.kind == "str" and t.known == 0
 
 
 def _kind(t: _T) -> str:
@@ -166,6 +173,7 @@ def _has_add(e: ir.Expr) -> bool:
 # A long has 32 bits at least: every int is in [-_LONG_MAX, _LONG_MAX] (an
 # operation beyond: the error flag, see _fits), so - and % of it are defined.
 _LONG_MAX = 2**31 - 1
+_UNDEF_INT = "(-2147483647L - 1)"  # kind iu: undefined (beyond every int)
 
 
 class _Rope(Exception):
@@ -206,6 +214,8 @@ class _Compiler:
         # that only grows (set ns.a = ns.a + ...), see _append.
         self.ns: dict[str, dict[str, _T]] = {}
         self.accs: set[tuple[str, str]] = set()  # (namespace, attribute) of kind acc
+        self.ius: set[tuple[str, str]] = set()  # (namespace, attribute) set to undefined
+        self.iu_names: set[str] = set()  # the names of variables set to undefined
         # Per acc: its value after its initial string, in program order:
         # ("local", C array, parts) of an append at the top level, ("slots",
         # loop, columns, rev) of the appends in a for over the messages (per
@@ -233,7 +243,7 @@ class _Compiler:
         with (its outer symbol's, its initial)."""
         var = self.vars.get(sym)
         if var is not None:
-            if var.kind not in ("str", "cat", "jv") and not self.sure.get(sym, True) \
+            if var.kind not in ("str", "cat", "jv", "iu") and not self.sure.get(sym, True) \
                     and not any(sym in b for f in self.frames for b in f.branches):
                 # (set in an open branch: on the way here)
                 raise TemplateUnsupported(f"variable {sym.name} maybe not set")
@@ -392,9 +402,20 @@ class _Compiler:
         v = self.values.get(e)
         return (v.lo, v.hi) if v is not None else (-math.inf, math.inf)
 
+    def _int(self, t: _T, e: ir.Expr) -> _T:
+        """*t* (the translation of *e*) where Jinja takes an int
+        (arithmetic, an ordering): of kind iu undefined is Jinja's error
+        (the error flag), its value then one in *e*'s interval (the bounds
+        of the computation, see _fits, hold)."""
+        if t.kind != "iu":
+            return t
+        lo, hi = self._bounds(e)
+        self.helpers.add("iu")
+        return _T("int", f"{self.p}_iu(&o, {t.c}, {int(min(max(0, lo), hi))}L)")
+
     def _sub(self, e: ir.BinOp) -> _T:
         """``a - b`` of ints."""
-        a, b = self.expr(e.left), self.expr(e.right)
+        a, b = (self._int(self.expr(x), x) for x in (e.left, e.right))
         if a.kind != "int" or b.kind != "int":
             raise TemplateUnsupported(f"- of {a.kind} and {b.kind}")
         if self._fits(self._bounds(e)):
@@ -404,7 +425,7 @@ class _Compiler:
     def _expr_Neg(self, e: ir.Neg) -> _T:
         """``-a`` of an int: it fits (an int's value is within
         [-_LONG_MAX, _LONG_MAX], see _fits)."""
-        a = self.expr(e.operand)
+        a = self._int(self.expr(e.operand), e.operand)
         if a.kind != "int":
             raise TemplateUnsupported(f"- of {a.kind}")
         return _T("int", f"(-{a.c})")
@@ -412,7 +433,7 @@ class _Compiler:
     def _mod(self, e: ir.BinOp) -> _T:
         """``a % b`` of ints: Python's (the sign of b); of b 0 Jinja's
         error (the error flag)."""
-        a, b = self.expr(e.left), self.expr(e.right)
+        a, b = (self._int(self.expr(x), x) for x in (e.left, e.right))
         if a.kind != "int" or b.kind != "int":
             raise TemplateUnsupported(f"% of {a.kind} and {b.kind}")
         self.helpers.add("mod")
@@ -423,7 +444,8 @@ class _Compiler:
         each checked to be a string (else Jinja's error: the error flag)."""
         operands = _operands(e)
         typed = [self._operand(x) for x in operands]
-        if all(t.kind == "int" for t in typed):
+        if all(t.kind in ("int", "iu") for t in typed):
+            typed = [self._int(t, x) for t, x in zip(typed, operands)]
             # C adds left to right: each partial sum must fit.
             lo = hi = 0
             sums = []
@@ -473,7 +495,7 @@ class _Compiler:
         decimal (see _decimal)."""
         if t.kind == "acc" or t.data is not None:  # (an acc starts with a string)
             return t
-        if t.kind == "int" and e is not None:
+        if t.kind in ("int", "iu") and e is not None:
             return self._decimal(t, self._bounds(e))
         if t.kind == "cat":  # a string where its first part is (that may be not)
             first, *rest = t.pieces()
@@ -502,8 +524,11 @@ class _Compiler:
         lo, hi = bounds
         width = len(str(int(min(max(-lo, hi, 0), _LONG_MAX))))
         self.helpers.add("digit")
-        parts = [_T("str", f"{self.p}_digit({t.c}, 0UL)")] if lo < 0 else []
-        parts += [_T("str", f"{self.p}_digit({t.c}, {10 ** j}UL)")
+        digit = "digit"
+        if t.kind == "iu":  # undefined: "" (every part empty)
+            self.helpers.add(digit := "idigit")
+        parts = [_T("str", f"{self.p}_{digit}({t.c}, 0UL)")] if lo < 0 else []
+        parts += [_T("str", f"{self.p}_{digit}({t.c}, {10 ** j}UL)")
                   for j in reversed(range(width))]
         return parts[0] if len(parts) == 1 else _T("cat", "", parts=parts)
 
@@ -887,6 +912,9 @@ class _Compiler:
             return t.c
         if t.kind == "int":
             return f"({t.c} != 0)"
+        if t.kind == "iu":  # (undefined: false)
+            self.helpers.add("iu_true")
+            return f"{self.p}_iu_true({t.c})"
         if t.kind == "str" and t.known is not None:  # undefined, none: false
             return "false"
         if t.kind == "str":
@@ -961,6 +989,12 @@ class _Compiler:
             pa, pb = pa + [empty] * (n - len(pa)), pb + [empty] * (n - len(pb))
             return _T("cat", "", parts=[_T("str", f"({c} ? {x.c} : {y.c})")
                                         for x, y in zip(pa, pb)])
+        if a.kind in ("int", "iu") and _undefined_or_int(b) \
+                or b.kind in ("int", "iu") and _undefined_or_int(a):
+            if a.kind == b.kind == "int":
+                return _T("int", f"({c} ? {a.c} : {b.c})")
+            ca, cb = (_UNDEF_INT if x.kind == "str" else x.c for x in (a, b))
+            return _T("iu", f"({c} ? {ca} : {cb})")
         if a.kind != b.kind or a.kind not in ("str", "int", "bool"):
             raise TemplateUnsupported(f"conditional of {_kind(a)} and {_kind(b)}")
         return _T(a.kind, f"({c} ? {a.c} : {b.c})")
@@ -1053,7 +1087,10 @@ class _Compiler:
             c = f"{self.p}_msg_eq(st, &o, {a.c}, {b.c})"
             return _T("bool", c if op == "eq" else f"!{c}")
         ops = {"eq": "==", "ne": "!=", "lt": "<", "lteq": "<=", "gt": ">", "gteq": ">="}
-        if op in ops and a.kind == b.kind == "int":
+        if op in ops and {a.kind, b.kind} <= {"int", "iu"} and op not in ("eq", "ne"):
+            a, b = self._int(a, e.left), self._int(b, right)  # (an ordering of undefined fails)
+        if op in ops and {a.kind, b.kind} <= {"int", "iu"}:
+            # (==: undefined, no int, equals only undefined)
             # Through a function: a comparison the C compiler sees to be
             # always true or false (x == x, x != 1 || x != 2) is a warning.
             self.helpers.add("cmp")
@@ -1127,7 +1164,7 @@ class _Compiler:
     def _known(self, t: _T, value: bool) -> _T:
         """A test's result *value* known from *t*'s kind: *t* still
         evaluated (an int, a message index may fail: % 0)."""
-        if t.kind in ("int", "bool", "msgs", "msg"):  # a number: compared, never 2
+        if t.kind in ("int", "iu", "bool", "msgs", "msg"):  # a number: compared, never 2
             self.helpers.add("cmp")
             return _T("bool", f"({self.p}_cmp((long)({t.c}), 0L) {'!=' if value else '=='} 2)")
         if t.kind == "strs":  # its string evaluated: a list (of none, undefined: fails)
@@ -1148,6 +1185,8 @@ class _Compiler:
         t = self.jexpr(e.operand)
         if t.kind == "jv":
             return self._json_test(e.name, t)
+        if t.kind == "iu":
+            return self._iu_test(e.name, t)
         if e.name == "iterable":
             return self._iterable(t)
         if e.name in ("integer", "boolean") and t.kind != "cond":
@@ -1186,6 +1225,17 @@ class _Compiler:
             # A bool, an int, the messages: defined, not none, not a string.
             return self._known(t, e.name == "defined")
         raise TemplateUnsupported(f"test {e.name} of {t.kind}")
+
+    def _iu_test(self, name: str, t: _T) -> _T:
+        """``is <name>`` of an int or undefined: defined, an integer (not
+        undefined); undefined, iterable (undefined); no other test passes."""
+        if name in ("defined", "integer", "undefined", "iterable"):
+            self.helpers.add("iu_def")
+            c = f"{self.p}_iu_def({t.c})"
+            return _T("bool", c if name in ("defined", "integer") else f"!{c}")
+        if name in ("none", "string", "boolean", "mapping"):
+            return self._known(t, False)
+        raise TemplateUnsupported(f"test {name} of {t.kind}")
 
     def _json_test(self, name: str, t: _T) -> _T:
         """``is <name>`` of a value of the tools (see :func:`P_jtest`)."""
@@ -1274,7 +1324,7 @@ class _Compiler:
             self.helpers.add("put")
             self.emit(f'if ({t.c}) {self.p}_put(&o, "True", 4); '
                       f'else {self.p}_put(&o, "False", 5);')
-        elif t.kind == "int":
+        elif t.kind in ("int", "iu"):
             self._put_parts(self._decimal(t, self._bounds(s.expr)).pieces())
         else:
             raise TemplateUnsupported(f"output of {t.kind}")
@@ -1456,13 +1506,16 @@ class _Compiler:
         if t.kind == "cat":  # a rope after all (see _Rope)
             raise _Rope(sym.name)
         ctypes = {"str": (f"struct {self.p}_v", "{0, 0, 0}"), "bool": ("bool", "false"),
-                  "int": ("long", "0"), "msgs": ("size_t", "0"), "msg": ("size_t", "0"),
+                  "int": ("long", "0"), "iu": ("long", _UNDEF_INT),
+                  "msgs": ("size_t", "0"), "msg": ("size_t", "0"),
                   "sel": ("size_t", "0"), "jv": (f"struct {self.p}_v", "{0, 0, 0}")}
         if t.kind not in ctypes:
             raise TemplateUnsupported(f"set of {t.kind}")
         if t.kind == "sel" and not t.listed:  # (Jinja's generator: its first use consumes it)
             raise TemplateUnsupported("set of a selection not a list")
         var = self.vars.get(sym)
+        if var is None and sym.name in self.iu_names and _undefined_or_int(t):
+            t = self._as_iu(t)  # (set to undefined somewhere)
         if var is None:
             outer = self._outer(sym)
             c = f"v{len(self.decls)}"
@@ -1470,20 +1523,29 @@ class _Compiler:
             ctype, zero = ctypes[t.kind]
             self.decls.append(f"{ctype} {c} = {zero};")
             var = self.vars[sym] = _T(t.kind, c, spec=t.spec, listed=t.listed)  # (sel: its test)
-            if outer is not None and outer.kind == t.kind:
+            if outer is not None and t.kind == "iu" and _undefined_or_int(outer):
+                init = f"{c} = {self._as_iu(outer).c};"
+            elif outer is not None and outer.kind == t.kind:
                 init = f"{c} = {outer.c};"
-            elif t.kind in ("str", "jv") and len(self.frames) > 1:  # per iteration
-                init = f"{c} = (struct {self.p}_v){{0, 0, 0}};"
-            elif t.kind in ("str", "jv"):
+            elif t.kind in ("str", "jv", "iu") and len(self.frames) > 1:  # per iteration
+                init = f"{c} = {_UNDEF_INT if t.kind == 'iu' else f'(struct {self.p}_v){zero}'};"
+            elif t.kind in ("str", "jv", "iu"):
                 init = ""  # the template's: undefined from the declaration
             else:
                 init = None
             self._init(init)
             self.sure[sym] = init is not None
+        elif var.kind == "iu" and _undefined_or_int(t):
+            t = self._as_iu(t)
         elif var.kind != t.kind or (var.spec, var.listed) != (t.spec, t.listed):
             raise TemplateUnsupported(f"variable {sym.name} set to {var.kind} and {t.kind}")
         self.emit(f"{var.c} = {t.c};")
         self._set_here(sym)
+
+    @staticmethod
+    def _as_iu(t: _T) -> _T:
+        """An int, int or undefined, or undefined *t* as kind iu."""
+        return _T("iu", _UNDEF_INT if t.kind == "str" else t.c)
 
     def _namespace(self, sym: ir.Sym, call: ir.Namespace) -> None:
         """``{% set ns = namespace(a=x, ...) %}``: at the top level only
@@ -1511,12 +1573,14 @@ class _Compiler:
                                           "starting other than with a string")
             self.ns[name][key] = _T("acc", f"{name}.{key}", parts=[t])
             return
+        if (name, key) in self.ius and _undefined_or_int(t):  # (set to undefined somewhere)
+            t = self._as_iu(t)
         self.ns[name][key] = var = self._attr_var(key, t.kind)
         self.emit(f"{var.c} = {t.c};")
 
     def _attr_var(self, attr: str, kind: str) -> _T:
         ctypes = {"str": (f"struct {self.p}_v", "{0, 0, 0}"), "bool": ("bool", "false"),
-                  "int": ("long", "0")}
+                  "int": ("long", "0"), "iu": ("long", _UNDEF_INT)}
         if kind not in ctypes:
             raise TemplateUnsupported(f"namespace attribute {attr} of {kind}")
         c = f"v{len(self.decls)}"
@@ -1547,6 +1611,8 @@ class _Compiler:
             return
         var = attrs[attr]
         t = self.expr(s.expr)
+        if var.kind == "iu" and _undefined_or_int(t):
+            t = self._as_iu(t)
         if t.kind != var.kind:
             raise TemplateUnsupported(f"namespace attribute {attr} set to {var.kind} "
                                       f"and {t.kind}")
@@ -1826,6 +1892,13 @@ class _Compiler:
             if isinstance(s, ir.SetAttr) and self._appends(s.name, s.attr, s.expr) \
                     and self.values.get(s.expr, TOP).kinds != {"int"}:  # a string
                 self.accs.add((s.name, s.attr))
+            if isinstance(s, (ir.Set, ir.SetAttr)):  # maybe set to undefined (an int's: iu)
+                kinds = self.values.get(s.expr, TOP).kinds
+                if "undefined" in kinds and kinds <= {"int", "undefined"}:
+                    if isinstance(s, ir.Set):
+                        self.iu_names.add(s.sym.name)
+                    else:
+                        self.ius.add((s.name, s.attr))
         for s in stmts:
             self.stmt(s)
         return self._source()
