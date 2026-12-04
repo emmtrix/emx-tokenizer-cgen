@@ -2655,6 +2655,23 @@ static size_t tok_jfor(struct tok_out *o, struct tok_v v)
     return 0;
 }
 
+/* The members of v.items() in a for: of an object their count, else
+ * Python's error (no items(); of undefined Jinja's: the error flag). */
+static size_t tok_jitems(struct tok_out *o, struct tok_v v)
+{
+    if (v.k == 3 && v.p[0] == '{')
+        return tok_jcount(v);
+    o->err = true;
+    return 0;
+}
+
+/* The value of the member of object v whose key is at s. */
+static struct tok_v tok_jmember(struct tok_out *o, struct tok_v v, const char *s)
+{
+    const char *e = v.p + v.n, *x = tok_jsp(tok_jsp(tok_jend(s, e), e) + 1, e);
+    return tok_jval(o, x, tok_jend(x, e));
+}
+
 /* The first item of a for over v (see tok_jfor; it has one). */
 static const char *tok_jfirst(struct tok_v v)
 {
@@ -2991,12 +3008,14 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
                        char *out, size_t cap)
 {
     struct tok_out o;
-    size_t i0, s0, i1, s1;
+    size_t i0, s0, i1, s1, i2, s2;
     size_t j;
     const char *c0;
     struct tok_v f0, t0;
     const char *c1;
     struct tok_v f1, t1;
+    const char *c2;
+    struct tok_v f2, t2;
     struct tok_v tv;
     char v0[36];
     struct tok_v v1 = {0, 0, 0};
@@ -3194,6 +3213,21 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             t1 = tok_jitem(&o, f1, c1);
             (void)t1;
             tok_jdump(&o, &o, t1, -1L, false);
+        }
+        f1 = tok_jfield(st, &o, i0, 4);
+        s1 = tok_jfor(&o, f1);
+        for (i1 = 0, c1 = s1 ? tok_jfirst(f1) : 0; i1 < s1; i1++, c1 = tok_jnext(f1, c1)) {
+            t1 = tok_jitem(&o, f1, c1);
+            (void)t1;
+            f2 = t1;
+            s2 = tok_jitems(&o, f2);
+            for (i2 = 0, c2 = s2 ? tok_jfirst(f2) : 0; i2 < s2; i2++, c2 = tok_jnext(f2, c2)) {
+                t2 = tok_jitem(&o, f2, c2);
+                (void)t2;
+                tok_jput(&o, t2);
+                tok_put(&o, "=", 1);
+                tok_jdump(&o, &o, tok_jmember(&o, f2, c2), -1L, false);
+            }
         }
         if (tok_has(st, i0, 4)) {
             tok_put(&o, "(calls)", 7);

@@ -725,6 +725,27 @@ static size_t P_jfor(struct P_out *o, struct P_v v)
 }
 """)
 
+_helper("jitems", ("jcount",), r"""
+/* The members of v.items() in a for: of an object their count, else
+ * Python's error (no items(); of undefined Jinja's: the error flag). */
+static size_t P_jitems(struct P_out *o, struct P_v v)
+{
+    if (v.k == 3 && v.p[0] == '{')
+        return P_jcount(v);
+    o->err = true;
+    return 0;
+}
+""")
+
+_helper("jmember", ("jsp", "jend", "jval"), r"""
+/* The value of the member of object v whose key is at s. */
+static struct P_v P_jmember(struct P_out *o, struct P_v v, const char *s)
+{
+    const char *e = v.p + v.n, *x = P_jsp(P_jsp(P_jend(s, e), e) + 1, e);
+    return P_jval(o, x, P_jend(x, e));
+}
+""")
+
 _helper("jfirst", ("jsp",), r"""
 /* The first item of a for over v (see P_jfor; it has one). */
 static const char *P_jfirst(struct P_v v)
