@@ -236,7 +236,9 @@ def _metaspace_split(node: dict | None) -> tuple[dict | None, tuple[str, bool] |
 
 
 def _metaspace_c(prefix: str, nxt: str, replacement: str, prepend: bool) -> str:
-    """The Metaspace stage (split): tokenizers' Metaspace::pre_tokenize."""
+    """The Metaspace stage (split): tokenizers' Metaspace::pre_tokenize.  A
+    part goes to the end of ids[0, cap): never over *s*, which a normalizer
+    stage in front leaves after it (it passes the ids before its text)."""
     p, none = prefix, f"{prefix.upper()}_NONE"
     r = replacement.encode("utf-8")
     test = " && ".join(f"s[i + {k}] == 0x{b:02X}u" for k, b in enumerate(r))

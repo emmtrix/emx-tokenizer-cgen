@@ -2703,6 +2703,12 @@ def test_metaspace_split_invalid_utf8(encoder):
     encode = encoder(_ms_unigram("always"), ["-g", "-fsanitize=address,undefined",
                                              "-fno-sanitize-recover=all"])
     assert encode(b"a\xe2\x96b \xe2\x96\x81\xe2") == [19, 0, 2, 18, 18, 0]
+    assert encode(b"a\xe2\x96") == [19, 0]  # a cut replacement at the end
+    # Recorded from tokenizers 0.23.3: the replacement after a space, alone,
+    # at the end.
+    for text, ids in [("a \u2581b", [19, 18, 18, 2]), ("\u2581", [18]), ("a\u2581", [19, 18]),
+                      (" \u2581 ", [18, 18, 18])]:
+        assert encode(text) == ids, text
     rnd = random.Random(1)
     pieces = [b"a", b"b", b" ", b"\xe2\x96\x81", b"\xe2", b"\x96", b"\x81", b"_", b"A",
               b"\xc3\xa9", b"\xff", b"<s>"]
