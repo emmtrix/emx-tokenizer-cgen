@@ -361,6 +361,13 @@ class Analysis:
             return _int(a, args, kwargs)
         if e.name == "length" and a.kinds == {"msgs"}:
             return interval(0, MAX_MESSAGES, a.err)
+        if e.name == "length" and _chars(a.kinds) and not e.args and not e.kwargs:
+            # Python's len of a string: its code points (of undefined 0, of
+            # none it fails; beyond 2^31 - 1 the C's error, see emit).
+            if a.exact():
+                value = 0 if a.kinds == {"undefined"} else len(str(a.value))
+                return replace(const(value), err=a.err)
+            return interval(0, 2**31 - 1, err=True)
         if e.name == "length" and _jsonish(a) and not e.args and not e.kwargs:
             return interval(0, 2**31 - 1, err=True)  # (of a number, none: fails)
         if e.name == "tojson" and _jsonish(a) and json_options(e) is not None:

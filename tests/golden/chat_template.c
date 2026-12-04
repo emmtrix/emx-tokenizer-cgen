@@ -1062,7 +1062,7 @@ size_t tok_decode_step(struct tok_stream *st, uint32_t id, char *text, size_t ca
 
 /* The chat template.  The caller owns the state and its buffers: msgs, an
  * array of max_msgs messages, and text, cap bytes the strings are copied
- * to.  A message has the fields (0 role, 1 content, 2 reasoning_content), each with a kind
+ * to.  A message has the fields (0 "role", 1 "content", 2 "reasoning_content", 3 "name"), each with a kind
  * (0 undefined: left out, 2 string) and its bytes text[off, off + len). */
 #define TOK_CHAT_ERROR ((size_t)-2)
 
@@ -1078,8 +1078,8 @@ struct tok_date {
 };
 
 struct tok_chat_msg {
-    size_t off[3], len[3];
-    unsigned char kind[3];
+    size_t off[4], len[4];
+    unsigned char kind[4];
     struct tok_v r[3]; /* tok_chat_render's: the strings a loop appends */
 };
 
@@ -1479,6 +1479,28 @@ static struct tok_v tok_slice(struct tok_out *o, struct tok_v v, long a, int ha,
     u.p = v.p + bs;
     u.n = be - bs;
     return u;
+}
+
+/* A for over string v, its length: its count of code points (UTF-8; else
+ * as many as tok_char1 steps: the first byte and every lead byte after
+ * it); of undefined 0, of none (not iterable) and beyond 2^31 - 1 (loop's
+ * ints) the error flag.  Serial (rule 9): counts the lead bytes. */
+static size_t tok_chars(struct tok_out *o, struct tok_v v)
+{
+    size_t i, n;
+    if (v.k != 2) {
+        if (v.k == 1)
+            o->err = true;
+        return 0;
+    }
+    n = v.n > 0;
+    for (i = 1; i < v.n; i++)
+        n += ((unsigned char)v.p[i] & 0xC0) != 0x80;
+    if (n > 2147483647UL) {
+        o->err = true;
+        return 0;
+    }
+    return n;
 }
 
 /* Jinja's v[k] of a string: its code point k (UTF-8; from the end if k is
@@ -2588,7 +2610,7 @@ void tok_chat_init(struct tok_chat *st, struct tok_chat_msg *msgs, size_t max_ms
     st->used = 0;
 }
 
-static void tok_chat_set(struct tok_chat *st, struct tok_chat_msg *m, int f,
+static void tok_chat_put(struct tok_chat *st, struct tok_chat_msg *m, int f,
                          const char *s, size_t len)
 {
     size_t i;
@@ -2620,14 +2642,43 @@ bool tok_chat_add(struct tok_chat *st, const char *role, size_t role_len,
         || more > st->cap - st->used - need || last > st->cap - st->used - need - more)
         return false;
     m = &st->msgs[st->n];
-    for (f = 0; f < 3; f++) {
+    for (f = 0; f < 4; f++) {
         m->off[f] = m->len[f] = 0;
         m->kind[f] = 0;
     }
-    tok_chat_set(st, m, 0, role, role_len);
-    tok_chat_set(st, m, 1, content, content_len);
-    tok_chat_set(st, m, 2, reasoning, reasoning_len);
+    tok_chat_put(st, m, 0, role, role_len);
+    tok_chat_put(st, m, 1, content, content_len);
+    tok_chat_put(st, m, 2, reasoning, reasoning_len);
     st->n++;
+    return true;
+}
+
+/* Set the field *field* (its name, NUL-terminated) of the message chat_add
+ * appended last to s (UTF-8, len bytes; NULL: left out, undefined in the
+ * template), as transformers passes a message's keys.  The template reads
+ * the fields ("role", "content", "reasoning_content", "name"); another one is ignored (true).  Returns false, the
+ * state unchanged, when there is no message, field is NULL or text is
+ * full. */
+bool tok_chat_set(struct tok_chat *st, const char *field, const char *s, size_t len)
+{
+    static const char *const names[4] = {"role", "content", "reasoning_content", "name"};
+    int f;
+    if (!field || st->n == 0)
+        return false;
+    for (f = 0; f < 4; f++) {
+        const char *a = names[f], *b = field;
+        while (*a && *a == *b) {
+            a++;
+            b++;
+        }
+        if (!*a && !*b)
+            break;
+    }
+    if (f == 4)  /* not read */
+        return true;
+    if (s && len > st->cap - st->used)
+        return false;
+    tok_chat_put(st, &st->msgs[st->n - 1], f, s, len);
     return true;
 }
 
@@ -2693,6 +2744,18 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     (void)v8;
     tok_put(&o, "26 Jul", 6);
     tok_put_v(&o, tok_digit(((tok_cmp((long)(st->n - 0), 2L) > 0) ? 1L : 0L), 1UL));
+    if ((st->n > 0)) {
+        tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 1000000000UL));
+        tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 100000000UL));
+        tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 10000000UL));
+        tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 1000000UL));
+        tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 100000UL));
+        tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 10000UL));
+        tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 1000UL));
+        tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 100UL));
+        tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 10UL));
+        tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 1UL));
+    }
     tok_put(&o, " (", 2);
     tok_put_v(&o, tok_date(&o, date, "%A %d %B %Y, day %j", v0));
     tok_put(&o, ")", 1);
@@ -2901,6 +2964,11 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put(&o, "<think>", 7);
         tok_put_v(&o, tok_field(st, &o, tok_at(st, 0, 1L), 2));
         tok_put(&o, "</think>", 8);
+    }
+    if (((st->n > 0) && (tok_field(st, &o, tok_at(st, 0, 0L), 3).k != 0))) {
+        tok_put(&o, "[name ", 6);
+        tok_put_v(&o, tok_field(st, &o, tok_at(st, 0, 0L), 3));
+        tok_put(&o, "]", 1);
     }
     if ((add_generation_prompt && !tok_eq(tok_field(st, &o, tok_at(st, 0, -1L), 0), (struct tok_v){"assistant", 9, 2}))) {
         if ((tok_cmp((long)(st->n - 0), 2L) > 0)) {
