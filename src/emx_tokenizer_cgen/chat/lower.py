@@ -285,6 +285,20 @@ class Lowering:
         return ir.CondExpr(self.expr(node.test), self.expr(node.expr1), else_)
 
     def _expr_Compare(self, node: nodes.Compare) -> ir.Expr:
+        if len(node.ops) == 1 and node.ops[0].op in ("in", "notin") \
+                and isinstance(node.ops[0].expr, (nodes.List, nodes.Tuple)) \
+                and node.ops[0].expr.items \
+                and all(isinstance(x, nodes.Const) and type(x.value) in (str, int, bool, type(None))
+                        for x in node.ops[0].expr.items):
+            # x in [c, ...] (constants): x == c or ... (Python's list in: by
+            # ==, a constant's identity no other value's); x lowered per item.
+            # (Of no items: Jinja's False; x's evaluation kept: not this way.)
+            eqs: list[ir.Expr] = [ir.Compare(self.expr(node.expr), [("eq", ir.Const(x.value))])
+                                  for x in node.ops[0].expr.items if isinstance(x, nodes.Const)]
+            chain = eqs[0]
+            for eq in eqs[1:]:
+                chain = ir.Or(chain, eq)
+            return chain if node.ops[0].op == "in" else ir.Not(chain)
         return ir.Compare(self.expr(node.expr), [(op.op, self.expr(op.expr)) for op in node.ops])
 
     def _call_args(self, node) -> tuple[list[ir.Expr], dict[str, ir.Expr]] | None:

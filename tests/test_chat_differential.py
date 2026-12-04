@@ -229,6 +229,11 @@ class _Gen:
             return f"{self.string(d + 1)} is {test}"
         if kind == "in":  # a key in a message, a substring, (not) in
             op = self.pick("in", "not in")
+            if self.r.random() < 0.2:  # of a list of constants
+                items = ", ".join(self.pick("'u'", "'a'", "''", "none", "1", "true")
+                                  for _ in range(self.r.randint(1, 3)))
+                lst = f"[{items}]" if self.r.random() < 0.7 else f"({items},)"
+                return f"{self.pick(self.string(d + 1), self.integer(d + 1))} {op} {lst}"
             if self.r.random() < 0.5:
                 return f"{self.string(d + 1)} {op} {self.string(d + 1)}"
             key = self.pick("'role'", "'content'", "'tool_calls'", "1", "none")

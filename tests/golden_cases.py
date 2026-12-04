@@ -363,6 +363,7 @@ _CHAT_TEMPLATE = """\
     {%- if message['content'] is not string and message['content'] is iterable %}(parts){% endif %}
     {%- for call in message.tool_calls %}{{ call | tojson }}{% endfor %}
     {%- if 'tool_calls' in message %}(calls){% endif %}
+    {%- if message.role not in ['system', 'tool'] %}(talk){% endif %}
     {%- set either = message['content'] or role %}{{ either }}{{ loop.index and 2 }}
     {%- if 'content' not in message %}(no content){% endif %}
     {%- if message is mapping and message['content'] is not mapping %}(dict){% endif %}
