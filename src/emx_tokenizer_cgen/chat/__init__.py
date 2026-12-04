@@ -53,13 +53,16 @@ _ENV = jinja2.Environment(trim_blocks=True, lstrip_blocks=True,
                           extensions=[_Generation, loopcontrols])
 
 
-def select_template(config: dict | None, jinja: str | None) -> str | None:
+def select_template(config: dict | None, jinja: str | None,
+                    extra: dict[str, str] | None = None) -> str | None:
     """The template transformers uses for a conversation without tools:
-    *jinja* (the model's ``chat_template.jinja``) if not empty, else the
+    of the template files, *jinja* (the model's ``chat_template.jinja``, if
+    not empty) and *extra* (``additional_chat_templates/<name>.jinja``: its
+    ``default`` replacing *jinja*), the default one; without files the
     config's ``chat_template`` (of a list of named templates the one named
     ``default``)."""
-    if jinja:
-        return jinja
+    if jinja or extra:
+        return {**({"default": jinja} if jinja else {}), **(extra or {})}.get("default")
     template = (config or {}).get("chat_template")
     if isinstance(template, list):
         template = {t["name"]: t["template"] for t in template}.get("default")

@@ -18,8 +18,9 @@ against transformers' `decode` with the clean-up forced.  *Regexes*: the pattern
 normalizer and the pre-tokenizer that emx-regex-cgen compiles (scan
 mode, syntax `oniguruma`).  *Round trip*: the texts the oracle's
 `decode` of the ids (without special tokens) gives back unchanged.
-*Chat template*: the model has one (`tokenizer_config.json` or
-`chat_template.jinja`); the conversations of
+*Chat template*: the model has one (`tokenizer_config.json`,
+`chat_template.jinja` or `additional_chat_templates/default.jinja`);
+the conversations of
 [`chat_corpus.py`](chat_corpus.py) whose prompt the generated
 `<prefix>_chat_render` (`generate(..., chat_template=...)`) renders as
 the oracle (transformers' `apply_chat_template`; where the template
