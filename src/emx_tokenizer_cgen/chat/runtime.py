@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import re
 
+from . import jsonrt
 from .domain import MAX_MESSAGES
 
 # The message fields the C API stores, in order.
@@ -32,6 +33,7 @@ def c_string(data: bytes) -> str:
 def helpers(p: str, used: set[str], slots: int = 0) -> list[str]:
     """The static functions named in *used* (without the prefix *p*;
     *slots*: the columns r[] of a message)."""
+    used = jsonrt.closure(used)
     helpers = []
     if used & {"put", "put_v", "put_json"}:
         helpers.append(f"""
@@ -957,7 +959,7 @@ static size_t {p}_from(const struct {p}_chat *st, size_t start, long k)
     return (size_t)k < st->n - start ? start + (size_t)k : st->n;
 }}
 """)
-    return helpers
+    return helpers + jsonrt.helpers(p, used)
 
 
 def called(p: str, used: set[str], slots: int, body: str) -> set[str]:
@@ -1023,10 +1025,15 @@ struct {p}_chat {{
     size_t cap, used;
 }};
 
+/* The render's output (p, cap bytes; n written, (size_t)-1 when a buffer
+ * is too small) and scratch (sp, sc bytes; sn used: decoded strings of the
+ * tools and their tojson). */
 struct {p}_out {{
     char *p;
     size_t cap, n;
     bool err;
+    char *sp;
+    size_t sc, sn;
 }};
 {"".join(helpers(p, used, slots))}
 /* An empty conversation in the caller's buffers. */
@@ -1085,14 +1092,20 @@ bool {p}_chat_add(struct {p}_chat *st, const char *role, size_t role_len,
 }}
 
 /* Render the conversation as transformers' apply_chat_template does,
- * date strftime_now's (NULL: none, its call the template's error).
- * Returns the length of the prompt written to out (not NUL-terminated),
- * (size_t)-1 when cap is too small, {P}_CHAT_ERROR where the template
- * raises an error (raise_exception, + of an undefined field, a field of a
- * message out of range) and where an int + / - step leaves
- * [-2147483647, 2147483647] (Python's ints are unbounded). */
+ * date strftime_now's (NULL: none, its call the template's error), tools
+ * the JSON text of the tools (tools_len bytes; an array of JSON schemas,
+ * NULL: none).  Returns the length of the prompt written to out (not
+ * NUL-terminated; out not in the conversation's text buffer), (size_t)-1
+ * when cap is too small or the rest of the text buffer (scratch for the
+ * strings of the tools with escapes and their tojson), {P}_CHAT_ERROR
+ * where the template raises an error (raise_exception, + of an undefined
+ * field, a field of a message out of range), where an int + / - step
+ * leaves [-2147483647, 2147483647] (Python's ints are unbounded) and
+ * where the tools are not JSON the render handles (64 containers deep, no exponent, ...) or the
+ * template does what the render does not translate of them. */
 size_t {p}_chat_render(struct {p}_chat *st, bool add_generation_prompt,
-                       const struct {p}_date *date, char *out, size_t cap)
+                       const struct {p}_date *date, const char *tools, size_t tools_len,
+                       char *out, size_t cap)
 {{
     struct {p}_out o;
 {body}

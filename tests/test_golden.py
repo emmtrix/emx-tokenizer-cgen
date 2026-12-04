@@ -108,8 +108,10 @@ def _chunk(out):
 _CHAT_DRIVER = r"""
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
-/* argv[1]: add_generation_prompt, argv[2..4]: the date (year, month, day);
+/* argv[1]: add_generation_prompt, argv[2..4]: the date (year, month, day),
+ * [argv[5]: the tools' JSON text];
  * per message on stdin "<role length>
  * <content length> <reasoning_content length>\n<role><content><reasoning>"
  * (-1: the field left out); prints the prompt's
@@ -136,7 +138,8 @@ int main(int argc, char **argv)
     date.year = atoi(argv[2]);
     date.month = atoi(argv[3]);
     date.day = atoi(argv[4]);
-    m = tok_chat_render(&st, argv[1][0] == '1', &date, out, sizeof out);
+    m = tok_chat_render(&st, argv[1][0] == '1', &date, argc > 5 ? argv[5] : NULL,
+                        argc > 5 ? strlen(argv[5]) : 0, out, sizeof out);
     if (m == (size_t)-1)
         return 1;
     printf("%ld\n", m == TOK_CHAT_ERROR ? -2L : (long)m);
@@ -167,7 +170,9 @@ def test_golden_chat(name, tmp_path):
                 body += b"" if value is None else value.encode()
             data += f"{len(role)} {lens[0]} {lens[1]}\n".encode() + role + body
         out = subprocess.run([str(tmp_path / "g"), str(int(conv["add_generation_prompt"])),
-                              *map(str, DATE)],
+                              *map(str, DATE),
+                              *([] if conv.get("tools") is None
+                                else [json.dumps(conv["tools"], ensure_ascii=False)])],
                              input=data, capture_output=True, check=True).stdout
         size, rest = out.split(b"\n", 1)
         if isinstance(want, dict):

@@ -6,9 +6,10 @@ its set: each iteration starts with the enclosing value, as Jinja's code
 generator copies it); its target and ``loop`` are the loop's.  ``if`` is
 no scope.  A name no scope sets is a global: the ones transformers passes
 (``messages``, ``add_generation_prompt``, ``raise_exception``, the special
-tokens of the config, ``tools`` and ``documents``: none, the C API has
-neither), else undefined if the template sets it somewhere (a read before
-its set, outside the body that sets it), else unknown.
+tokens of the config, ``tools``: the caller's, see :class:`~.ir.Tools`,
+or none; ``documents``: none, the C API has none), else undefined if the
+template sets it somewhere (a read before its set, outside the body that
+sets it), else unknown.
 
 A macro (defined at the top level) is expanded inline at each call after
 its definition: a :class:`~.ir.MacroCall`, its body lowered per call in a
@@ -33,8 +34,8 @@ from . import ir
 # (special_tokens_map).
 SPECIAL_VARS = ("bos_token", "eos_token", "unk_token", "sep_token", "pad_token", "cls_token",
                 "mask_token")
-# The variables transformers always passes, none without tools (the C API
-# has none) or documents.
+# The variables transformers always passes: none without tools or
+# documents (the C API has no documents).
 PASSED_VARS = ("tools", "documents")
 # The globals of transformers' Jinja environment (functions and Jinja's own)
 # and self (the template reference): defined, not translated.  Every other
@@ -84,13 +85,16 @@ class _Scope:
 
 
 class Lowering:
-    def __init__(self, config: dict | None):
+    def __init__(self, config: dict | None, tools: bool = True):
+        """*tools*: ``tools`` the caller's (:class:`~.ir.Tools`), else none."""
         self.globals: dict[str, ir.Expr] = {
             "messages": ir.Messages(), "add_generation_prompt": ir.AddGenerationPrompt(),
             "raise_exception": ir.RaiseException(),
             "strftime_now": ir.Function("strftime_now")}
         for var in PASSED_VARS:
             self.globals[var] = ir.Const(None)
+        if tools:
+            self.globals["tools"] = ir.Tools()
         # From the config only: transformers' special_tokens_map is the
         # config's as well for the models of the report (it checks the
         # prompts); a token only tokenizer.json names is undefined here.

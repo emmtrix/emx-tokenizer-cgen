@@ -42,8 +42,9 @@ SEEDS = range(160)
 MIN_TRANSLATED = 0.8
 
 
-def _reference(template: str, messages, agp: bool):
-    """Jinja's prompt as transformers renders it, -2 where Jinja fails."""
+def _reference(template: str, messages, agp: bool, tools=None):
+    """Jinja's prompt as transformers renders it (*tools* and documents:
+    passed, none by default), -2 where Jinja fails."""
     env = ImmutableSandboxedEnvironment(trim_blocks=True, lstrip_blocks=True,
                                        extensions=[_Generation, loopcontrols])
 
@@ -66,7 +67,8 @@ def _reference(template: str, messages, agp: bool):
     msgs = [{"role": r} | {k: v for k, v in zip(("content", "reasoning_content"), rest)
                            if v is not None} for r, *rest in messages]
     try:
-        return env.from_string(template).render(messages=msgs, add_generation_prompt=agp)
+        return env.from_string(template).render(messages=msgs, add_generation_prompt=agp,
+                                                tools=tools, documents=None)
     except (jinja2.TemplateError, TypeError, ZeroDivisionError):  # the render's error
         return -2
 

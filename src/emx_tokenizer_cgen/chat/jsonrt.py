@@ -1,0 +1,966 @@
+"""The C text of the render's JSON: the caller's ``tools`` (a JSON text,
+validated once at the render's start), read where the template reads it.
+
+A JSON value the template holds is a ``struct <p>_v``: where the template
+reads one, a string is decoded (kind 2: in place without escapes, else in
+scratch, the unused rest of the conversation's text buffer), null is none
+(kind 1), any other value is kind 3, its text (no white space around it).
+No tree is built: the helpers walk the text (no dynamic memory, no
+recursion; the nesting a counter).
+
+What the render handles (else it fails, :func:`P_jvalid`): JSON as
+Python's ``json.loads`` reads it, without NaN / Infinity, in UTF-8, at
+most 64 containers deep and 65536 items each (the bound of a for's loop
+counters, as of the messages), an object of 4096 keys at most and no key
+twice (Python keeps the last value at the first key's place; the check
+compares each key with those before it), numbers without an exponent:
+ints of at most 4300 digits (Python's limit) and decimals of at most 15
+significant digits, 0 or in [0.0001, 1e16) (their Python repr: the digits
+without the trailing zeros of the fraction).
+"""
+
+from __future__ import annotations
+
+# Per helper: the C text (P_ the prefix) and the helpers it calls.
+_C: dict[str, tuple[str, tuple[str, ...]]] = {}
+
+
+def _helper(name: str, deps: tuple[str, ...], text: str) -> None:
+    _C[name] = (text, deps)
+
+
+_helper("jsp", (), r"""
+/* s past JSON white space (up to e). */
+static const char *P_jsp(const char *s, const char *e)
+{
+    while (s < e && (*s == ' ' || *s == '\t' || *s == '\n' || *s == '\r'))
+        s++;
+    return s;
+}
+""")
+
+_helper("jend", (), r"""
+/* The end of the (valid) JSON value at s, in a text ending at e. */
+static const char *P_jend(const char *s, const char *e)
+{
+    long depth = 0;
+    do {
+        if (*s == '"') {
+            for (s++; *s != '"'; s++)
+                if (*s == '\\')
+                    s++;
+            s++;
+        } else if (*s == '{' || *s == '[') {
+            depth++;
+            s++;
+        } else if (*s == '}' || *s == ']') {
+            depth--;
+            s++;
+        } else if (depth > 0 && (*s == ',' || *s == ':' || *s == ' ' || *s == '\t'
+                                 || *s == '\n' || *s == '\r')) {
+            s++;
+        } else {  /* true, false, null, a number */
+            while (s < e && *s != ',' && *s != ':' && *s != '}' && *s != ']' && *s != ' '
+                   && *s != '\t' && *s != '\n' && *s != '\r')
+                s++;
+        }
+    } while (depth > 0);
+    return s;
+}
+""")
+
+_helper("u8", (), r"""
+/* The code point of the (valid) UTF-8 character at s, *len its bytes. */
+static unsigned long P_u8(const char *s, size_t *len)
+{
+    const unsigned char *u = (const unsigned char *)s;
+    size_t n = u[0] < 0x80 ? 1 : u[0] < 0xE0 ? 2 : u[0] < 0xF0 ? 3 : 4, i;
+    unsigned long c = n == 1 ? u[0] : u[0] & (0x7Fu >> n);
+    for (i = 1; i < n; i++)
+        c = c << 6 | (u[i] & 0x3Fu);
+    *len = n;
+    return c;
+}
+""")
+
+_helper("jhex", (), r"""
+/* The four hex digits at s (valid). */
+static unsigned long P_jhex(const char *s)
+{
+    unsigned long u = 0;
+    int i;
+    for (i = 0; i < 4; i++)
+        u = u * 16 + (unsigned long)(s[i] <= '9' ? s[i] - '0' : (s[i] | 32) - 'a' + 10);
+    return u;
+}
+""")
+
+_helper("jchar", ("u8", "jhex"), r"""
+/* The character at s in a (valid) JSON string, before its closing quote:
+ * its code point, *len its bytes in the text (an escape decoded). */
+static unsigned long P_jchar(const char *s, size_t *len)
+{
+    unsigned long c;
+    if (*s != '\\')
+        return P_u8(s, len);
+    *len = 2;
+    switch (s[1]) {
+    case 'b':
+        return 8;
+    case 'f':
+        return 12;
+    case 'n':
+        return 10;
+    case 'r':
+        return 13;
+    case 't':
+        return 9;
+    case 'u':
+        c = P_jhex(s + 2);
+        *len = 6;
+        if (c >= 0xD800 && c < 0xDC00) {  /* a surrogate pair */
+            *len = 12;
+            c = 0x10000 + ((c - 0xD800) << 10) + (P_jhex(s + 8) - 0xDC00);
+        }
+        return c;
+    default:
+        return (unsigned char)s[1];
+    }
+}
+""")
+
+_helper("utf8", (), r"""
+/* Code point c as UTF-8 in b: its bytes. */
+static size_t P_utf8(unsigned long c, char *b)
+{
+    if (c < 0x80) {
+        b[0] = (char)c;
+        return 1;
+    }
+    if (c < 0x800) {
+        b[0] = (char)(0xC0 | c >> 6);
+        b[1] = (char)(0x80 | (c & 0x3F));
+        return 2;
+    }
+    if (c < 0x10000) {
+        b[0] = (char)(0xE0 | c >> 12);
+        b[1] = (char)(0x80 | (c >> 6 & 0x3F));
+        b[2] = (char)(0x80 | (c & 0x3F));
+        return 3;
+    }
+    b[0] = (char)(0xF0 | c >> 18);
+    b[1] = (char)(0x80 | (c >> 12 & 0x3F));
+    b[2] = (char)(0x80 | (c >> 6 & 0x3F));
+    b[3] = (char)(0x80 | (c & 0x3F));
+    return 4;
+}
+""")
+
+_helper("jkeq", ("jchar",), r"""
+/* The (valid) JSON strings at a and b are equal (decoded). */
+static bool P_jkeq(const char *a, const char *b)
+{
+    size_t la, lb;
+    for (a++, b++; *a != '"' && *b != '"'; a += la, b += lb)
+        if (P_jchar(a, &la) != P_jchar(b, &lb))
+            return false;
+    return *a == '"' && *b == '"';
+}
+""")
+
+_helper("jvstr", ("jhex",), r"""
+/* The JSON string at s (up to e) is valid: past it, else NULL.  No raw
+ * control character, Python's escapes, a surrogate escaped only in a pair
+ * (a lone one: no UTF-8), UTF-8 (shortest forms, no surrogates). */
+static int P_jxdigits(const char *s, const char *e)
+{
+    int i;
+    if (e - s < 4)
+        return 0;
+    for (i = 0; i < 4; i++)
+        if (!((s[i] >= '0' && s[i] <= '9') || ((s[i] | 32) >= 'a' && (s[i] | 32) <= 'f')))
+            return 0;
+    return 1;
+}
+
+static const char *P_jvstr(const char *s, const char *e)
+{
+    const unsigned char *u;
+    unsigned long c;
+    size_t n, i;
+    for (s++; s < e && *s != '"';) {
+        u = (const unsigned char *)s;
+        if (u[0] < 0x20)
+            return NULL;
+        if (*s == '\\') {
+            if (e - s < 2)
+                return NULL;
+            if (s[1] != 'u') {
+                if (s[1] != '"' && s[1] != '\\' && s[1] != '/' && s[1] != 'b' && s[1] != 'f'
+                    && s[1] != 'n' && s[1] != 'r' && s[1] != 't')
+                    return NULL;
+                s += 2;
+                continue;
+            }
+            if (!P_jxdigits(s + 2, e))
+                return NULL;
+            c = P_jhex(s + 2);
+            s += 6;
+            if (c >= 0xDC00 && c < 0xE000)
+                return NULL;
+            if (c >= 0xD800 && c < 0xDC00) {
+                if (e - s < 6 || s[0] != '\\' || s[1] != 'u' || !P_jxdigits(s + 2, e))
+                    return NULL;
+                c = P_jhex(s + 2);
+                if (c < 0xDC00 || c >= 0xE000)
+                    return NULL;
+                s += 6;
+            }
+            continue;
+        }
+        if (u[0] < 0x80) {
+            s++;
+            continue;
+        }
+        n = u[0] >= 0xC2 && u[0] < 0xE0 ? 2 : u[0] >= 0xE0 && u[0] < 0xF0 ? 3
+            : u[0] >= 0xF0 && u[0] < 0xF5 ? 4 : 0;
+        if (n == 0 || (size_t)(e - s) < n)
+            return NULL;
+        c = u[0] & (0x7Fu >> n);
+        for (i = 1; i < n; i++) {
+            if ((u[i] & 0xC0) != 0x80)
+                return NULL;
+            c = c << 6 | (u[i] & 0x3Fu);
+        }
+        if ((n == 3 && c < 0x800) || (n == 4 && (c < 0x10000 || c > 0x10FFFF))
+            || (c >= 0xD800 && c < 0xE000))
+            return NULL;
+        s += n;
+    }
+    return s < e ? s + 1 : NULL;
+}
+""")
+
+_helper("jvnum", (), r"""
+/* The JSON number at s (up to e) is one the render handles (see
+ * P_jvalid): past it, else NULL. */
+static const char *P_jvnum(const char *s, const char *e)
+{
+    const char *i0, *f0 = NULL, *t, *first = NULL, *last = NULL;
+    size_t sig = 0;
+    if (s < e && *s == '-')
+        s++;
+    i0 = s;
+    if (s == e || *s < '0' || *s > '9')
+        return NULL;
+    if (*s == '0')
+        s++;
+    else
+        while (s < e && *s >= '0' && *s <= '9')
+            s++;
+    if (s < e && *s == '.') {
+        f0 = ++s;
+        while (s < e && *s >= '0' && *s <= '9')
+            s++;
+        if (s == f0)
+            return NULL;
+    }
+    if (s < e && (*s == 'e' || *s == 'E'))  /* an exponent: not handled */
+        return NULL;
+    if (!f0)  /* an int: Python's limit of digits */
+        return s - i0 <= 4300 ? s : NULL;
+    if (f0 - 1 - i0 > 16)  /* 1e16 or more: Python prints an exponent */
+        return NULL;
+    for (t = i0; t < s; t++)
+        if (*t >= '1' && *t <= '9') {
+            if (!first)
+                first = t;
+            last = t;
+        }
+    if (!first)  /* zero */
+        return s;
+    for (t = first; t <= last; t++)
+        sig += *t != '.';
+    if (sig > 15)  /* more: Python's repr may differ */
+        return NULL;
+    if (first > f0 + 3)  /* below 0.0001: Python prints an exponent */
+        return NULL;
+    return s;
+}
+""")
+
+_helper("jvalid", ("jsp", "jend", "jkeq", "jvstr", "jvnum"), r"""
+/* s (n bytes) is JSON the render handles (see the comment on the JSON
+ * helpers above): one value, white space around it. */
+static bool P_jlit(const char *s, const char *e, const char *lit, size_t n)
+{
+    size_t i;
+    if ((size_t)(e - s) < n)
+        return false;
+    for (i = 0; i < n; i++)
+        if (s[i] != lit[i])
+            return false;
+    return true;
+}
+
+static bool P_jvalid(const char *s, size_t n)
+{
+    const char *e = s + n, *start[64], *k, *t;
+    char close[64];
+    size_t items[64];
+    int d = -1, state = 0;  /* open containers d + 1; state: 0 a value, 1 after one, 2 a key */
+    s = P_jsp(s, e);
+    for (;;) {
+        if (state == 0) {
+            if (s == e)
+                return false;
+            if (*s == '{' || *s == '[') {
+                if (d == 63)
+                    return false;
+                d++;
+                close[d] = *s == '{' ? '}' : ']';
+                start[d] = s;
+                items[d] = 1;
+                s = P_jsp(s + 1, e);
+                if (s < e && *s == close[d]) {
+                    d--;
+                    s++;
+                    state = 1;
+                } else if (close[d] == '}') {
+                    state = 2;
+                }
+                continue;
+            }
+            if (*s == '"')
+                s = P_jvstr(s, e);
+            else if (*s == '-' || (*s >= '0' && *s <= '9'))
+                s = P_jvnum(s, e);
+            else if (P_jlit(s, e, "true", 4) || P_jlit(s, e, "null", 4))
+                s += 4;
+            else if (P_jlit(s, e, "false", 5))
+                s += 5;
+            else
+                return false;
+            if (!s)
+                return false;
+            state = 1;
+        } else if (state == 1) {
+            s = P_jsp(s, e);
+            if (d < 0)
+                return s == e;
+            if (s < e && *s == ',') {
+                if (++items[d] > 65536)
+                    return false;
+                s = P_jsp(s + 1, e);
+                state = close[d] == '}' ? 2 : 0;
+            } else if (s < e && *s == close[d]) {
+                d--;
+                s++;
+            } else {
+                return false;
+            }
+        } else {  /* a key: a string not seen before in its object */
+            if (items[d] > 4096 || s == e || *s != '"' || !(t = P_jvstr(s, e)))
+                return false;
+            for (k = P_jsp(start[d] + 1, e); k != s;) {
+                if (P_jkeq(k, s))
+                    return false;
+                k = P_jsp(P_jsp(P_jend(k, e), e) + 1, e);  /* its value */
+                k = P_jsp(P_jsp(P_jend(k, e), e) + 1, e);  /* past the comma */
+            }
+            s = P_jsp(t, e);
+            if (s == e || *s != ':')
+                return false;
+            s = P_jsp(s + 1, e);
+            state = 0;
+        }
+    }
+}
+""")
+
+_helper("alloc", (), r"""
+/* n bytes of scratch (the rest of the conversation's text buffer); NULL
+ * when too small (the render returns (size_t)-1). */
+static char *P_alloc(struct P_out *o, size_t n)
+{
+    char *s;
+    if (n > o->sc - o->sn) {
+        o->n = (size_t)-1;
+        return NULL;
+    }
+    s = o->sp + o->sn;
+    o->sn += n;
+    return s;
+}
+""")
+
+_helper("jstr", ("jchar", "utf8", "alloc"), r"""
+/* The (valid) JSON string at s decoded: in place without escapes, else in
+ * scratch. */
+static struct P_v P_jstr(struct P_out *o, const char *s)
+{
+    struct P_v v;
+    const char *t;
+    char buf[4], *b;
+    size_t n = 0, len;
+    for (t = s + 1; *t != '"'; t += len)
+        n += *t == '\\' ? P_utf8(P_jchar(t, &len), buf) : (len = 1);
+    v.p = s + 1;
+    v.n = (size_t)(t - s - 1);
+    v.k = 2;
+    if (n == v.n)  /* (an escape decodes shorter) */
+        return v;
+    b = P_alloc(o, n);
+    v.n = 0;
+    if (!b)
+        return v;
+    v.p = b;
+    v.n = n;
+    for (t = s + 1; *t != '"'; t += len)
+        if (*t == '\\') {
+            b += P_utf8(P_jchar(t, &len), b);
+        } else {
+            *b++ = *t;
+            len = 1;
+        }
+    return v;
+}
+""")
+
+_helper("jval", ("jstr",), r"""
+/* The JSON value s..e (valid) as the template reads it: a string decoded
+ * (kind 2), null none (1), else its text (3). */
+static struct P_v P_jval(struct P_out *o, const char *s, const char *e)
+{
+    struct P_v v;
+    if (*s == '"')
+        return P_jstr(o, s);
+    v.p = s;
+    v.n = (size_t)(e - s);
+    v.k = 3;
+    if (*s == 'n') {
+        v.p = 0;
+        v.n = 0;
+        v.k = 1;
+    }
+    return v;
+}
+""")
+
+_helper("jtools", ("jvalid", "jsp"), r"""
+/* The template's tools: none (NULL), else the array the JSON text
+ * tools (n bytes) is; not JSON the render handles, not an array: the
+ * error flag. */
+static struct P_v P_jtools(struct P_out *o, const char *tools, size_t n)
+{
+    struct P_v v = {0, 0, 1};
+    const char *e = tools + n;
+    if (!tools)
+        return v;
+    if (!P_jvalid(tools, n)) {
+        o->err = true;
+        return v;
+    }
+    v.p = P_jsp(tools, e);
+    while (e > v.p && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\n' || e[-1] == '\r'))
+        e--;
+    v.n = (size_t)(e - v.p);
+    v.k = 3;
+    if (*v.p != '[')
+        o->err = true;
+    return v;
+}
+""")
+
+_helper("jkeyis", ("jchar", "utf8"), r"""
+/* The (valid) JSON string at s is k (kn bytes, UTF-8). */
+static bool P_jkeyis(const char *s, const char *k, size_t kn)
+{
+    char buf[4];
+    size_t i = 0, len, m, j;
+    for (s++; *s != '"'; s += len) {
+        m = P_utf8(P_jchar(s, &len), buf);
+        if (m > kn - i)
+            return false;
+        for (j = 0; j < m; j++)
+            if (k[i + j] != buf[j])
+                return false;
+        i += m;
+    }
+    return i == kn;
+}
+""")
+
+_helper("jnext", ("jsp", "jend"), r"""
+/* In the array or object v: the item after the one at s (an element, a
+ * key); at the last, the closing bracket. */
+static const char *P_jnext(struct P_v v, const char *s)
+{
+    const char *e = v.p + v.n;
+    if (v.p[0] == '{')
+        s = P_jsp(P_jsp(P_jend(s, e), e) + 1, e);  /* its value */
+    s = P_jsp(P_jend(s, e), e);
+    return *s == ',' ? P_jsp(s + 1, e) : s;
+}
+""")
+
+_helper("jcount", ("jnext",), r"""
+/* The items of the array or object v. */
+static size_t P_jcount(struct P_v v)
+{
+    const char *s = P_jsp(v.p + 1, v.p + v.n);
+    size_t n = 0;
+    for (; *s != ']' && *s != '}'; n++)
+        s = P_jnext(v, s);
+    return n;
+}
+""")
+
+_helper("jget", ("jkeyis", "jnext", "jval"), r"""
+/* v.k / v[k] (k a string, kn bytes): of an object its member k, else
+ * undefined (no such attribute or item); of undefined Jinja's error. */
+static struct P_v P_jget(struct P_out *o, struct P_v v, const char *k, size_t kn)
+{
+    struct P_v u = {0, 0, 0};
+    const char *s, *e = v.p + v.n, *x;
+    if (v.k == 0)
+        o->err = true;
+    if (v.k != 3 || v.p[0] != '{')
+        return u;
+    for (s = P_jsp(v.p + 1, e); *s == '"'; s = P_jnext(v, s))
+        if (P_jkeyis(s, k, kn)) {
+            x = P_jsp(P_jsp(P_jend(s, e), e) + 1, e);
+            return P_jval(o, x, P_jend(x, e));
+        }
+    return u;
+}
+""")
+
+_helper("jidx", ("jcount", "jval"), r"""
+/* v[k] (k an int): of an array its element k (from the end if negative),
+ * out of range undefined; of an object, none, a number undefined (Jinja's
+ * getitem); of a string not translated (the error flag); of undefined
+ * Jinja's error. */
+static struct P_v P_jidx(struct P_out *o, struct P_v v, long k)
+{
+    struct P_v u = {0, 0, 0};
+    const char *s, *e = v.p + v.n;
+    size_t n;
+    if (v.k == 0 || v.k == 2)
+        o->err = true;
+    if (v.k != 3 || v.p[0] != '[')
+        return u;
+    n = P_jcount(v);  /* (at most 65536) */
+    if (k < 0)
+        k += (long)n;
+    if (k < 0 || (unsigned long)k >= n)
+        return u;
+    for (s = P_jsp(v.p + 1, e); k > 0; k--)
+        s = P_jnext(v, s);
+    return P_jval(o, s, P_jend(s, e));
+}
+""")
+
+_helper("jhas", ("jkeyis", "jnext", "jval"), r"""
+/* Python's k in v (k a string, kn bytes): of an object a key k, of an
+ * array an element k; of undefined false; else not translated or Python's
+ * error (the error flag). */
+static bool P_jhas(struct P_out *o, struct P_v v, const char *k, size_t kn)
+{
+    const char *s, *e = v.p + v.n;
+    struct P_v x;
+    size_t i;
+    if (v.k == 0)
+        return false;
+    if (v.k != 3 || (v.p[0] != '{' && v.p[0] != '[')) {
+        o->err = true;
+        return false;
+    }
+    for (s = P_jsp(v.p + 1, e); *s != ']' && *s != '}'; s = P_jnext(v, s)) {
+        if (v.p[0] == '{') {
+            if (P_jkeyis(s, k, kn))
+                return true;
+            continue;
+        }
+        if (*s != '"')
+            continue;
+        x = P_jval(o, s, P_jend(s, e));
+        if (x.n != kn)
+            continue;
+        for (i = 0; i < kn && x.p[i] == k[i]; i++)
+            ;
+        if (i == kn)
+            return true;
+    }
+    return false;
+}
+""")
+
+_helper("jtrue", ("jsp",), r"""
+/* Python's truth value of v. */
+static bool P_jtrue(struct P_v v)
+{
+    size_t i;
+    if (v.k != 3)
+        return v.k == 2 && v.n != 0;
+    if (v.p[0] == '[' || v.p[0] == '{')
+        return *P_jsp(v.p + 1, v.p + v.n) != v.p[v.n - 1];
+    if (v.p[0] == 't' || v.p[0] == 'f')
+        return v.p[0] == 't';
+    for (i = 0; i < v.n; i++)  /* a number: not zero */
+        if (v.p[i] >= '1' && v.p[i] <= '9')
+            return true;
+    return false;
+}
+""")
+
+_helper("jtest", (), r"""
+/* Jinja's test of v: mapping (what 0: an object), iterable or sequence
+ * (1, 2: an array, an object, a string, undefined). */
+static bool P_jtest(struct P_v v, int what)
+{
+    if (v.k == 3)
+        return v.p[0] == '{' || (what != 0 && v.p[0] == '[');
+    return what != 0 && (v.k == 0 || v.k == 2);
+}
+""")
+
+_helper("jlen", ("jcount",), r"""
+/* Jinja's length of v: an array's, an object's items, a string's code
+ * points; of undefined 0; else Python's error (the error flag). */
+static long P_jlen(struct P_out *o, struct P_v v)
+{
+    size_t i, n = 0;
+    if (v.k == 3 && (v.p[0] == '[' || v.p[0] == '{'))
+        return (long)P_jcount(v);
+    if (v.k == 2) {
+        for (i = 0; i < v.n; i++)
+            n += ((unsigned char)v.p[i] & 0xC0) != 0x80;
+        if (n <= 2147483647UL)
+            return (long)n;
+    }
+    if (v.k != 0)
+        o->err = true;
+    return 0;
+}
+""")
+
+_helper("jfor", ("jcount",), r"""
+/* The items of a for over v: an array's elements, an object's keys; of
+ * undefined none; of a string not translated, else Python's error (the
+ * error flag). */
+static size_t P_jfor(struct P_out *o, struct P_v v)
+{
+    if (v.k == 3 && (v.p[0] == '[' || v.p[0] == '{'))
+        return P_jcount(v);
+    if (v.k != 0)
+        o->err = true;
+    return 0;
+}
+""")
+
+_helper("jitem", ("jval", "jstr", "jend"), r"""
+/* The item at s of a for over v: an array's element, an object's key. */
+static struct P_v P_jitem(struct P_out *o, struct P_v v, const char *s)
+{
+    if (v.p[0] == '{')
+        return P_jstr(o, s);
+    return P_jval(o, s, P_jend(s, v.p + v.n));
+}
+""")
+
+_helper("jnum", ("put",), r"""
+/* A (valid, see P_jvalid) JSON number as Python prints it: an int as is
+ * (-0 as 0), a decimal without the trailing zeros of its fraction (one
+ * digit kept). */
+static void P_jnum(struct P_out *w, const char *s, size_t n)
+{
+    size_t dot, end;
+    for (dot = 0; dot < n && s[dot] != '.'; dot++)
+        ;
+    if (dot == n) {
+        if (n == 2 && s[0] == '-' && s[1] == '0')
+            P_put(w, "0", 1);
+        else
+            P_put(w, s, n);
+        return;
+    }
+    for (end = n; end > dot + 2 && s[end - 1] == '0'; end--)
+        ;
+    P_put(w, s, end);
+}
+""")
+
+_helper("jput", ("put_v", "jnum"), r"""
+/* Jinja's str() of v written: a string, none, undefined, True, False, a
+ * number; of an array, an object (Python's repr) not translated (the
+ * error flag). */
+static void P_jput(struct P_out *o, struct P_v v)
+{
+    if (v.k != 3)
+        P_put_v(o, v);
+    else if (v.p[0] == 't')
+        P_put(o, "True", 4);
+    else if (v.p[0] == 'f')
+        P_put(o, "False", 5);
+    else if (v.p[0] == '[' || v.p[0] == '{')
+        o->err = true;
+    else
+        P_jnum(o, v.p, v.n);
+}
+""")
+
+_helper("js", (), r"""
+/* v where the template takes a string: of an array, an object, a number,
+ * a bool not translated, or Python's error (the error flag). */
+static struct P_v P_js(struct P_out *o, struct P_v v)
+{
+    if (v.k == 3) {
+        o->err = true;
+        v.k = 0;
+        v.n = 0;
+    }
+    return v;
+}
+""")
+
+_helper("jeq", ("eq",), r"""
+/* Python's v == w (one a template value of the tools): a number, a bool,
+ * an array, an object never equals a string, none, undefined; two of them
+ * of the same text are equal, else not translated (1 == 1.0, True == 1,
+ * containers: the error flag). */
+static bool P_jeq(struct P_out *o, struct P_v v, struct P_v w)
+{
+    if (v.k == 3 && w.k == 3 && !P_eq(v, w)) {
+        o->err = true;
+        return false;
+    }
+    return P_eq(v, w);
+}
+""")
+
+_helper("jeqc", (), r"""
+/* Python's v == k (v a template value of the tools, k an int or a bool
+ * constant: its JSON text, n bytes): a string, none, undefined, an array,
+ * an object never equal; of the same text equal; else not equal where no
+ * other spelling of the value is (two bools, two ints without -0, a
+ * decimal with a fraction, an int or bool past 0 / 1 with the other); else
+ * not translated (2.0 == 2, True == 1, -0 == 0: the error flag). */
+static bool P_jbit(const char *s, size_t n)
+{
+    return (n == 1 && (s[0] == '0' || s[0] == '1')) || (n == 2 && s[0] == '-' && s[1] == '0')
+        || s[0] == 't' || s[0] == 'f';
+}
+
+static bool P_jeqc(struct P_out *o, struct P_v v, const char *k, size_t n)
+{
+    size_t i, dot = v.n;
+    bool vb, kb;
+    if (v.k != 3 || v.p[0] == '[' || v.p[0] == '{')
+        return false;
+    if (v.n == n) {
+        for (i = 0; i < n && v.p[i] == k[i]; i++)
+            ;
+        if (i == n)
+            return true;
+    }
+    vb = v.p[0] == 't' || v.p[0] == 'f';
+    kb = k[0] == 't' || k[0] == 'f';
+    if (vb && kb)
+        return false;
+    for (i = 0; i < v.n; i++)
+        if (v.p[i] == '.')
+            dot = i;
+    for (i = dot + 1; i < v.n; i++)
+        if (v.p[i] != '0')
+            return false;  /* not an integer */
+    if (dot == v.n && !(vb || kb) && !P_jbit(v.p, v.n))
+        return false;  /* two ints, v not -0 (k not: its JSON text) */
+    if (dot == v.n && (vb || kb) && !(P_jbit(v.p, v.n) && P_jbit(k, n)))
+        return false;  /* an int past 0 / 1 with a bool */
+    o->err = true;
+    return false;
+}
+""")
+
+_helper("jesc", ("put", "jchar", "u8", "utf8"), r"""
+/* A string quoted as json.dumps writes it (Python's escapes, other
+ * control characters \u00xx; ensure_ascii: all but printable ASCII
+ * \uxxxx, beyond U+FFFF a surrogate pair): raw, the JSON string s (n
+ * bytes, valid), else s n bytes of UTF-8 (valid). */
+static void P_jesc(struct P_out *w, const char *s, size_t n, bool ascii, bool raw)
+{
+    static const char hex[] = "0123456789abcdef";
+    const char *e = s + n;
+    char b[12];
+    unsigned long c, u;
+    size_t len, m;
+    int i;
+    if (raw) {
+        s++;
+        e--;
+    }
+    P_put(w, "\"", 1);
+    for (; s < e; s += len) {
+        c = raw ? P_jchar(s, &len) : P_u8(s, &len);
+        m = 0;
+        b[0] = '\\';
+        if (c == '"' || c == '\\') {
+            b[1] = (char)c;
+            m = 2;
+        } else if (c == '\n' || c == '\r' || c == '\t' || c == 8 || c == 12) {
+            b[1] = c == '\n' ? 'n' : c == '\r' ? 'r' : c == '\t' ? 't' : c == 8 ? 'b' : 'f';
+            m = 2;
+        } else if (c < 0x20 || (ascii && c > 0x7E)) {
+            u = c > 0xFFFF ? 0xD800 + ((c - 0x10000) >> 10) : c;
+            for (;;) {
+                b[m++] = '\\';
+                b[m++] = 'u';
+                for (i = 12; i >= 0; i -= 4)
+                    b[m++] = hex[u >> i & 15];
+                if (c <= 0xFFFF || m == 12)
+                    break;
+                u = 0xDC00 + ((c - 0x10000) & 0x3FF);
+            }
+        } else {
+            m = P_utf8(c, b);
+        }
+        P_put(w, b, m);
+    }
+    P_put(w, "\"", 1);
+}
+""")
+
+_helper("jdump", ("jesc", "jnum", "jsp", "jend"), r"""
+/* transformers' tojson of v (json.dumps: indent ind, negative none;
+ * ensure_ascii) written to w; of undefined Jinja's error (o's error
+ * flag). */
+static void P_jnl(struct P_out *w, long ind, long d)
+{
+    long i;
+    if (ind < 0)
+        return;
+    P_put(w, "\n", 1);
+    for (i = 0; i < ind * d; i++)
+        P_put(w, " ", 1);
+}
+
+static void P_jdump(struct P_out *w, struct P_out *o, struct P_v v, long ind, bool ascii)
+{
+    const char *s = v.p, *e = v.p + v.n, *t;
+    long d = 0;
+    if (v.k == 0) {
+        o->err = true;
+        return;
+    }
+    if (v.k == 1) {
+        P_put(w, "null", 4);
+        return;
+    }
+    if (v.k == 2) {
+        P_jesc(w, v.p, v.n, ascii, false);
+        return;
+    }
+    while (s < e)
+        switch (*s) {
+        case '{':
+        case '[':
+            t = P_jsp(s + 1, e);
+            P_put(w, s, 1);
+            if (*t == '}' || *t == ']') {  /* empty: no new line */
+                P_put(w, t, 1);
+                s = t + 1;
+                break;
+            }
+            P_jnl(w, ind, ++d);
+            s = t;
+            break;
+        case '}':
+        case ']':
+            P_jnl(w, ind, --d);
+            P_put(w, s, 1);
+            s = P_jsp(s + 1, e);
+            break;
+        case ',':
+            P_put(w, ",", 1);
+            if (ind < 0)
+                P_put(w, " ", 1);
+            else
+                P_jnl(w, ind, d);
+            s = P_jsp(s + 1, e);
+            break;
+        case ':':
+            P_put(w, ": ", 2);
+            s = P_jsp(s + 1, e);
+            break;
+        case '"':
+            t = P_jend(s, e);
+            P_jesc(w, s, (size_t)(t - s), ascii, true);
+            s = P_jsp(t, e);
+            break;
+        default:  /* true, false, null, a number */
+            t = P_jend(s, e);
+            if (*s == '-' || (*s >= '0' && *s <= '9'))
+                P_jnum(w, s, (size_t)(t - s));
+            else
+                P_put(w, s, (size_t)(t - s));
+            s = P_jsp(t, e);
+        }
+}
+""")
+
+_helper("jdumps", ("jdump", "alloc"), r"""
+/* transformers' tojson of v as a string (in scratch). */
+static struct P_v P_jdumps(struct P_out *o, struct P_v v, long ind, bool ascii)
+{
+    struct P_out w = {0, 0, 0, false, 0, 0, 0};
+    struct P_v r = {0, 0, 2};
+    P_jdump(&w, o, v, ind, ascii);
+    r.p = P_alloc(o, w.n);
+    if (!r.p)
+        return r;
+    r.n = w.n;
+    w.p = (char *)r.p;
+    w.cap = w.n;
+    w.n = 0;
+    P_jdump(&w, o, v, ind, ascii);
+    return r;
+}
+""")
+
+NAMES = frozenset(_C)
+
+
+def closure(used: set[str]) -> set[str]:
+    """*used* and the helpers they call (also of the general ones: put, eq,
+    put_v)."""
+    out = set(used)
+    stack = [n for n in used if n in _C]
+    while stack:
+        for dep in _C[stack.pop()][1]:
+            if dep not in out:
+                out.add(dep)
+                if dep in _C:
+                    stack.append(dep)
+    return out
+
+
+def helpers(p: str, used: set[str]) -> list[str]:
+    """The JSON helpers named in *used* (closed: see :func:`closure`), each
+    after those it calls."""
+    order: list[str] = []
+    seen: set[str] = set()
+    for name in _C:  # (dependencies first: visit them before)
+        stack = [(name, False)]
+        while stack:
+            n, done = stack.pop()
+            if done:
+                if n not in seen:
+                    seen.add(n)
+                    order.append(n)
+                continue
+            if n in seen or n not in _C:
+                continue
+            stack.append((n, True))
+            stack.extend((d, False) for d in reversed(_C[n][1]) if d not in seen)
+    return [_C[n][0].replace("P_", f"{p}_") for n in order if n in used]

@@ -1090,10 +1090,15 @@ struct tok_chat {
     size_t cap, used;
 };
 
+/* The render's output (p, cap bytes; n written, (size_t)-1 when a buffer
+ * is too small) and scratch (sp, sc bytes; sn used: decoded strings of the
+ * tools and their tojson). */
 struct tok_out {
     char *p;
     size_t cap, n;
     bool err;
+    char *sp;
+    size_t sc, sn;
 };
 
 static void tok_put(struct tok_out *o, const char *s, size_t n)
@@ -1822,6 +1827,705 @@ static size_t tok_from(const struct tok_chat *st, size_t start, long k)
     return (size_t)k < st->n - start ? start + (size_t)k : st->n;
 }
 
+/* s past JSON white space (up to e). */
+static const char *tok_jsp(const char *s, const char *e)
+{
+    while (s < e && (*s == ' ' || *s == '\t' || *s == '\n' || *s == '\r'))
+        s++;
+    return s;
+}
+
+/* The end of the (valid) JSON value at s, in a text ending at e. */
+static const char *tok_jend(const char *s, const char *e)
+{
+    long depth = 0;
+    do {
+        if (*s == '"') {
+            for (s++; *s != '"'; s++)
+                if (*s == '\\')
+                    s++;
+            s++;
+        } else if (*s == '{' || *s == '[') {
+            depth++;
+            s++;
+        } else if (*s == '}' || *s == ']') {
+            depth--;
+            s++;
+        } else if (depth > 0 && (*s == ',' || *s == ':' || *s == ' ' || *s == '\t'
+                                 || *s == '\n' || *s == '\r')) {
+            s++;
+        } else {  /* true, false, null, a number */
+            while (s < e && *s != ',' && *s != ':' && *s != '}' && *s != ']' && *s != ' '
+                   && *s != '\t' && *s != '\n' && *s != '\r')
+                s++;
+        }
+    } while (depth > 0);
+    return s;
+}
+
+/* The code point of the (valid) UTF-8 character at s, *len its bytes. */
+static unsigned long tok_u8(const char *s, size_t *len)
+{
+    const unsigned char *u = (const unsigned char *)s;
+    size_t n = u[0] < 0x80 ? 1 : u[0] < 0xE0 ? 2 : u[0] < 0xF0 ? 3 : 4, i;
+    unsigned long c = n == 1 ? u[0] : u[0] & (0x7Fu >> n);
+    for (i = 1; i < n; i++)
+        c = c << 6 | (u[i] & 0x3Fu);
+    *len = n;
+    return c;
+}
+
+/* The four hex digits at s (valid). */
+static unsigned long tok_jhex(const char *s)
+{
+    unsigned long u = 0;
+    int i;
+    for (i = 0; i < 4; i++)
+        u = u * 16 + (unsigned long)(s[i] <= '9' ? s[i] - '0' : (s[i] | 32) - 'a' + 10);
+    return u;
+}
+
+/* The character at s in a (valid) JSON string, before its closing quote:
+ * its code point, *len its bytes in the text (an escape decoded). */
+static unsigned long tok_jchar(const char *s, size_t *len)
+{
+    unsigned long c;
+    if (*s != '\\')
+        return tok_u8(s, len);
+    *len = 2;
+    switch (s[1]) {
+    case 'b':
+        return 8;
+    case 'f':
+        return 12;
+    case 'n':
+        return 10;
+    case 'r':
+        return 13;
+    case 't':
+        return 9;
+    case 'u':
+        c = tok_jhex(s + 2);
+        *len = 6;
+        if (c >= 0xD800 && c < 0xDC00) {  /* a surrogate pair */
+            *len = 12;
+            c = 0x10000 + ((c - 0xD800) << 10) + (tok_jhex(s + 8) - 0xDC00);
+        }
+        return c;
+    default:
+        return (unsigned char)s[1];
+    }
+}
+
+/* Code point c as UTF-8 in b: its bytes. */
+static size_t tok_utf8(unsigned long c, char *b)
+{
+    if (c < 0x80) {
+        b[0] = (char)c;
+        return 1;
+    }
+    if (c < 0x800) {
+        b[0] = (char)(0xC0 | c >> 6);
+        b[1] = (char)(0x80 | (c & 0x3F));
+        return 2;
+    }
+    if (c < 0x10000) {
+        b[0] = (char)(0xE0 | c >> 12);
+        b[1] = (char)(0x80 | (c >> 6 & 0x3F));
+        b[2] = (char)(0x80 | (c & 0x3F));
+        return 3;
+    }
+    b[0] = (char)(0xF0 | c >> 18);
+    b[1] = (char)(0x80 | (c >> 12 & 0x3F));
+    b[2] = (char)(0x80 | (c >> 6 & 0x3F));
+    b[3] = (char)(0x80 | (c & 0x3F));
+    return 4;
+}
+
+/* The (valid) JSON strings at a and b are equal (decoded). */
+static bool tok_jkeq(const char *a, const char *b)
+{
+    size_t la, lb;
+    for (a++, b++; *a != '"' && *b != '"'; a += la, b += lb)
+        if (tok_jchar(a, &la) != tok_jchar(b, &lb))
+            return false;
+    return *a == '"' && *b == '"';
+}
+
+/* The JSON string at s (up to e) is valid: past it, else NULL.  No raw
+ * control character, Python's escapes, a surrogate escaped only in a pair
+ * (a lone one: no UTF-8), UTF-8 (shortest forms, no surrogates). */
+static int tok_jxdigits(const char *s, const char *e)
+{
+    int i;
+    if (e - s < 4)
+        return 0;
+    for (i = 0; i < 4; i++)
+        if (!((s[i] >= '0' && s[i] <= '9') || ((s[i] | 32) >= 'a' && (s[i] | 32) <= 'f')))
+            return 0;
+    return 1;
+}
+
+static const char *tok_jvstr(const char *s, const char *e)
+{
+    const unsigned char *u;
+    unsigned long c;
+    size_t n, i;
+    for (s++; s < e && *s != '"';) {
+        u = (const unsigned char *)s;
+        if (u[0] < 0x20)
+            return NULL;
+        if (*s == '\\') {
+            if (e - s < 2)
+                return NULL;
+            if (s[1] != 'u') {
+                if (s[1] != '"' && s[1] != '\\' && s[1] != '/' && s[1] != 'b' && s[1] != 'f'
+                    && s[1] != 'n' && s[1] != 'r' && s[1] != 't')
+                    return NULL;
+                s += 2;
+                continue;
+            }
+            if (!tok_jxdigits(s + 2, e))
+                return NULL;
+            c = tok_jhex(s + 2);
+            s += 6;
+            if (c >= 0xDC00 && c < 0xE000)
+                return NULL;
+            if (c >= 0xD800 && c < 0xDC00) {
+                if (e - s < 6 || s[0] != '\\' || s[1] != 'u' || !tok_jxdigits(s + 2, e))
+                    return NULL;
+                c = tok_jhex(s + 2);
+                if (c < 0xDC00 || c >= 0xE000)
+                    return NULL;
+                s += 6;
+            }
+            continue;
+        }
+        if (u[0] < 0x80) {
+            s++;
+            continue;
+        }
+        n = u[0] >= 0xC2 && u[0] < 0xE0 ? 2 : u[0] >= 0xE0 && u[0] < 0xF0 ? 3
+            : u[0] >= 0xF0 && u[0] < 0xF5 ? 4 : 0;
+        if (n == 0 || (size_t)(e - s) < n)
+            return NULL;
+        c = u[0] & (0x7Fu >> n);
+        for (i = 1; i < n; i++) {
+            if ((u[i] & 0xC0) != 0x80)
+                return NULL;
+            c = c << 6 | (u[i] & 0x3Fu);
+        }
+        if ((n == 3 && c < 0x800) || (n == 4 && (c < 0x10000 || c > 0x10FFFF))
+            || (c >= 0xD800 && c < 0xE000))
+            return NULL;
+        s += n;
+    }
+    return s < e ? s + 1 : NULL;
+}
+
+/* The JSON number at s (up to e) is one the render handles (see
+ * tok_jvalid): past it, else NULL. */
+static const char *tok_jvnum(const char *s, const char *e)
+{
+    const char *i0, *f0 = NULL, *t, *first = NULL, *last = NULL;
+    size_t sig = 0;
+    if (s < e && *s == '-')
+        s++;
+    i0 = s;
+    if (s == e || *s < '0' || *s > '9')
+        return NULL;
+    if (*s == '0')
+        s++;
+    else
+        while (s < e && *s >= '0' && *s <= '9')
+            s++;
+    if (s < e && *s == '.') {
+        f0 = ++s;
+        while (s < e && *s >= '0' && *s <= '9')
+            s++;
+        if (s == f0)
+            return NULL;
+    }
+    if (s < e && (*s == 'e' || *s == 'E'))  /* an exponent: not handled */
+        return NULL;
+    if (!f0)  /* an int: Python's limit of digits */
+        return s - i0 <= 4300 ? s : NULL;
+    if (f0 - 1 - i0 > 16)  /* 1e16 or more: Python prints an exponent */
+        return NULL;
+    for (t = i0; t < s; t++)
+        if (*t >= '1' && *t <= '9') {
+            if (!first)
+                first = t;
+            last = t;
+        }
+    if (!first)  /* zero */
+        return s;
+    for (t = first; t <= last; t++)
+        sig += *t != '.';
+    if (sig > 15)  /* more: Python's repr may differ */
+        return NULL;
+    if (first > f0 + 3)  /* below 0.0001: Python prints an exponent */
+        return NULL;
+    return s;
+}
+
+/* s (n bytes) is JSON the render handles (see the comment on the JSON
+ * helpers above): one value, white space around it. */
+static bool tok_jlit(const char *s, const char *e, const char *lit, size_t n)
+{
+    size_t i;
+    if ((size_t)(e - s) < n)
+        return false;
+    for (i = 0; i < n; i++)
+        if (s[i] != lit[i])
+            return false;
+    return true;
+}
+
+static bool tok_jvalid(const char *s, size_t n)
+{
+    const char *e = s + n, *start[64], *k, *t;
+    char close[64];
+    size_t items[64];
+    int d = -1, state = 0;  /* open containers d + 1; state: 0 a value, 1 after one, 2 a key */
+    s = tok_jsp(s, e);
+    for (;;) {
+        if (state == 0) {
+            if (s == e)
+                return false;
+            if (*s == '{' || *s == '[') {
+                if (d == 63)
+                    return false;
+                d++;
+                close[d] = *s == '{' ? '}' : ']';
+                start[d] = s;
+                items[d] = 1;
+                s = tok_jsp(s + 1, e);
+                if (s < e && *s == close[d]) {
+                    d--;
+                    s++;
+                    state = 1;
+                } else if (close[d] == '}') {
+                    state = 2;
+                }
+                continue;
+            }
+            if (*s == '"')
+                s = tok_jvstr(s, e);
+            else if (*s == '-' || (*s >= '0' && *s <= '9'))
+                s = tok_jvnum(s, e);
+            else if (tok_jlit(s, e, "true", 4) || tok_jlit(s, e, "null", 4))
+                s += 4;
+            else if (tok_jlit(s, e, "false", 5))
+                s += 5;
+            else
+                return false;
+            if (!s)
+                return false;
+            state = 1;
+        } else if (state == 1) {
+            s = tok_jsp(s, e);
+            if (d < 0)
+                return s == e;
+            if (s < e && *s == ',') {
+                if (++items[d] > 65536)
+                    return false;
+                s = tok_jsp(s + 1, e);
+                state = close[d] == '}' ? 2 : 0;
+            } else if (s < e && *s == close[d]) {
+                d--;
+                s++;
+            } else {
+                return false;
+            }
+        } else {  /* a key: a string not seen before in its object */
+            if (items[d] > 4096 || s == e || *s != '"' || !(t = tok_jvstr(s, e)))
+                return false;
+            for (k = tok_jsp(start[d] + 1, e); k != s;) {
+                if (tok_jkeq(k, s))
+                    return false;
+                k = tok_jsp(tok_jsp(tok_jend(k, e), e) + 1, e);  /* its value */
+                k = tok_jsp(tok_jsp(tok_jend(k, e), e) + 1, e);  /* past the comma */
+            }
+            s = tok_jsp(t, e);
+            if (s == e || *s != ':')
+                return false;
+            s = tok_jsp(s + 1, e);
+            state = 0;
+        }
+    }
+}
+
+/* n bytes of scratch (the rest of the conversation's text buffer); NULL
+ * when too small (the render returns (size_t)-1). */
+static char *tok_alloc(struct tok_out *o, size_t n)
+{
+    char *s;
+    if (n > o->sc - o->sn) {
+        o->n = (size_t)-1;
+        return NULL;
+    }
+    s = o->sp + o->sn;
+    o->sn += n;
+    return s;
+}
+
+/* The (valid) JSON string at s decoded: in place without escapes, else in
+ * scratch. */
+static struct tok_v tok_jstr(struct tok_out *o, const char *s)
+{
+    struct tok_v v;
+    const char *t;
+    char buf[4], *b;
+    size_t n = 0, len;
+    for (t = s + 1; *t != '"'; t += len)
+        n += *t == '\\' ? tok_utf8(tok_jchar(t, &len), buf) : (len = 1);
+    v.p = s + 1;
+    v.n = (size_t)(t - s - 1);
+    v.k = 2;
+    if (n == v.n)  /* (an escape decodes shorter) */
+        return v;
+    b = tok_alloc(o, n);
+    v.n = 0;
+    if (!b)
+        return v;
+    v.p = b;
+    v.n = n;
+    for (t = s + 1; *t != '"'; t += len)
+        if (*t == '\\') {
+            b += tok_utf8(tok_jchar(t, &len), b);
+        } else {
+            *b++ = *t;
+            len = 1;
+        }
+    return v;
+}
+
+/* The JSON value s..e (valid) as the template reads it: a string decoded
+ * (kind 2), null none (1), else its text (3). */
+static struct tok_v tok_jval(struct tok_out *o, const char *s, const char *e)
+{
+    struct tok_v v;
+    if (*s == '"')
+        return tok_jstr(o, s);
+    v.p = s;
+    v.n = (size_t)(e - s);
+    v.k = 3;
+    if (*s == 'n') {
+        v.p = 0;
+        v.n = 0;
+        v.k = 1;
+    }
+    return v;
+}
+
+/* The template's tools: none (NULL), else the array the JSON text
+ * tools (n bytes) is; not JSON the render handles, not an array: the
+ * error flag. */
+static struct tok_v tok_jtools(struct tok_out *o, const char *tools, size_t n)
+{
+    struct tok_v v = {0, 0, 1};
+    const char *e = tools + n;
+    if (!tools)
+        return v;
+    if (!tok_jvalid(tools, n)) {
+        o->err = true;
+        return v;
+    }
+    v.p = tok_jsp(tools, e);
+    while (e > v.p && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\n' || e[-1] == '\r'))
+        e--;
+    v.n = (size_t)(e - v.p);
+    v.k = 3;
+    if (*v.p != '[')
+        o->err = true;
+    return v;
+}
+
+/* The (valid) JSON string at s is k (kn bytes, UTF-8). */
+static bool tok_jkeyis(const char *s, const char *k, size_t kn)
+{
+    char buf[4];
+    size_t i = 0, len, m, j;
+    for (s++; *s != '"'; s += len) {
+        m = tok_utf8(tok_jchar(s, &len), buf);
+        if (m > kn - i)
+            return false;
+        for (j = 0; j < m; j++)
+            if (k[i + j] != buf[j])
+                return false;
+        i += m;
+    }
+    return i == kn;
+}
+
+/* In the array or object v: the item after the one at s (an element, a
+ * key); at the last, the closing bracket. */
+static const char *tok_jnext(struct tok_v v, const char *s)
+{
+    const char *e = v.p + v.n;
+    if (v.p[0] == '{')
+        s = tok_jsp(tok_jsp(tok_jend(s, e), e) + 1, e);  /* its value */
+    s = tok_jsp(tok_jend(s, e), e);
+    return *s == ',' ? tok_jsp(s + 1, e) : s;
+}
+
+/* The items of the array or object v. */
+static size_t tok_jcount(struct tok_v v)
+{
+    const char *s = tok_jsp(v.p + 1, v.p + v.n);
+    size_t n = 0;
+    for (; *s != ']' && *s != '}'; n++)
+        s = tok_jnext(v, s);
+    return n;
+}
+
+/* v.k / v[k] (k a string, kn bytes): of an object its member k, else
+ * undefined (no such attribute or item); of undefined Jinja's error. */
+static struct tok_v tok_jget(struct tok_out *o, struct tok_v v, const char *k, size_t kn)
+{
+    struct tok_v u = {0, 0, 0};
+    const char *s, *e = v.p + v.n, *x;
+    if (v.k == 0)
+        o->err = true;
+    if (v.k != 3 || v.p[0] != '{')
+        return u;
+    for (s = tok_jsp(v.p + 1, e); *s == '"'; s = tok_jnext(v, s))
+        if (tok_jkeyis(s, k, kn)) {
+            x = tok_jsp(tok_jsp(tok_jend(s, e), e) + 1, e);
+            return tok_jval(o, x, tok_jend(x, e));
+        }
+    return u;
+}
+
+/* Python's k in v (k a string, kn bytes): of an object a key k, of an
+ * array an element k; of undefined false; else not translated or Python's
+ * error (the error flag). */
+static bool tok_jhas(struct tok_out *o, struct tok_v v, const char *k, size_t kn)
+{
+    const char *s, *e = v.p + v.n;
+    struct tok_v x;
+    size_t i;
+    if (v.k == 0)
+        return false;
+    if (v.k != 3 || (v.p[0] != '{' && v.p[0] != '[')) {
+        o->err = true;
+        return false;
+    }
+    for (s = tok_jsp(v.p + 1, e); *s != ']' && *s != '}'; s = tok_jnext(v, s)) {
+        if (v.p[0] == '{') {
+            if (tok_jkeyis(s, k, kn))
+                return true;
+            continue;
+        }
+        if (*s != '"')
+            continue;
+        x = tok_jval(o, s, tok_jend(s, e));
+        if (x.n != kn)
+            continue;
+        for (i = 0; i < kn && x.p[i] == k[i]; i++)
+            ;
+        if (i == kn)
+            return true;
+    }
+    return false;
+}
+
+/* Python's truth value of v. */
+static bool tok_jtrue(struct tok_v v)
+{
+    size_t i;
+    if (v.k != 3)
+        return v.k == 2 && v.n != 0;
+    if (v.p[0] == '[' || v.p[0] == '{')
+        return *tok_jsp(v.p + 1, v.p + v.n) != v.p[v.n - 1];
+    if (v.p[0] == 't' || v.p[0] == 'f')
+        return v.p[0] == 't';
+    for (i = 0; i < v.n; i++)  /* a number: not zero */
+        if (v.p[i] >= '1' && v.p[i] <= '9')
+            return true;
+    return false;
+}
+
+/* The items of a for over v: an array's elements, an object's keys; of
+ * undefined none; of a string not translated, else Python's error (the
+ * error flag). */
+static size_t tok_jfor(struct tok_out *o, struct tok_v v)
+{
+    if (v.k == 3 && (v.p[0] == '[' || v.p[0] == '{'))
+        return tok_jcount(v);
+    if (v.k != 0)
+        o->err = true;
+    return 0;
+}
+
+/* The item at s of a for over v: an array's element, an object's key. */
+static struct tok_v tok_jitem(struct tok_out *o, struct tok_v v, const char *s)
+{
+    if (v.p[0] == '{')
+        return tok_jstr(o, s);
+    return tok_jval(o, s, tok_jend(s, v.p + v.n));
+}
+
+/* A (valid, see tok_jvalid) JSON number as Python prints it: an int as is
+ * (-0 as 0), a decimal without the trailing zeros of its fraction (one
+ * digit kept). */
+static void tok_jnum(struct tok_out *w, const char *s, size_t n)
+{
+    size_t dot, end;
+    for (dot = 0; dot < n && s[dot] != '.'; dot++)
+        ;
+    if (dot == n) {
+        if (n == 2 && s[0] == '-' && s[1] == '0')
+            tok_put(w, "0", 1);
+        else
+            tok_put(w, s, n);
+        return;
+    }
+    for (end = n; end > dot + 2 && s[end - 1] == '0'; end--)
+        ;
+    tok_put(w, s, end);
+}
+
+/* Jinja's str() of v written: a string, none, undefined, True, False, a
+ * number; of an array, an object (Python's repr) not translated (the
+ * error flag). */
+static void tok_jput(struct tok_out *o, struct tok_v v)
+{
+    if (v.k != 3)
+        tok_put_v(o, v);
+    else if (v.p[0] == 't')
+        tok_put(o, "True", 4);
+    else if (v.p[0] == 'f')
+        tok_put(o, "False", 5);
+    else if (v.p[0] == '[' || v.p[0] == '{')
+        o->err = true;
+    else
+        tok_jnum(o, v.p, v.n);
+}
+
+/* A string quoted as json.dumps writes it (Python's escapes, other
+ * control characters \u00xx; ensure_ascii: all but printable ASCII
+ * \uxxxx, beyond U+FFFF a surrogate pair): raw, the JSON string s (n
+ * bytes, valid), else s n bytes of UTF-8 (valid). */
+static void tok_jesc(struct tok_out *w, const char *s, size_t n, bool ascii, bool raw)
+{
+    static const char hex[] = "0123456789abcdef";
+    const char *e = s + n;
+    char b[12];
+    unsigned long c, u;
+    size_t len, m;
+    int i;
+    if (raw) {
+        s++;
+        e--;
+    }
+    tok_put(w, "\"", 1);
+    for (; s < e; s += len) {
+        c = raw ? tok_jchar(s, &len) : tok_u8(s, &len);
+        m = 0;
+        b[0] = '\\';
+        if (c == '"' || c == '\\') {
+            b[1] = (char)c;
+            m = 2;
+        } else if (c == '\n' || c == '\r' || c == '\t' || c == 8 || c == 12) {
+            b[1] = c == '\n' ? 'n' : c == '\r' ? 'r' : c == '\t' ? 't' : c == 8 ? 'b' : 'f';
+            m = 2;
+        } else if (c < 0x20 || (ascii && c > 0x7E)) {
+            u = c > 0xFFFF ? 0xD800 + ((c - 0x10000) >> 10) : c;
+            for (;;) {
+                b[m++] = '\\';
+                b[m++] = 'u';
+                for (i = 12; i >= 0; i -= 4)
+                    b[m++] = hex[u >> i & 15];
+                if (c <= 0xFFFF || m == 12)
+                    break;
+                u = 0xDC00 + ((c - 0x10000) & 0x3FF);
+            }
+        } else {
+            m = tok_utf8(c, b);
+        }
+        tok_put(w, b, m);
+    }
+    tok_put(w, "\"", 1);
+}
+
+/* transformers' tojson of v (json.dumps: indent ind, negative none;
+ * ensure_ascii) written to w; of undefined Jinja's error (o's error
+ * flag). */
+static void tok_jnl(struct tok_out *w, long ind, long d)
+{
+    long i;
+    if (ind < 0)
+        return;
+    tok_put(w, "\n", 1);
+    for (i = 0; i < ind * d; i++)
+        tok_put(w, " ", 1);
+}
+
+static void tok_jdump(struct tok_out *w, struct tok_out *o, struct tok_v v, long ind, bool ascii)
+{
+    const char *s = v.p, *e = v.p + v.n, *t;
+    long d = 0;
+    if (v.k == 0) {
+        o->err = true;
+        return;
+    }
+    if (v.k == 1) {
+        tok_put(w, "null", 4);
+        return;
+    }
+    if (v.k == 2) {
+        tok_jesc(w, v.p, v.n, ascii, false);
+        return;
+    }
+    while (s < e)
+        switch (*s) {
+        case '{':
+        case '[':
+            t = tok_jsp(s + 1, e);
+            tok_put(w, s, 1);
+            if (*t == '}' || *t == ']') {  /* empty: no new line */
+                tok_put(w, t, 1);
+                s = t + 1;
+                break;
+            }
+            tok_jnl(w, ind, ++d);
+            s = t;
+            break;
+        case '}':
+        case ']':
+            tok_jnl(w, ind, --d);
+            tok_put(w, s, 1);
+            s = tok_jsp(s + 1, e);
+            break;
+        case ',':
+            tok_put(w, ",", 1);
+            if (ind < 0)
+                tok_put(w, " ", 1);
+            else
+                tok_jnl(w, ind, d);
+            s = tok_jsp(s + 1, e);
+            break;
+        case ':':
+            tok_put(w, ": ", 2);
+            s = tok_jsp(s + 1, e);
+            break;
+        case '"':
+            t = tok_jend(s, e);
+            tok_jesc(w, s, (size_t)(t - s), ascii, true);
+            s = tok_jsp(t, e);
+            break;
+        default:  /* true, false, null, a number */
+            t = tok_jend(s, e);
+            if (*s == '-' || (*s >= '0' && *s <= '9'))
+                tok_jnum(w, s, (size_t)(t - s));
+            else
+                tok_put(w, s, (size_t)(t - s));
+            s = tok_jsp(t, e);
+        }
+}
+
 /* An empty conversation in the caller's buffers. */
 void tok_chat_init(struct tok_chat *st, struct tok_chat_msg *msgs, size_t max_msgs,
                    char *text, size_t cap)
@@ -1878,18 +2582,27 @@ bool tok_chat_add(struct tok_chat *st, const char *role, size_t role_len,
 }
 
 /* Render the conversation as transformers' apply_chat_template does,
- * date strftime_now's (NULL: none, its call the template's error).
- * Returns the length of the prompt written to out (not NUL-terminated),
- * (size_t)-1 when cap is too small, TOK_CHAT_ERROR where the template
- * raises an error (raise_exception, + of an undefined field, a field of a
- * message out of range) and where an int + / - step leaves
- * [-2147483647, 2147483647] (Python's ints are unbounded). */
+ * date strftime_now's (NULL: none, its call the template's error), tools
+ * the JSON text of the tools (tools_len bytes; an array of JSON schemas,
+ * NULL: none).  Returns the length of the prompt written to out (not
+ * NUL-terminated; out not in the conversation's text buffer), (size_t)-1
+ * when cap is too small or the rest of the text buffer (scratch for the
+ * strings of the tools with escapes and their tojson), TOK_CHAT_ERROR
+ * where the template raises an error (raise_exception, + of an undefined
+ * field, a field of a message out of range), where an int + / - step
+ * leaves [-2147483647, 2147483647] (Python's ints are unbounded) and
+ * where the tools are not JSON the render handles (64 containers deep, no exponent, ...) or the
+ * template does what the render does not translate of them. */
 size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
-                       const struct tok_date *date, char *out, size_t cap)
+                       const struct tok_date *date, const char *tools, size_t tools_len,
+                       char *out, size_t cap)
 {
     struct tok_out o;
     size_t i0, s0;
     size_t j;
+    const char *c0;
+    struct tok_v f0, t0;
+    struct tok_v tv;
     char v0[36];
     struct tok_v v1 = {0, 0, 0};
     size_t v2 = 0;
@@ -1908,9 +2621,15 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     o.cap = cap;
     o.n = 0;
     o.err = false;
+    o.sp = st->text + st->used;
+    o.sc = st->cap - st->used;
+    o.sn = 0;
     (void)st;
     (void)add_generation_prompt;
     (void)date;
+    tv = tok_jtools(&o, tools, tools_len);
+    if (o.err)
+        return TOK_CHAT_ERROR;
     (void)v0;
     (void)v1;
     (void)v2;
@@ -1939,6 +2658,23 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put(&o, ": ", 2);
         tok_put_v(&o, v1);
         tok_put(&o, "<|im_end|>\012", 11);
+    }
+    if (tok_jtrue(tv)) {
+        tok_put(&o, "<tools>", 7);
+        tok_jdump(&o, &o, tv, -1L, false);
+        tok_put(&o, "</tools>", 8);
+        f0 = tv;
+        s0 = tok_jfor(&o, f0);
+        for (i0 = 0, c0 = s0 ? tok_jsp(f0.p + 1, f0.p + f0.n) : 0; i0 < s0; i0++, c0 = tok_jnext(f0, c0)) {
+            t0 = tok_jitem(&o, f0, c0);
+            (void)t0;
+            tok_put(&o, "[", 1);
+            tok_jput(&o, tok_jget(&o, tok_jget(&o, t0, "function", 8), "name", 4));
+            if (tok_jhas(&o, tok_jget(&o, t0, "function", 8), "parameters", 10)) {
+                tok_jdump(&o, &o, tok_jget(&o, tok_jget(&o, t0, "function", 8), "parameters", 10), 2L, false);
+            }
+            tok_put(&o, "]", 1);
+        }
     }
     v3 = false;
     v4 = 0L;

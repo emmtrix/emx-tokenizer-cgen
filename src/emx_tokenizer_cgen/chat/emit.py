@@ -11,7 +11,11 @@ Every expression gets a type at translation time:
   part's, the other parts are strings;
 * ``bool``, ``int``: C ``bool`` / ``long`` expressions;
 * ``msgs``: the messages from an index on; ``msg``: one message (its index);
-* ``loop``: the ``loop`` of a ``for`` over the messages;
+* ``loop``: the ``loop`` of a ``for`` over the messages (or the tools);
+* ``jv``: a value of the caller's tools (a C ``struct <p>_v``: a string,
+  none, undefined, else kind 3, its JSON text; see :mod:`.jsonrt`), read
+  where the template reads it; where the template takes a string, a
+  string (``<p>_js``: else the error flag);
 * ``acc``: a string growing in a namespace (its segments: see _segments);
   ``segs``: a value of ``a + b`` with such a string, its segments (C
   initializers of ``struct <p>_seg``) as of that point: compared, a truth
@@ -23,6 +27,7 @@ naming it.
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from collections.abc import Set as AbstractSet
@@ -34,6 +39,10 @@ from .analyze import Values, absent, json_options, no_attribute, string_method
 from .domain import TOP
 from .ir import TemplateUnsupported
 from .runtime import FIELDS, LITERAL_MAX, c_string
+
+# Methods of a dict or a list (Jinja finds them before an item of a value of
+# the tools by attribute).
+_CONTAINER_ATTRS = frozenset(n for n in dir(dict) + dir(list) if not n.startswith("__"))
 
 _SEG = "\0seg "  # a line: the read of a segment of a growing string (see _put_acc)
 _COLS = "\0cols "  # in a line: the columns of a segment, up to a NUL (see _segments)
@@ -76,6 +85,7 @@ class _T:
     known: int | None = None  # kind "str": its kind when known (0 undefined, 1 none)
     sep: bytes | None = None  # kind "strs" (a split's pieces of string c): the separator
     segs: list[str] | None = None  # kind "segs": its segments (see _seg_list)
+    opts: tuple[int, bool] | None = None  # kind "json" of a jv: tojson's indent, ensure_ascii
 
     def pieces(self) -> list[_T]:
         """The parts of a "cat" (its parts known), else [self]."""
@@ -196,6 +206,9 @@ class _Compiler:
         self.j = False  # the counter j is used
         self.markers: dict[int, tuple] = {}  # a read of a segment: see _put_acc
         self.dates: dict[str, str] = {}  # per strftime_now format: its C array
+        self.tools = False  # the template reads the tools
+        self.jloops: set[int] = set()  # the depths of a for over the tools
+        self.no_tools: str | None = None  # why the tools were not translated
 
     # --- symbols -------------------------------------------------------
 
@@ -204,13 +217,13 @@ class _Compiler:
         with (its outer symbol's, its initial)."""
         var = self.vars.get(sym)
         if var is not None:
-            if var.kind not in ("str", "cat") and not self.sure.get(sym, True):
+            if var.kind not in ("str", "cat", "jv") and not self.sure.get(sym, True):
                 raise TemplateUnsupported(f"variable {sym.name} maybe not set")
             return var
         if sym.outer is not None:
             return self._value(sym.outer)
         assert sym.initial is not None  # (set by the lowering)
-        return self.expr(sym.initial)
+        return self.jexpr(sym.initial)
 
     def _outer(self, sym: ir.Sym) -> _T | None:
         """The value *sym* starts with, if surely set (not undefined)."""
@@ -224,7 +237,7 @@ class _Compiler:
         try:
             if s is sym:
                 assert s.initial is not None
-                return self.expr(s.initial)
+                return self.jexpr(s.initial)
             return self._read(s)
         except TemplateUnsupported:
             return None
@@ -252,6 +265,16 @@ class _Compiler:
                   data=data)
 
     def expr(self, e: ir.Expr) -> _T:
+        """*e* translated; a value of the tools where a string is taken
+        (see the module)."""
+        t = self.jexpr(e)
+        if t.kind == "jv":
+            self.helpers.add("js")
+            return _T("str", f"{self.p}_js(&o, {t.c})")
+        return t
+
+    def jexpr(self, e: ir.Expr) -> _T:
+        """*e* translated, a value of the tools kept (kind jv)."""
         method = getattr(self, f"_expr_{type(e).__name__}", None)
         if method is None:
             raise TemplateUnsupported(f"expression {_jinja_type(e)}")
@@ -272,6 +295,10 @@ class _Compiler:
     def _expr_RaiseException(self, e: ir.RaiseException) -> _T:
         return _T("raise", "")
 
+    def _expr_Tools(self, e: ir.Tools) -> _T:
+        self.tools = True
+        return _T("jv", "tv")
+
     def _expr_Function(self, e: ir.Function) -> _T:
         raise TemplateUnsupported(f"function {e.name} as a value")
 
@@ -289,7 +316,10 @@ class _Compiler:
         return _T("str", f"{self.p}_date(&o, date, {c_string(e.fmt.encode())}, {c})")
 
     def _expr_Item(self, e: ir.Item) -> _T:
-        return _T("msg", self.counters[e.loop]["i"])
+        loop = self.counters[e.loop]
+        if "item" in loop:  # of the tools
+            return _T("jv", loop["item"])
+        return _T("msg", loop["i"])
 
     def _expr_LoopVar(self, e: ir.LoopVar) -> _T:
         return _T("loop", "", self.counters[e.loop])
@@ -505,10 +535,10 @@ class _Compiler:
         return parts
 
     def _expr_Getattr(self, e: ir.Getattr) -> _T:
-        return self._item(self.expr(e.obj), e.attr, None)
+        return self._item(self.jexpr(e.obj), e.attr, None)
 
     def _expr_Getitem(self, e: ir.Getitem) -> _T:
-        obj = self.expr(e.obj)
+        obj = self.jexpr(e.obj)
         if obj.kind == "str" and isinstance(e.key, ir.Slice) \
                 and "none" in self.values.get(e.obj, TOP).kinds:
             # Python's error, but Jinja's optimizer folds a constant
@@ -521,6 +551,8 @@ class _Compiler:
     def _item(self, obj: _T, key: str | None, arg: ir.Expr | None) -> _T:
         """``obj.key`` (*arg* None) or ``obj[arg]`` (*key*: a string
         constant *arg*)."""
+        if obj.kind == "jv":
+            return self._json_item(obj, key, arg)
         if obj.kind == "ns" and arg is None:
             attrs = self.ns[obj.c]
             if key not in attrs:  # Jinja: undefined
@@ -538,15 +570,15 @@ class _Compiler:
             return self._msgs_item(obj, arg)
         if obj.kind == "loop" and arg is None:
             assert obj.loop is not None
-            i, start = obj.loop["i"], obj.loop["start"]
+            i, start, n = obj.loop["i"], obj.loop["start"], obj.loop["n"]
             # From the first message: its index above start; reversed (from
-            # the last): its index below st->n.
-            pos, rest = f"st->n - 1 - {i}", f"{i} - {start}"
+            # the last): its index below n (st->n; of the tools their items).
+            pos, rest = f"{n} - 1 - {i}", f"{i} - {start}"
             if not obj.loop["rev"]:
                 pos, rest = rest, pos
             attrs = {
                 "index0": f"(long)({pos})", "index": f"(long)({pos} + 1)",
-                "length": f"(long)(st->n - {start})",
+                "length": f"(long)({n} - {start})",
                 "revindex0": f"(long)({rest})", "revindex": f"(long)({rest} + 1)",
             }
             if key in attrs:
@@ -591,6 +623,48 @@ class _Compiler:
         what = (key if key is not None else repr(arg.value) if isinstance(arg, ir.Const)
                 else _jinja_type(arg) if arg is not None else "")
         raise TemplateUnsupported(f"[{what}] of {obj.kind}")
+
+    def _json_item(self, obj: _T, key: str | None, arg: ir.Expr | None) -> _T:
+        """``obj.key`` / ``obj[arg]`` of a value of the tools: an object's
+        member (a string constant), an array's element (an int)."""
+        p = self.p
+        if key is not None:
+            # Jinja finds a method of a dict or list before the item: not
+            # translated.
+            if key in _CONTAINER_ATTRS or not no_attribute(key):
+                raise TemplateUnsupported(f"attribute {key} of a value of the tools")
+            data = key.encode("utf-8")
+            self.helpers.add("jget")
+            return _T("jv", f"{p}_jget(&o, {obj.c}, {c_string(data)}, {len(data)})")
+        if arg is not None and not isinstance(arg, ir.Slice):
+            k = self.expr(arg)
+            if k.kind == "int":
+                self.helpers.add("jidx")
+                return _T("jv", f"{p}_jidx(&o, {obj.c}, {k.c})")
+            raise TemplateUnsupported(f"item of a value of the tools by {k.kind}")
+        raise TemplateUnsupported("slice of a value of the tools")
+
+    def _narrow(self, t: _T) -> _T:
+        """*t* where a string is taken (see :meth:`expr`)."""
+        if t.kind == "jv":
+            self.helpers.add("js")
+            return _T("str", f"{self.p}_js(&o, {t.c})")
+        return t
+
+    def _json_opts(self, e: ir.Filter) -> tuple[int, bool]:
+        """tojson's indent (none: -1) and ensure_ascii of a value of the
+        tools."""
+        ascii_ = json_options(e)
+        if ascii_ is None:
+            raise TemplateUnsupported("filter tojson with options not known")
+        sort = e.kwargs.get("sort_keys")
+        if isinstance(sort, ir.Const) and sort.value:
+            raise TemplateUnsupported("filter tojson of a value of the tools with sort_keys")
+        indent = e.kwargs.get("indent")  # (json_options: an int constant or none)
+        k = indent.value if isinstance(indent, ir.Const) else None
+        if isinstance(k, int) and k > 4096:  # (its spaces per line: a constant bound)
+            raise TemplateUnsupported(f"filter tojson with indent {k}")
+        return (max(k, 0) if isinstance(k, int) else -1), ascii_
 
     def _msgs_item(self, obj: _T, arg: ir.Expr) -> _T:
         """``messages[k]`` (a message: its index, st->n when out of range,
@@ -642,10 +716,21 @@ class _Compiler:
 
     def _expr_Filter(self, e: ir.Filter) -> _T:
         if e.name == "length" and not e.args and not e.kwargs:
-            t = self.expr(e.operand)
+            t = self.jexpr(e.operand)
+            if t.kind == "jv":
+                self.helpers.add("jlen")
+                return _T("int", f"{self.p}_jlen(&o, {t.c})")
+            t = self._narrow(t)
             if t.kind == "msgs":
                 return _T("int", f"(long)(st->n - {t.c})")
             raise TemplateUnsupported(f"filter length of {t.kind}")
+        if e.name == "tojson" and json_options(e) is not None:
+            t = self.jexpr(e.operand)
+            if t.kind == "jv":  # written to scratch
+                indent, ascii_ = self._json_opts(e)
+                self.helpers.add("jdumps")
+                return _T("str", f"{self.p}_jdumps(&o, {t.c}, {indent}L, "
+                                 f"{'true' if ascii_ else 'false'})")
         if e.name == "tojson" and not e.args and set(e.kwargs) <= {"indent"}:
             t = self.expr(e.operand)
             if t.kind == "str" and t.known == 1:
@@ -675,7 +760,10 @@ class _Compiler:
         if cond is not None:  # per branch
             a, b = self.truth(cond.then), self.truth(cond.else_)
             return f"({self.truth(cond.test)} ? {a} : {b})"
-        t = self.expr(e)
+        t = self.jexpr(e)
+        if t.kind == "jv":
+            self.helpers.add("jtrue")
+            return f"{self.p}_jtrue({t.c})"
         if t.kind in ("bool", "cond"):
             return t.c
         if t.kind == "int":
@@ -775,7 +863,27 @@ class _Compiler:
                        else ir.Compare(e.left, [(op, x)]) for x in (cond.then, cond.else_)]
                 a, b = (self.truth(x) for x in per)
                 return _T("bool", f"({self.truth(cond.test)} ? {a} : {b})")
-        a, b = self.expr(e.left), self.expr(right)
+        a, b = self.jexpr(e.left), self.jexpr(right)
+        if "jv" in (a.kind, b.kind):
+            if op in ("eq", "ne") and {a.kind, b.kind} <= {"jv", "str"}:
+                self.helpers.add("jeq")
+                c = f"{self.p}_jeq(&o, {a.c}, {b.c})"
+                return _T("bool", c if op == "eq" else f"!{c}")
+            if op in ("in", "notin") and b.kind == "jv" and isinstance(e.left, ir.Const) \
+                    and isinstance(e.left.value, str):
+                data = e.left.value.encode("utf-8")
+                self.helpers.add("jhas")
+                c = f"{self.p}_jhas(&o, {b.c}, {c_string(data)}, {len(data)})"
+                return _T("bool", c if op == "in" else f"!{c}")
+            const = e.left if b.kind == "jv" else right
+            if op in ("eq", "ne") and isinstance(const, ir.Const) \
+                    and type(const.value) in (int, bool):  # by its JSON text
+                v = b if b.kind == "jv" else a
+                data = json.dumps(const.value).encode()
+                self.helpers.add("jeqc")
+                c = f"{self.p}_jeqc(&o, {v.c}, {c_string(data)}, {len(data)})"
+                return _T("bool", c if op == "eq" else f"!{c}")
+            a, b = self._narrow(a), self._narrow(b)
         if op in ("eq", "ne") and a.kind == b.kind == "str":
             self.helpers.add("eq")
             c = f"{self.p}_eq({a.c}, {b.c})"
@@ -887,7 +995,9 @@ class _Compiler:
         if cond is not None:  # per branch
             a, b = (self.truth(ir.Test(e.name, x)) for x in (cond.then, cond.else_))
             return _T("bool", f"({self.truth(cond.test)} ? {a} : {b})")
-        t = self.expr(e.operand)
+        t = self.jexpr(e.operand)
+        if t.kind == "jv":
+            return self._json_test(e.name, t)
         if e.name == "iterable":
             return self._iterable(t)
         if e.name == "mapping":  # a message (a dict) in range; nothing else
@@ -918,6 +1028,17 @@ class _Compiler:
             # A bool, an int, the messages: defined, not none, not a string.
             return self._known(t, e.name == "defined")
         raise TemplateUnsupported(f"test {e.name} of {t.kind}")
+
+    def _json_test(self, name: str, t: _T) -> _T:
+        """``is <name>`` of a value of the tools (see :func:`P_jtest`)."""
+        kinds = {"defined": "!= 0", "undefined": "== 0", "none": "== 1", "string": "== 2"}
+        if name in kinds:  # (a string decoded: kind 2)
+            return _T("bool", f"({t.c}.k {kinds[name]})")
+        tests = {"mapping": 0, "iterable": 1, "sequence": 2}
+        if name not in tests:
+            raise TemplateUnsupported(f"test {name} of a value of the tools")
+        self.helpers.add("jtest")
+        return _T("bool", f"{self.p}_jtest({t.c}, {tests[name]})")
 
     # --- statements ----------------------------------------------------
 
@@ -958,9 +1079,13 @@ class _Compiler:
             return
         if isinstance(s.expr, ir.Filter) and s.expr.name == "tojson" \
                 and json_options(s.expr) is not None:
-            # transformers' tojson of a string, none, undefined, a bool:
-            # written as escaped (no string of it kept).
-            t = self.expr(s.expr.operand)
+            # transformers' tojson of a string, none, undefined, a bool, a
+            # value of the tools: written as escaped (no string of it kept).
+            t = self.jexpr(s.expr.operand)
+            if t.kind == "jv":
+                self._put_json(t, self._json_opts(s.expr))
+                return
+            t = self._narrow(t)
             if t.kind in ("str", "cat") and not json_options(s.expr):  # (a + b: one string)
                 self._put_json(t)
                 return
@@ -970,7 +1095,11 @@ class _Compiler:
         if _is_add(s.expr):
             self._concat(s.expr)
             return
-        t = self.expr(s.expr)
+        t = self.jexpr(s.expr)
+        if t.kind == "jv":  # Jinja's str of it
+            self.helpers.add("jput")
+            self.emit(f"{self.p}_jput(&o, {t.c});")
+            return
         if t.data is not None:
             self._put(t.data)
         elif t.kind == "str":
@@ -1017,7 +1146,7 @@ class _Compiler:
                 self._put_segs(t)
             elif t.kind == "json":
                 assert t.parts is not None
-                self._put_json(t.parts[0])
+                self._put_json(t.parts[0], t.opts)
             else:
                 self._put_parts(t.pieces())
 
@@ -1030,15 +1159,22 @@ class _Compiler:
         ensure_ascii = json_options(e)
         if ensure_ascii is None:
             return None
-        t = self.expr(e.operand)
+        t = self.jexpr(e.operand)
+        if t.kind == "jv":
+            return _T("json", "", parts=[t], opts=self._json_opts(e))
         if t.kind == "bool" or (t.kind in ("str", "cat") and not ensure_ascii):
             return _T("json", "", parts=[t])
         raise TemplateUnsupported(f"filter tojson of {t.kind}")
 
-    def _put_json(self, t: _T) -> None:
-        """Write transformers' tojson of *t* (a string, none, undefined or a
-        bool)."""
-        if t.kind == "bool":
+    def _put_json(self, t: _T, opts: tuple[int, bool] | None = None) -> None:
+        """Write transformers' tojson of *t* (a string, none, undefined, a
+        bool, a value of the tools: *opts* indent and ensure_ascii)."""
+        if t.kind == "jv":
+            assert opts is not None
+            self.helpers.add("jdump")
+            self.emit(f"{self.p}_jdump(&o, &o, {t.c}, {opts[0]}L, "
+                      f"{'true' if opts[1] else 'false'});")
+        elif t.kind == "bool":
             self.helpers.add("put")
             self.emit(f'if ({t.c}) {self.p}_put(&o, "true", 4); '
                       f'else {self.p}_put(&o, "false", 5);')
@@ -1152,14 +1288,15 @@ class _Compiler:
         if isinstance(s.expr, ir.Namespace):
             self._namespace(sym, s.expr)
             return
-        t = self.expr(s.expr)
+        t = self.jexpr(s.expr)
         if sym.name in self.ropes:
-            self._assign_cat(sym, t)
+            self._assign_cat(sym, self._narrow(t))
             return
         if t.kind == "cat":  # a rope after all (see _Rope)
             raise _Rope(sym.name)
         ctypes = {"str": (f"struct {self.p}_v", "{0, 0, 0}"), "bool": ("bool", "false"),
-                  "int": ("long", "0"), "msgs": ("size_t", "0"), "msg": ("size_t", "0")}
+                  "int": ("long", "0"), "msgs": ("size_t", "0"), "msg": ("size_t", "0"),
+                  "jv": (f"struct {self.p}_v", "{0, 0, 0}")}
         if t.kind not in ctypes:
             raise TemplateUnsupported(f"set of {t.kind}")
         var = self.vars.get(sym)
@@ -1172,9 +1309,9 @@ class _Compiler:
             var = self.vars[sym] = _T(t.kind, c)
             if outer is not None and outer.kind == t.kind:
                 init = f"{c} = {outer.c};"
-            elif t.kind == "str" and len(self.frames) > 1:  # per iteration
+            elif t.kind in ("str", "jv") and len(self.frames) > 1:  # per iteration
                 init = f"{c} = (struct {self.p}_v){{0, 0, 0}};"
-            elif t.kind == "str":
+            elif t.kind in ("str", "jv"):
                 init = ""  # the template's: undefined from the declaration
             else:
                 init = None
@@ -1331,7 +1468,11 @@ class _Compiler:
         # flow depends on each message and appends to one output in order,
         # so there is no data-parallel form; its copies are countable loops.
         rev = _reversed(s.iter)
-        it = self.expr(s.iter.obj if rev and isinstance(s.iter, ir.Getitem) else s.iter)
+        it = self.jexpr(s.iter.obj if rev and isinstance(s.iter, ir.Getitem) else s.iter)
+        if it.kind == "jv" and not rev:
+            self._json_for(s, it)
+            return
+        it = self._narrow(it)
         if rev and it.kind != "msgs":
             raise TemplateUnsupported(f"for over [::-1] of {it.kind}")
         if s.else_:  # also over undefined: its else would render
@@ -1366,7 +1507,38 @@ class _Compiler:
             self.emit(f"for ({i} = st->n - 1; {i} + 1 > {start}; {i}--) {{")
         else:
             self.emit(f"for ({i} = {start}; {i} < st->n; {i}++) {{")
-        self.counters[s] = {"i": i, "start": start, "rev": rev}
+        self.counters[s] = {"i": i, "start": start, "n": "st->n", "rev": rev}
+        self.frames.append(_Frame(len(self.lines), indent=self.indent + 1))
+        self.block(s.body)
+        self.frames.pop()
+        del self.counters[s]
+        self.depth -= 1
+        self.emit("}")
+
+    def _json_for(self, s: ir.For, it: _T) -> None:
+        """A for over a value of the tools: an array's elements, an
+        object's keys (see :func:`P_jfor`); per depth d its item t{d}, the
+        container f{d}, the item's text c{d}."""
+        p = self.p
+        if s.else_ or s.filtered or s.tuple_target:
+            raise TemplateUnsupported("for over a value of the tools with else, recursive, if "
+                                      "or a tuple")
+        for a in ir.walk(s.body):
+            if isinstance(a, ir.SetAttr) and (a.name, a.attr) in self.accs:
+                raise TemplateUnsupported("a growing string in a for over the tools")
+        d = self.depth
+        self.depth += 1
+        self.loops = max(self.loops, self.depth)
+        self.jloops.add(d)
+        self.helpers |= {"jfor", "jnext", "jitem", "jsp"}
+        self.emit(f"f{d} = {it.c};")
+        self.emit(f"s{d} = {p}_jfor(&o, f{d});")
+        self.emit(f"for (i{d} = 0, c{d} = s{d} ? {p}_jsp(f{d}.p + 1, f{d}.p + f{d}.n) : 0; "
+                  f"i{d} < s{d}; i{d}++, c{d} = {p}_jnext(f{d}, c{d})) {{")
+        self.lines.append("    " * (self.indent + 1) + f"t{d} = {p}_jitem(&o, f{d}, c{d});")
+        self.lines.append("    " * (self.indent + 1) + f"(void)t{d};")  # (maybe not read)
+        self.counters[s] = {"i": f"i{d}", "start": "0", "n": f"s{d}", "rev": False,
+                            "item": f"t{d}"}
         self.frames.append(_Frame(len(self.lines), indent=self.indent + 1))
         self.block(s.body)
         self.frames.pop()
@@ -1409,6 +1581,11 @@ class _Compiler:
                  ] if self.loops else []
         if self.j:
             decls.append("    size_t j;")
+        for d in sorted(self.jloops):
+            decls.append(f"    const char *c{d};")
+            decls.append(f"    struct {p}_v f{d}, t{d};")
+        if self.tools:
+            decls.append(f"    struct {p}_v tv;")
         decls += [f"    struct {p}_v {d}[{self.parts[d]}] = {{{{0, 0, 0}}}};" if d in self.parts
                   else f"    {d}" for d in self.decls]
         def seg_cols(m: re.Match) -> str:  # a segment's columns: their count, the array
@@ -1432,16 +1609,29 @@ class _Compiler:
         clear = ["    for (j = 0; j < st->n; j++) {"] + [
             f"        st->msgs[j].r[{c}] = (struct {p}_v){{0, 0, 0}};"
             for c in range(self.slots)] + ["    }"] if self.slots else []
-        body = "\n".join(decls + clear + ["    o.p = out;", "    o.cap = cap;", "    o.n = 0;",
-                                          "    o.err = false;",
-                                          "    (void)st;", "    (void)add_generation_prompt;",
-                                          "    (void)date;"]
+        start = ["    o.p = out;", "    o.cap = cap;", "    o.n = 0;", "    o.err = false;",
+                 "    o.sp = st->text + st->used;", "    o.sc = st->cap - st->used;",
+                 "    o.sn = 0;", "    (void)st;", "    (void)add_generation_prompt;",
+                 "    (void)date;"]
+        if self.tools:  # (invalid JSON: a render error)
+            self.helpers.add("jtools")
+            start += [f"    tv = {p}_jtools(&o, tools, tools_len);",
+                      "    if (o.err)", f"        return {p.upper()}_CHAT_ERROR;"]
+        elif self.no_tools is not None:  # the tools refused: rendering with them fails
+            why = self.no_tools.replace("*/", "* /")
+            start += [f"    /* tools not translated: {why} */",
+                      "    if (tools)", f"        return {p.upper()}_CHAT_ERROR;",
+                      "    (void)tools_len;"]
+        else:  # the template reads none
+            start += ["    (void)tools;", "    (void)tools_len;"]
+        body = "\n".join(decls + clear + start
                          + [f"    (void)v{i};" for i in range(len(self.decls))]  # set, not read
                          + lines)
         return runtime.api(p, self.helpers, self.slots, body)
 
 
-def emit(prefix: str, stmts: list[ir.Stmt], values: Values) -> str:
+def emit(prefix: str, stmts: list[ir.Stmt], values: Values,
+         no_tools: str | None = None) -> str:
     """The C chat API of prefix *prefix* rendering the template *stmts*
     (*values*: of its expressions, from the analysis).  Raises
     :class:`TemplateUnsupported`.  A variable is a rope (its value an
@@ -1451,7 +1641,9 @@ def emit(prefix: str, stmts: list[ir.Stmt], values: Values) -> str:
     ropes: set[str] = set()
     while True:
         try:
-            return _Compiler(prefix, values, ropes).translate(stmts)
+            c = _Compiler(prefix, values, ropes)
+            c.no_tools = no_tools
+            return c.translate(stmts)
         except _Rope as r:
             if r.name in ropes:  # not a fixpoint: a defect, refused all the same
                 raise TemplateUnsupported(f"set of cat: {r.name}") from None

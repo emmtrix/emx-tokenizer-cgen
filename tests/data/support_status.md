@@ -29,7 +29,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 
 | Oracle | emx-regex-cgen | Texts | Chats | Supported | Chat templates | Models |
 |---|---|---:|---:|---:|---:|---:|
-| `tokenizers 0.23.3`, `transformers 5.25.1` | 0.4.0 | 19 | 7 | 33 | 6 of 17 | 35 |
+| `tokenizers 0.23.3`, `transformers 5.25.1` | 0.4.0 | 19 | 7 | 33 | 7 of 17 | 35 |
 
 ## Models
 
@@ -59,7 +59,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 | bigcode/starcoder2-7b | BPE | – | Digits, ByteLevel | – | ByteLevel | – | 18 of 19 | bos, eos, unk; 38 | forced | – | ✅ |
 | allenai/OLMo-2-1124-7B | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk, pad; 8 | – | – | ✅ |
 | HuggingFaceTB/SmolLM2-1.7B | BPE | – | Digits, ByteLevel | – | ByteLevel | – | 18 of 19 | bos, eos, unk; 17 | – | – | ✅ |
-| ibm-granite/granite-3.1-8b-instruct | BPE | – | ByteLevel | ByteLevel | ByteLevel | – | 19 of 19 | bos, eos, unk, pad; 22 | forced | ❌ 6 of 7 | ✅ |
+| ibm-granite/granite-3.1-8b-instruct | BPE | – | ByteLevel | ByteLevel | ByteLevel | – | 19 of 19 | bos, eos, unk, pad; 22 | forced | ✅ 7 of 7 | ✅ |
 | openai/gpt-oss-20b | BPE | – | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, pad; 21 | – | ❌ 5 of 7 | ✅ |
 | Xenova/gpt-4o | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 2 | – | – | ✅ |
 | Xenova/gpt-4 | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 7 | – | ✅ 7 of 7 | ✅ |
@@ -78,11 +78,11 @@ render counts as rendered); ✅ all of them.  It does not count for
 | `UnsupportedError: normalizer Precompiled` | 1 |
 | `UnsupportedError: normalizer BertNormalizer` | 1 |
 
-## Chat template not supported (11)
+## Chat template not supported (10)
 
 | Reason | Models |
 |---|---:|
-| `renders other prompts` | 9 |
+| `renders other prompts` | 8 |
 | `UnsupportedError: chat template: filter int` | 1 |
 | `UnsupportedError: chat template: filter selectattr` | 1 |
 
