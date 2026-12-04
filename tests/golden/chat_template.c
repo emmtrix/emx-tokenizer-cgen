@@ -2733,6 +2733,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     tv = tok_jtools(&o, tools, tools_len);
     if (o.err)
         return TOK_CHAT_ERROR;
+    (void)tv;
     (void)v0;
     (void)v1;
     (void)v2;

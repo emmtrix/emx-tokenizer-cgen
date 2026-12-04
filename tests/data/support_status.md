@@ -60,7 +60,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 | allenai/OLMo-2-1124-7B | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk, pad; 8 | – | – | ✅ |
 | HuggingFaceTB/SmolLM2-1.7B | BPE | – | Digits, ByteLevel | – | ByteLevel | – | 18 of 19 | bos, eos, unk; 17 | – | – | ✅ |
 | ibm-granite/granite-3.1-8b-instruct | BPE | – | ByteLevel | ByteLevel | ByteLevel | – | 19 of 19 | bos, eos, unk, pad; 22 | forced | ✅ 7 of 7 | ✅ |
-| openai/gpt-oss-20b | BPE | – | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, pad; 21 | – | ❌ 5 of 7 | ✅ |
+| openai/gpt-oss-20b | BPE | – | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, pad; 21 | – | ❌ 6 of 7 | ✅ |
 | Xenova/gpt-4o | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 2 | – | – | ✅ |
 | Xenova/gpt-4 | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 7 | – | ✅ 7 of 7 | ✅ |
 | zai-org/GLM-4.5 | BPE | – | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 18 of 19 | eos, pad; 22 | – | ❌ 6 of 7 | ✅ |

@@ -857,7 +857,7 @@ def test_only_the_api_is_external(tmp_path):
                          capture_output=True, text=True, check=True).stdout
     assert sorted(line.split()[-1] for line in out.splitlines()) == sorted(
         [f"{p}_{f}" for p in "abcd" for f in ("encode", "decode", "decode_step")]
-        + [f"d_chat_{f}" for f in ("init", "add", "render")])
+        + [f"d_chat_{f}" for f in ("init", "add", "set", "render")])
 
 
 @pytest.mark.parametrize("prefix", ["gguf", "most", "ntok"])
@@ -1351,6 +1351,17 @@ def test_chat_concat_compare(chat):
         [("u", "1"), ("v", "2")]) == "FalseTrue"
     assert chat("{% set k = 1 %}{% set n = k + messages | length %}{{ n == 3 }}")(
         [("u", "1"), ("v", "2")]) == "True"
+
+
+def test_chat_tools_set_over(chat):
+    # tools set over in a for (GLM-4: from a message field): the tools of
+    # the call are parsed (bad JSON: an error) but not read (-Werror).
+    from test_chat_differential import _reference
+    template = ("{% for m in messages %}{% if m.tools is defined %}{% set tools = m.tools %}"
+                "{{ tools }}{% endif %}{% endfor %}")
+    render = chat(template)
+    msgs = [("u", "a", {"tools": "t"}), ("v", "b")]
+    assert render(msgs) == _reference(template, msgs, False) == "t"
 
 
 def test_chat_no_tools(chat):
