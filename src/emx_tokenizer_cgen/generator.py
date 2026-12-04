@@ -19,11 +19,12 @@ and algorithms that can be vectorized.  Its one external symbol is::
 
 It returns the number of ids, or ``(size_t)-1`` when *cap* is too small;
 ``cap >= len`` always suffices with byte-level BPE and WordPiece,
-``cap >= 4 * len`` with NFC, ``cap >= k * len`` with BPE over characters (*k*
+``cap >= 3 * len`` with Unigram (its lattice), ``cap >= 4 * len`` with NFC,
+``cap >= k * len`` with BPE over characters (*k*
 from the byte fallback of Replace, Prepend and Metaspace) and with
 BertNormalizer (*k* from its growth, 5 for bert-base-uncased), *k* stated in
 the generated code, plus the number of special tokens the post-processor
-adds (*ids* is also the workspace of BPE and the normalizers).
+adds (*ids* is also the workspace of BPE, Unigram and the normalizers).
 """
 
 from __future__ import annotations
@@ -419,6 +420,19 @@ def _check_unsupported(tok: dict) -> _Norm:
         if model.get("unk_token") not in model["vocab"]:
             # (tokenizers fails to encode a word without tokens)
             raise UnsupportedError("WordPiece unk_token not in the vocabulary")
+        return norm
+    if model.get("type") == "Unigram":
+        if _byte_level(tok):
+            raise UnsupportedError("Unigram with a ByteLevel pre-tokenizer")
+        if norm.nfc or norm.bert or norm.charmap or norm.prefix:
+            raise UnsupportedError("Unigram with normalizer NFC / BertNormalizer / Replace / "
+                                   "Prepend")
+        if model.get("unk_id") is None:
+            # (tokenizers fails to encode a character without a token)
+            raise UnsupportedError("Unigram without unk_id")
+        if not 0 <= model["unk_id"] < len(model["vocab"]):
+            # (tokenizers refuses it: UnkIdNotInVocabulary, EmptyVocabulary)
+            raise UnsupportedError("Unigram unk_id not in the vocabulary")
         return norm
     if model.get("type", "BPE") != "BPE" or "merges" not in model:
         raise UnsupportedError(f"model {model.get('type')}")
@@ -862,16 +876,14 @@ def _char_bound(model: dict, vocab: dict[str, int], norm: _Norm) -> int:
     return per_byte + _char_ids(model, vocab, norm.prefix + norm.meta)
 
 
-def _wordpiece(prefix: str, model: dict, vocab: dict[str, int]) -> str:
-    """WordPiece (BERT): the vocabulary as a byte trie and the word function
-    of tokenizers' WordPiece::tokenize (greedy longest match from the left,
-    the continuing subword prefix in front of every piece after the first;
-    a word without a match or of more than max_input_chars_per_word
-    characters is the unknown token)."""
+def _vocab_trie(prefix: str, vocab: dict[str, int]) -> tuple[str, list[dict[int, int]],
+                                                                list[int], dict[int, int]]:
+    """The vocabulary as a byte trie (``P_wfirst``, ``P_web``, ``P_wtid``)
+    and ``P_wedge``; also the trie's children, BFS order and the map of a
+    node to its BFS number.  The nodes in BFS order: node v's edges are e
+    in [first[v], first[v + 1]) sorted by byte eb[e], edge e leads to node
+    e + 1; tid[v]: the id + 1 of the token ending at v, 0 for none."""
     p, up = prefix, prefix.upper()
-    # The trie, its nodes in BFS order: node v's edges are e in
-    # [first[v], first[v + 1]) sorted by byte eb[e], edge e leads to node
-    # e + 1; tid[v]: the id + 1 of the token ending at v, 0 for none.
     children: list[dict[int, int]] = [{}]
     ends: dict[int, int] = {}
     for token, i in vocab.items():
@@ -892,20 +904,7 @@ def _wordpiece(prefix: str, model: dict, vocab: dict[str, int]) -> str:
             order.append(children[v][b])
     first.append(len(eb))
     tid = [ends[v] + 1 if v in ends else 0 for v in order]
-    cont = 0
-    for b in model.get("continuing_subword_prefix", "##").encode("utf-8"):
-        nxt = children[order[cont]].get(b)
-        if nxt is None:
-            cont = None
-            break
-        cont = remap[nxt]
-    unk = vocab[model["unk_token"]]
-    max_chars = model.get("max_input_chars_per_word", 100)
-    no_cont = "" if cont is not None else (
-        "\n    /* No token starts with the prefix: no continuation matches. */")
-    start = f"start == 0 ? 0u : {cont}u" if cont is not None else "0u"
-    loop = "while (start < n && ok" + (")" if cont is not None else " && start == 0)")
-    return f"""{_c_array("uint32_t", f"{p}_wfirst", first)}
+    code = f"""{_c_array("uint32_t", f"{p}_wfirst", first)}
 {_c_bytes(f"{p}_web", bytes(eb))}
 {_c_array("uint32_t", f"{p}_wtid", tid)}
 /* The edge of trie node v for byte b, or {up}_NONE. */
@@ -921,7 +920,32 @@ static size_t {p}_wedge(uint32_t v, unsigned char b)
     }}
     return lo < {p}_wfirst[v + 1] && {p}_web[lo] == b ? lo : {up}_NONE;
 }}
+"""
+    return code, children, order, remap
 
+
+def _wordpiece(prefix: str, model: dict, vocab: dict[str, int]) -> str:
+    """WordPiece (BERT): the vocabulary as a byte trie and the word function
+    of tokenizers' WordPiece::tokenize (greedy longest match from the left,
+    the continuing subword prefix in front of every piece after the first;
+    a word without a match or of more than max_input_chars_per_word
+    characters is the unknown token)."""
+    p, up = prefix, prefix.upper()
+    trie, children, order, remap = _vocab_trie(p, vocab)
+    cont = 0
+    for b in model.get("continuing_subword_prefix", "##").encode("utf-8"):
+        nxt = children[order[cont]].get(b)
+        if nxt is None:
+            cont = None
+            break
+        cont = remap[nxt]
+    unk = vocab[model["unk_token"]]
+    max_chars = model.get("max_input_chars_per_word", 100)
+    no_cont = "" if cont is not None else (
+        "\n    /* No token starts with the prefix: no continuation matches. */")
+    start = f"start == 0 ? 0u : {cont}u" if cont is not None else "0u"
+    loop = "while (start < n && ok" + (")" if cont is not None else " && start == 0)")
+    return f"""{trie}
 /* WordPiece over one pre-token s[0, n) into ids[out, cap) like tokenizers'
  * WordPiece::tokenize: the longest token from the start, then the longest
  * one of the prefix and the rest, and so on; when no token matches, or the
@@ -967,6 +991,189 @@ static size_t {p}_word(const unsigned char *s, size_t n, uint32_t *ids, size_t c
     return out + 1;
 }}
 """
+
+
+# tokenizers' Unigram: an unknown character scores the lowest score less this.
+_UNK_PENALTY = 10.0
+
+
+def _unigram_vocab(tok: dict) -> dict:
+    """*tok* with the Unigram vocabulary (a list of [piece, score]) as the
+    map of a piece to its id, the scores in ``model["scores"]``; a model
+    without "type" (as in t5-base) is Unigram by its list of pieces, as
+    tokenizers deserializes an untagged model."""
+    model = tok["model"]
+    if model.get("type", "Unigram" if isinstance(model.get("vocab"), list) else None) != (
+            "Unigram"):
+        return tok
+    pieces = [piece for piece, _ in model["vocab"]]
+    vocab = {piece: i for i, piece in enumerate(pieces)}
+    if len(vocab) != len(pieces):
+        # (tokenizers' id of a piece is its last one; of an id its own)
+        raise UnsupportedError("Unigram with a token twice")
+    if not all(math.isfinite(float(score)) for _, score in model["vocab"]):
+        raise UnsupportedError("Unigram score not finite")  # (no C literal)
+    return {**tok, "model": {**model, "type": "Unigram", "vocab": vocab,
+                             "scores": [float(score) for _, score in model["vocab"]]}}
+
+
+def _unigram(prefix: str, model: dict, vocab: dict[str, int]) -> str:
+    """Unigram (SentencePiece): the vocabulary as a byte trie, the scores,
+    and the word function of tokenizers' Unigram::encode_optimized and
+    tokenize (the best path by the sum of the scores, f64 as in Rust)."""
+    p, up = prefix, prefix.upper()
+    trie, *_ = _vocab_trie(p, vocab)
+    scores = model["scores"]
+    unk = model["unk_id"]
+    unk_score = min(scores) - _UNK_PENALTY
+    fallback = bool(model.get("byte_fallback"))
+    fb = [vocab.get(f"<0x{b:02X}>", "0xFFFFFFFFu") for b in range(256)]
+    parts = [f"""
+/* The scores and their sums as Rust's f64: IEEE binary64, evaluated
+ * without extra precision (the ties of the best path depend on it). */
+#if DBL_MANT_DIG != 53 || DBL_MAX_EXP != 1024 || FLT_EVAL_METHOD != 0
+#error "Unigram needs double as IEEE binary64 without excess precision"
+#endif
+typedef char {p}_dsize[sizeof(double) == 2 * sizeof(uint32_t) ? 1 : -1];
+""", trie, _c_array("double", f"{p}_uscore", [float.hex(x) for x in scores],
+                            per_line=4)]
+    if fallback:
+        parts.append(_c_array("uint32_t", f"{p}_fb", fb, per_line=16))
+        unknown = f"""    for (k = 0; k < n && fb; k++)
+        fb = {p}_fb[s[k]] != 0xFFFFFFFFu;
+    if (fb) {{ /* byte_fallback: every byte has its token */
+        for (k = 0; k < n; k++)
+            a[m++] = {p}_fb[s[k]];
+        return m;
+    }}
+"""
+        decl = "\n    size_t k;\n    bool fb = true;"
+    else:
+        unknown, decl = "", ""
+    parts.append(f"""
+/* A score in two ids of the workspace (a union: no aliasing). */
+typedef union {{
+    double d;
+    uint32_t w[2];
+}} {p}_uw;
+
+static double {p}_uget(const uint32_t *w)
+{{
+    {p}_uw x;
+    x.w[0] = w[0];
+    x.w[1] = w[1];
+    return x.d;
+}}
+
+/* Position e (after s[0, e)), entry a[3e - 3, 3e): its best score and
+ * where its last piece starts; set when unset or better. */
+static void {p}_urelax(uint32_t *a, size_t e, size_t start, double score)
+{{
+    uint32_t *w = a + 3 * e - 3;
+    if (w[2] == 0xFFFFFFFFu || score > {p}_uget(w)) {{
+        {p}_uw x;
+        x.d = score;
+        w[0] = x.w[0];
+        w[1] = x.w[1];
+        w[2] = (uint32_t)start;
+    }}
+}}
+
+/* 1 + the id of the token s[0, n), 0 for none. */
+static uint32_t {p}_ulookup(const unsigned char *s, size_t n)
+{{
+    uint32_t v = 0;
+    size_t k;
+    for (k = 0; k < n; k++) {{
+        size_t e = {p}_wedge(v, s[k]);
+        if (e == {up}_NONE)
+            return 0;
+        v = (uint32_t)e + 1u;
+    }}
+    return {p}_wtid[v];
+}}
+
+/* The ids of the unknown piece s[0, n) (fused) appended to a[0, m): its
+ * token, else its bytes' tokens, else the unknown token. */
+static size_t {p}_uunk(const unsigned char *s, size_t n, uint32_t *a, size_t m)
+{{
+    uint32_t id = {p}_ulookup(s, n);{decl}
+    if (id != 0) {{
+        a[m++] = id - 1u;
+        return m;
+    }}
+{unknown}    a[m++] = {unk}u;
+    return m;
+}}
+
+/* Unigram over one pre-token s[0, n) into ids[out, cap) like tokenizers'
+ * Unigram::encode_optimized: the lattice in the workspace, entry e
+ * (1 <= e <= n) at ids[out + 3e - 3, out + 3e): the best score of s[0, e)
+ * and the start of its last piece; from each character start every token
+ * there, or an unknown character (score {unk_score!r}) where no token is
+ * the character alone; a later path only replaces a better one.  Then the
+ * best path from the end, its links turned forward in place, and the
+ * pieces from the start: the ids overwrite entries already read (id k
+ * covers byte k at least).  Pieces without a token or of the unknown token
+ * fuse.  Each step reads the ones before: serial. */
+static size_t {p}_word(const unsigned char *s, size_t n, uint32_t *ids, size_t cap,
+                       size_t out)
+{{
+    uint32_t *a = ids + out;
+    size_t i, j, l, first = 0, run = {up}_NONE, m = 0;
+    if (n == 0)
+        return out;
+    if (n > (cap - out) / 3 || n >= 0xFFFFFFFFu) /* (a start is an id) */
+        return {up}_NONE;
+    for (i = 1; i <= n; i++)
+        a[3 * i - 1] = 0xFFFFFFFFu;
+    for (i = 0; i < n; i += l) {{
+        double here = i == 0 ? 0.0 : {p}_uget(a + 3 * i - 3);
+        uint32_t v = 0;
+        bool single = false;
+        size_t k;
+        (void){p}_cp(s, n, i, &l); /* l: the character's length (1: invalid) */
+        for (k = i; k < n; k++) {{
+            size_t e = {p}_wedge(v, s[k]);
+            if (e == {up}_NONE)
+                break;
+            v = (uint32_t)e + 1u;
+            if ({p}_wtid[v] != 0) {{
+                {p}_urelax(a, k + 1, i, here + {p}_uscore[{p}_wtid[v] - 1u]);
+                single = single || k + 1 - i == l;
+            }}
+        }}
+        if (!single)
+            {p}_urelax(a, i + l, i, here + {float.hex(unk_score)}); /* {unk_score!r} */
+    }}
+    for (i = n, j = a[3 * n - 1]; i > 0;) {{ /* the links forward */
+        size_t before = j > 0 ? a[3 * j - 1] : 0;
+        if (j == 0)
+            first = i;
+        else
+            a[3 * j - 1] = (uint32_t)i;
+        i = j;
+        j = before;
+    }}
+    for (i = 0; i < n; i = j) {{
+        uint32_t id;
+        j = i == 0 ? first : a[3 * i - 1];
+        id = {p}_ulookup(s + i, j - i);
+        if (id == 0 || id - 1u == {unk}u) {{
+            run = run == {up}_NONE ? i : run;
+            continue;
+        }}
+        if (run != {up}_NONE)
+            m = {p}_uunk(s + run, i - run, a, m);
+        run = {up}_NONE;
+        a[m++] = id - 1u;
+    }}
+    if (run != {up}_NONE)
+        m = {p}_uunk(s + run, n - run, a, m);
+    return out + m;
+}}
+""")
+    return "".join(parts)
 
 
 def _char_bpe(prefix: str, model: dict, vocab: dict[str, int], norm: _Norm,
@@ -1735,6 +1942,7 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
     ``<prefix>_chat_render`` (with the special tokens of *config*).  Raises
     :class:`UnsupportedError` for features not supported yet."""
     tok = json.loads(tokenizer) if isinstance(tokenizer, str) else tokenizer
+    tok = _unigram_vocab(tok)
     if isinstance(config, str):
         config = json.loads(config)
     chat = None
@@ -1751,10 +1959,13 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
     pre_node = tok.get("pre_tokenizer")
     word_norm = None if byte_level else _metaspace(pre_node, norm)
     wordpiece = _wordpiece_model(tok)
+    unigram = tok["model"].get("type") == "Unigram"
     if word_norm is None:
         word_norm = norm
     elif wordpiece:
         raise UnsupportedError("WordPiece with a Metaspace pre-tokenizer")
+    elif unigram:
+        raise UnsupportedError("Unigram with a Metaspace pre-tokenizer")
     else:
         pre_node = None  # Metaspace runs in the word function
     levels = (_pre_tokenizer_levels(pre_node) if byte_level
@@ -1784,7 +1995,7 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
 
     p = prefix
     constants, prints = _special_constants(p, tok, config)
-    includes = ["stddef.h", "stdint.h", "stdbool.h"]
+    includes = ["stddef.h", "stdint.h", "stdbool.h"] + (["float.h"] if unigram else [])
     out = [
         "/* Generated by emx-tokenizer-cgen - do not edit. */",
         "",
@@ -1812,6 +2023,8 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
     before, after = _special_ids(tok.get("post_processor"))
     if wordpiece:
         out.append(_wordpiece(p, model, vocab))
+    elif unigram:
+        out.append(_unigram(p, model, vocab))
     else:
         out.append(_bpe(p, model, vocab) if byte_level
                    else _char_bpe(p, model, vocab, word_norm, len(before)))
@@ -1846,7 +2059,7 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
     if staged and stages[-1] != f"{p}_added_raw_split":
         stages.append(norm_stage(stages[-1]))
     nspecial = len(before) + len(after)
-    per_byte = (4 if nfc else 1 if byte_level or wordpiece
+    per_byte = (4 if nfc else 1 if byte_level or wordpiece else 3 if unigram
                 else _char_bound(model, vocab, word_norm))
     if norm.bert:
         # The stage holds its code points and text in ids[out, cap); then

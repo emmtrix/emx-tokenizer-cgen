@@ -1,0 +1,230 @@
+{
+ "version": "1.0",
+ "truncation": null,
+ "padding": null,
+ "added_tokens": [
+  {
+   "id": 39,
+   "content": "<s>",
+   "single_word": false,
+   "lstrip": false,
+   "rstrip": false,
+   "normalized": false,
+   "special": true
+  },
+  {
+   "id": 40,
+   "content": "<m>",
+   "single_word": false,
+   "lstrip": false,
+   "rstrip": false,
+   "normalized": false,
+   "special": true
+  },
+  {
+   "id": 41,
+   "content": "</s>",
+   "single_word": false,
+   "lstrip": false,
+   "rstrip": false,
+   "normalized": false,
+   "special": true
+  }
+ ],
+ "normalizer": null,
+ "pre_tokenizer": {
+  "type": "Split",
+  "pattern": {
+   "String": " "
+  },
+  "behavior": "Removed",
+  "invert": false
+ },
+ "post_processor": null,
+ "decoder": {
+  "type": "Sequence",
+  "decoders": [
+   {
+    "type": "ByteFallback"
+   },
+   {
+    "type": "Fuse"
+   }
+  ]
+ },
+ "model": {
+  "type": "Unigram",
+  "unk_id": 0,
+  "vocab": [
+   [
+    "<unk>",
+    0.0
+   ],
+   [
+    "<0xC3>",
+    -9.0
+   ],
+   [
+    "<0xA9>",
+    -9.0
+   ],
+   [
+    "!",
+    -4.0
+   ],
+   [
+    "'",
+    -4.0
+   ],
+   [
+    ",",
+    -4.0
+   ],
+   [
+    ".",
+    -4.0
+   ],
+   [
+    "/",
+    -4.0
+   ],
+   [
+    "1",
+    -4.0
+   ],
+   [
+    "2",
+    -4.0
+   ],
+   [
+    "3",
+    -4.0
+   ],
+   [
+    "4",
+    -4.0
+   ],
+   [
+    "5",
+    -4.0
+   ],
+   [
+    "6",
+    -4.0
+   ],
+   [
+    "7",
+    -4.0
+   ],
+   [
+    "<",
+    -4.0
+   ],
+   [
+    ">",
+    -4.0
+   ],
+   [
+    "I",
+    -4.0
+   ],
+   [
+    "a",
+    -4.0
+   ],
+   [
+    "b",
+    -4.0
+   ],
+   [
+    "c",
+    -4.0
+   ],
+   [
+    "e",
+    -4.0
+   ],
+   [
+    "m",
+    -4.0
+   ],
+   [
+    "q",
+    -4.0
+   ],
+   [
+    "s",
+    -4.0
+   ],
+   [
+    "x",
+    -4.0
+   ],
+   [
+    "y",
+    -4.0
+   ],
+   [
+    "z",
+    -4.0
+   ],
+   [
+    "²",
+    -4.0
+   ],
+   [
+    "́",
+    -4.0
+   ],
+   [
+    "ab",
+    -3.0
+   ],
+   [
+    "abc",
+    -5.5
+   ],
+   [
+    "bc",
+    -3.0
+   ],
+   [
+    "12",
+    -2.0
+   ],
+   [
+    "45",
+    -2.0
+   ],
+   [
+    "456",
+    -4.0
+   ],
+   [
+    "67",
+    -3.0
+   ],
+   [
+    "xy",
+    -8.0
+   ],
+   [
+    ".y",
+    -1.0
+   ],
+   [
+    "<s>",
+    0.0
+   ],
+   [
+    "<m>",
+    0.0
+   ],
+   [
+    "</s>",
+    0.0
+   ]
+  ],
+  "byte_fallback": true
+ }
+}

@@ -86,6 +86,25 @@ def _wordpiece(words, *, normalizer=None, added=(), post=None):
     return tokenizer
 
 
+def _unigram(pieces, *, added=(), decoder=None):
+    """Unigram with byte fallback over the parts of a Split at " "
+    (Removed): <unk> (id 0), the byte tokens of "\u00e9" (but not of the
+    emoji), every other character of TEXTS (score -4), then *pieces*
+    (piece, score), then the *added* tokens."""
+    chars = sorted({c for text in TEXTS for c in text if not c.isspace()} - {"\u00e9"})
+    vocab = [["<unk>", 0.0], ["<0xC3>", -9.0], ["<0xA9>", -9.0]]
+    vocab += [[c, -4.0] for c in chars if c != "\U0001f600"] + [list(p) for p in pieces]
+    vocab += [[content, 0.0] for content, _ in added]
+    tokenizer = _tokenizer({}, [], pre=_split(" ", "Removed", kind="String"), normalizer=None,
+                           added=[], post=None, decoder=decoder)
+    tokenizer["added_tokens"] = [
+        {"id": len(vocab) - len(added) + i, "content": content, "single_word": False,
+         "lstrip": False, "rstrip": False, "normalized": False, "special": True, **over}
+        for i, (content, over) in enumerate(added)]
+    tokenizer["model"] = {"type": "Unigram", "unk_id": 0, "vocab": vocab, "byte_fallback": True}
+    return tokenizer
+
+
 def _byte_level(use_regex=False):
     return {"type": "ByteLevel", "add_prefix_space": False, "trim_offsets": True,
             "use_regex": use_regex}
@@ -216,6 +235,15 @@ CASES: dict[str, tuple[str, dict]] = {
         "WordPiece (BERT): greedy longest match, \"##\" pieces, [UNK] for a word without a"
         " match or of more than 5 characters; BertPreTokenizer; decoder WordPiece (cleanup)",
         _wordpiece(["ab", "abc", "##bc", "##ab", "12", "##45"], added=[("<s>", {}), ("<m>", {})]),
+    ),
+    "unigram": (
+        "Unigram (SentencePiece): the best path by the sum of the scores (ties: the first), unknown"
+        " characters fused, byte fallback (the emoji: no byte tokens, unknown); decoders"
+        " ByteFallback, Fuse",
+        _unigram([("ab", -3.0), ("abc", -5.5), ("bc", -3.0), ("12", -2.0), ("45", -2.0),
+                  ("456", -4.0), ("67", -3.0), ("xy", -8.0), (".y", -1.0)],
+                 added=[("<s>", {}), ("<m>", {}), ("</s>", {})],
+                 decoder=_decoders({"type": "ByteFallback"}, {"type": "Fuse"})),
     ),
     "bert": (
         "bert-base-uncased: BertNormalizer (clean_text, CJK, strip_accents, lowercase),"
