@@ -16,6 +16,8 @@ import shutil
 import subprocess
 
 import pytest
+from darts import MAP as PC_MAP
+from darts import charsmap
 from golden_cases import DATE
 
 from emx_tokenizer_cgen import UnsupportedError, generate, generator
@@ -2816,3 +2818,119 @@ def test_metaspace_decoder_space_and_replacement(decoder, dec):
     expected = {"t5": ["a b ", "a  b", "a b"], "never": ["a  b ", " a  b", "a  b"]}[dec]
     for ids, text in zip([[26, 18], [18, 26], [26]], expected):
         assert decode(ids) == text, ids
+
+
+# --- Precompiled -------------------------------------------------------------
+
+
+def _pc(tokenizer, added_id=None):
+    """*tokenizer* with the normalizer Precompiled of the charsmap of
+    tests/test_precompiled.py and (with *added_id*) the normalized added
+    token "\uff58\uff58" (normalized "xx")."""
+    tokenizer = {**tokenizer, "normalizer": {"type": "Precompiled",
+                                             "precompiled_charsmap": charsmap(PC_MAP)}}
+    if added_id is not None:
+        tokenizer["added_tokens"] = [*tokenizer["added_tokens"], {
+            "id": added_id, "content": "\uff58\uff58", "single_word": False,
+            "lstrip": False, "rstrip": False, "normalized": True, "special": False}]
+    return tokenizer
+_PC_ENCODE = {
+    'unigram': {
+        '\uff21': [0], '\uff21b': [0, 2], 'a\xa0b': [1, 2], 'a\xadb': [3], '\xad': [],
+        'e\u0301': [7], 'e\u0301a': [8], 'e\u0301\u0301\u0301': [0], 'a\u0307': [2],
+        'a\u0307\u0304': [2], 'a\u0307\u0304\u0304': [1, 0], '\ua733': [16], '\ua733b': [1, 3],
+        '\u2460\u0301': [5], '\u2460\u0301\u0301': [5, 0], 'xa': [10, 1], 'x\r\nx': [10, 10],
+        'x\rx': [10, 10], '\r': [], 'xx': [18], '\uff58\uff58': [18], '\uff58x': [18],
+        '<s>\uff58\uff58': [15, 18], '\uff21\u0301b': [0, 2], '': [], '\xa0': [],
+        'a b\xa0\xa0ab': [1, 2, 3],
+    },
+    't5': {
+        '\uff21': [18, 12], '\uff21b': [18, 12, 2], 'a\xa0b': [19, 18, 2], 'a\xadb': [20],
+        '\xad': [], 'e\u0301': [18, 7], 'e\u0301a': [18, 8], 'e\u0301\u0301\u0301': [18, 0],
+        'a\u0307': [18, 2], 'a\u0307\u0304': [18, 2], 'a\u0307\u0304\u0304': [19, 0],
+        '\ua733': [19, 1], '\ua733b': [19, 3], '\u2460\u0301': [18, 5],
+        '\u2460\u0301\u0301': [18, 5, 0], 'xa': [18, 10, 1], 'x\r\nx': [18, 10, 18, 10],
+        'x\rx': [18, 10, 18, 10], '\r': [], 'xx': [23], '\uff58\uff58': [23], '\uff58x': [23],
+        '<s>\uff58\uff58': [15, 23], '\uff21\u0301b': [18, 12, 2], '': [], '\xa0': [],
+        'a b\xa0\xa0ab': [19, 18, 2, 20],
+    },
+    'bpe': {
+        '\uff21': [65], '\uff21b': [65, 98], 'a\xa0b': [97, 32, 98], 'a\xadb': [256],
+        '\xad': [], 'e\u0301': [195, 169], 'e\u0301a': [195, 169, 97],
+        'e\u0301\u0301\u0301': [101, 204, 129, 204, 129, 204, 129], 'a\u0307': [98],
+        'a\u0307\u0304': [98], 'a\u0307\u0304\u0304': [97, 204, 135, 204, 132, 204, 132],
+        '\ua733': [97, 97], '\ua733b': [97, 256], '\u2460\u0301': [99],
+        '\u2460\u0301\u0301': [99, 204, 129, 204, 129], 'xa': [120, 97],
+        'x\r\nx': [120, 32, 120], 'x\rx': [120, 32, 120], '\r': [32], 'xx': [258],
+        '\uff58\uff58': [258], '\uff58x': [258], '<s>\uff58\uff58': [60, 115, 62, 258],
+        '\uff21\u0301b': [65, 98], '': [], '\xa0': [32],
+        'a b\xa0\xa0ab': [97, 32, 98, 32, 32, 256],
+    },
+    'wordpiece': {
+        '\uff21': [0], '\uff21b': [0], 'a\xa0b': [1, 5], 'a\xadb': [3], '\xad': [],
+        'e\u0301': [9], 'e\u0301a': [0], 'e\u0301\u0301\u0301': [0], 'a\u0307': [5],
+        'a\u0307\u0304': [5], 'a\u0307\u0304\u0304': [0], '\ua733': [0], '\ua733b': [0],
+        '\u2460\u0301': [0], '\u2460\u0301\u0301': [0], 'xa': [0], 'x\r\nx': [14, 14],
+        'x\rx': [14, 14], '\r': [], 'xx': [15], '\uff58\uff58': [15], '\uff58x': [15],
+        '<s>\uff58\uff58': [0, 0, 0, 15], '\uff21\u0301b': [0], '': [], '\xa0': [],
+        'a b\xa0\xa0ab': [1, 5, 3],
+    },
+}
+
+_PC_TOKENIZERS = {
+    "unigram": lambda: _pc(_unigram(), 18),
+    "t5": lambda: _pc(_ms_unigram("t5"), 23),
+    "bpe": lambda: _pc(_tokenizer(["a b", "x x"]), 258),
+    "wordpiece": lambda: _pc(_wordpiece(), 15),
+}
+
+
+@pytest.mark.parametrize("case", list(_PC_TOKENIZERS))
+def test_precompiled(encoder, case):
+    encode = encoder(_PC_TOKENIZERS[case]())
+    for text, ids in _PC_ENCODE[case].items():
+        assert encode(text) == ids, text
+
+
+@pytest.mark.parametrize("case", list(_PC_TOKENIZERS))
+def test_precompiled_cap(encoder, case):
+    tokenizer = _PC_TOKENIZERS[case]()
+    found = re.search(r"cap >= (\d+) \* len always suffices", generate(tokenizer))
+    assert found
+    per_byte = int(found.group(1))
+    encode = encoder(tokenizer)
+    for text in ["\ua733", "\ua733 \ua733", "a\u00a0b", "\uff21\u0301b", "x\r\nx", "q q"]:
+        assert encode(text, cap=per_byte * len(text.encode())) != -1, text
+    assert encode("\ua733 \ua733", cap=1) == -1
+
+
+def test_precompiled_invalid_utf8(encoder):
+    """Any bytes are safe."""
+    encode = encoder(_PC_TOKENIZERS["t5"](), ["-g", "-fsanitize=address,undefined",
+                                              "-fno-sanitize-recover=all"])
+    rnd = random.Random(3)
+    pieces = [b"a", b"b", b" ", b"\xe2\x96\x81", b"\xef\xbc\xa1", b"\xef\xbc", b"\xcc\x81",
+              b"\xcc", b"\r", b"\r\n", b"\xc2\xa0", b"\xea\x9c\xb3", b"\xff", b"<s>",
+              b"\xef\xbd\x98\xef\xbd\x98"]
+    for _ in range(60):
+        text = b"".join(rnd.choice(pieces) if rnd.random() < 0.8 else bytes([rnd.randrange(256)])
+                        for _ in range(rnd.randrange(30)))
+        assert isinstance(encode(text), list)
+
+
+@pytest.mark.parametrize(("change", "reason"), [
+    (lambda t: t.update(normalizer={"type": "Sequence", "normalizers": [
+        t["normalizer"], {"type": "NFC"}]}), "normalizer Precompiled with other normalizers"),
+    (lambda t: t["normalizer"].update(precompiled_charsmap="AAAA"), "Precompiled charsmap"),
+])
+def test_precompiled_unsupported(change, reason):
+    tokenizer = _pc(_unigram())
+    change(tokenizer)
+    with pytest.raises(UnsupportedError, match=reason):
+        generate(tokenizer)
+
+
+def test_precompiled_char_bpe_unsupported():
+    tokenizer = _pc(_char_tokenizer("ab", ["a b"]))
+    with pytest.raises(UnsupportedError, match="BPE over characters with .*Precompiled"):
+        generate(tokenizer)

@@ -5,6 +5,8 @@ generated from it, in ``tests/golden/``, with the ids ``tokenizers`` encodes
 
 from __future__ import annotations
 
+from darts import charsmap
+
 from emx_tokenizer_cgen.generator import bytes_to_unicode
 
 _B2U = bytes_to_unicode()
@@ -264,6 +266,20 @@ CASES: dict[str, tuple[str, dict]] = {
         " token drops it; pre-tokenizer as metaspace_split",
         {**_unigram([(_SP, -1.0), (_SP + "ab", -2.0), (_SP + "x", -2.5), ("bc", -3.0)],
                     added=[("<s>", {}), ("<m>", {}), ("</s>", {})]),
+         "pre_tokenizer": _seq({"type": "WhitespaceSplit"},
+                               {"type": "Metaspace", "replacement": _SP, "str_rep": _SP,
+                                "add_prefix_space": True}),
+         "decoder": {"type": "Metaspace", "replacement": _SP, "str_rep": _SP,
+                     "add_prefix_space": True}},
+    ),
+    "precompiled": (
+        "t5-base's normalizer Precompiled (a charsmap of a few keys) per grapheme:"
+        " e + U+0301 composed, U+00B2 to 2, ',' dropped, b to B (the key bc spans two"
+        " graphemes: never applies); pre-tokenizer and decoder as metaspace_decoder",
+        {**_unigram([(_SP, -1.0), (_SP + "ab", -2.0), (_SP + "x", -2.5), ("bc", -3.0),
+                     ("B", -4.0)], added=[("<s>", {}), ("<m>", {}), ("</s>", {})]),
+         "normalizer": {"type": "Precompiled", "precompiled_charsmap": charsmap(
+             {"e\u0301": "\u00e9", "\u00b2": "2", ",": "", "b": "B", "bc": "x"})},
          "pre_tokenizer": _seq({"type": "WhitespaceSplit"},
                                {"type": "Metaspace", "replacement": _SP, "str_rep": _SP,
                                 "add_prefix_space": True}),
