@@ -830,13 +830,28 @@ class _Compiler:
     def _expr_Not(self, e: ir.Not) -> _T:
         return _T("bool", f"!{self.truth(e.operand)}")
 
-    # Jinja's `and` / `or` give an operand, not a bool: kind "cond", only
-    # its truth value is known (a condition, not a value to print or compare).
+    # Jinja's `and` / `or` give an operand, not a bool.  Of operands of
+    # one kind (str, int, bool) that value; else kind "cond", only its truth
+    # value known (a condition, not a value to print or compare).
     def _expr_And(self, e: ir.And) -> _T:
-        return _T("cond", f"({self.truth(e.left)} && {self.truth(e.right)})")
+        return self._and_or(e, "&&")
 
     def _expr_Or(self, e: ir.Or) -> _T:
-        return _T("cond", f"({self.truth(e.left)} || {self.truth(e.right)})")
+        return self._and_or(e, "||")
+
+    def _and_or(self, e: ir.And | ir.Or, op: str) -> _T:
+        """``a and b`` (*op* ``&&``) / ``a or b`` (``||``): of two bools
+        C's *op*; of two strings or ints the operand Jinja's gives, ``a``
+        evaluated again for it (an expression's translation is pure but
+        for the error flag, set alike each time)."""
+        ta, tb = self.truth(e.left), self.truth(e.right)
+        a, b = self.expr(e.left), self.expr(e.right)
+        if a.kind == b.kind == "bool":
+            return _T("bool", f"({ta} {op} {tb})")
+        if a.kind == b.kind and a.kind in ("str", "int"):
+            x, y = (b, a) if op == "&&" else (a, b)
+            return _T(a.kind, f"({ta} ? {x.c} : {y.c})")
+        return _T("cond", f"({ta} {op} {tb})")
 
     def _expr_CondExpr(self, e: ir.CondExpr) -> _T:
         """``a if c else b``: C's ``c ? a : b`` (only the branch taken is
