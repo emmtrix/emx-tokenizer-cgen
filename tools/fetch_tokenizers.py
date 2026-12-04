@@ -62,7 +62,11 @@ def extra_template_path(model: str, name: str) -> Path:
 
 def extra_templates(model: str) -> dict[str, str]:
     """*model*'s additional chat templates (fetched): name, template."""
-    names = json.loads(extra_list_path(model).read_text(encoding="utf-8"))
+    path = extra_list_path(model)
+    if not path.exists():
+        raise RuntimeError(f"{path.name} missing (a cache fetched before the additional "
+                           "chat templates were listed): run tools/fetch_tokenizers.py")
+    names = json.loads(path.read_text(encoding="utf-8"))
     return {n: extra_template_path(model, n).read_text(encoding="utf-8") for n in names}
 
 
