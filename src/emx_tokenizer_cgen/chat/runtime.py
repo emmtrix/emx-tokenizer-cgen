@@ -12,6 +12,9 @@ from .domain import MAX_MESSAGES
 # The message fields chat_add sets, in order (the base set; translate
 # chooses those of a template, see api).
 FIELDS = ("role", "content", "reasoning_content")
+# The message fields that are JSON values (chat_set_json's), as the HF
+# message schema has them; the others strings.
+JSON_FIELDS = ("tool_calls",)
 
 LITERAL_MAX = 4000  # bytes per C string literal (C99 guarantees 4095)
 
@@ -1226,12 +1229,14 @@ def called(p: str, used: set[str], slots: int, body: str) -> set[str]:
 
 
 def api(p: str, used: set[str], slots: int, body: str, fields: tuple[str, ...],
-        uses: set[str]) -> str:
+        uses: set[str], refused: tuple[str, ...] = ()) -> str:
     """The chat API of prefix *p*: *slots* columns r[] per message, *body*
     the statements of the render (after ``struct <p>_out o;``), *fields*
     those of a message (role, content and reasoning_content among them),
     *uses* of "tools", "date", "generation_prompt" those the render reads
-    ("tools_refused": its reads of the tools not translated)."""
+    ("tools_refused": its reads of the tools not translated), *refused*
+    the JSON fields it reads where that is not translated (one set: the
+    render fails)."""
     used = called(p, used, slots, body)
     P = p.upper()
     n = len(fields)
@@ -1239,15 +1244,21 @@ def api(p: str, used: set[str], slots: int, body: str, fields: tuple[str, ...],
     quoted = [c_string(f.encode("utf-8")).replace("/", "\\/") for f in fields]
     names = ", ".join(f"{i} {q}" for i, q in enumerate(quoted))
     read = ", ".join(quoted)
-    c_names = ", ".join(c_string(f.encode("utf-8")) for f in fields)
+    known = fields + refused  # (chat_set_json's names: the refused after the fields)
+    nk = len(known)
+    c_names = ", ".join(c_string(f.encode("utf-8")) for f in known)
     max_messages = MAX_MESSAGES
     x_fields = "".join(f" \\\n    X({i}, {c_string(f.encode('utf-8'))})"
                        for i, f in enumerate(fields))
+    x_json = "".join(f" \\\n    X({i}, {c_string(f.encode('utf-8'))})"
+                     for i, f in enumerate(fields) if f in JSON_FIELDS)
+    is_json = ", ".join(str(int(f in JSON_FIELDS)) for f in known)
     field_ids = "".join(f"#define {P}_CHAT_FIELD_{f} {i}\n" for i, f in enumerate(fields)
                         if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", f))
     flags = "".join(f"#define {P}_CHAT_USES_{u.upper()} {int(u in uses)}\n"
                     for u in ("tools", "date", "generation_prompt"))
     flags += f"#define {P}_CHAT_TOOLS_REFUSED {int('tools_refused' in uses)}\n"
+    flags += f"#define {P}_CHAT_JSON_REFUSED {int(bool(refused))}\n"
     # The strings a loop appends to (namespace), per message: written by
     # the render.
     slots_decl = (f"\n    struct {p}_v r[{slots}]; /* {p}_chat_render's: the strings "
@@ -1256,19 +1267,23 @@ def api(p: str, used: set[str], slots: int, body: str, fields: tuple[str, ...],
 /* The chat template.  The caller owns the state and its buffers: msgs, an
  * array of max_msgs messages, and text, cap bytes the strings are copied
  * to.  A message has the fields ({names}), each with a kind
- * (0 undefined: left out, 2 string) and its bytes text[off, off + len). */
+ * (0 undefined: left out, 2 string, 3 JSON text) and its bytes
+ * text[off, off + len). */
 #define {P}_CHAT_ERROR ((size_t)-2)
 
 /* Reflection, for a driver generic over templates (integer constants, in
  * #if too): the most messages chat_add takes; the fields of a message
- * (X(index, name) each, chat_add's first, then those chat_set sets), their
- * count and per name an identifier its index; whether the render reads the
+ * (X(index, name) each, chat_add's first, then those chat_set and
+ * chat_set_json set), their count and per name an identifier its index;
+ * those of them chat_set_json sets (JSON values); whether the render reads the
  * tools, the date (strftime_now) and add_generation_prompt (0: never);
  * whether tools passed are the render's error (its reads of them not
- * translated). */
+ * translated); whether a JSON field set is (likewise, chat_set_json's
+ * fields of the HF message schema the template reads). */
 #define {P}_CHAT_MAX_MESSAGES {max_messages}UL
 #define {P}_CHAT_NFIELDS {n}
 #define {P}_CHAT_FIELDS(X){x_fields}
+#define {P}_CHAT_JSON_FIELDS(X){x_json}
 {field_ids}{flags}
 struct {p}_v {{
     const char *p;
@@ -1291,6 +1306,7 @@ struct {p}_chat {{
     size_t max_msgs, n;
     char *text;
     size_t cap, used;
+    bool refused;  /* a JSON field set whose reads are not translated */
 }};
 
 /* The render's output (p, cap bytes; n written, (size_t)-1 when a buffer
@@ -1314,15 +1330,16 @@ void {p}_chat_init(struct {p}_chat *st, struct {p}_chat_msg *msgs, size_t max_ms
     st->text = text;
     st->cap = cap;
     st->used = 0;
+    st->refused = false;
 }}
 
 static void {p}_chat_put(struct {p}_chat *st, struct {p}_chat_msg *m, int f,
-                         const char *s, size_t len)
+                         const char *s, size_t len, unsigned char kind)
 {{
     size_t i;
     m->off[f] = st->used;
     m->len[f] = s ? len : 0;
-    m->kind[f] = s ? 2 : 0;
+    m->kind[f] = s ? kind : 0;
     for (i = 0; s && i < len; i++)
         st->text[st->used + i] = s[i];
     if (s)
@@ -1352,26 +1369,21 @@ bool {p}_chat_add(struct {p}_chat *st, const char *role, size_t role_len,
         m->off[f] = m->len[f] = 0;
         m->kind[f] = 0;
     }}
-    {p}_chat_put(st, m, {fields.index("role")}, role, role_len);
-    {p}_chat_put(st, m, {fields.index("content")}, content, content_len);
-    {p}_chat_put(st, m, {fields.index("reasoning_content")}, reasoning, reasoning_len);
+    {p}_chat_put(st, m, {fields.index("role")}, role, role_len, 2);
+    {p}_chat_put(st, m, {fields.index("content")}, content, content_len, 2);
+    {p}_chat_put(st, m, {fields.index("reasoning_content")}, reasoning, reasoning_len, 2);
     st->n++;
     return true;
 }}
 
-/* Set the field *field* (its name, NUL-terminated) of the message chat_add
- * appended last (after a rejected chat_add: the one before) to s (UTF-8,
- * len bytes; NULL: left out, undefined in the template), as transformers
- * passes a message's keys.  The template reads the fields ({read});
- * another one is ignored (true).  Returns false, the state unchanged, when
- * there is no message, field is NULL or text is full. */
-bool {p}_chat_set(struct {p}_chat *st, const char *field, const char *s, size_t len)
+/* The index of the field *field* (its name, NUL-terminated); from {n} on
+ * a JSON field whose reads are not translated; {nk}: not one the template
+ * reads. */
+static int {p}_chat_field(const char *field)
 {{
-    static const char *const names[{n}] = {{{c_names}}};
+    static const char *const names[{nk} + 1] = {{{c_names}{", " if known else ""}""}};
     int f;
-    if (!field || st->n == 0)
-        return false;
-    for (f = 0; f < {n}; f++) {{
+    for (f = 0; f < {nk}; f++) {{
         const char *a = names[f], *b = field;
         while (*a && *a == *b) {{
             a++;
@@ -1380,11 +1392,70 @@ bool {p}_chat_set(struct {p}_chat *st, const char *field, const char *s, size_t 
         if (!*a && !*b)
             break;
     }}
-    if (f == {n})  /* not read */
+    return f;
+}}
+
+static const unsigned char {p}_chat_json[{nk}] = {{{is_json}}};
+
+/* Set the string field *field* (its name, NUL-terminated) of the message
+ * chat_add appended last (after a rejected chat_add: the one before) to s
+ * (UTF-8, len bytes; NULL: left out, undefined in the template), as
+ * transformers passes a message's keys.  The template reads the fields
+ * ({read}); another one is ignored (true).  Returns false, the state
+ * unchanged, when there is no message, field is NULL, s of a JSON field
+ * (chat_set_json's; NULL: left out) or text is full. */
+bool {p}_chat_set(struct {p}_chat *st, const char *field, const char *s, size_t len)
+{{
+    int f;
+    if (!field || st->n == 0)
+        return false;
+    f = {p}_chat_field(field);
+    if (f == {nk})  /* not read */
+        return true;
+    if ({p}_chat_json[f] && s)  /* a JSON field: chat_set_json's */
+        return false;
+    if (f >= {n})  /* left out, of a JSON field whose reads are not translated */
         return true;
     if (s && len > st->cap - st->used)
         return false;
-    {p}_chat_put(st, &st->msgs[st->n - 1], f, s, len);
+    {p}_chat_put(st, &st->msgs[st->n - 1], f, s, len, 2);
+    return true;
+}}
+
+/* Set the JSON field *field* (tool_calls, as the HF message schema has
+ * it) of the message chat_add appended last to the JSON value json (its
+ * text, len bytes; NULL: left out), as chat_set does a string field.  The
+ * template reads it as a JSON value; the text is checked by the render
+ * (not JSON the render handles: its error, as of the tools).  Returns
+ * false, the state unchanged, when there is no message, field is NULL, a
+ * string field or text is full.  A field the template reads where that is
+ * not translated ({P}_CHAT_JSON_REFUSED) set (not NULL): the render fails. */
+bool {p}_chat_set_json(struct {p}_chat *st, const char *field, const char *json,
+                       size_t len)
+{{
+    int f;
+    if (!field || st->n == 0)
+        return false;
+    f = {p}_chat_field(field);
+    if (f == {nk})  /* not read */
+        return true;
+    if (!{p}_chat_json[f])
+        return false;
+    if (f >= {n}) {{  /* read where not translated: the render fails */
+        st->refused = st->refused || json;
+        return true;
+    }}
+    while (json && len > 0 && (*json == ' ' || *json == '\\t' || *json == '\\n'
+                               || *json == '\\r')) {{
+        json++;
+        len--;
+    }}
+    while (json && len > 0 && (json[len - 1] == ' ' || json[len - 1] == '\\t'
+                               || json[len - 1] == '\\n' || json[len - 1] == '\\r'))
+        len--;
+    if (json && len > st->cap - st->used)
+        return false;
+    {p}_chat_put(st, &st->msgs[st->n - 1], f, json, len, 3);
     return true;
 }}
 

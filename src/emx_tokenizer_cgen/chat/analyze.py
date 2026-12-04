@@ -36,7 +36,7 @@ from jinja2.filters import do_int
 
 from . import ir
 from .domain import ANY, FAILS, MAX_MESSAGES, TOP, UNDEFINED, V, const, interval, of, passing
-from .runtime import FIELDS
+from .runtime import FIELDS, JSON_FIELDS
 
 _ROUNDS = 3  # rounds of a for's fixpoint before its ints widen
 
@@ -229,6 +229,8 @@ class Analysis:
             if hasattr(dict, key):  # Jinja: the dict's method (see emit)
                 return TOP
             if self._field(key, read=True):  # NULL: left out
+                if key in JSON_FIELDS:  # a JSON value (chat_set_json's)
+                    return of("json", "undefined", err=err)
                 return of("str", "undefined", err=err)
             return of("undefined", err=err)  # the C API sets no other field
         if _stringish(obj) and no_attribute(key):
@@ -916,11 +918,11 @@ _UNDEF = object()
 
 def message_fields(stmts: list[ir.Stmt]) -> tuple[str, ...]:
     """The fields of a message the C API sets for the template *stmts*:
-    those chat_add sets, then the string fields it reads of a message
-    (sorted; not tool_calls, a list: undefined)."""
+    those chat_add sets, then the fields it reads of a message (sorted;
+    those of JSON_FIELDS JSON values, the others strings)."""
     analysis = Analysis(None)
     analysis.run(stmts)
-    return FIELDS + tuple(sorted(analysis.fields_read - set(FIELDS) - {"tool_calls"}))
+    return FIELDS + tuple(sorted(analysis.fields_read - set(FIELDS)))
 
 
 def analyze(stmts: list[ir.Stmt], fields: tuple[str, ...]) -> Values:

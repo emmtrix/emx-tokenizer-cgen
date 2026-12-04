@@ -473,6 +473,40 @@ static struct P_v P_jtools(struct P_out *o, const char *tools, size_t n)
 }
 """)
 
+_helper("jmsgs", ("jvalid",), r"""
+/* The JSON fields f[0, nf) of the messages (chat_set_json's text, kind 3)
+ * JSON the render handles; else the error flag.  Serial (rule 9): per
+ * message and field. */
+static void P_jmsgs(const struct P_chat *st, struct P_out *o, const int *f, size_t nf)
+{
+    size_t m, i;
+    for (m = 0; m < st->n; m++)
+        for (i = 0; i < nf; i++)
+            if (st->msgs[m].kind[f[i]] == 3
+                && !P_jvalid(st->text + st->msgs[m].off[f[i]], st->msgs[m].len[f[i]]))
+                o->err = true;
+}
+""")
+
+_helper("jfield", ("jval",), r"""
+/* The JSON field f (checked: see P_jmsgs) of message m as the template
+ * reads it: undefined when left out; of a message out of range the error
+ * flag. */
+static struct P_v P_jfield(const struct P_chat *st, struct P_out *o, size_t m, int f)
+{
+    struct P_v v = {0, 0, 0};
+    const char *s;
+    if (m >= st->n) {
+        o->err = true;
+        return v;
+    }
+    if (st->msgs[m].kind[f] == 0)
+        return v;
+    s = st->text + st->msgs[m].off[f];
+    return P_jval(o, s, s + st->msgs[m].len[f]);
+}
+""")
+
 _helper("jkeyis", ("jchar", "utf8"), r"""
 /* The (valid) JSON string at s is k (kn bytes, UTF-8). */
 static bool P_jkeyis(const char *s, const char *k, size_t kn)

@@ -1973,7 +1973,7 @@ _CHAT_MAIN = r"""    if (argc > 1 && argv[1][0] == 'c') {
         static char tools[1 << 20];
         struct P_chat st;
         struct P_date date;
-        unsigned long agp, nmsg, rl, k, more, j, nl;
+        unsigned long agp, nmsg, rl, k, more, j, nl, js;
         long cl, tl, jl, vl;
         P_chat_init(&st, msgs, sizeof msgs / sizeof msgs[0], dec, sizeof dec);
         if (scanf("%lu %d %d %d %lu %ld", &agp, &date.year, &date.month, &date.day, &nmsg,
@@ -1994,14 +1994,16 @@ _CHAT_MAIN = r"""    if (argc > 1 && argv[1][0] == 'c') {
                             tl < 0 ? NULL : text + rl + c, t))
                 return 1;
             for (j = 0; j < more; j++) {
-                if (scanf("%lu %ld", &nl, &vl) != 2 || getchar() != '\n' || nl >= sizeof text)
+                if (scanf("%lu %ld %lu", &nl, &vl, &js) != 3 || getchar() != '\n'
+                    || nl >= sizeof text)
                     return 1;
                 v = vl > 0 ? (unsigned long)vl : 0;
                 if (v > sizeof text - nl - 1 || fread(text, 1, nl, stdin) != nl
                     || fread(text + nl + 1, 1, v, stdin) != v)
                     return 1;
                 text[nl] = '\0';
-                if (!P_chat_set(&st, text, vl < 0 ? NULL : text + nl + 1, v))
+                if (!(js ? P_chat_set_json : P_chat_set)(&st, text,
+                                                         vl < 0 ? NULL : text + nl + 1, v))
                     return 1;
             }
         }
@@ -2022,8 +2024,9 @@ _CHAT_DOC = """With "chat": read "<add_generation_prompt> <year> <month> <day>
  * tools' JSON text, -1: none), a newline, the tools, then per
  * message "<role length> <content length> <reasoning_content length>
  * <more>" (-1: the field left out), a newline, the role, the content and
- * the reasoning_content, then per more field (chat_set's) "<name length>
- * <value length>", a newline, the name and the value; render the chat
+ * the reasoning_content, then per more field "<name length> <value length>
+ * <json>" (json 1: chat_set_json's, else chat_set's), a newline, the name
+ * and the value; render the chat
  * template, print the prompt's length and the prompt (-1: too long, -2:
  * the template's error)."""
 

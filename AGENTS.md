@@ -150,7 +150,11 @@ management.  Every generator change keeps to these rules:
    message added last, `bool <prefix>_chat_set(st, field, s, len)`
    (*field*: its name, NUL-terminated; a field the template does not read
    is ignored; false when there is no message, *field* is NULL or the
-   text buffer is full), and renders it,
+   text buffer is full), a JSON field (`tool_calls`, per the HF message
+   schema: `JSON_FIELDS` in `chat/runtime.py`), `bool
+   <prefix>_chat_set_json(st, field, json, len)` (the value's JSON text,
+   kind 3, checked by the render as the tools' and read as a value of the
+   tools; both setters false of a field of the other kind), and renders it,
    `size_t <prefix>_chat_render(st, add_generation_prompt, date, tools,
    tools_len, out, cap)` (*date*: the `struct <prefix>_date` strftime_now
    formats, NULL: none; *tools*: the JSON text of transformers' `tools`, an
@@ -165,10 +169,14 @@ management.  Every generator change keeps to these rules:
    cannot bound them; where `| int` of a string at run time does, or the
    float's rounding decides it).  Reflection macros (integer constants) state what
    the template reads: `<PREFIX>_CHAT_MAX_MESSAGES`, `<PREFIX>_CHAT_FIELDS(X)`
-   (`X(index, "name")` per message field), `<PREFIX>_CHAT_NFIELDS`,
+   (`X(index, "name")` per message field), `<PREFIX>_CHAT_JSON_FIELDS(X)`
+   (those of them chat_set_json sets), `<PREFIX>_CHAT_NFIELDS`,
    `<PREFIX>_CHAT_FIELD_<name>` (a name that is a C identifier) and
    `<PREFIX>_CHAT_USES_TOOLS` / `_DATE` / `_GENERATION_PROMPT` (0: never read),
-   `<PREFIX>_CHAT_TOOLS_REFUSED` (1: tools passed are the render's error).
+   `<PREFIX>_CHAT_TOOLS_REFUSED` (1: tools passed are the render's error),
+   `<PREFIX>_CHAT_JSON_REFUSED` (1: a JSON field set is; `translate` tries
+   tools and JSON fields, then without the JSON fields, without the tools,
+   without both).
    A string the template grows in its for over the messages (a
    `namespace` attribute) is kept as references in the caller's messages
    (`r[K]` of `struct <prefix>_chat_msg`, K from the template), which the
