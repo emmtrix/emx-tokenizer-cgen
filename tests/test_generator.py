@@ -3654,3 +3654,27 @@ def test_precompiled_char_bpe_unsupported():
     tokenizer = _pc(_char_tokenizer("ab", ["a b"]))
     with pytest.raises(UnsupportedError, match="BPE over characters with .*Precompiled"):
         generate(tokenizer)
+
+
+def test_regex_compiled_once(monkeypatch):
+    # The pre-tokenizer's regex (emx_regex_cgen: most of generate's time)
+    # compiled once per pattern and options in a process: a second generate
+    # of the same tokenizer reuses its C code; the output is the same.
+    import emx_regex_cgen
+    calls = []
+    real = emx_regex_cgen.generate
+
+    def counting(*args, **kwargs):
+        calls.append((args, kwargs))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(emx_regex_cgen, "generate", counting)
+    generator._regex_code.cache_clear()
+    tok = json.loads(json.dumps(_BYTES))
+    tok["pre_tokenizer"] = {"type": "Split", "pattern": {"Regex": "[a-c]+|x"},
+                            "behavior": "Isolated", "invert": False}
+    first = generate(tok)
+    assert generate(tok) == first
+    assert len(calls) == 1
+    generate(tok, prefix="other")
+    assert len(calls) == 2
