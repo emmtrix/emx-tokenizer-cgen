@@ -2132,6 +2132,22 @@ def test_chat_namespace(chat):
         [("u", "1"), ("v", "2"), ("u", "3")]) == "True|u|3|False"
 
 
+def test_chat_length_of_string(chat):
+    # Jinja's length of a string at run time: its code points (UTF-8, as a
+    # for over it counts); of undefined 0; of none it fails; compared, in
+    # int arithmetic.
+    from test_chat_differential import _reference
+    template = ("{% for m in messages %}{{ m.content | length }},"
+                "{{ (m.reasoning_content | length) + 1 }},"
+                "{{ m.content | length != 3 }};{% endfor %}{{ 'a\u00e9' | length }}")
+    render = chat(template)
+    for msgs in ([], [("u", "a\u00e9\U0001f642"), ("v", None, "")], [("u", "")]):
+        assert render(msgs) == _reference(template, msgs, False)
+    assert render([("u", b"\x80a\x80")]) == "2,1,True;2"  # (as the for: lead bytes)
+    render = chat("{{ (none if messages else 'ab') | length }}")  # of none: fails
+    assert (render([("u", "")]), render([])) == (-2, "2")
+
+
 def test_chat_for_string(chat):
     # A for over a string: its characters (code points), with loop; of
     # undefined no items, of none Jinja's error.
@@ -2310,7 +2326,6 @@ def test_chat_namespace_append_read(chat):
     ("{% macro f(a) %}{% if a == 'a' %}{% set c = 1 %}{% endif %}{{ c }}{% endmacro %}"
      "{% for m in messages %}{{ f(m.role) }}{% endfor %}", "macro f with a set left after folding"),
     ("{{ messages | first }}", "filter first"),
-    ("{{ (bos_token | length) > 0 }}", "filter length of str"),
     ("{% if %}", "syntax error"),
     # `or` gives an operand (here the content), not True / False.
     ("{% for m in messages %}{{ m.content or 'x' }}{% endfor %}", "output of cond"),

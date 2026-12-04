@@ -171,8 +171,10 @@ class _Gen:
             return f"(({x}) | int)"
         if kind == "lit":
             return str(self.pick(0, 1, 2, 3))
-        if kind == "len":
-            return "(messages | length)"
+        if kind == "len":  # of the messages, of a field (a string: its code points)
+            field = self.pick("content", "reasoning_content", "role")
+            msg = self.pick("m" if self.loop else "messages[0]", "messages[1]")
+            return self.pick("(messages | length)", f"({msg}.{field} | length)")
         if kind == "loop":
             return "loop." + self.pick("index0", "index", "length", "revindex0", "revindex")
         if kind == "ns":

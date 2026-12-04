@@ -745,6 +745,9 @@ class _Compiler:
             t = self._narrow(t)
             if t.kind == "msgs":
                 return _T("int", f"(long)(st->n - {t.c})")
+            if t.kind == "str":  # its code points, as a for over it counts
+                self.helpers.add("chars")
+                return _T("int", f"(long){self.p}_chars(&o, {t.c})")
             raise TemplateUnsupported(f"filter length of {t.kind}")
         if e.name == "tojson" and json_options(e) is not None:
             t = self.jexpr(e.operand)
@@ -1562,7 +1565,7 @@ class _Compiler:
         self.depth += 1
         self.loops = max(self.loops, self.depth)
         self.jloops.add(d)  # (its C variables those of a for over the tools)
-        self.helpers |= {"chars"}
+        self.helpers |= {"chars", "char1"}
         self.emit(f"f{d} = {it.c};")
         self.emit(f"s{d} = {p}_chars(&o, f{d});")
         self.emit(f"for (i{d} = 0, c{d} = f{d}.p; i{d} < s{d}; i{d}++, c{d} += t{d}.n) {{")

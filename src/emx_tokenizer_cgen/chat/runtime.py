@@ -503,10 +503,10 @@ static struct {p}_v {p}_slice(struct {p}_out *o, struct {p}_v v, long a, int ha,
 """)
     if "chars" in used:
         helpers.append(f"""
-/* A for over string v: its count of code points (UTF-8; else as many as
- * {p}_char1 steps: the first byte and every lead byte after it); of
- * undefined 0, of none (not iterable) and beyond 2^31 - 1 (loop's ints) the
- * error flag.  Serial (rule 9): counts the lead bytes. */
+/* A for over string v, its length: its count of code points (UTF-8; else
+ * as many as {p}_char1 steps: the first byte and every lead byte after
+ * it); of undefined 0, of none (not iterable) and beyond 2^31 - 1 (loop's
+ * ints) the error flag.  Serial (rule 9): counts the lead bytes. */
 static size_t {p}_chars(struct {p}_out *o, struct {p}_v v)
 {{
     size_t i, n;
@@ -524,7 +524,9 @@ static size_t {p}_chars(struct {p}_out *o, struct {p}_v v)
     }}
     return n;
 }}
-
+""")
+    if "char1" in used:
+        helpers.append(f"""
 /* The character at c (before end): its lead byte and continuation bytes. */
 static struct {p}_v {p}_char1(const char *c, const char *end)
 {{

@@ -1,20 +1,20 @@
 [
- "26 Jul0 (Thursday 29 February 2024, day 060)(user last)u<s>[\"user\"]True(seus)[user]<urFalse>(dict)(se)<u|er>>Hi<Hi<|im_start|>user\n(first) Hi<|im_end|>\n[user ]{-}(def)(same)<|im_start|>assistant \"??=\"\n",
- "26 Jul1 (Thursday 29 February 2024, day 060)<|im_start|>system: Be brief.<|im_end|>\n(assistant last)aus[\"user\"]True[user](dict)(se)<|im_start|>user\n(first) x\ny<|im_end|>\n(ssistanas)(even)(3)(-)<atFalse>(dict)<a|tant>>é 🙂 ??/<é 🙂 ??/<|im_start|>assistant → é 🙂 ??/</s><|im_end|>\n[<user assistant >](more){user assistant }(def)",
- "26 Jul1 (Thursday 29 February 2024, day 060)(user last)uau<s>[\"user\"]True[user](dict)(se)<|im_start|>user\n(first) a<|im_end|>\n(even)(3)(-)(dict)<|im_start|>assistant → b<|im_end|>\n(seus)(3)<urFalse>(dict)(se)<u|er>><<|im_start|>user\n<|im_end|>\n[<user assistant user >](more){user assistant user }(def)(asst)<think>r</think>(long) <|im_start|>assistant \"??=\"\n",
- "26 Jul0 (Thursday 29 February 2024, day 060)(user last)u<s>[\"user\"]True(seus)[user]<urFalse>(parts)(no content)(dict)(se)<u|er>(no text)(no text)<|im_start|>user\n(first) <|im_end|>\n[user ]{-}(same)<|im_start|>assistant \"??=\"\n",
+ "26 Jul04 (Thursday 29 February 2024, day 060)(user last)u<s>[\"user\"]True(seus)[user]<urFalse>(dict)(se)<u|er>>Hi<Hi<|im_start|>user\n(first) Hi<|im_end|>\n[user ]{-}(def)(same)<|im_start|>assistant \"??=\"\n",
+ "26 Jul16 (Thursday 29 February 2024, day 060)<|im_start|>system: Be brief.<|im_end|>\n(assistant last)aus[\"user\"]True[user](dict)(se)<|im_start|>user\n(first) x\ny<|im_end|>\n(ssistanas)(even)(3)(-)<atFalse>(dict)<a|tant>>é 🙂 ??/<é 🙂 ??/<|im_start|>assistant → é 🙂 ??/</s><|im_end|>\n[<user assistant >](more){user assistant }(def)",
+ "26 Jul14 (Thursday 29 February 2024, day 060)(user last)uau<s>[\"user\"]True[user](dict)(se)<|im_start|>user\n(first) a<|im_end|>\n(even)(3)(-)(dict)<|im_start|>assistant → b<|im_end|>\n(seus)(3)<urFalse>(dict)(se)<u|er>><<|im_start|>user\n<|im_end|>\n[<user assistant user >](more){user assistant user }(def)(asst)<think>r</think>(long) <|im_start|>assistant \"??=\"\n",
+ "26 Jul04 (Thursday 29 February 2024, day 060)(user last)u<s>[\"user\"]True(seus)[user]<urFalse>(parts)(no content)(dict)(se)<u|er>(no text)(no text)<|im_start|>user\n(first) <|im_end|>\n[user ]{-}(same)<|im_start|>assistant \"??=\"\n",
  {
   "error": "TemplateError: no content"
  },
  {
   "error": "TemplateError: unknown role"
  },
- "26 Jul0 (Thursday 29 February 2024, day 060)(assistant last)au<s>[\"user\"]True[user](dict)(se)<|im_start|>user\n(first) a<|im_end|>\n(ssistanas)(even)(3)(-)<atFalse>(dict)<a|tant>>b<b<|im_start|>assistant → b</s><|im_end|>\n[<user assistant >](more){user assistant }(def)",
- "26 Jul0 (Thursday 29 February 2024, day 060)<|im_start|>system: s<|im_end|>\n(system last)s{-}(def)<|im_start|>assistant \"??=\"\n",
+ "26 Jul04 (Thursday 29 February 2024, day 060)(assistant last)au<s>[\"user\"]True[user](dict)(se)<|im_start|>user\n(first) a<|im_end|>\n(ssistanas)(even)(3)(-)<atFalse>(dict)<a|tant>>b<b<|im_start|>assistant → b</s><|im_end|>\n[<user assistant >](more){user assistant }(def)",
+ "26 Jul06 (Thursday 29 February 2024, day 060)<|im_start|>system: s<|im_end|>\n(system last)s{-}(def)<|im_start|>assistant \"??=\"\n",
  {
   "error": "UndefinedError: 'dict object' has no attribute 'content'"
  },
- "26 Jul0 (Thursday 29 February 2024, day 060)(user last)uu<s>[\"user\"]True[user](dict)(se)<|im_start|>user\n(first) a<|im_end|>\n(seus)(turn)(even)(3)(-)(again)<urFalse>(dict)(se)<u|er>>b<b<|im_start|>user\nb<|im_end|>\n[<user user >](more){user user }(def)",
- "26 Jul0 (Thursday 29 February 2024, day 060)<tools>[{\"type\": \"function\", \"function\": {\"name\": \"weather\", \"description\": \"In \\\"°C\\\".\\n\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\"}}, \"required\": [\"city\"]}}}, {\"type\": \"function\", \"function\": {\"name\": \"now\"}}]</tools>[weather(w){\n  \"type\": \"object\",\n  \"properties\": {\n    \"city\": {\n      \"type\": \"string\"\n    }\n  },\n  \"required\": [\n    \"city\"\n  ]\n}][now(n)](user last)u<s>[\"user\"]True(seus)[user]<urFalse>(dict)(se)<u|er>>w?<w?<|im_start|>user\n(first) w?<|im_end|>\n[user ]{-}(def)(same)<|im_start|>assistant \"??=\"\n",
- "26 Jul0 (Thursday 29 February 2024, day 060)(user last)u<s>[\"user\"]True(seus)[user]<urFalse>(dict)(se)<u|er>>a<a<|im_start|>user\n(first) a<|im_end|>\n[user ]{-}(def)(same)"
+ "26 Jul04 (Thursday 29 February 2024, day 060)(user last)uu<s>[\"user\"]True[user](dict)(se)<|im_start|>user\n(first) a<|im_end|>\n(seus)(turn)(even)(3)(-)(again)<urFalse>(dict)(se)<u|er>>b<b<|im_start|>user\nb<|im_end|>\n[<user user >](more){user user }(def)",
+ "26 Jul04 (Thursday 29 February 2024, day 060)<tools>[{\"type\": \"function\", \"function\": {\"name\": \"weather\", \"description\": \"In \\\"°C\\\".\\n\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\"}}, \"required\": [\"city\"]}}}, {\"type\": \"function\", \"function\": {\"name\": \"now\"}}]</tools>[weather(w){\n  \"type\": \"object\",\n  \"properties\": {\n    \"city\": {\n      \"type\": \"string\"\n    }\n  },\n  \"required\": [\n    \"city\"\n  ]\n}][now(n)](user last)u<s>[\"user\"]True(seus)[user]<urFalse>(dict)(se)<u|er>>w?<w?<|im_start|>user\n(first) w?<|im_end|>\n[user ]{-}(def)(same)<|im_start|>assistant \"??=\"\n",
+ "26 Jul04 (Thursday 29 February 2024, day 060)(user last)u<s>[\"user\"]True(seus)[user]<urFalse>(dict)(se)<u|er>>a<a<|im_start|>user\n(first) a<|im_end|>\n[user ]{-}(def)(same)"
 ]
