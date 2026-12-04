@@ -122,6 +122,7 @@ class V:
 # value of the tools: defined, else either).
 TESTS = {"defined": lambda k: k != "undefined", "undefined": lambda k: k == "undefined",
          "none": lambda k: k == "none", "string": lambda k: k == "str",
+         "integer": lambda k: k == "int", "boolean": lambda k: k == "bool",
          # (Jinja's undefined iterates as empty, a loop over itself)
          "iterable": lambda k: k in ("str", "undefined", "msgs", "msg", "loop", "strs", "sel"),
          "mapping": lambda k: k == "msg"}  # (a namespace, loop: not)

@@ -25,6 +25,7 @@ translated.
 from __future__ import annotations
 
 import copy
+from typing import cast
 
 from jinja2 import nodes
 
@@ -276,6 +277,29 @@ class Lowering:
         return ir.Getattr(self.expr(node.node), node.attr)
 
     def _expr_Getitem(self, node: nodes.Getitem) -> ir.Expr:
+        items = node.node.items if isinstance(node.node, (nodes.List, nodes.Tuple)) else []
+        if items and not isinstance(node.arg, nodes.Slice) \
+                and all(isinstance(x, nodes.Const) and type(x.value) in (str, int, bool, type(None))
+                        for x in items):
+            # [c, ...][i] (constants): Python's index of an int (negative:
+            # from the end) or a bool (0 / 1), out of range or another
+            # index: undefined (Jinja's getitem); i lowered per use.
+            values = [cast(nodes.Const, x).value for x in items]  # (all, by the guard)
+            n = len(values)
+            ints: ir.Expr = ir.Const(values[-1])
+            for j in reversed(range(n - 1)):
+                at = ir.Or(ir.Compare(self.expr(node.arg), [("eq", ir.Const(j))]),
+                           ir.Compare(self.expr(node.arg), [("eq", ir.Const(j - n))]))
+                ints = ir.CondExpr(at, ir.Const(values[j]), ints)
+            in_range = ir.And(ir.Compare(self.expr(node.arg), [("gteq", ir.Const(-n))]),
+                              ir.Compare(self.expr(node.arg), [("lt", ir.Const(n))]))
+            ints = ir.CondExpr(in_range, ints, ir.Undefined())
+            bools = ir.CondExpr(self.expr(node.arg),
+                                ir.Const(values[1]) if n > 1 else ir.Undefined(),
+                                ir.Const(values[0]))
+            return ir.CondExpr(ir.Test("integer", self.expr(node.arg)), ints,
+                               ir.CondExpr(ir.Test("boolean", self.expr(node.arg)), bools,
+                                           ir.Undefined()))
         return ir.Getitem(self.expr(node.node), self.expr(node.arg))
 
     def _expr_Slice(self, node: nodes.Slice) -> ir.Expr:

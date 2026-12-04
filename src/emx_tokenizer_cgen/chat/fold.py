@@ -67,6 +67,13 @@ class Folding:
             t = self._decided(e.test)
             if t is not None:  # one branch taken
                 return self.expr(e.then if t else e.else_)
+            w = self.values.get(e.test)
+            known = None if w is None else w.truth()
+            if known is not None:  # decided where it does not fail: the test kept (its
+                taken = self.expr(e.then if known else e.else_)  # error), one branch
+                new = ir.CondExpr(self.cond(e.test), taken, taken)
+                self.values[new] = v
+                return new
             new = ir.CondExpr(self.cond(e.test), self.expr(e.then), self.expr(e.else_))
             self.values[new] = v
             return new
