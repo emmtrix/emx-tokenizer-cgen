@@ -1252,6 +1252,45 @@ def test_chat_set_json(chat):
                     "{% endif %}")([("a", None, {"tool_calls": bad})]) == -2
 
 
+def test_chat_json_items(chat):
+    # for k, v in x.items() of a JSON value (a tool call's arguments, the
+    # tools): an object's members in order, the key a string, the value a
+    # JSON value; of another value (an array, a string, none) Jinja's error.
+    from test_chat_differential import _reference
+    template = ("{% for m in messages %}{% for c in m.tool_calls %}"
+                "{% for k, v in c.function.arguments.items() %}<{{ k }}={{ v | tojson }}"
+                "{{ '' if v is string else '!' }}{{ loop.index }}>{% endfor %}"
+                "{% endfor %}{% endfor %}"
+                "{% if tools %}{% for name, f in tools[0].items() %}{{ name }};{% endfor %}"
+                "{% endif %}")
+    render = chat(template)
+    tools = [{"type": "function", "function": {"name": "f"}}]
+    for msgs in ([("a", None, {"tool_calls": _TOOL_CALLS[:1]})],
+                 [("a", None, {"tool_calls": [{"function": {"arguments": {}}}]})],
+                 [("a", None, {"tool_calls": [{"function": {"arguments": {"x": {"y": [1]}}}}]})]):
+        assert render(msgs) == _reference(template, msgs, False)
+        assert render(msgs, tools=tools) == _reference(template, msgs, False, tools=tools)
+    for bad in ([1], "s", None):
+        msgs = [("a", None, {"tool_calls": [{"function": {"arguments": bad}}]})]
+        assert render(msgs) == _reference(template, msgs, False) == -2
+
+
+@pytest.mark.parametrize("loop", [
+    "{% for k, v in c.function.arguments.items() if k != 'x' %}{{ k }}{% endfor %}",
+    "{% for k, v in c.function.arguments.items() %}{{ k }}{% else %}-{% endfor %}",
+    "{% for a, b, d in c.function.arguments.items() %}{{ a }}{% endfor %}",
+    "{% for k, v in c.function.arguments.items() %}{{ k }}{% endfor %}"
+    "{{ (c.function.arguments.items() | first) }}",
+])
+def test_chat_json_items_refused(chat, loop):
+    # A for over items() with a filter, an else or three names, a pair as a
+    # value: not translated; a message with the arguments set is the
+    # render's error, one without renders.
+    render = chat("{% for m in messages %}{{ m.role }}{% if m.tool_calls is defined %}"
+                  "{% for c in m.tool_calls %}" + loop + "{% endfor %}{% endif %}{% endfor %}")
+    assert render([("u", "a")]) == "u"
+    assert render([("a", None, {"tool_calls": [{"function": {"arguments": {"x": 1}}}]})]) == -2
+
 def test_chat_set_json_refused(chat):
     # A template whose reads of a JSON field are not translated: translated
     # as if it were never set (undefined); a message with it set makes the

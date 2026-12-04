@@ -330,6 +330,8 @@ class _Compiler:
 
     def _expr_Item(self, e: ir.Item) -> _T:
         loop = self.counters[e.loop]
+        if "member" in loop:  # a (key, value) pair: its elements only (see _expr_Getitem)
+            raise TemplateUnsupported("the pair of a for over items() as a value")
         if "item" in loop:  # of the tools
             return _T("jv", loop["item"])
         if "char" in loop:  # of a string
@@ -572,6 +574,11 @@ class _Compiler:
         return self._item(self.jexpr(e.obj), e.attr, None)
 
     def _expr_Getitem(self, e: ir.Getitem) -> _T:
+        if isinstance(e.obj, ir.Item) and "member" in self.counters[e.obj.loop] \
+                and isinstance(e.key, ir.Const) and e.key.value in (0, 1) \
+                and not isinstance(e.key.value, bool):  # of a for over items(): key, value
+            loop = self.counters[e.obj.loop]
+            return _T("jv", loop["item"] if e.key.value == 0 else loop["member"])
         obj = self.jexpr(e.obj)
         if obj.kind == "str" and isinstance(e.key, ir.Slice) \
                 and "none" in self.values.get(e.obj, TOP).kinds:
@@ -1599,6 +1606,12 @@ class _Compiler:
         # flow depends on each message and appends to one output in order,
         # so there is no data-parallel form; its copies are countable loops.
         rev = _reversed(s.iter)
+        if isinstance(s.iter, ir.Method) and s.iter.name == "items" and not s.iter.args \
+                and not s.iter.kwargs and s.unpack == 2:
+            obj = self.jexpr(s.iter.obj)
+            if obj.kind == "jv":  # an object's members
+                self._json_for(s, obj, items=True)
+                return
         it = self.jexpr(s.iter.obj if rev and isinstance(s.iter, ir.Getitem) else s.iter)
         if it.kind == "jv" and not rev:
             self._json_for(s, it)
@@ -1675,12 +1688,14 @@ class _Compiler:
         self.depth -= 1
         self.emit("}")
 
-    def _json_for(self, s: ir.For, it: _T) -> None:
+    def _json_for(self, s: ir.For, it: _T, items: bool = False) -> None:
         """A for over a value of the tools: an array's elements, an
         object's keys, a string's characters (see :func:`P_jfor`); per depth d its item t{d}, the
-        container f{d}, the item's text c{d}."""
+        container f{d}, the item's text c{d}.  *items*: over ``it.items()``
+        (``for k, v``): an object's members, the key t{d}, the value read at
+        c{d} (see :func:`P_jitems`)."""
         p = self.p
-        if s.else_ or s.filtered or s.tuple_target:
+        if s.else_ or s.filtered or s.tuple_target and not items:
             raise TemplateUnsupported("for over a value of the tools with else, recursive, if "
                                       "or a tuple")
         for a in ir.walk(s.body):
@@ -1690,15 +1705,18 @@ class _Compiler:
         self.depth += 1
         self.loops = max(self.loops, self.depth)
         self.jloops.add(d)
-        self.helpers |= {"jfor", "jnext", "jitem", "jfirst"}
+        self.helpers |= {"jitems", "jmember"} if items else {"jfor"}
+        self.helpers |= {"jnext", "jitem", "jfirst"}
         self.emit(f"f{d} = {it.c};")
-        self.emit(f"s{d} = {p}_jfor(&o, f{d});")
+        self.emit(f"s{d} = {p}_{'jitems' if items else 'jfor'}(&o, f{d});")
         self.emit(f"for (i{d} = 0, c{d} = s{d} ? {p}_jfirst(f{d}) : 0; "
                   f"i{d} < s{d}; i{d}++, c{d} = {p}_jnext(f{d}, c{d})) {{")
         self.lines.append("    " * (self.indent + 1) + f"t{d} = {p}_jitem(&o, f{d}, c{d});")
         self.lines.append("    " * (self.indent + 1) + f"(void)t{d};")  # (maybe not read)
         self.counters[s] = {"i": f"i{d}", "start": "0", "n": f"s{d}", "rev": False,
                             "item": f"t{d}"}
+        if items:
+            self.counters[s]["member"] = f"{p}_jmember(&o, f{d}, c{d})"
         self.frames.append(_Frame(len(self.lines), indent=self.indent + 1))
         self.block(s.body)
         self.frames.pop()

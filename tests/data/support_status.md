@@ -29,7 +29,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 
 | Oracle | emx-regex-cgen | Texts | Chats | Supported | Chat templates | Models |
 |---|---|---:|---:|---:|---:|---:|
-| `tokenizers 0.23.3`, `transformers 5.25.1` | 0.4.0 | 19 | 7 | 35 | 13 of 17 | 35 |
+| `tokenizers 0.23.3`, `transformers 5.25.1` | 0.4.0 | 19 | 7 | 35 | 14 of 17 | 35 |
 
 ## Models
 
@@ -63,7 +63,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 | openai/gpt-oss-20b | ✅ | ❌ 6 of 7 | 18 of 19 | 1 of 1 | BPE | – | Split, ByteLevel | ByteLevel | ByteLevel | bos, eos, pad; 21 | – |
 | Xenova/gpt-4o | ✅ | – | 18 of 19 | 1 of 1 | BPE | – | Split, ByteLevel | – | ByteLevel | bos, eos, unk; 2 | – |
 | Xenova/gpt-4 | ✅ | ✅ 7 of 7 | 18 of 19 | 1 of 1 | BPE | – | Split, ByteLevel | – | ByteLevel | bos, eos, unk; 7 | – |
-| zai-org/GLM-4.5 | ✅ | ❌ 6 of 7 | 18 of 19 | 1 of 1 | BPE | – | Split, ByteLevel | ByteLevel | ByteLevel | eos, pad; 22 | – |
+| zai-org/GLM-4.5 | ✅ | ✅ 7 of 7 | 18 of 19 | 1 of 1 | BPE | – | Split, ByteLevel | ByteLevel | ByteLevel | eos, pad; 22 | – |
 | THUDM/glm-4-9b-chat-hf | ✅ | ✅ 7 of 7 | 18 of 19 | 1 of 1 | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | ByteLevel | eos, pad; 14 | – |
 | stabilityai/stablelm-2-1_6b | ✅ | – | 18 of 19 | 1 of 1 | BPE | – | Split, ByteLevel | – | ByteLevel | bos, eos, unk; 33 | forced |
 | MiniMaxAI/MiniMax-M1-80k | ✅ | ✅ 7 of 7 | 18 of 19 | 1 of 1 | BPE | NFC | Split, ByteLevel | – | ByteLevel | bos, eos, unk; 36 | – |
@@ -74,11 +74,11 @@ render counts as rendered); ✅ all of them.  It does not count for
 ## Not supported (0)
 
 
-## Chat template not supported (4)
+## Chat template not supported (3)
 
 | Reason | Models |
 |---|---:|
-| `renders other prompts` | 3 |
+| `renders other prompts` | 2 |
 | `UnsupportedError: chat template: expression List` | 1 |
 
 ## Components

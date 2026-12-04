@@ -364,6 +364,8 @@ _CHAT_TEMPLATE = """\
     {%- if message['content'] is none and sep %}(none){% endif %}
     {%- if message['content'] is not string and message['content'] is iterable %}(parts){% endif %}
     {%- for call in message.tool_calls %}{{ call | tojson }}{% endfor %}
+    {%- for call in message.tool_calls %}{% for k, v in call.items() %}{{ k }}={{ v | tojson }}
+    {%- endfor %}{% endfor %}
     {%- if 'tool_calls' in message %}(calls){% endif %}
     {%- if loop.last %}{% set many = loop.index > 1 %}{% if many %}(many){% endif %}{% endif %}
     {%- set either = message['content'] or role %}{{ either }}{{ loop.index and 2 }}

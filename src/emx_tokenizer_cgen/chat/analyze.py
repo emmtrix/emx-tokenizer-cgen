@@ -439,6 +439,8 @@ class Analysis:
             self.expr(x, env)
         if a.kinds == {"undefined"}:  # any method of undefined: Jinja's error
             return FAILS
+        if e.name == "items" and not e.args and not e.kwargs and _jsonish(a):
+            return of("json", err=True)  # an object's members (else: fails)
         kind = string_method(e)
         if kind is None or not _stringish(a):
             return TOP
