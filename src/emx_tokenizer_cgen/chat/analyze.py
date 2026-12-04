@@ -176,6 +176,10 @@ class Analysis:
                 return of("msgs", err=err)
             if key is not None and key.kinds == {"int"}:  # out of range: undefined
                 return of("msg", "undefined", err=key.err)
+        if obj.kinds == {"sel"} and key is not None and key.kinds == {"int"}:
+            # Item k of a selection: out of range (of one not a list: always)
+            # undefined.
+            return of("msg", "undefined", err=obj.err or key.err)
         if obj.kinds == {"strs"} and key is not None and key.kinds == {"int"}:
             # A split's piece k (from the end if negative): out of range
             # undefined; there is always one piece (0, -1 in range).
@@ -366,7 +370,7 @@ class Analysis:
         kwargs = {k: self.expr(x, env) for k, x in e.kwargs.items()}
         if e.name == "int":
             return _int(a, args, kwargs)
-        if e.name == "length" and a.kinds == {"msgs"}:
+        if e.name == "length" and a.kinds and a.kinds <= {"msgs", "sel"}:
             return interval(0, MAX_MESSAGES, a.err)
         if e.name == "length" and _chars(a.kinds) and not e.args and not e.kwargs:
             # Python's len of a string: its code points (of undefined 0, of
@@ -379,12 +383,15 @@ class Analysis:
             return interval(0, 2**31 - 1, err=True)  # (of a number, none: fails)
         if e.name == "tojson" and _jsonish(a) and json_options(e) is not None:
             return of("str", err=True)  # (of undefined: fails)
-        if e.name in ("selectattr", "rejectattr") and a.kinds == {"msgs"} and _attr_test(e):
+        if e.name in ("selectattr", "rejectattr") and a.kinds == {"msgs"} and attr_test(e):
             # A selection of the messages (sel): a message (a dict) lacking
             # the attribute gives undefined, a test of it never fails.
+            name = e.args[0]
+            assert isinstance(name, ir.Const) and type(name.value) is str  # (see attr_test)
+            self._field(name.value, read=True)  # (a field the C API sets for it)
             return of("sel", err=a.err)
         if e.name in ("selectattr", "rejectattr") and a.kinds \
-                and a.kinds <= {"str", "none", "undefined"} and _attr_test(e) \
+                and a.kinds <= {"str", "none", "undefined"} and attr_test(e) \
                 and _of_chars(e) is False:
             # Of a string its characters (none, undefined: no items), each
             # lacking the attribute: none taken (the test of undefined).
@@ -850,7 +857,7 @@ _SAFE_TESTS = {"equalto": 1, "eq": 1, "==": 1, "ne": 1, "!=": 1,
                "defined": 0, "undefined": 0, "none": 0, "string": 0}
 
 
-def _attr_test(e: ir.Filter) -> bool:
+def attr_test(e: ir.Filter) -> bool:
     """*e* (selectattr / rejectattr) of a constant attribute name, a test
     that never fails and constant arguments."""
     if e.kwargs or not e.args or not all(isinstance(x, ir.Const) for x in e.args):
@@ -870,7 +877,7 @@ _OF_UNDEFINED: dict[str | None, bool] = {
 
 
 def _of_chars(e: ir.Filter) -> bool | None:
-    """Whether *e* (selectattr / rejectattr, see _attr_test) of a string
+    """Whether *e* (selectattr / rejectattr, see attr_test) of a string
     takes its characters: the attribute (not one of str's) undefined, the
     test of it Jinja's (equalto: false of every constant, its truth: false);
     None: not known so (an attribute of str, a path, an index)."""

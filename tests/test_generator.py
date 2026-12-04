@@ -2100,17 +2100,47 @@ def test_chat_selectattr(chat):
                   "{% for m in messages %}{{ m.role }}{% endfor %}")
     assert render([("user", "a"), ("v", None)]) == "TrueFalseuserv"
     assert render([]) == "TrueFalse"
-    # Its items are not translated; a test that may fail keeps the set.
-    with pytest.raises(UnsupportedError, match="filter list"):
-        chat("{% set u = messages | selectattr('role', 'equalto', 'user') | list %}"
-             "{{ u[-1].content }}")
+    # A test that may fail keeps the set (its items: see
+    # test_chat_selection_items).
     with pytest.raises(UnsupportedError, match="filter selectattr"):
         chat("{% set u = messages | selectattr('role', 'in', 'user') %}x")
     # A test of the wrong arity: Jinja's TypeError, the set kept.
-    with pytest.raises(UnsupportedError, match="filter list"):
+    with pytest.raises(UnsupportedError, match="filter selectattr"):
         chat("{% set u = messages | selectattr('role', 'equalto') | list %}x")
-    with pytest.raises(UnsupportedError, match="filter list"):
+    with pytest.raises(UnsupportedError, match="filter rejectattr"):
         chat("{% set u = messages | rejectattr('role', 'none', 1) | list %}x")
+
+
+def test_chat_selection_items(chat):
+    # A selection of the messages (selectattr / rejectattr, | list): its
+    # length and its items by index (from the end: negative).
+    from test_chat_differential import _reference
+    template = ("{% set u = messages | selectattr('role', 'equalto', 'user') | list %}"
+                "{% set r = messages[1:] | rejectattr('content') | list %}"
+                "{{ u | length }},{{ r | length }},"
+                "{{ (messages | selectattr('reasoning_content', 'none') | list) | length }},"
+                "{{ (messages | rejectattr('x', 'undefined') | list) | length }},"
+                "{{ (messages | selectattr('content', 'string') | list) | length }},"
+                "{{ (messages | selectattr('role', 'ne', 'a') | list) | length }},"
+                "{{ (messages | selectattr('content', 'equalto', none) | list) | length }}|"
+                "{% if u | length > 0 %}{{ u[-1].content }},{{ u[0].role }}{% endif %}|"
+                "{% if r | length > 1 %}{{ r[1].role }},{{ r[-2].role }}{% endif %}|"
+                "{% for m in messages %}{% if u | length > loop.index0 %}"
+                "{{ u[loop.index0].content }}{% endif %};{% endfor %}")
+    render = chat(template)
+    for msgs in ([], [("user", "a")], [("user", None), ("a", ""), ("user", "b", "r")],
+                 [("a", "b"), ("user", None, "q"), ("c", ""), ("user", "d"), ("e", None)]):
+        assert render(msgs) == _reference(template, msgs, False)
+    # An attribute named as a dict's method (Jinja: the bound method, true).
+    with pytest.raises(UnsupportedError, match="filter selectattr of attribute items"):
+        chat("{{ (messages | selectattr('items') | list) | length }}")
+    # A selection not a list, a generator: its first use consumes it.
+    with pytest.raises(UnsupportedError, match="set of a selection not a list"):
+        chat("{% set s = messages | selectattr('role') %}{{ s | list | length }}"
+             "{{ s | length }}")
+    with pytest.raises(UnsupportedError, match="parameter s of a selection not a list"):
+        chat("{% macro f(s) %}{{ s | list | length }}{{ s | length }}{% endmacro %}"
+             "{{ f(messages | selectattr('role')) }}")
 
 
 def test_chat_selectattr_of_string(chat):
