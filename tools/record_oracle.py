@@ -54,7 +54,13 @@ sys.path.insert(0, str(ROOT / "tests" / "data"))
 sys.path.insert(0, str(ROOT / "tools"))
 from chat_corpus import CHATS, DATE  # noqa: E402
 from corpus import TEXTS  # noqa: E402
-from fetch_tokenizers import config_path, fetch, template_path  # noqa: E402
+from fetch_tokenizers import (  # noqa: E402
+    config_path,
+    extra_template_path,
+    extra_templates,
+    fetch,
+    template_path,
+)
 from models import MODELS  # noqa: E402
 
 OUT = ROOT / "tests" / "data" / "oracle_results.json"
@@ -105,6 +111,10 @@ def chat(model: str) -> list | None:
             shutil.copy(config_path(model), f"{tmp}/tokenizer_config.json")
         if template_path(model).read_bytes():
             shutil.copy(template_path(model), f"{tmp}/chat_template.jinja")
+        for name in extra_templates(model):
+            Path(tmp, "additional_chat_templates").mkdir(exist_ok=True)
+            shutil.copy(extra_template_path(model, name),
+                        f"{tmp}/additional_chat_templates/{name}.jinja")
         hf = AutoTokenizer.from_pretrained(tmp)
     if hf is None or not hf.chat_template:
         return None

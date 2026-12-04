@@ -3713,3 +3713,21 @@ def test_regex_compiled_once(monkeypatch):
     assert len(calls) == 1
     generate(tok, prefix="other")
     assert len(calls) == 2
+
+
+@pytest.mark.parametrize("config, jinja, extra, want", [
+    ({"chat_template": "c"}, None, None, "c"),
+    ({"chat_template": [{"name": "default", "template": "d"},
+                        {"name": "tool_use", "template": "t"}]}, None, None, "d"),
+    ({"chat_template": "c"}, "j", None, "j"),
+    # additional_chat_templates/<name>.jinja: named templates beside
+    # chat_template.jinja (its "default" replacing it); files present, the
+    # config's template is not read.
+    ({"chat_template": "c"}, "j", {"tool_use": "t"}, "j"),
+    ({"chat_template": "c"}, "j", {"default": "e"}, "e"),
+    ({"chat_template": "c"}, None, {"default": "e", "tool_use": "t"}, "e"),
+    ({"chat_template": "c"}, None, {"tool_use": "t"}, None),
+])
+def test_select_template(config, jinja, extra, want):
+    from emx_tokenizer_cgen.chat import select_template
+    assert select_template(config, jinja, extra) == want

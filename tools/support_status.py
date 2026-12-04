@@ -32,7 +32,12 @@ from emx_tokenizer_cgen.chat.runtime import JSON_FIELDS
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
-from fetch_tokenizers import config_path, template_path, tokenizer_path  # noqa: E402
+from fetch_tokenizers import (  # noqa: E402
+    config_path,
+    extra_templates,
+    template_path,
+    tokenizer_path,
+)
 
 from emx_tokenizer_cgen.chat import select_template  # noqa: E402
 
@@ -251,7 +256,8 @@ def _chat_status(model: str, chats: list[dict], entry: dict, date: str) -> tuple
         return "–", ""
     tok = json.loads(tokenizer_path(model).read_text(encoding="utf-8"))
     config = json.loads(config_path(model).read_text(encoding="utf-8"))
-    template = select_template(config, template_path(model).read_text(encoding="utf-8"))
+    template = select_template(config, template_path(model).read_text(encoding="utf-8"),
+                               extra_templates(model))
     try:
         assert template is not None, "no chat template"
         ok = check_chat(tok, config, template, chats, entry["chat"], date)
@@ -302,7 +308,8 @@ def _model_status(model: str, texts: list[str], chats: list[dict], entry: dict,
     config = json.loads(config_path(model).read_text(encoding="utf-8"))
     template = None
     if "chat" in entry:
-        template = select_template(config, template_path(model).read_text(encoding="utf-8"))
+        template = select_template(config, template_path(model).read_text(encoding="utf-8"),
+                                   extra_templates(model))
     if template is not None:
         tok = json.loads(tokenizer_path(model).read_text(encoding="utf-8"))
         try:
@@ -393,8 +400,9 @@ def main() -> None:
         "normalizer and the pre-tokenizer that emx-regex-cgen compiles (scan",
         "mode, syntax `oniguruma`).  *Round trip*: the texts the oracle's",
         "`decode` of the ids (without special tokens) gives back unchanged.",
-        "*Chat template*: the model has one (`tokenizer_config.json` or",
-        "`chat_template.jinja`); the conversations of",
+        "*Chat template*: the model has one (`tokenizer_config.json`,",
+        "`chat_template.jinja` or `additional_chat_templates/default.jinja`);",
+        "the conversations of",
         "[`chat_corpus.py`](chat_corpus.py) whose prompt the generated",
         "`<prefix>_chat_render` (`generate(..., chat_template=...)`) renders as",
         "the oracle (transformers' `apply_chat_template`; where the template",
