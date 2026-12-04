@@ -208,6 +208,7 @@ class _Compiler:
         self.markers: dict[int, tuple] = {}  # a read of a segment: see _put_acc
         self.dates: dict[str, str] = {}  # per strftime_now format: its C array
         self.tools = False  # the template reads the tools
+        self.uses: set[str] = set()  # of "date", "generation_prompt": the render reads it
         self.jloops: set[int] = set()  # the depths of a for over the tools
         self.no_tools: str | None = None  # why the tools were not translated
 
@@ -291,6 +292,7 @@ class _Compiler:
         return _T("msgs", "0")
 
     def _expr_AddGenerationPrompt(self, e: ir.AddGenerationPrompt) -> _T:
+        self.uses.add("generation_prompt")
         return _T("bool", "add_generation_prompt")
 
     def _expr_RaiseException(self, e: ir.RaiseException) -> _T:
@@ -314,6 +316,7 @@ class _Compiler:
             self.decls.append(f"char {c}[{_strftime_max(e.fmt)}];")
             self.dates[e.fmt] = c
         self.helpers.add("date")
+        self.uses.add("date")
         return _T("str", f"{self.p}_date(&o, date, {c_string(e.fmt.encode())}, {c})")
 
     def _expr_Item(self, e: ir.Item) -> _T:
@@ -1694,7 +1697,9 @@ class _Compiler:
         body = "\n".join(decls + clear + start
                          + [f"    (void)v{i};" for i in range(len(self.decls))]  # set, not read
                          + lines)
-        return runtime.api(p, self.helpers, self.slots, body, self.fields)
+        uses = self.uses | ({"tools"} if self.tools else set()) \
+            | ({"tools_refused"} if not self.tools and self.no_tools is not None else set())
+        return runtime.api(p, self.helpers, self.slots, body, self.fields, uses)
 
 
 def emit(prefix: str, stmts: list[ir.Stmt], values: Values, fields: tuple[str, ...],

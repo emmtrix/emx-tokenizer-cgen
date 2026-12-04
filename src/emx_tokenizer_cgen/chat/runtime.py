@@ -1045,10 +1045,13 @@ def called(p: str, used: set[str], slots: int, body: str) -> set[str]:
         used -= unused
 
 
-def api(p: str, used: set[str], slots: int, body: str, fields: tuple[str, ...]) -> str:
+def api(p: str, used: set[str], slots: int, body: str, fields: tuple[str, ...],
+        uses: set[str]) -> str:
     """The chat API of prefix *p*: *slots* columns r[] per message, *body*
     the statements of the render (after ``struct <p>_out o;``), *fields*
-    those of a message (role, content and reasoning_content among them)."""
+    those of a message (role, content and reasoning_content among them),
+    *uses* of "tools", "date", "generation_prompt" those the render reads
+    ("tools_refused": its reads of the tools not translated)."""
     used = called(p, used, slots, body)
     P = p.upper()
     n = len(fields)
@@ -1058,6 +1061,13 @@ def api(p: str, used: set[str], slots: int, body: str, fields: tuple[str, ...]) 
     read = ", ".join(quoted)
     c_names = ", ".join(c_string(f.encode("utf-8")) for f in fields)
     max_messages = MAX_MESSAGES
+    x_fields = "".join(f" \\\n    X({i}, {c_string(f.encode('utf-8'))})"
+                       for i, f in enumerate(fields))
+    field_ids = "".join(f"#define {P}_CHAT_FIELD_{f} {i}\n" for i, f in enumerate(fields)
+                        if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", f))
+    flags = "".join(f"#define {P}_CHAT_USES_{u.upper()} {int(u in uses)}\n"
+                    for u in ("tools", "date", "generation_prompt"))
+    flags += f"#define {P}_CHAT_TOOLS_REFUSED {int('tools_refused' in uses)}\n"
     # The strings a loop appends to (namespace), per message: written by
     # the render.
     slots_decl = (f"\n    struct {p}_v r[{slots}]; /* {p}_chat_render's: the strings "
@@ -1069,6 +1079,17 @@ def api(p: str, used: set[str], slots: int, body: str, fields: tuple[str, ...]) 
  * (0 undefined: left out, 2 string) and its bytes text[off, off + len). */
 #define {P}_CHAT_ERROR ((size_t)-2)
 
+/* Reflection, for a driver generic over templates (integer constants, in
+ * #if too): the most messages chat_add takes; the fields of a message
+ * (X(index, name) each, chat_add's first, then those chat_set sets), their
+ * count and per name an identifier its index; whether the render reads the
+ * tools, the date (strftime_now) and add_generation_prompt (0: never);
+ * whether tools passed are the render's error (its reads of them not
+ * translated). */
+#define {P}_CHAT_MAX_MESSAGES {max_messages}UL
+#define {P}_CHAT_NFIELDS {n}
+#define {P}_CHAT_FIELDS(X){x_fields}
+{field_ids}{flags}
 struct {p}_v {{
     const char *p;
     size_t n;
@@ -1143,7 +1164,7 @@ bool {p}_chat_add(struct {p}_chat *st, const char *role, size_t role_len,
     int f;
     /* At most {max_messages} messages: the template's int arithmetic is bounded by
      * that (fits a long of 32 bits). */
-    if (st->n >= st->max_msgs || st->n >= {max_messages}UL || need > st->cap - st->used
+    if (st->n >= st->max_msgs || st->n >= {P}_CHAT_MAX_MESSAGES || need > st->cap - st->used
         || more > st->cap - st->used - need || last > st->cap - st->used - need - more)
         return false;
     m = &st->msgs[st->n];

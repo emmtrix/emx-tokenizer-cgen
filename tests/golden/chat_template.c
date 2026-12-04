@@ -1066,6 +1066,29 @@ size_t tok_decode_step(struct tok_stream *st, uint32_t id, char *text, size_t ca
  * (0 undefined: left out, 2 string) and its bytes text[off, off + len). */
 #define TOK_CHAT_ERROR ((size_t)-2)
 
+/* Reflection, for a driver generic over templates (integer constants, in
+ * #if too): the most messages chat_add takes; the fields of a message
+ * (X(index, name) each, chat_add's first, then those chat_set sets), their
+ * count and per name an identifier its index; whether the render reads the
+ * tools, the date (strftime_now) and add_generation_prompt (0: never);
+ * whether tools passed are the render's error (its reads of them not
+ * translated). */
+#define TOK_CHAT_MAX_MESSAGES 65536UL
+#define TOK_CHAT_NFIELDS 4
+#define TOK_CHAT_FIELDS(X) \
+    X(0, "role") \
+    X(1, "content") \
+    X(2, "reasoning_content") \
+    X(3, "name")
+#define TOK_CHAT_FIELD_role 0
+#define TOK_CHAT_FIELD_content 1
+#define TOK_CHAT_FIELD_reasoning_content 2
+#define TOK_CHAT_FIELD_name 3
+#define TOK_CHAT_USES_TOOLS 1
+#define TOK_CHAT_USES_DATE 1
+#define TOK_CHAT_USES_GENERATION_PROMPT 1
+#define TOK_CHAT_TOOLS_REFUSED 0
+
 struct tok_v {
     const char *p;
     size_t n;
@@ -2638,7 +2661,7 @@ bool tok_chat_add(struct tok_chat *st, const char *role, size_t role_len,
     int f;
     /* At most 65536 messages: the template's int arithmetic is bounded by
      * that (fits a long of 32 bits). */
-    if (st->n >= st->max_msgs || st->n >= 65536UL || need > st->cap - st->used
+    if (st->n >= st->max_msgs || st->n >= TOK_CHAT_MAX_MESSAGES || need > st->cap - st->used
         || more > st->cap - st->used - need || last > st->cap - st->used - need - more)
         return false;
     m = &st->msgs[st->n];

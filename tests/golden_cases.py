@@ -302,7 +302,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " add_generation_prompt, raise_exception, namespace (a flag, a string growing in"
         " the for), the tools (tojson, a for, an attribute, in, a for over a string),"
         " int of a bool, length of a string, a field chat_add does not set"
-        " (chat_set's);"
+        " (chat_set's), the reflection macros (the fields, what the render reads);"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
         _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<|im_start|>", {}),
                                   ("<|im_end|>", {})]),

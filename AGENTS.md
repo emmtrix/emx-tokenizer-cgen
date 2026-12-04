@@ -160,7 +160,12 @@ management.  Every generator change keeps to these rules:
    tools passed where the template's reads of them are not translated)
    (and where a step of an int `+` / `-` leaves [-2^31 + 1, 2^31 - 1]:
    Python's ints are unbounded, checked at run time where the analysis
-   cannot bound them).
+   cannot bound them).  Reflection macros (integer constants) state what
+   the template reads: `<PREFIX>_CHAT_MAX_MESSAGES`, `<PREFIX>_CHAT_FIELDS(X)`
+   (`X(index, "name")` per message field), `<PREFIX>_CHAT_NFIELDS`,
+   `<PREFIX>_CHAT_FIELD_<name>` (a name that is a C identifier) and
+   `<PREFIX>_CHAT_USES_TOOLS` / `_DATE` / `_GENERATION_PROMPT` (0: never read),
+   `<PREFIX>_CHAT_TOOLS_REFUSED` (1: tools passed are the render's error).
    A string the template grows in its for over the messages (a
    `namespace` attribute) is kept as references in the caller's messages
    (`r[K]` of `struct <prefix>_chat_msg`, K from the template), which the
