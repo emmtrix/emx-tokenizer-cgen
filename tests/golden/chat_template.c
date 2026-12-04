@@ -3308,6 +3308,9 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         if (tok_has(st, i0, 4)) {
             tok_put(&o, "(calls)", 7);
         }
+        if (!(tok_eq(tok_field(st, &o, i0, 0), (struct tok_v){"system", 6, 2}) || tok_eq(tok_field(st, &o, i0, 0), (struct tok_v){"tool", 4, 2}))) {
+            tok_put(&o, "(talk)", 6);
+        }
         if ((st->n - 1 - i0 == 0)) {
             v9 = (tok_cmp((long)(i0 - s0 + 1), 1L) > 0);
             if (v9) {
