@@ -16,8 +16,8 @@ of :mod:`.analyze`.
   becomes the else and the branches after it are removed.  A test that
   may fail stays (evaluated), its branch emptied if known false, the
   branches after it removed if known true.
-* A ``for`` over undefined is removed (no items), over none it becomes a
-  raise (not iterable).
+* A ``for`` over undefined or an empty selection is removed (no items),
+  over none it becomes a raise (not iterable).
 * A statement whose expression always fails (``undefined[0]``, an
   operand of it) becomes a raise (one in a part of it, a conditional's
   branch, the right operand of and / or, is left: the C translation
@@ -200,7 +200,7 @@ class Folding:
     def _for(self, s: ir.For) -> list[ir.Stmt]:
         v = self.values.get(s.iter)
         if v is not None and not v.err and not s.else_:  # an else would render
-            if v.kinds == {"undefined"}:
+            if v.kinds == {"undefined"} or v.kinds == {"sel"} and v.value == ():  # no items
                 return []
             if v.kinds == {"none"}:
                 return [ir.Raise()]

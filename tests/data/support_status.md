@@ -80,7 +80,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 |---|---:|
 | `renders other prompts` | 8 |
 | `UnsupportedError: chat template: filter int` | 1 |
-| `UnsupportedError: chat template: filter selectattr` | 1 |
+| `UnsupportedError: chat template: for over str` | 1 |
 
 ## Components
 

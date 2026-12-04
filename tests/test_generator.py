@@ -1808,6 +1808,24 @@ def test_chat_selectattr(chat):
         chat("{% set u = messages | rejectattr('role', 'none', 1) | list %}x")
 
 
+def test_chat_selectattr_of_string(chat):
+    # Of a string (none, undefined: no items) its characters, whose
+    # attribute (not one of str's) is undefined: a test false of it selects
+    # none, a for over them never runs.
+    render = chat("{% for m in messages %}[{% for c in m.content | selectattr('type', "
+                  "'equalto', 'text') %}{{ c['text'] }}{% endfor %}"
+                  "{% for c in m.content | rejectattr('type', 'ne', 'a') %}x{% endfor %}"
+                  "{% for c in none | selectattr('type') %}y{% endfor %}]{% endfor %}")
+    assert render([("u", "text"), ("v", None)]) == "[][]"
+    # Of all its characters (a test true of undefined), of str's attribute:
+    # refused.
+    with pytest.raises(UnsupportedError, match="filter selectattr"):
+        chat("{% for c in messages[0].content | selectattr('type', 'undefined') %}x{% endfor %}")
+    with pytest.raises(UnsupportedError, match="filter rejectattr"):
+        chat("{% for c in messages[0].content | rejectattr('type') %}x{% endfor %}")
+    with pytest.raises(UnsupportedError, match="filter selectattr"):
+        chat("{% for c in messages[0].content | selectattr('upper') %}x{% endfor %}")
+
 def test_chat_namespace_counter(chat):
     # A namespace int counted per message (an induction variable: + / - a
     # constant on any path): bounded by the steps times the most messages.
