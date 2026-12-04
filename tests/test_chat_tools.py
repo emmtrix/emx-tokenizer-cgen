@@ -8,9 +8,7 @@ import shutil
 
 import pytest
 from test_chat_differential import _reference
-from test_generator import _tokenizer, chat  # noqa: F401  (the fixture)
-
-from emx_tokenizer_cgen import generate
+from test_generator import chat  # noqa: F401  (the fixture)
 
 pytestmark = pytest.mark.skipif(shutil.which("gcc") is None, reason="needs gcc")
 
@@ -147,10 +145,12 @@ def test_tools_for_string(chat):  # noqa: F811  (the fixture)
           "{% endfor %}",
           [_TOOLS, [{"function": {"name": "\u00e9\U0001f642\"", "description": "a\nb"}}],
            [{"function": {"name": "", "description": ""}}]])
-    # Its count is not bounded by an array's (65536): loop's ints checked.
-    src = generate(_tokenizer(["a b"]), prefix="tok", chat_template=(
-        "{% for c in tools[0].function.name %}{{ loop.index + 2147418111 }}{% endfor %}"))
-    assert "tok_add(&o" in src
+    # Its count is not bounded by an array's (65536): loop's ints checked
+    # (beyond a 32-bit long: fails).
+    render = chat("{% for c in tools[0].function.name %}{% if loop.last %}"
+                  "{{ loop.index + 2147418111 }}{% endif %}{% endfor %}")
+    assert render(_MSGS, tools=[{"function": {"name": "a" * 65536}}]) == "2147483647"
+    assert render(_MSGS, tools=[{"function": {"name": "a" * 65537}}]) == -2
 
 
 def test_tools_scratch(chat):  # noqa: F811  (the fixture)

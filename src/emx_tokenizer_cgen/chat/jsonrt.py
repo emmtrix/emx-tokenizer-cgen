@@ -11,7 +11,8 @@ recursion; the nesting a counter).
 What the render handles (else it fails, :func:`P_jvalid`): JSON as
 Python's ``json.loads`` reads it, without NaN / Infinity, in UTF-8, at
 most 64 containers deep and 65536 items each (the bound of a for's loop
-counters, as of the messages), an object of 4096 keys at most and no key
+counters over an array, as of the messages; a for over a string counts its
+code points, up to 2147483647), an object of 4096 keys at most and no key
 twice (Python keeps the last value at the first key's place; the check
 compares each key with those before it), numbers without an exponent:
 ints of at most 4300 digits (Python's limit) and decimals of at most 15

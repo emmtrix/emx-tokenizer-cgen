@@ -2628,10 +2628,12 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
                        char *out, size_t cap)
 {
     struct tok_out o;
-    size_t i0, s0;
+    size_t i0, s0, i1, s1;
     size_t j;
     const char *c0;
     struct tok_v f0, t0;
+    const char *c1;
+    struct tok_v f1, t1;
     struct tok_v tv;
     char v0[36];
     struct tok_v v1 = {0, 0, 0};
@@ -2700,6 +2702,17 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             (void)t0;
             tok_put(&o, "[", 1);
             tok_jput(&o, tok_jget(&o, tok_jget(&o, t0, "function", 8), "name", 4));
+            f1 = tok_jget(&o, tok_jget(&o, t0, "function", 8), "name", 4);
+            s1 = tok_jfor(&o, f1);
+            for (i1 = 0, c1 = s1 ? tok_jfirst(f1) : 0; i1 < s1; i1++, c1 = tok_jnext(f1, c1)) {
+                t1 = tok_jitem(&o, f1, c1);
+                (void)t1;
+                if ((i1 - 0 == 0)) {
+                    tok_put(&o, "(", 1);
+                    tok_jput(&o, t1);
+                    tok_put(&o, ")", 1);
+                }
+            }
             if (tok_jhas(&o, tok_jget(&o, t0, "function", 8), "parameters", 10)) {
                 tok_jdump(&o, &o, tok_jget(&o, tok_jget(&o, t0, "function", 8), "parameters", 10), 2L, false);
             }

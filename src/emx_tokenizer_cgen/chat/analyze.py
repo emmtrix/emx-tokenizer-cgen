@@ -126,7 +126,9 @@ class Analysis:
 
     def _expr_LoopVar(self, e: ir.LoopVar, env: Env) -> V:
         # (of a string's characters, maybe a string of the tools: as many as
-        # its code points)
+        # its code points; a for over the tools' array is not told apart (its
+        # value's kind is known at the render only): its ints checked as of a
+        # string, at most 2147483647 iterations instead of 65536)
         kinds = self.values.get(e.loop.iter, TOP).kinds
         return of("loop", value="chars" if _chars(kinds) or "json" in kinds else ANY)
 
