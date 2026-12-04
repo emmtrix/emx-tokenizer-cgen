@@ -202,12 +202,18 @@ def _metaspace(node: dict | None, norm: _Norm) -> _Norm | None:
     if norm.nfc or norm.bert or norm.charmap or norm.prefix:
         raise UnsupportedError("pre-tokenizer Metaspace with a normalizer")
     rep = meta["replacement"]
-    scheme = meta.get("prepend_scheme") or (
-        "always" if meta.get("add_prefix_space", True) else "never")
+    scheme = _prepend_scheme(meta)
     if scheme not in ("always", "first", "never"):
         raise UnsupportedError(f"Metaspace prepend_scheme {scheme}")
     return _Norm(charmap={} if rep == " " else {ord(" "): rep},
                  meta="" if scheme == "never" else rep, meta_first=scheme == "first")
+
+
+def _prepend_scheme(node: dict) -> str:
+    """The prepend_scheme of a Metaspace (pre-tokenizer or decoder); older
+    files have add_prefix_space instead (true: always)."""
+    return node.get("prepend_scheme") or (
+        "always" if node.get("add_prefix_space", True) else "never")
 
 
 def _metaspace_split(node: dict | None) -> tuple[dict | None, tuple[str, bool] | None]:
@@ -224,8 +230,7 @@ def _metaspace_split(node: dict | None) -> tuple[dict | None, tuple[str, bool] |
     meta = nodes[-1]
     if not meta.get("split", True):
         raise UnsupportedError("Unigram with Metaspace without split")
-    scheme = meta.get("prepend_scheme") or (
-        "always" if meta.get("add_prefix_space", True) else "never")
+    scheme = _prepend_scheme(meta)
     if scheme not in ("always", "never"):
         # (first: only the segment at the start of the original text, also
         # after the white space a pre-tokenizer before removed)
@@ -1435,7 +1440,8 @@ class _Decoder:
     """The decoder: *byte_level* (ByteLevel), else the String *replace*s of
     every token, *byte_fallback* (runs of <0xHH> tokens) and *strip* (the
     content and count of Strip after Fuse, at the start of the text); *sep*
-    joins the tokens (" " without a decoder)."""
+    joins the tokens (" " without a decoder); *wordpiece* and *meta* (the
+    Metaspace replacement) as below."""
 
     byte_level: bool = False
     replace: list[tuple[str, str]] = field(default_factory=list)
@@ -1517,9 +1523,11 @@ static size_t {prefix}_clean(unsigned char *t, size_t n)
 
 
 def _decoder(node: dict | None) -> _Decoder:
-    """The decoders this generator supports: none, ByteLevel, or a Sequence
-    of String Replaces, ByteFallback, Fuse and Strip in that order (the
-    SentencePiece chain), Strip only after Fuse and only at the start."""
+    """The decoders this generator supports: none, ByteLevel, WordPiece,
+    Metaspace (alone: the replacement is " ", the first token drops it
+    unless prepend_scheme never), or a Sequence of String Replaces,
+    ByteFallback, Fuse and Strip in that order (the SentencePiece chain),
+    Strip only after Fuse and only at the start."""
     if node is None:
         return _Decoder(sep=" ")
     if node["type"] == "ByteLevel":
@@ -1528,8 +1536,7 @@ def _decoder(node: dict | None) -> _Decoder:
         return _Decoder(wordpiece=(node.get("prefix", "##"), node.get("cleanup", True)))
     if node["type"] == "Metaspace":
         rep = node["replacement"]
-        scheme = node.get("prepend_scheme") or (
-            "always" if node.get("add_prefix_space", True) else "never")
+        scheme = _prepend_scheme(node)
         return _Decoder(replace=[(rep, " ")], meta=None if scheme == "never" else rep)
     dec, fused, stage = _Decoder(), False, 0
     order = {"Replace": 0, "ByteFallback": 1, "Fuse": 2, "Strip": 3}
@@ -1709,11 +1716,8 @@ def _decode(prefix: str, tok: dict, dec: _Decoder) -> str:
             most = max(most, 3 * len(piece))  # U+FFFD per byte at worst
         else:
             if dec.meta and dec.meta in token:
-                if " " in token:  # (the first token drops the replacement's only)
-                    raise UnsupportedError("decoder Metaspace of a token with a space and the"
-                                           " replacement")
-                flag = _D_META
-            for src, dst in dec.replace:
+                flag = _D_META  # replaced when copied: first or not
+            for src, dst in [] if flag & _D_META else dec.replace:
                 token = token.replace(src, dst)
             b = _fallback_byte(token) if dec.byte_fallback else None
             piece = token.encode("utf-8") if b is None else bytes([b])
@@ -1727,7 +1731,7 @@ def _decode(prefix: str, tok: dict, dec: _Decoder) -> str:
     flag_doc = (f"{_D_SPECIAL}: special, {_D_BYTE}: a <0xHH> token (the piece is its"
                 f" byte), {_D_NONE}: no token")
     if dec.meta:
-        flag_doc += f", {_D_META}: the replacement in the token (its spaces)"
+        flag_doc += f", {_D_META}: the piece has the replacement (as it is)"
     if dec.wordpiece:
         flag_doc += (f", {_D_SPACE}: \" \" before the piece unless first, {_D_CONT}: the"
                      f" prefix before the piece when first")
@@ -1799,15 +1803,21 @@ def _decode(prefix: str, tok: dict, dec: _Decoder) -> str:
             ] + [f"            t[w++] = {b};" for b in wp] + ["        }"]
         body.append("        first = false;")
     if dec.meta:
+        mr = dec.meta.encode("utf-8")
+        hit = " && ".join(f"{p}_dblob[k + {j}] == {b}" for j, b in enumerate(mr))
         body += [
-            f"        if (f & {_D_META} && first) {{ /* Metaspace: the first token drops the"
-            " replacement */",
-            f"            for (k = {p}_doff[id]; k < {p}_doff[id + 1]; k++) {{",
-            f"                if ({p}_dblob[k] == ' ')",
+            f"        if (f & {_D_META}) {{ /* Metaspace: the replacement is \" \", the first"
+            " token drops it */",
+            f"            for (k = {p}_doff[id]; k < {p}_doff[id + 1];) {{",
+            f"                bool r = {p}_doff[id + 1] - k >= {len(mr)} && {hit};",
+            "                if (r && first) {",
+            f"                    k += {len(mr)};",
             "                    continue;",
+            "                }",
             "                if (w == cap)",
             f"                    return {none};",
-            f"                t[w++] = {p}_dblob[k];",
+            f"                t[w++] = r ? ' ' : {p}_dblob[k];",
+            f"                k += r ? {len(mr)} : 1;",
             "            }",
             "            first = false;",
             "            continue;",

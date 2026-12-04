@@ -585,21 +585,21 @@ size_t tok_encode(const char *text, size_t len, uint32_t *ids, size_t cap)
 }
 
 /* The piece of id i: tok_dblob[tok_doff[i], tok_doff[i + 1]). */
-static const uint8_t tok_dblob[64] = {
+static const uint8_t tok_dblob[70] = {
     60, 117, 110, 107, 62, 60, 48, 120, 67, 51, 62, 60, 48, 120, 65, 57, 62, 33, 39, 44,
     46, 47, 49, 50, 51, 52, 53, 54, 55, 60, 62, 73, 97, 98, 99, 101, 109, 113, 115, 120,
-    121, 122, 194, 178, 204, 129, 32, 32, 97, 98, 32, 120, 98, 99, 60, 115, 62, 60, 109, 62,
-    60, 47, 115, 62
+    121, 122, 194, 178, 204, 129, 226, 150, 129, 226, 150, 129, 97, 98, 226, 150, 129, 120, 98, 99,
+    60, 115, 62, 60, 109, 62, 60, 47, 115, 62
 };
 
 static const uint32_t tok_doff[38] = {
     0, 5, 11, 17, 18, 19, 20, 21, 22, 23, 24, 25,
     26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37,
-    38, 39, 40, 41, 42, 44, 46, 47, 50, 52, 54, 57,
-    60, 64
+    38, 39, 40, 41, 42, 44, 46, 49, 54, 58, 60, 63,
+    66, 70
 };
 
-/* 1: special, 2: a <0xHH> token (the piece is its byte), 4: no token, 32: the replacement in the token (its spaces). */
+/* 1: special, 2: a <0xHH> token (the piece is its byte), 4: no token, 32: the piece has the replacement (as it is). */
 static const uint8_t tok_dflag[37] = {
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 32, 32, 32, 0, 1, 1, 1
@@ -623,13 +623,17 @@ size_t tok_decode(const uint32_t *ids, size_t n, bool skip_special, char *text, 
         f = tok_dflag[id];
         if (f & 4 || (skip_special && f & 1))
             continue;
-        if (f & 32 && first) { /* Metaspace: the first token drops the replacement */
-            for (k = tok_doff[id]; k < tok_doff[id + 1]; k++) {
-                if (tok_dblob[k] == ' ')
+        if (f & 32) { /* Metaspace: the replacement is " ", the first token drops it */
+            for (k = tok_doff[id]; k < tok_doff[id + 1];) {
+                bool r = tok_doff[id + 1] - k >= 3 && tok_dblob[k + 0] == 226 && tok_dblob[k + 1] == 150 && tok_dblob[k + 2] == 129;
+                if (r && first) {
+                    k += 3;
                     continue;
+                }
                 if (w == cap)
                     return TOK_NONE;
-                t[w++] = tok_dblob[k];
+                t[w++] = r ? ' ' : tok_dblob[k];
+                k += r ? 3 : 1;
             }
             first = false;
             continue;

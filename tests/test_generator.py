@@ -2806,8 +2806,13 @@ def test_metaspace_decoder(decoder, dec):
         assert decode(ids, skip=False) == kept, ids
 
 
-def test_metaspace_decoder_unsupported():
-    tokenizer = _md_unigram("t5")
-    tokenizer["model"]["vocab"].append(["a " + _SP, -5.0])
-    with pytest.raises(UnsupportedError, match="decoder Metaspace of a token with"):
-        generate(tokenizer)
+@pytest.mark.parametrize("dec", ["t5", "never"])
+def test_metaspace_decoder_space_and_replacement(decoder, dec):
+    # A token with a space and the replacement: the first token drops only
+    # the replacement.  Recorded from tokenizers 0.23.3.
+    tokenizer = _md_unigram(dec)
+    tokenizer["model"]["vocab"].append(["a " + _SP + "b", -5.0])
+    decode = decoder(tokenizer)
+    expected = {"t5": ["a b ", "a  b", "a b"], "never": ["a  b ", " a  b", "a  b"]}[dec]
+    for ids, text in zip([[26, 18], [18, 26], [26]], expected):
+        assert decode(ids) == text, ids
