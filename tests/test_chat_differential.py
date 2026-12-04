@@ -103,7 +103,8 @@ class _Gen:
         if [a for a, k in self.ns.items() if k == "str"]:
             options.append("ns")
         if d < 2:
-            options += ["add", "cond", "trim", "char", "strip", "split", "tostr", "tilde"]
+            options += ["add", "cond", "trim", "char", "strip", "split", "tostr", "tilde",
+                        "andor"]
         if self.macro:
             options += ["macro"]
         kind = self.r.choice(options)
@@ -156,6 +157,8 @@ class _Gen:
             return self.pick(*[v for v, k in self.vars.items() if k == "str"])
         if kind == "ns":
             return "ns." + self.pick(*[a for a, k in self.ns.items() if k == "str"])
+        if kind == "andor":  # Jinja's and / or of strings: an operand
+            return f"({self.string(d + 1)} {self.pick('and', 'or')} {self.string(d + 1)})"
         if kind == "cond":
             other = "" if self.r.random() < 0.2 else f" else {self.string(d + 1)}"
             return f"({self.string(d + 1)} if {self.boolean(d + 1)}{other})"
@@ -168,7 +171,7 @@ class _Gen:
         if [a for a, k in self.ns.items() if k == "int"]:
             options.append("ns")
         if d < 2:
-            options += ["add", "sub", "cond", "mod", "neg", "int"]
+            options += ["add", "sub", "cond", "mod", "neg", "int", "andor"]
         kind = self.r.choice(options)
         if kind == "int":  # Jinja's int of an int, a bool, a string (a field)
             r = self.r.random()
@@ -187,6 +190,8 @@ class _Gen:
             return "loop." + self.pick("index0", "index", "length", "revindex0", "revindex")
         if kind == "ns":
             return "ns." + self.pick(*[a for a, k in self.ns.items() if k == "int"])
+        if kind == "andor":  # of ints: an operand
+            return f"({self.integer(d + 1)} {self.pick('and', 'or')} {self.integer(d + 1)})"
         if kind == "cond":
             return f"({self.integer(d + 1)} if {self.boolean(d + 1)} else {self.integer(d + 1)})"
         if kind == "mod":  # Python's (by a negative int, by 0: fails)
@@ -206,7 +211,7 @@ class _Gen:
         if [a for a, k in self.ns.items() if k == "bool"]:
             options.append("ns")
         if d < 2:
-            options += ["not"] if plain else ["and", "or", "not", "truth"]
+            options += ["not", "andor"] if plain else ["and", "or", "not", "truth"]
         kind = self.r.choice(options)
         if kind == "streq":
             return f"{self.string(d + 1)} {self.pick('==', '!=')} {self.string(d + 1)}"
@@ -241,6 +246,9 @@ class _Gen:
             return "loop." + self.pick("first", "last")
         if kind == "ns":
             return "ns." + self.pick(*[a for a, k in self.ns.items() if k == "bool"])
+        if kind == "andor":  # of plain bools: a bool
+            a, b = (self.boolean(d + 1, plain=True) for _ in "ab")
+            return f"(({a}) {self.pick('and', 'or')} ({b}))"
         if kind == "not":
             return f"not ({self.boolean(d + 1)})"
         if kind == "truth":
