@@ -117,7 +117,8 @@ then those `tok_chat_set` sets), their count `TOK_CHAT_NFIELDS` and per
 name that is a C identifier `TOK_CHAT_FIELD_<name>` (its index); and
 `TOK_CHAT_USES_TOOLS`, `TOK_CHAT_USES_DATE` (strftime_now),
 `TOK_CHAT_USES_GENERATION_PROMPT`, 1 when the render may read it, 0 when
-never (tools of a template whose tools were not translated: an error).
+never; `TOK_CHAT_TOOLS_REFUSED` 1 when the template's reads of the tools
+were not translated (tools passed: `TOK_CHAT_ERROR`).
 
 ```c
 uint32_t buf[64];

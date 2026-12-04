@@ -1070,7 +1070,9 @@ size_t tok_decode_step(struct tok_stream *st, uint32_t id, char *text, size_t ca
  * #if too): the most messages chat_add takes; the fields of a message
  * (X(index, name) each, chat_add's first, then those chat_set sets), their
  * count and per name an identifier its index; whether the render reads the
- * tools, the date (strftime_now) and add_generation_prompt (0: never). */
+ * tools, the date (strftime_now) and add_generation_prompt (0: never);
+ * whether tools passed are the render's error (its reads of them not
+ * translated). */
 #define TOK_CHAT_MAX_MESSAGES 65536UL
 #define TOK_CHAT_NFIELDS 4
 #define TOK_CHAT_FIELDS(X) \
@@ -1085,6 +1087,7 @@ size_t tok_decode_step(struct tok_stream *st, uint32_t id, char *text, size_t ca
 #define TOK_CHAT_USES_TOOLS 1
 #define TOK_CHAT_USES_DATE 1
 #define TOK_CHAT_USES_GENERATION_PROMPT 1
+#define TOK_CHAT_TOOLS_REFUSED 0
 
 struct tok_v {
     const char *p;

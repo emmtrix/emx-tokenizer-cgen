@@ -1697,7 +1697,8 @@ class _Compiler:
         body = "\n".join(decls + clear + start
                          + [f"    (void)v{i};" for i in range(len(self.decls))]  # set, not read
                          + lines)
-        uses = self.uses | ({"tools"} if self.tools else set())
+        uses = self.uses | ({"tools"} if self.tools else set()) \
+            | ({"tools_refused"} if not self.tools and self.no_tools is not None else set())
         return runtime.api(p, self.helpers, self.slots, body, self.fields, uses)
 
 

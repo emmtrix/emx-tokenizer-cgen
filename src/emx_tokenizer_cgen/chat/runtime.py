@@ -1050,7 +1050,8 @@ def api(p: str, used: set[str], slots: int, body: str, fields: tuple[str, ...],
     """The chat API of prefix *p*: *slots* columns r[] per message, *body*
     the statements of the render (after ``struct <p>_out o;``), *fields*
     those of a message (role, content and reasoning_content among them),
-    *uses* of "tools", "date", "generation_prompt" those the render reads."""
+    *uses* of "tools", "date", "generation_prompt" those the render reads
+    ("tools_refused": its reads of the tools not translated)."""
     used = called(p, used, slots, body)
     P = p.upper()
     n = len(fields)
@@ -1066,6 +1067,7 @@ def api(p: str, used: set[str], slots: int, body: str, fields: tuple[str, ...],
                         if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", f))
     flags = "".join(f"#define {P}_CHAT_USES_{u.upper()} {int(u in uses)}\n"
                     for u in ("tools", "date", "generation_prompt"))
+    flags += f"#define {P}_CHAT_TOOLS_REFUSED {int('tools_refused' in uses)}\n"
     # The strings a loop appends to (namespace), per message: written by
     # the render.
     slots_decl = (f"\n    struct {p}_v r[{slots}]; /* {p}_chat_render's: the strings "
@@ -1081,7 +1083,9 @@ def api(p: str, used: set[str], slots: int, body: str, fields: tuple[str, ...],
  * #if too): the most messages chat_add takes; the fields of a message
  * (X(index, name) each, chat_add's first, then those chat_set sets), their
  * count and per name an identifier its index; whether the render reads the
- * tools, the date (strftime_now) and add_generation_prompt (0: never). */
+ * tools, the date (strftime_now) and add_generation_prompt (0: never);
+ * whether tools passed are the render's error (its reads of them not
+ * translated). */
 #define {P}_CHAT_MAX_MESSAGES {max_messages}UL
 #define {P}_CHAT_NFIELDS {n}
 #define {P}_CHAT_FIELDS(X){x_fields}

@@ -1256,10 +1256,18 @@ int main(void)
     # FIELDS only); tools, date and add_generation_prompt read.
     ("{{ tools | length }}{{ strftime_now('%d') }}{{ add_generation_prompt }}"
      "{{ messages[0].name }}{{ messages[0]['a-b\"\\\\'] }}",
-     b"0 role,1 content,2 reasoning_content,3 a-b\"\\,4 name,|5 4 1 1 1 65536\n"),
+     b"0 role,1 content,2 reasoning_content,3 a-b\"\\,4 name,|5 4 1 1 1 0 65536\n"),
     # None read; a folded add_generation_prompt is not read either.
     ("{{ messages[0].content }}{% if false %}{{ add_generation_prompt }}{% endif %}",
-     b"0 role,1 content,2 reasoning_content,|3 - 0 0 0 65536\n"),
+     b"0 role,1 content,2 reasoning_content,|3 - 0 0 0 0 65536\n"),
+    # Set over in a for before every read there (the outer value not
+    # taken): not read.
+    ("{% for m in messages %}{% set add_generation_prompt = 1 %}{% set tools = 2 %}"
+     "{{ add_generation_prompt + tools }}{% endfor %}",
+     b"0 role,1 content,2 reasoning_content,|3 - 0 0 0 0 65536\n"),
+    # The tools' reads not translated: tools passed are the render's error.
+    ("{% if tools %}{{ tools | first }}{% endif %}x",
+     b"0 role,1 content,2 reasoning_content,|3 - 0 0 0 1 65536\n"),
 ])
 def test_chat_macros(tmp_path, template, expected):
     # Macro reflection: what the template reads, for a generic driver
@@ -1267,7 +1275,9 @@ def test_chat_macros(tmp_path, template, expected):
     src = generate(_BYTES, chat_template=template) + r"""
 #include <stdio.h>
 #define SHOW(i, name) printf("%d %s,", i, name);
-#if TOK_CHAT_USES_TOOLS + TOK_CHAT_USES_DATE + TOK_CHAT_USES_GENERATION_PROMPT > 3
+#define BIT(x) ((x) == 0 || (x) == 1)
+#if !BIT(TOK_CHAT_USES_TOOLS) || !BIT(TOK_CHAT_USES_DATE) \
+    || !BIT(TOK_CHAT_USES_GENERATION_PROMPT) || !BIT(TOK_CHAT_TOOLS_REFUSED)
 #error not 0 / 1
 #endif
 int main(void)
@@ -1279,8 +1289,9 @@ int main(void)
 #else
     printf("- ");
 #endif
-    printf("%d %d %d %lu\n", TOK_CHAT_USES_TOOLS, TOK_CHAT_USES_DATE,
-           TOK_CHAT_USES_GENERATION_PROMPT, (unsigned long)TOK_CHAT_MAX_MESSAGES);
+    printf("%d %d %d %d %lu\n", TOK_CHAT_USES_TOOLS, TOK_CHAT_USES_DATE,
+           TOK_CHAT_USES_GENERATION_PROMPT, TOK_CHAT_TOOLS_REFUSED,
+           (unsigned long)TOK_CHAT_MAX_MESSAGES);
     return TOK_CHAT_FIELD_role + TOK_CHAT_FIELD_content - 1
         + TOK_CHAT_FIELD_reasoning_content - 2;
 }
