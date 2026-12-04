@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 from typing import TypeGuard
 
 from . import ir, runtime
-from .analyze import Values, absent, json_options, no_attribute, string_method
+from .analyze import Values, absent, attr_test, json_options, no_attribute, string_method
 from .domain import TOP
 from .ir import TemplateUnsupported
 from .runtime import LITERAL_MAX, c_string
@@ -86,6 +86,8 @@ class _T:
     sep: bytes | None = None  # kind "strs" (a split's pieces of string c): the separator
     segs: list[str] | None = None  # kind "segs": its segments (see _seg_list)
     opts: tuple[int, bool] | None = None  # kind "json" of a jv: tojson's indent, ensure_ascii
+    spec: str | None = None  # kind "sel" (of the messages from c on): its test (see _selection)
+    listed: bool = False  # kind "sel": a list (indexed), not a generator
 
     def pieces(self) -> list[_T]:
         """The parts of a "cat" (its parts known), else [self]."""
@@ -229,7 +231,10 @@ class _Compiler:
         if sym.outer is not None:
             return self._value(sym.outer)
         assert sym.initial is not None  # (set by the lowering)
-        return self.jexpr(sym.initial)
+        t = self.jexpr(sym.initial)  # (translated at each read)
+        if t.kind == "sel" and not t.listed:  # (Jinja's generator: its first use consumes it)
+            raise TemplateUnsupported(f"parameter {sym.name} of a selection not a list")
+        return t
 
     def _outer(self, sym: ir.Sym) -> _T | None:
         """The value *sym* starts with, if surely set (not undefined)."""
@@ -325,6 +330,8 @@ class _Compiler:
 
     def _expr_Item(self, e: ir.Item) -> _T:
         loop = self.counters[e.loop]
+        if "member" in loop:  # a (key, value) pair: its elements only (see _expr_Getitem)
+            raise TemplateUnsupported("the pair of a for over items() as a value")
         if "item" in loop:  # of the tools
             return _T("jv", loop["item"])
         if "char" in loop:  # of a string
@@ -567,6 +574,11 @@ class _Compiler:
         return self._item(self.jexpr(e.obj), e.attr, None)
 
     def _expr_Getitem(self, e: ir.Getitem) -> _T:
+        if isinstance(e.obj, ir.Item) and "member" in self.counters[e.obj.loop] \
+                and isinstance(e.key, ir.Const) and e.key.value in (0, 1) \
+                and not isinstance(e.key.value, bool):  # of a for over items(): key, value
+            loop = self.counters[e.obj.loop]
+            return _T("jv", loop["item"] if e.key.value == 0 else loop["member"])
         obj = self.jexpr(e.obj)
         if obj.kind == "str" and isinstance(e.key, ir.Slice) \
                 and "none" in self.values.get(e.obj, TOP).kinds:
@@ -602,6 +614,14 @@ class _Compiler:
             return _T("str", f"{self.p}_field(st, &o, {obj.c}, {self.fields.index(key)})")
         if obj.kind == "msgs" and arg is not None:
             return self._msgs_item(obj, arg)
+        if obj.kind == "sel" and arg is not None:  # (of one not a list: undefined)
+            k = self.expr(arg)
+            if k.kind != "int":
+                raise TemplateUnsupported(f"index of a selection of {k.kind}")
+            if not obj.listed:
+                return _T("msg", "st->n")
+            self.helpers |= {"sel_ok", "sel_at"}
+            return _T("msg", f"{self.p}_sel_at(st, {obj.c}, {k.c}, {obj.spec})")
         if obj.kind == "loop" and arg is None:
             assert obj.loop is not None
             i, start, n = obj.loop["i"], obj.loop["start"], obj.loop["n"]
@@ -748,7 +768,42 @@ class _Compiler:
         chars = "0, 0" if arg is None else f"{c_string(arg.encode())}, {len(arg)}"
         return _T("str", f"{self.p}_strip(&o, {t.c}, {chars}, {mode})")
 
+    # The tests of a selection (selectattr / rejectattr) of the messages:
+    # their codes of sel_ok (None: the attribute's truth).
+    SEL_TESTS = {None: 0, "equalto": 1, "eq": 1, "==": 1, "ne": 2, "!=": 2, "defined": 3,
+                 "undefined": 4, "none": 5, "string": 6}
+
+    def _selection(self, e: ir.Filter) -> _T:
+        """``msgs | selectattr(name, test, arg)`` (rejectattr alike, ``|
+        list`` of it): kind "sel", the messages from c on and the arguments
+        of sel_ok (*spec*); of a field of a string (or none, undefined)."""
+        t = self.expr(e.operand)
+        if e.name == "list":
+            if e.args or e.kwargs or t.kind not in ("msgs", "sel"):
+                raise TemplateUnsupported(f"filter list of {t.kind}")
+            return _T(t.kind, t.c, spec=t.spec, listed=True)
+        if t.kind != "msgs" or not attr_test(e):
+            raise TemplateUnsupported(f"filter {e.name} of {t.kind}")
+        name, *test = (x.value for x in e.args if isinstance(x, ir.Const))
+        assert isinstance(name, str)  # (see attr_test)
+        if "." in name or name.isdigit() or name in runtime.JSON_FIELDS \
+                or hasattr(dict, name) or "\0" in name:
+            # (Jinja's attribute path; a JSON value's test not translated; a
+            # dict's method, Jinja's of a message without the key; NUL)
+            raise TemplateUnsupported(f"filter {e.name} of attribute {name}")
+        test_name = test[0] if test else None
+        assert test_name is None or isinstance(test_name, str)  # (see attr_test)
+        code = self.SEL_TESTS[test_name]
+        arg = test[1] if len(test) > 1 else 0
+        ak, data = (1, b"") if arg is None else (2, arg.encode()) if isinstance(arg, str) \
+            else (0, b"")  # (an int, a bool: equal to no field's value)
+        f = self.fields.index(name) if name in self.fields else -1  # (-1: undefined)
+        return _T("sel", t.c, spec=f"{f}, {code}, {ak}, {c_string(data)}, {len(data)}, "
+                                   f"{'true' if e.name == 'rejectattr' else 'false'}")
+
     def _expr_Filter(self, e: ir.Filter) -> _T:
+        if e.name in ("selectattr", "rejectattr", "list"):
+            return self._selection(e)
         if e.name == "length" and not e.args and not e.kwargs:
             t = self.jexpr(e.operand)
             if t.kind == "jv":
@@ -757,6 +812,9 @@ class _Compiler:
             t = self._narrow(t)
             if t.kind == "msgs":
                 return _T("int", f"(long)(st->n - {t.c})")
+            if t.kind == "sel":
+                self.helpers |= {"sel_ok", "sel_len"}
+                return _T("int", f"(long){self.p}_sel_len(st, {t.c}, {t.spec})")
             if t.kind == "str":  # its code points, as a for over it counts
                 self.helpers.add("chars")
                 return _T("int", f"(long){self.p}_chars(&o, {t.c})")
@@ -829,6 +887,9 @@ class _Compiler:
             return f"{self.p}_true_acc(st, {self._segments(t)})"
         if t.kind == "msgs":
             return f"(st->n > {t.c})"
+        if t.kind == "sel":  # (a generator: true)
+            self.helpers |= {"sel_ok", "sel_len"}
+            return f"({self.p}_sel_len(st, {t.c}, {t.spec}) > 0)" if t.listed else "true"
         if t.kind == "msg":  # a dict, not empty; undefined out of range
             return f"({t.c} < st->n)"
         raise TemplateUnsupported(f"truth value of {t.kind}")
@@ -1371,9 +1432,11 @@ class _Compiler:
             raise _Rope(sym.name)
         ctypes = {"str": (f"struct {self.p}_v", "{0, 0, 0}"), "bool": ("bool", "false"),
                   "int": ("long", "0"), "msgs": ("size_t", "0"), "msg": ("size_t", "0"),
-                  "jv": (f"struct {self.p}_v", "{0, 0, 0}")}
+                  "sel": ("size_t", "0"), "jv": (f"struct {self.p}_v", "{0, 0, 0}")}
         if t.kind not in ctypes:
             raise TemplateUnsupported(f"set of {t.kind}")
+        if t.kind == "sel" and not t.listed:  # (Jinja's generator: its first use consumes it)
+            raise TemplateUnsupported("set of a selection not a list")
         var = self.vars.get(sym)
         if var is None:
             outer = self._outer(sym)
@@ -1381,7 +1444,7 @@ class _Compiler:
             # Zero (str: undefined) from the start: never read indeterminate.
             ctype, zero = ctypes[t.kind]
             self.decls.append(f"{ctype} {c} = {zero};")
-            var = self.vars[sym] = _T(t.kind, c)
+            var = self.vars[sym] = _T(t.kind, c, spec=t.spec, listed=t.listed)  # (sel: its test)
             if outer is not None and outer.kind == t.kind:
                 init = f"{c} = {outer.c};"
             elif t.kind in ("str", "jv") and len(self.frames) > 1:  # per iteration
@@ -1392,7 +1455,7 @@ class _Compiler:
                 init = None
             self._init(init)
             self.sure[sym] = init is not None
-        elif var.kind != t.kind:
+        elif var.kind != t.kind or (var.spec, var.listed) != (t.spec, t.listed):
             raise TemplateUnsupported(f"variable {sym.name} set to {var.kind} and {t.kind}")
         self.emit(f"{var.c} = {t.c};")
         self._set_here(sym)
@@ -1543,6 +1606,12 @@ class _Compiler:
         # flow depends on each message and appends to one output in order,
         # so there is no data-parallel form; its copies are countable loops.
         rev = _reversed(s.iter)
+        if isinstance(s.iter, ir.Method) and s.iter.name == "items" and not s.iter.args \
+                and not s.iter.kwargs and s.unpack == 2:
+            obj = self.jexpr(s.iter.obj)
+            if obj.kind == "jv":  # an object's members
+                self._json_for(s, obj, items=True)
+                return
         it = self.jexpr(s.iter.obj if rev and isinstance(s.iter, ir.Getitem) else s.iter)
         if it.kind == "jv" and not rev:
             self._json_for(s, it)
@@ -1619,12 +1688,14 @@ class _Compiler:
         self.depth -= 1
         self.emit("}")
 
-    def _json_for(self, s: ir.For, it: _T) -> None:
+    def _json_for(self, s: ir.For, it: _T, items: bool = False) -> None:
         """A for over a value of the tools: an array's elements, an
         object's keys, a string's characters (see :func:`P_jfor`); per depth d its item t{d}, the
-        container f{d}, the item's text c{d}."""
+        container f{d}, the item's text c{d}.  *items*: over ``it.items()``
+        (``for k, v``): an object's members, the key t{d}, the value read at
+        c{d} (see :func:`P_jitems`)."""
         p = self.p
-        if s.else_ or s.filtered or s.tuple_target:
+        if s.else_ or s.filtered or s.tuple_target and not items:
             raise TemplateUnsupported("for over a value of the tools with else, recursive, if "
                                       "or a tuple")
         for a in ir.walk(s.body):
@@ -1634,15 +1705,18 @@ class _Compiler:
         self.depth += 1
         self.loops = max(self.loops, self.depth)
         self.jloops.add(d)
-        self.helpers |= {"jfor", "jnext", "jitem", "jfirst"}
+        self.helpers |= {"jitems", "jmember"} if items else {"jfor"}
+        self.helpers |= {"jnext", "jitem", "jfirst"}
         self.emit(f"f{d} = {it.c};")
-        self.emit(f"s{d} = {p}_jfor(&o, f{d});")
+        self.emit(f"s{d} = {p}_{'jitems' if items else 'jfor'}(&o, f{d});")
         self.emit(f"for (i{d} = 0, c{d} = s{d} ? {p}_jfirst(f{d}) : 0; "
                   f"i{d} < s{d}; i{d}++, c{d} = {p}_jnext(f{d}, c{d})) {{")
         self.lines.append("    " * (self.indent + 1) + f"t{d} = {p}_jitem(&o, f{d}, c{d});")
         self.lines.append("    " * (self.indent + 1) + f"(void)t{d};")  # (maybe not read)
         self.counters[s] = {"i": f"i{d}", "start": "0", "n": f"s{d}", "rev": False,
                             "item": f"t{d}"}
+        if items:
+            self.counters[s]["member"] = f"{p}_jmember(&o, f{d}, c{d})"
         self.frames.append(_Frame(len(self.lines), indent=self.indent + 1))
         self.block(s.body)
         self.frames.pop()

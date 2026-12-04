@@ -67,10 +67,11 @@ def _sets(body: list[nodes.Node]) -> list[str]:
 
 class _Scope:
     def __init__(self, syms: dict[str, ir.Sym], loop: ir.For | None = None,
-                 target: str | None = None):
+                 target: str | None = None, targets: tuple[str, ...] = ()):
         self.syms = syms
         self.loop = loop
         self.target = target
+        self.targets = targets  # of a tuple target (names): the item's elements
 
     def own(self, name: str) -> ir.Expr | None:
         """*name* in this scope: its symbol, the for's target or loop."""
@@ -79,6 +80,10 @@ class _Scope:
         if name == self.target:
             assert self.loop is not None  # (a target: of a for)
             return ir.Item(self.loop)
+        if name in self.targets:  # (the last of a name twice: Python's unpacking)
+            assert self.loop is not None
+            k = len(self.targets) - 1 - self.targets[::-1].index(name)
+            return ir.Getitem(ir.Item(self.loop), ir.Const(k))
         if self.loop is not None and name == "loop":
             return ir.LoopVar(self.loop)
         return None
@@ -143,7 +148,7 @@ class Lowering:
     def _local(self, name: str, scope: _Scope) -> ir.Sym:
         """A symbol of *scope* (being entered): starting with what *name*
         means there."""
-        e = scope.own(name) if name in (scope.target, "loop") else None
+        e = scope.own(name) if name in (scope.target, "loop", *scope.targets) else None
         if e is None:
             e = self.name(name)
         if isinstance(e, ir.Name):
@@ -224,7 +229,11 @@ class Lowering:
                       filtered=node.recursive or node.test is not None,
                       tuple_target=not isinstance(node.target, nodes.Name))
         target = node.target.name if isinstance(node.target, nodes.Name) else None
-        scope = _Scope({}, loop, target)
+        items = node.target.items if isinstance(node.target, nodes.Tuple) else []
+        names = [t.name for t in items if isinstance(t, nodes.Name)]
+        targets = tuple(names) if len(names) == len(items) else ()
+        loop.unpack = len(targets)
+        scope = _Scope({}, loop, target, targets)
         scope.syms = {name: self._local(name, scope) for name in _sets(node.body)}
         loop.locals = list(scope.syms.values())
         self.scopes.append(scope)

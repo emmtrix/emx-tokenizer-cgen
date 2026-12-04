@@ -343,6 +343,8 @@ _CHAT_TEMPLATE = """\
 {%- for message in messages[::-1] %}{% if loop.first %}({{ message.role }} last){% endif %}
     {%- set rv.s = rv.s + message.role[0] %}
 {%- endfor %}{{ rv.s }}
+{%- set others = messages[1:] | rejectattr('role', 'equalto', 'user') | list %}
+{%- if others %}[{{ others | length }} others, last {{ others[-1].role }}]{% endif %}
 {%- for message in loop_messages %}
     {%- if loop.first and system is not defined %}{{ bos_token }}{% endif %}
     {%- set role = message['role'] %}
@@ -362,6 +364,8 @@ _CHAT_TEMPLATE = """\
     {%- if message['content'] is none and sep %}(none){% endif %}
     {%- if message['content'] is not string and message['content'] is iterable %}(parts){% endif %}
     {%- for call in message.tool_calls %}{{ call | tojson }}{% endfor %}
+    {%- for call in message.tool_calls %}{% for k, v in call.items() %}{{ k }}={{ v | tojson }}
+    {%- endfor %}{% endfor %}
     {%- if 'tool_calls' in message %}(calls){% endif %}
     {%- if message.role not in ['system', 'tool'] %}(talk){% endif %}
     {%- if loop.last %}{% set many = loop.index > 1 %}{% if many %}(many){% endif %}{% endif %}

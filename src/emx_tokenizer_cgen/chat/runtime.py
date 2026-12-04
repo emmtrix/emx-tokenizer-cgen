@@ -1196,6 +1196,64 @@ static size_t {p}_at(const struct {p}_chat *st, size_t start, long k)
     return (size_t)k < len ? start + (size_t)k : st->n;
 }}
 """)
+    if "sel_ok" in used:
+        helpers.append(f"""
+/* Whether message i is an item of a selection (selectattr, rejectattr: rej)
+ * of field f (-1: one the C API does not set, undefined): test t (0 its
+ * truth, 1 equalto, 2 ne, 3 defined, 4 undefined, 5 none, 6 string) of
+ * argument a (kind ak: 1 none, 2 the string a[0, an), 0 a value no field
+ * equals).  Serial (rule 9): a string compared byte by byte. */
+static bool {p}_sel_ok(const struct {p}_chat *st, size_t i, int f, int t, int ak,
+                       const char *a, size_t an, bool rej)
+{{
+    unsigned char k = f < 0 ? 0 : st->msgs[i].kind[f];
+    size_t n = f < 0 ? 0 : st->msgs[i].len[f], j;
+    const char *s = f < 0 ? a : st->text + st->msgs[i].off[f];
+    bool eq = k != 0 && k == ak && (k != 2 || n == an), r;
+    for (j = 0; eq && k == 2 && j < n; j++)
+        eq = s[j] == a[j];
+    switch (t) {{
+    case 0: r = k == 2 && n > 0; break;
+    case 1: r = eq; break;
+    case 2: r = !eq; break;
+    case 3: r = k != 0; break;
+    case 4: r = k == 0; break;
+    case 5: r = k == 1; break;
+    default: r = k == 2; break;
+    }}
+    return r != rej;
+}}
+""")
+    if "sel_at" in used:
+        helpers.append(f"""
+/* Item k (< 0: from the end) of a selection (see {p}_sel_ok) of the
+ * messages from start on: its message, st->n when out of range.  Serial
+ * (rule 9): the messages scanned. */
+static size_t {p}_sel_at(const struct {p}_chat *st, size_t start, long k, int f, int t,
+                         int ak, const char *a, size_t an, bool rej)
+{{
+    size_t i, m, c = 0, want = k < 0 ? (size_t)-(k + 1) : (size_t)k;
+    for (i = 0; i < st->n - start; i++) {{
+        m = k < 0 ? st->n - 1 - i : start + i;
+        if ({p}_sel_ok(st, m, f, t, ak, a, an, rej) && c++ == want)
+            return m;
+    }}
+    return st->n;
+}}
+""")
+    if "sel_len" in used:
+        helpers.append(f"""
+/* The number of items of a selection (see {p}_sel_ok) of the messages from
+ * start on.  Serial (rule 9): the messages scanned. */
+static size_t {p}_sel_len(const struct {p}_chat *st, size_t start, int f, int t, int ak,
+                          const char *a, size_t an, bool rej)
+{{
+    size_t i, c = 0;
+    for (i = start; i < st->n; i++)
+        c += {p}_sel_ok(st, i, f, t, ak, a, an, rej);
+    return c;
+}}
+""")
     if "from" in used:
         helpers.append(f"""
 /* messages[k:] of the messages from start on (k >= 0): its start. */
