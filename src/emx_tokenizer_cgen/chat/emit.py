@@ -777,8 +777,10 @@ class _Compiler:
             raise TemplateUnsupported(f"filter {e.name} of {t.kind}")
         name, *test = (x.value for x in e.args if isinstance(x, ir.Const))
         assert isinstance(name, str)  # (see attr_test)
-        if "." in name or name.isdigit() or name in runtime.JSON_FIELDS:
-            # (Jinja's attribute path; a JSON value's test not translated)
+        if "." in name or name.isdigit() or name in runtime.JSON_FIELDS \
+                or hasattr(dict, name) or "\0" in name:
+            # (Jinja's attribute path; a JSON value's test not translated; a
+            # dict's method, Jinja's of a message without the key; NUL)
             raise TemplateUnsupported(f"filter {e.name} of attribute {name}")
         test_name = test[0] if test else None
         assert test_name is None or isinstance(test_name, str)  # (see attr_test)

@@ -2092,6 +2092,9 @@ def test_chat_selection_items(chat):
     for msgs in ([], [("user", "a")], [("user", None), ("a", ""), ("user", "b", "r")],
                  [("a", "b"), ("user", None, "q"), ("c", ""), ("user", "d"), ("e", None)]):
         assert render(msgs) == _reference(template, msgs, False)
+    # An attribute named as a dict's method (Jinja: the bound method, true).
+    with pytest.raises(UnsupportedError, match="filter selectattr of attribute items"):
+        chat("{{ (messages | selectattr('items') | list) | length }}")
     # A selection not a list, a generator: its first use consumes it.
     with pytest.raises(UnsupportedError, match="set of a selection not a list"):
         chat("{% set s = messages | selectattr('role') %}{{ s | list | length }}"
