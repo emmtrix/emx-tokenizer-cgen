@@ -255,7 +255,7 @@ class Analysis:
         return TOP
 
     def _expr_BinOp(self, e: ir.BinOp, env: Env) -> V:
-        a, b = self.expr(e.left, env), self.expr(e.right, env)
+        a, b = (_defined(self.expr(x, env)) for x in (e.left, e.right))
         err = a.err or b.err
         if e.op in ("add", "sub") and a.kinds == b.kinds == {"int"}:
             # Python's ints (unbounded); the C translation checks at run time
@@ -274,7 +274,7 @@ class Analysis:
         return TOP
 
     def _expr_Neg(self, e: ir.Neg, env: Env) -> V:
-        a = self.expr(e.operand, env)
+        a = _defined(self.expr(e.operand, env))
         if a.kinds == {"int"}:
             return interval(-a.hi, -a.lo, a.err)
         return TOP
@@ -790,6 +790,14 @@ def _operands(e: ir.Expr) -> list[ir.Expr]:
     if isinstance(e, ir.MacroCall):
         return list(e.args)
     return []
+
+
+def _defined(a: V) -> V:
+    """*a* as an operand of arithmetic: undefined fails (Jinja's Undefined
+    has no operators), any other value it may have kept."""
+    if "undefined" not in a.kinds:
+        return a
+    return a.restrict(a.kinds - {"undefined"}).failing()
 
 
 def _int(a: V, args: list[V], kwargs: dict[str, V]) -> V:
