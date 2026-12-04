@@ -258,7 +258,13 @@ def _cell(types: list[str]) -> str:
     return ", ".join(types) if types else "–"
 
 
-def model_table(rows: list, n_texts: int) -> list[str]:
+# Per model: name, model type, component types per section, regexes
+# supported and in all, round trip, special tokens, clean-up, chat template,
+# status.
+ModelRow = tuple[str, str, dict[str, list[str]], int, int, int, str, str, str, str]
+
+
+def model_table(rows: list[ModelRow], n_texts: int) -> list[str]:
     """The table of the models (*rows*: per model its results and
     components, *n_texts* the texts of the round trip): the results right
     of the model, its components after them."""
@@ -280,7 +286,7 @@ def model_table(rows: list, n_texts: int) -> list[str]:
 def main() -> None:
     oracle = json.loads(ORACLE.read_text(encoding="utf-8"))
     texts = oracle["texts"]
-    rows = []
+    rows: list[ModelRow] = []
     reasons: Counter[str] = Counter()
     components: dict[tuple[str, str], int] = Counter()
     # Generating and compiling takes seconds per model: in parallel.
