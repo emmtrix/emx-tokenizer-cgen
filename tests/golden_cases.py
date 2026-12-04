@@ -259,6 +259,17 @@ CASES: dict[str, tuple[str, dict]] = {
                                {"type": "Metaspace", "replacement": _SP, "str_rep": _SP,
                                 "add_prefix_space": True})},
     ),
+    "metaspace_decoder": (
+        "t5-base's decoder Metaspace (add_prefix_space): U+2581 becomes ' ', the first"
+        " token drops it; pre-tokenizer as metaspace_split",
+        {**_unigram([(_SP, -1.0), (_SP + "ab", -2.0), (_SP + "x", -2.5), ("bc", -3.0)],
+                    added=[("<s>", {}), ("<m>", {}), ("</s>", {})]),
+         "pre_tokenizer": _seq({"type": "WhitespaceSplit"},
+                               {"type": "Metaspace", "replacement": _SP, "str_rep": _SP,
+                                "add_prefix_space": True}),
+         "decoder": {"type": "Metaspace", "replacement": _SP, "str_rep": _SP,
+                     "add_prefix_space": True}},
+    ),
     "bert": (
         "bert-base-uncased: BertNormalizer (clean_text, CJK, strip_accents, lowercase),"
         " BertProcessing [CLS] $A [SEP], transformers' clean-up (CONFIGS)",

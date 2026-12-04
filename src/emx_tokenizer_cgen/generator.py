@@ -1446,6 +1446,9 @@ class _Decoder:
     # WordPiece: its prefix (a token after the first: without it, else
     # after " ") and its own clean-up (per token).
     wordpiece: tuple[str, bool] | None = None
+    # Metaspace (unless prepend_scheme never): its replacement, which the
+    # first token drops (the others: " ", a Replace).
+    meta: str | None = None
 
 
 # transformers' clean_up_tokenization: these rewrites, each in turn over the
@@ -1523,6 +1526,11 @@ def _decoder(node: dict | None) -> _Decoder:
         return _Decoder(byte_level=True)
     if node["type"] == "WordPiece":
         return _Decoder(wordpiece=(node.get("prefix", "##"), node.get("cleanup", True)))
+    if node["type"] == "Metaspace":
+        rep = node["replacement"]
+        scheme = node.get("prepend_scheme") or (
+            "always" if node.get("add_prefix_space", True) else "never")
+        return _Decoder(replace=[(rep, " ")], meta=None if scheme == "never" else rep)
     dec, fused, stage = _Decoder(), False, 0
     order = {"Replace": 0, "ByteFallback": 1, "Fuse": 2, "Strip": 3}
     for d in node.get("decoders", []) if node["type"] == "Sequence" else [node]:
@@ -1562,7 +1570,7 @@ def _fallback_byte(token: str) -> int | None:
     return int(hexa, 16) if _HEX_BYTE.fullmatch(hexa) else None
 
 
-_D_SPECIAL, _D_BYTE, _D_NONE, _D_SPACE, _D_CONT = 1, 2, 4, 8, 16
+_D_SPECIAL, _D_BYTE, _D_NONE, _D_SPACE, _D_CONT, _D_META = 1, 2, 4, 8, 16, 32
 
 
 def _wp_cleanup(text: str) -> str:
@@ -1700,11 +1708,16 @@ def _decode(prefix: str, tok: dict, dec: _Decoder) -> str:
                      else token.encode("utf-8"))
             most = max(most, 3 * len(piece))  # U+FFFD per byte at worst
         else:
+            if dec.meta and dec.meta in token:
+                if " " in token:  # (the first token drops the replacement's only)
+                    raise UnsupportedError("decoder Metaspace of a token with a space and the"
+                                           " replacement")
+                flag = _D_META
             for src, dst in dec.replace:
                 token = token.replace(src, dst)
             b = _fallback_byte(token) if dec.byte_fallback else None
             piece = token.encode("utf-8") if b is None else bytes([b])
-            flag = 0 if b is None else _D_BYTE
+            flag |= 0 if b is None else _D_BYTE
             most = max(most, 3 if b is not None else len(piece) + len(dec.sep))
         if original in special:  # tokenizers drops it before the decoders
             flag |= _D_SPECIAL
@@ -1713,6 +1726,8 @@ def _decode(prefix: str, tok: dict, dec: _Decoder) -> str:
         flags.append(flag)
     flag_doc = (f"{_D_SPECIAL}: special, {_D_BYTE}: a <0xHH> token (the piece is its"
                 f" byte), {_D_NONE}: no token")
+    if dec.meta:
+        flag_doc += f", {_D_META}: the replacement in the token (its spaces)"
     if dec.wordpiece:
         flag_doc += (f", {_D_SPACE}: \" \" before the piece unless first, {_D_CONT}: the"
                      f" prefix before the piece when first")
@@ -1729,7 +1744,7 @@ def _decode(prefix: str, tok: dict, dec: _Decoder) -> str:
         decl.append("    struct P_seq q = {0, 0, 0x80, 0xBF};".replace("P_", f"{p}_"))
     if dec.byte_fallback:
         decl.append(f"    size_t run = {none}; /* start of a run of <0xHH> tokens */")
-    if dec.sep or dec.wordpiece:
+    if dec.sep or dec.wordpiece or dec.meta:
         decl.append("    bool first = true;")
     body = [
         "    for (i = 0; i < n; i++) {",
@@ -1783,6 +1798,22 @@ def _decode(prefix: str, tok: dict, dec: _Decoder) -> str:
                 f"                return {none};",
             ] + [f"            t[w++] = {b};" for b in wp] + ["        }"]
         body.append("        first = false;")
+    if dec.meta:
+        body += [
+            f"        if (f & {_D_META} && first) {{ /* Metaspace: the first token drops the"
+            " replacement */",
+            f"            for (k = {p}_doff[id]; k < {p}_doff[id + 1]; k++) {{",
+            f"                if ({p}_dblob[k] == ' ')",
+            "                    continue;",
+            "                if (w == cap)",
+            f"                    return {none};",
+            f"                t[w++] = {p}_dblob[k];",
+            "            }",
+            "            first = false;",
+            "            continue;",
+            "        }",
+            "        first = false;",
+        ]
     if dec.byte_level:
         body += [
             f"        for (k = {p}_doff[id]; k < {p}_doff[id + 1]; k++) {{",
