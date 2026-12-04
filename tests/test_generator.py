@@ -2129,6 +2129,7 @@ def test_chat_message_equal(chat):
     assert render([("user", "a"), ("user", "a")]) == -2
     assert render([("user", "a", {"tool_calls": []}), ("user", "a", {"tool_calls": [1]})]) == -2
 
+
 def test_chat_selection_items(chat):
     # A selection of the messages (selectattr / rejectattr, | list): its
     # length and its items by index (from the end: negative).
