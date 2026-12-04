@@ -1466,13 +1466,14 @@ def _decode(prefix: str, tok: dict, dec: _Decoder) -> str:
             f"                return {none};",
             "            t[w++] = ' ';",
             "        }",
-            f"        if (f & {_D_CONT} && first) {{",
-            f"            if ({len(wp)} > cap - w)",
-            f"                return {none};",
-        ] + [f"            t[w++] = {b};" for b in wp] + [
-            "        }",
-            "        first = false;",
         ]
+        if wp:  # (an empty prefix: no check, `0 > cap - w` is a warning)
+            body += [
+                f"        if (f & {_D_CONT} && first) {{",
+                f"            if ({len(wp)} > cap - w)",
+                f"                return {none};",
+            ] + [f"            t[w++] = {b};" for b in wp] + ["        }"]
+        body.append("        first = false;")
     if dec.byte_level:
         body += [
             f"        for (k = {p}_doff[id]; k < {p}_doff[id + 1]; k++) {{",

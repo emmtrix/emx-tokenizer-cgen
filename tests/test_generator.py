@@ -2281,6 +2281,28 @@ def test_wordpiece_decode(decoder, cleanup):
         assert decode(ids, skip=skip) == (cleaned if cleanup else raw), ids
 
 
+def test_wordpiece_empty_prefix(decoder):
+    # Recorded from tokenizers 0.23.3: every token "starts with" the empty
+    # prefix, so no spaces.
+    tokenizer = _wordpiece()
+    tokenizer["decoder"]["prefix"] = ""
+    assert decoder(tokenizer)([2, 1, 4]) == "##ba##c"
+
+
+def test_wordpiece_invalid_utf8(encoder):
+    """Any bytes are safe; an invalid byte matches no token (its word is
+    unknown)."""
+    encode = encoder(_wordpiece(max_chars=100), ["-g", "-fsanitize=address,undefined",
+                                                 "-fno-sanitize-recover=all"])
+    assert encode(b"ab\xc3 \xc3\xa9\xa9 a") == [0, 0, 1]
+    rnd = random.Random(1)
+    pieces = [b"a", b"##", b"b", b"\xc3\xa9", b"\xc3", b"\xa9", b" ", b".", b"\xff"]
+    for _ in range(40):
+        text = b"".join(rnd.choice(pieces) if rnd.random() < 0.7 else bytes([rnd.randrange(256)])
+                        for _ in range(rnd.randrange(30)))
+        assert isinstance(encode(text), list)
+
+
 def test_wordpiece_decode_cap(decoder):
     decode = decoder(_wordpiece())
     assert decode([2, 1], cap=4) == -1  # "##b a"
