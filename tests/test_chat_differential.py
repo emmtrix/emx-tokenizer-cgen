@@ -127,11 +127,13 @@ class _Gen:
                              "m.content.split(' ')[-1]" if self.loop else "'xax'")
             sep = self.pick("'a'", "' '", "'\\n'", "'aa'")
             return f"{base}.split({sep})[{self.pick(0, -1, 1, -2, self.integer(d + 1))}]"
-        if kind == "tostr":  # Jinja's string filter (of a string, none, undefined, a bool)
-            x = self.pick(self.string(d + 1), self.string(d + 1), f"({self.boolean(d + 1, True)})")
+        if kind == "tostr":  # Jinja's string filter (of a string, none, undefined, a bool, an int)
+            x = self.pick(self.string(d + 1), self.string(d + 1), f"({self.boolean(d + 1, True)})",
+                          f"({self.integer(d + 1)})")
             return f"({x} | string)"
-        if kind == "tilde":  # Jinja's ~ (of a string, none, undefined, a bool)
-            x = self.pick(self.string(d + 1), "none", "u", f"({self.boolean(d + 1, True)})")
+        if kind == "tilde":  # Jinja's ~ (of a string, none, undefined, a bool, an int)
+            x = self.pick(self.string(d + 1), "none", "u", f"({self.boolean(d + 1, True)})",
+                          self.integer(d + 1))
             return f"({self.string(d + 1)} ~ {x})"
         if kind == "trim":
             return f"({self.string(d + 1)} | trim)"
@@ -257,6 +259,8 @@ class _Gen:
                 if self.r.random() < 0.4:  # an operand of its a + b
                     return f"{{{{ {self.string(1)} + ({x}) | tojson{opts} + {self.string(1)} }}}}"
                 return f"{{{{ ({x}) | tojson{opts} }}}}"
+            if self.r.random() < 0.15:  # an int: its decimal
+                return f"{{{{ {self.integer()} }}}}"
             return f"{{{{ {self.string()} }}}}"
         if kind == "raise":
             return f"{{% if {self.boolean()} %}}{{{{ raise_exception('no') }}}}{{% endif %}}"

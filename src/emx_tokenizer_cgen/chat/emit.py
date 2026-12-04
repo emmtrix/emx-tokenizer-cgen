@@ -440,11 +440,14 @@ class _Compiler:
             parts += [first, *rest]
         return parts
 
-    def _str_of(self, t: _T, what: str) -> _T:
-        """Jinja's ``str`` of *t*: a string itself, none "None", undefined
-        "", a bool "True" / "False" (an int: no decimal output yet)."""
+    def _str_of(self, t: _T, what: str, e: ir.Expr | None = None) -> _T:
+        """Jinja's ``str`` of *t* (the translation of *e*): a string itself,
+        none "None", undefined "", a bool "True" / "False", an int its
+        decimal (see _decimal)."""
         if t.kind == "acc" or t.data is not None:  # (an acc starts with a string)
             return t
+        if t.kind == "int" and e is not None:
+            return self._decimal(t, self._bounds(e))
         if t.kind == "cat":  # a string where its first part is (that may be not)
             first, *rest = t.pieces()
             if first.data is None:
@@ -460,6 +463,19 @@ class _Compiler:
             return self._literal("None" if t.known == 1 else "")
         self.helpers.add("string")
         return _T("str", f"{self.p}_string({t.c})")
+
+    def _decimal(self, t: _T, bounds: tuple[float, float]) -> _T:
+        """The decimal of int *t* (in *bounds*): a "cat" of a part per
+        digit its bounds allow (and the sign if negative ones), each a
+        view of a constant (no buffer: the string may be kept, copied,
+        accumulated); the digits before its first empty."""
+        lo, hi = bounds
+        width = len(str(int(min(max(-lo, hi, 0), _LONG_MAX))))
+        self.helpers.add("digit")
+        parts = [_T("str", f"{self.p}_digit({t.c}, 0UL)")] if lo < 0 else []
+        parts += [_T("str", f"{self.p}_digit({t.c}, {10 ** j}UL)")
+                  for j in reversed(range(width))]
+        return parts[0] if len(parts) == 1 else _T("cat", "", parts=parts)
 
     def _expr_MacroCall(self, e: ir.MacroCall) -> _T:
         """The output of a macro's body (folded in the context of the
@@ -503,7 +519,7 @@ class _Compiler:
                 if s.data:
                     parts.append(self._literal(s.data.decode("utf-8")))
             elif isinstance(s, ir.Out):
-                t = self._str_of(self.expr(s.expr), f"macro {name} output")
+                t = self._str_of(self.expr(s.expr), f"macro {name} output", s.expr)
                 if t.kind == "acc":
                     raise TemplateUnsupported(f"macro {name} output of a growing namespace string")
                 parts += t.pieces()
@@ -740,7 +756,7 @@ class _Compiler:
                 return _T("str", f"{self.p}_s(&o, {t.c})")
             raise TemplateUnsupported(f"filter tojson of {t.kind}")
         if e.name == "string" and not e.args and not e.kwargs:
-            return self._str_of(self.expr(e.operand), "filter string")
+            return self._str_of(self.expr(e.operand), "filter string", e.operand)
         if e.name == "trim" and not e.args and not e.kwargs:
             t = self.expr(e.operand)
             if t.kind == "cat":  # part by part (strip of the whole), no copy
@@ -1092,7 +1108,8 @@ class _Compiler:
             if t.kind == "bool":
                 self._put_json(t)
                 return
-        if _is_add(s.expr):
+        v = self.values.get(s.expr)
+        if _is_add(s.expr) and not (v is not None and v.kinds == {"int"}):  # (a sum: below)
             self._concat(s.expr)
             return
         t = self.jexpr(s.expr)
@@ -1115,6 +1132,8 @@ class _Compiler:
             self.helpers.add("put")
             self.emit(f'if ({t.c}) {self.p}_put(&o, "True", 4); '
                       f'else {self.p}_put(&o, "False", 5);')
+        elif t.kind == "int":
+            self._put_parts(self._decimal(t, self._bounds(s.expr)).pieces())
         else:
             raise TemplateUnsupported(f"output of {t.kind}")
 
