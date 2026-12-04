@@ -1174,12 +1174,13 @@ static int tok_cmp(long a, long b)
 }
 
 /* An int or undefined (-2147483647 - 1) where Jinja takes an int:
- * undefined is Jinja's error (the error flag and 0). */
-static long tok_iu(struct tok_out *o, long x)
+ * undefined is Jinja's error (the error flag and *v*, a value the int may
+ * have: the bounds of the computation hold). */
+static long tok_iu(struct tok_out *o, long x, long v)
 {
     if (x == -2147483647L - 1) {
         o->err = true;
-        return 0;
+        return v;
     }
     return x;
 }
@@ -3486,8 +3487,8 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     v12 = ((tok_cmp((long)(st->n - 0), 3L) < 0) ? ((tok_cmp((long)(st->n - 0), 0L) == 0) ? 7L : ((tok_cmp((long)(st->n - 0), 1L) == 0) ? 3L : 9L)) : (-2147483647L - 1));
     if (tok_iu_def(v12)) {
         tok_put(&o, "(", 1);
-        tok_put_v(&o, tok_digit((tok_iu(&o, v12) + 1L), 10UL));
-        tok_put_v(&o, tok_digit((tok_iu(&o, v12) + 1L), 1UL));
+        tok_put_v(&o, tok_digit((tok_iu(&o, v12, 3L) + 1L), 10UL));
+        tok_put_v(&o, tok_digit((tok_iu(&o, v12, 3L) + 1L), 1UL));
         tok_put(&o, ")", 1);
     }
     if ((add_generation_prompt && !tok_eq(tok_field(st, &o, tok_at(st, 0, -1L), 0), (struct tok_v){"assistant", 9, 2}))) {

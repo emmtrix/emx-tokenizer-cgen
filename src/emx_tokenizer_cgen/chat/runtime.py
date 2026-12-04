@@ -93,12 +93,13 @@ static int {p}_cmp(long a, long b)
     if "iu" in used:
         helpers.append(f"""
 /* An int or undefined (-2147483647 - 1) where Jinja takes an int:
- * undefined is Jinja's error (the error flag and 0). */
-static long {p}_iu(struct {p}_out *o, long x)
+ * undefined is Jinja's error (the error flag and *v*, a value the int may
+ * have: the bounds of the computation hold). */
+static long {p}_iu(struct {p}_out *o, long x, long v)
 {{
     if (x == -2147483647L - 1) {{
         o->err = true;
-        return 0;
+        return v;
     }}
     return x;
 }}

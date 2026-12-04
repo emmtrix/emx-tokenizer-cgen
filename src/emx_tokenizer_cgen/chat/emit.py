@@ -215,6 +215,7 @@ class _Compiler:
         self.ns: dict[str, dict[str, _T]] = {}
         self.accs: set[tuple[str, str]] = set()  # (namespace, attribute) of kind acc
         self.ius: set[tuple[str, str]] = set()  # (namespace, attribute) set to undefined
+        self.iu_names: set[str] = set()  # the names of variables set to undefined
         # Per acc: its value after its initial string, in program order:
         # ("local", C array, parts) of an append at the top level, ("slots",
         # loop, columns, rev) of the appends in a for over the messages (per
@@ -242,7 +243,7 @@ class _Compiler:
         with (its outer symbol's, its initial)."""
         var = self.vars.get(sym)
         if var is not None:
-            if var.kind not in ("str", "cat", "jv") and not self.sure.get(sym, True) \
+            if var.kind not in ("str", "cat", "jv", "iu") and not self.sure.get(sym, True) \
                     and not any(sym in b for f in self.frames for b in f.branches):
                 # (set in an open branch: on the way here)
                 raise TemplateUnsupported(f"variable {sym.name} maybe not set")
@@ -401,17 +402,20 @@ class _Compiler:
         v = self.values.get(e)
         return (v.lo, v.hi) if v is not None else (-math.inf, math.inf)
 
-    def _int(self, t: _T) -> _T:
-        """*t* where Jinja takes an int (arithmetic, an ordering): of kind
-        iu undefined is Jinja's error (the error flag)."""
+    def _int(self, t: _T, e: ir.Expr) -> _T:
+        """*t* (the translation of *e*) where Jinja takes an int
+        (arithmetic, an ordering): of kind iu undefined is Jinja's error
+        (the error flag), its value then one in *e*'s interval (the bounds
+        of the computation, see _fits, hold)."""
         if t.kind != "iu":
             return t
+        lo, hi = self._bounds(e)
         self.helpers.add("iu")
-        return _T("int", f"{self.p}_iu(&o, {t.c})")
+        return _T("int", f"{self.p}_iu(&o, {t.c}, {int(min(max(0, lo), hi))}L)")
 
     def _sub(self, e: ir.BinOp) -> _T:
         """``a - b`` of ints."""
-        a, b = self._int(self.expr(e.left)), self._int(self.expr(e.right))
+        a, b = (self._int(self.expr(x), x) for x in (e.left, e.right))
         if a.kind != "int" or b.kind != "int":
             raise TemplateUnsupported(f"- of {a.kind} and {b.kind}")
         if self._fits(self._bounds(e)):
@@ -421,7 +425,7 @@ class _Compiler:
     def _expr_Neg(self, e: ir.Neg) -> _T:
         """``-a`` of an int: it fits (an int's value is within
         [-_LONG_MAX, _LONG_MAX], see _fits)."""
-        a = self._int(self.expr(e.operand))
+        a = self._int(self.expr(e.operand), e.operand)
         if a.kind != "int":
             raise TemplateUnsupported(f"- of {a.kind}")
         return _T("int", f"(-{a.c})")
@@ -429,7 +433,7 @@ class _Compiler:
     def _mod(self, e: ir.BinOp) -> _T:
         """``a % b`` of ints: Python's (the sign of b); of b 0 Jinja's
         error (the error flag)."""
-        a, b = self._int(self.expr(e.left)), self._int(self.expr(e.right))
+        a, b = (self._int(self.expr(x), x) for x in (e.left, e.right))
         if a.kind != "int" or b.kind != "int":
             raise TemplateUnsupported(f"% of {a.kind} and {b.kind}")
         self.helpers.add("mod")
@@ -441,7 +445,7 @@ class _Compiler:
         operands = _operands(e)
         typed = [self._operand(x) for x in operands]
         if all(t.kind in ("int", "iu") for t in typed):
-            typed = [self._int(t) for t in typed]
+            typed = [self._int(t, x) for t, x in zip(typed, operands)]
             # C adds left to right: each partial sum must fit.
             lo = hi = 0
             sums = []
@@ -1084,7 +1088,7 @@ class _Compiler:
             return _T("bool", c if op == "eq" else f"!{c}")
         ops = {"eq": "==", "ne": "!=", "lt": "<", "lteq": "<=", "gt": ">", "gteq": ">="}
         if op in ops and {a.kind, b.kind} <= {"int", "iu"} and op not in ("eq", "ne"):
-            a, b = self._int(a), self._int(b)  # (an ordering of undefined fails)
+            a, b = self._int(a, e.left), self._int(b, right)  # (an ordering of undefined fails)
         if op in ops and {a.kind, b.kind} <= {"int", "iu"}:
             # (==: undefined, no int, equals only undefined)
             # Through a function: a comparison the C compiler sees to be
@@ -1510,6 +1514,8 @@ class _Compiler:
         if t.kind == "sel" and not t.listed:  # (Jinja's generator: its first use consumes it)
             raise TemplateUnsupported("set of a selection not a list")
         var = self.vars.get(sym)
+        if var is None and sym.name in self.iu_names and _undefined_or_int(t):
+            t = self._as_iu(t)  # (set to undefined somewhere)
         if var is None:
             outer = self._outer(sym)
             c = f"v{len(self.decls)}"
@@ -1517,7 +1523,9 @@ class _Compiler:
             ctype, zero = ctypes[t.kind]
             self.decls.append(f"{ctype} {c} = {zero};")
             var = self.vars[sym] = _T(t.kind, c, spec=t.spec, listed=t.listed)  # (sel: its test)
-            if outer is not None and outer.kind == t.kind:
+            if outer is not None and t.kind == "iu" and _undefined_or_int(outer):
+                init = f"{c} = {self._as_iu(outer).c};"
+            elif outer is not None and outer.kind == t.kind:
                 init = f"{c} = {outer.c};"
             elif t.kind in ("str", "jv", "iu") and len(self.frames) > 1:  # per iteration
                 init = f"{c} = {_UNDEF_INT if t.kind == 'iu' else f'(struct {self.p}_v){zero}'};"
@@ -1884,10 +1892,13 @@ class _Compiler:
             if isinstance(s, ir.SetAttr) and self._appends(s.name, s.attr, s.expr) \
                     and self.values.get(s.expr, TOP).kinds != {"int"}:  # a string
                 self.accs.add((s.name, s.attr))
-            if isinstance(s, ir.SetAttr):  # maybe set to undefined (an int's: kind iu)
+            if isinstance(s, (ir.Set, ir.SetAttr)):  # maybe set to undefined (an int's: iu)
                 kinds = self.values.get(s.expr, TOP).kinds
                 if "undefined" in kinds and kinds <= {"int", "undefined"}:
-                    self.ius.add((s.name, s.attr))
+                    if isinstance(s, ir.Set):
+                        self.iu_names.add(s.sym.name)
+                    else:
+                        self.ius.add((s.name, s.attr))
         for s in stmts:
             self.stmt(s)
         return self._source()

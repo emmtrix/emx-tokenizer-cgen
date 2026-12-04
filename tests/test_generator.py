@@ -3750,3 +3750,25 @@ def test_chat_int_or_undefined(chat):
                   "{{ ns.d is undefined }}{{ ns.d - 1 }}")
     assert render([("a", "x")] * 2) == "False29"
     assert render([("a", "x")] * 3) == -2
+
+
+def test_chat_int_or_undefined_set(chat):
+    # A variable set to an int, then (in a for, an if) to an int or
+    # undefined: an int or undefined from its first set; in a for body it
+    # starts with the outer value.
+    render = chat("{% set x = 1 %}{% for m in messages %}{% if m.role == 'b' %}"
+                  "{% set x = [5][loop.index] %}{% endif %}({{ x }}){% endfor %}")
+    assert render([("a", "x"), ("b", "y")]) == "(1)()"
+    render = chat("{% set x = 0 %}{% if messages %}{% set x = [3, 4][messages | length] %}"
+                  "{% endif %}[{{ x }}]")
+    assert render([]) == "[0]"
+    assert render([("a", "x")]) == "[4]"
+    assert render([("a", "x")] * 2) == "[]"
+
+
+def test_chat_int_or_undefined_in_range():
+    # Undefined in arithmetic: Jinja's error, the value the C goes on with
+    # one in the int's interval (the bounds the overflow checks rest on).
+    # (No red test by behaviour: a long has 64 bits here.)
+    src = generate(_BYTES, chat_template="{{ [10, 20][messages | length] - 1 }}")
+    assert "_iu(&o, " in src and ", 10L) - 1L)" in src
