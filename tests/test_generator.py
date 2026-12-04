@@ -2094,7 +2094,8 @@ def test_chat_int_filter(chat):
 _INT_OF = ["5", " +5 ", "\x0b5\x0c", "-0", "1_000", "010", "00", "1.5", "-1.9", "1e3", "1.5e2",
            "1_0.5", ".5", "5.", "1.e2", "1.5e+2", "1.5e-1", "+.5e1", "1E2", "1.5E-0", "1.5_0",
            "700000e-5", "0" * 40 + "7", "-.0", "2147483647", "-2147483647", "2147483647.5",
-           "1e-400", "1e309", "-1e999", "0.123456789012345678",
+           "1e-400", "1e309", "-1e999", "0.123456789012345678", "1" + "0" * 600 + "e-600",
+           "0." + "0" * 400 + "5e401", "5e-1000", "5e1000", "0" * 400 + "1e-1000",
            # Not a number: the default.
            "", "+", "  ", " 1 2", "1__0", "_1", "1_", "0x10", "0b1", "1.0e", "e3", ".e1",
            "1_.5", "1._5", "1e_1", "1_e1", "inf", "-Infinity", "nan", "\x1c5", "5\x1f",
@@ -2102,6 +2103,20 @@ _INT_OF = ["5", " +5 ", "\x0b5\x0c", "-0", "1_000", "010", "00", "1.5", "-1.9", 
            # Unicode: its spaces and decimal digits as Python's int sees them.
            "\xa05", "\x855\u3000", "\u0661\u0662", "\u0661_\u0662.\uff15e\u0661", "\U0001d7ce7",
            "\u00e9", "1\u00a02", "\u2155", "\u00b2", "5\u200b", "\x80", "\ud7ff1"]
+
+
+def test_chat_num_data():
+    # int's spaces and digits: a fixed table of the oracle's Unicode (its
+    # Python's), not of the host's unicodedata (the C the same on any).
+    import unicodedata
+
+    from emx_tokenizer_cgen.chat import num_data
+    assert num_data.UNICODE_VERSION == "15.1.0"
+    if unicodedata.unidata_version != num_data.UNICODE_VERSION:
+        pytest.skip("another Unicode")
+    assert num_data.SPACES == [c for c in range(0x80, 0x110000) if chr(c).isspace()]
+    assert num_data.ZEROS == [c for c in range(0x80, 0x110000)
+                              if unicodedata.decimal(chr(c), None) == 0]
 
 
 def test_chat_int_of_string(chat):
@@ -2119,7 +2134,12 @@ def test_chat_int_of_string(chat):
     # than 15 digits, an integer within 10^-6; around 1e308, the largest
     # float).
     for text in ("9" * 30, "2147483648", "-2147483648", "1e1_0", "1e308", "1.8e308",
-                 "0.99999999999999999", "1.9999999999999999", "\u0662" * 11):
+                 "0.99999999999999999", "1.9999999999999999", "\u0662" * 11,
+                 # Python's int (no float): exact, also of 310 digits and more.
+                 "9" * 400,
+                 # An exponent beyond 999 (saturated) against more than 500
+                 # digits: not certain without them all.
+                 "1" + "0" * 1200 + "e-1200"):
         assert render([("u", text)]) == -2, repr(text)
     assert chat("{{ (none if messages else '7') | int }}")([("u", "")]) == "0"  # of none
 

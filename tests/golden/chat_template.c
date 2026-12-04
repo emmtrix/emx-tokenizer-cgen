@@ -1506,13 +1506,15 @@ static struct tok_v tok_slice(struct tok_out *o, struct tok_v v, long a, int ha,
 
 /* The character at *s (before e), *s past it, as Python's int and float
  * see it: ASCII as is, a space ' ', a decimal digit its ASCII digit, any
- * other '?' (UTF-8; a byte not of it alone). */
+ * other '?' (UTF-8; a byte not of it alone; Unicode 15.1.0). */
 static char tok_numch(const char **s, const char *e)
 {
-    static const unsigned long sp[19] = {0x85, 0xa0, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000};
-    static const unsigned long d0[67] = {0x660, 0x6f0, 0x7c0, 0x966, 0x9e6, 0xa66, 0xae6, 0xb66, 0xbe6, 0xc66, 0xce6, 0xd66, 0xde6, 0xe50, 0xed0, 0xf20, 0x1040, 0x1090, 0x17e0, 0x1810, 0x1946, 0x19d0, 0x1a80, 0x1a90, 0x1b50, 0x1bb0, 0x1c40, 0x1c50, 0xa620, 0xa8d0, 0xa900, 0xa9d0, 0xa9f0, 0xaa50, 0xabf0, 0xff10, 0x104a0, 0x10d30, 0x11066, 0x110f0, 0x11136, 0x111d0, 0x112f0, 0x11450, 0x114d0, 0x11650, 0x116c0, 0x11730, 0x118e0, 0x11950, 0x11c50, 0x11d50, 0x11da0, 0x11f50, 0x16a60, 0x16ac0, 0x16b50, 0x1d7ce, 0x1d7d8, 0x1d7e2, 0x1d7ec, 0x1d7f6, 0x1e140, 0x1e2f0, 0x1e4f0, 0x1e950, 0x1fbf0};
+    static const uint32_t sp[19] = {0x85, 0xa0, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000};
+    static const uint32_t d0[67] = {0x660, 0x6f0, 0x7c0, 0x966, 0x9e6, 0xa66, 0xae6, 0xb66, 0xbe6, 0xc66, 0xce6, 0xd66, 0xde6, 0xe50, 0xed0, 0xf20, 0x1040, 0x1090, 0x17e0, 0x1810, 0x1946, 0x19d0, 0x1a80, 0x1a90, 0x1b50, 0x1bb0, 0x1c40, 0x1c50, 0xa620, 0xa8d0, 0xa900, 0xa9d0, 0xa9f0, 0xaa50, 0xabf0, 0xff10, 0x104a0, 0x10d30, 0x11066, 0x110f0, 0x11136, 0x111d0, 0x112f0, 0x11450, 0x114d0, 0x11650, 0x116c0, 0x11730, 0x118e0, 0x11950, 0x11c50, 0x11d50, 0x11da0, 0x11f50, 0x16a60, 0x16ac0, 0x16b50, 0x1d7ce, 0x1d7d8, 0x1d7e2, 0x1d7ec, 0x1d7f6, 0x1e140, 0x1e2f0, 0x1e4f0, 0x1e950, 0x1fbf0};
     unsigned char c = (unsigned char)**s;
-    unsigned long cp;
+    uint32_t cp;
+    const uint32_t *a;
+    size_t k;
     int n, i;
     (*s)++;
     if (c < 0x80)
@@ -1527,12 +1529,17 @@ static char tok_numch(const char **s, const char *e)
         cp = cp << 6 | ((unsigned char)(*s)[i - 1] & 0x3F);
     }
     *s += n - 1;
-    for (i = 0; i < 19; i++)
-        if (cp == sp[i])
-            return ' ';
-    for (i = 0; i < 67; i++)
-        if (cp >= d0[i] && cp - d0[i] < 10)
-            return (char)('0' + (cp - d0[i]));
+    /* Branchless binary searches (rule 9): the last entry <= cp. */
+    a = sp;
+    for (k = 19; k > 1; k -= k / 2)
+        a = a[k / 2] <= cp ? a + k / 2 : a;
+    if (*a == cp)
+        return ' ';
+    a = d0;
+    for (k = 67; k > 1; k -= k / 2)
+        a = a[k / 2] <= cp ? a + k / 2 : a;
+    if (cp >= *a && cp - *a < 10)
+        return (char)('0' + (cp - *a));
     return '?';
 }
 
@@ -1547,7 +1554,7 @@ static long tok_toint(struct tok_out *o, struct tok_v v)
 {
     const char *s = v.p, *e = v.p + v.n, *t, *u, *m, *me;
     long k = 0, nd = 0, lead = -1, last = 0, x = 0, kk, i;
-    int neg = 0, dot = 0, prev = 0, nines = 0;
+    int neg = 0, dot = 0, prev = 0, nines = 0, fl = 0;
     unsigned long n = 0;
     char c;
     if (v.k != 2) {
@@ -1610,7 +1617,7 @@ static long tok_toint(struct tok_out *o, struct tok_v v)
             t = s;
             c = tok_numch(&t, e);
             if (c >= '0' && c <= '9') {
-                if (x < 100000L)  /* (beyond: 0 or inf all the same) */
+                if (x < 1000L)  /* (beyond: see below) */
                     x = x * 10 + (c - '0');
                 prev = 1;
                 continue;
@@ -1621,6 +1628,12 @@ static long tok_toint(struct tok_out *o, struct tok_v v)
             else
                 break;
         }
+        /* Saturated, against at most 500 digits: 0 or inf, all the same. */
+        if (x >= 1000L && nd > 500) {
+            o->err = true;
+            return 0;
+        }
+        fl = 1;
         if (eneg)
             x = -x;
     }
@@ -1633,9 +1646,9 @@ static long tok_toint(struct tok_out *o, struct tok_v v)
     if (s != e || lead < 0)  /* not a number: the default; all zeros: 0 */
         return 0;
     kk = k + x;  /* the digits [lead, kk) the integer part */
-    if (kk - lead > 309)  /* 1e309 and more: inf, the default */
+    if (kk - lead > 309 && (fl || dot))  /* a float of 1e309 and more: inf, the default */
         return 0;
-    if (kk - lead > 10) {  /* (about 1e308: inf or not) */
+    if (kk - lead > 10) {  /* (a float about 1e308: inf or not) */
         o->err = true;
         return 0;
     }
