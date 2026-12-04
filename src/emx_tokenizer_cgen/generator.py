@@ -22,9 +22,10 @@ It returns the number of ids, or ``(size_t)-1`` when *cap* is too small;
 ``cap >= 3 * len`` with Unigram (its lattice), ``cap >= 4 * len`` with NFC,
 ``cap >= k * len`` with BPE over characters (*k*
 from the byte fallback of Replace, Prepend and Metaspace) and with
-BertNormalizer (*k* from its growth, 5 for bert-base-uncased), *k* stated in
-the generated code, plus the number of special tokens the post-processor
-adds (*ids* is also the workspace of BPE, Unigram and the normalizers).
+BertNormalizer and Precompiled (*k* from their growth, 5 for
+bert-base-uncased, 147 for t5-base), *k* stated in the generated code,
+plus the number of special tokens the post-processor adds (*ids* is also
+the workspace of BPE, Unigram and the normalizers).
 """
 
 from __future__ import annotations
@@ -42,6 +43,7 @@ from . import bert as _bert
 from . import category_data
 from . import chat as _chat
 from . import nfc as _nfc
+from . import precompiled as _precompiled
 
 __all__ = ["UnsupportedError", "generate"]
 
@@ -339,6 +341,7 @@ class _Norm:
 
     nfc: bool = False
     bert: _bert.Bert | None = None  # BertNormalizer
+    precompiled: _precompiled.Charsmap | None = None
     charmap: dict[int, str] = field(default_factory=dict)
     prefix: str = ""
     meta: str = ""
@@ -350,6 +353,8 @@ class _Norm:
             return _nfc.nfc(text)
         if self.bert:
             return _bert.normalize(text, self.bert)
+        if self.precompiled:
+            return self.precompiled.normalize(text)
         mapped = "".join(self.charmap.get(ord(c), c) for c in text)
         return self.prefix + mapped if mapped else mapped
 
@@ -375,6 +380,10 @@ def _normalizer(node: dict | None) -> _Norm:
             if len(nodes) != 1:
                 raise UnsupportedError("normalizer BertNormalizer with other normalizers")
             norm.bert = _bert.Bert.of(child)
+        elif kind == "Precompiled":
+            if len(nodes) != 1:
+                raise UnsupportedError("normalizer Precompiled with other normalizers")
+            norm.precompiled = _precompiled.Charsmap.of(child.get("precompiled_charsmap"))
         elif kind == "Prepend":  # to a non-empty string; Replace keeps it non-empty
             norm.prefix = child["prepend"] + norm.prefix
         else:
@@ -549,8 +558,8 @@ def _check_unsupported(tok: dict) -> _Norm:
         if norm.charmap or norm.prefix:
             raise UnsupportedError("byte-level BPE with normalizer Replace / Prepend")
     else:
-        if norm.nfc or norm.bert:
-            raise UnsupportedError("BPE over characters with NFC / BertNormalizer")
+        if norm.nfc or norm.bert or norm.precompiled:
+            raise UnsupportedError("BPE over characters with NFC / BertNormalizer / Precompiled")
         if model.get("ignore_merges"):
             raise UnsupportedError("BPE over characters with ignore_merges")
         unk = model.get("unk_token")
@@ -2121,10 +2130,14 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
         # Replace / Prepend run in the word function, after the normalized
         # added tokens would have been split off.
         raise UnsupportedError("normalized added tokens with normalizer Replace / Prepend")
-    staged = nfc or norm.bert is not None  # a normalizer stage in the pipeline
+    # a normalizer stage in the pipeline
+    staged = nfc or norm.bert is not None or norm.precompiled is not None
     if staged:  # tokenizers matches normalized tokens by their normalized content
         added = [{**t, "content": norm.apply(t["content"])} if _normalized(t) else t
                  for t in added]
+        if not all(t["content"] for t in added):
+            # (tokenizers then splits the text at every position)
+            raise UnsupportedError("normalized added token normalized to nothing")
     if any(t.get("single_word") for t in added):
         raise UnsupportedError("added token single_word")
     groups = [
@@ -2173,12 +2186,17 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
     if norm.bert:
         out += [_nfc.c_tables(p, compose=False) if norm.bert.strip else _nfc.c_utf8(p),
                 _bert.c_tables(p, norm.bert)]
+    if norm.precompiled:
+        out.append(_precompiled.c_tables(p, norm.precompiled))
 
     def norm_stage(nxt: str) -> str:
         """The normalizer stage before *nxt*: its name."""
         if norm.bert:
             out.append(_bert.c_stage(p, "bert", nxt, norm.bert))
             return f"{p}_bert"
+        if norm.precompiled:
+            out.append(_precompiled.c_stage(p, "precompiled", nxt))
+            return f"{p}_precompiled"
         out.append(_nfc.c_stage(p, "nfc", nxt))
         return f"{p}_nfc"
 
@@ -2216,6 +2234,12 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
         # of it at most 1 id: WordPiece, byte-level BPE), rounded down.
         cps, text = _bert.growth(norm.bert)
         per_byte = math.ceil(max(cps + text / 4, text + text / 4) + Fraction(3, 4))
+    if norm.precompiled:
+        # The stage holds its text (g bytes per byte at most) at the end of
+        # the ids buffer, the stages after it have the ids buffer before it
+        # (per_byte per byte of the text), rounded down.
+        g = norm.precompiled.growth()
+        per_byte = math.ceil((per_byte + Fraction(1, 4)) * g + Fraction(3, 4))
     bound = (f"{per_byte} * len" if per_byte > 1 else "len") + (
         f" + {nspecial}" if nspecial else "")
     if nspecial:
