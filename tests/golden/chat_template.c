@@ -1747,6 +1747,31 @@ static struct tok_v tok_char(struct tok_out *o, struct tok_v v, long k)
     return u;
 }
 
+/* Python's a == b of messages (dicts; st->n: undefined, equal only to
+ * undefined): the same one equal; differing in a field the template reads
+ * (set or not, a string) not equal; else not translated (a field the C
+ * API drops, a JSON field's value: the error flag). */
+static bool tok_msg_eq(const struct tok_chat *st, struct tok_out *o, size_t a, size_t b)
+{
+    const struct tok_chat_msg *x, *y;
+    size_t f, i;
+    if (a == b)
+        return true;
+    if (a >= st->n || b >= st->n)
+        return false;
+    x = &st->msgs[a];
+    y = &st->msgs[b];
+    for (f = 0; f < sizeof x->kind; f++) {
+        if (x->kind[f] != y->kind[f] || (x->kind[f] == 2 && x->len[f] != y->len[f]))
+            return false;
+        for (i = 0; x->kind[f] == 2 && i < x->len[f]; i++)
+            if (st->text[x->off[f] + i] != st->text[y->off[f] + i])
+                return false;
+    }
+    o->err = true;
+    return false;
+}
+
 /* Python's key in a message (a dict): its field f set; of a message out
  * of range (undefined: no items) false. */
 static bool tok_has(const struct tok_chat *st, size_t m, int f)
@@ -3310,6 +3335,9 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         }
         if (!(tok_eq(tok_field(st, &o, i0, 0), (struct tok_v){"system", 6, 2}) || tok_eq(tok_field(st, &o, i0, 0), (struct tok_v){"tool", 4, 2}))) {
             tok_put(&o, "(talk)", 6);
+        }
+        if (tok_msg_eq(st, &o, i0, tok_at(st, 0, -1L))) {
+            tok_put(&o, "(last msg)", 10);
         }
         if ((st->n - 1 - i0 == 0)) {
             v9 = (tok_cmp((long)(i0 - s0 + 1), 1L) > 0);
