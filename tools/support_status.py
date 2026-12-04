@@ -258,6 +258,25 @@ def _cell(types: list[str]) -> str:
     return ", ".join(types) if types else "–"
 
 
+def model_table(rows: list, n_texts: int) -> list[str]:
+    """The table of the models (*rows*: per model its results and
+    components, *n_texts* the texts of the round trip): the results right
+    of the model, its components after them."""
+    md = ["| Model | Supported | Chat template | Round trip | Regexes | Type | Normalizer "
+          "| Pre-tokenizer | Post-processor | Decoder | Special tokens | Clean-up |",
+          "|---|---|---|---:|---:|---|---|---|---|---|---|---|"]
+    for (model, kind, sections, ok_pats, n_pats, round_trip, special, clean, chat,
+         status) in rows:
+        regex_cell = f"{ok_pats} of {n_pats}" if n_pats else "–"
+        md.append(
+            f"| {model} | {status} | {chat} | {round_trip} of {n_texts} | {regex_cell} "
+            f"| {kind} | {_cell(sections['normalizer'])} "
+            f"| {_cell(sections['pre_tokenizer'])} | {_cell(sections['post_processor'])} "
+            f"| {_cell(sections['decoder'])} | {special} | {clean} |"
+        )
+    return md
+
+
 def main() -> None:
     oracle = json.loads(ORACLE.read_text(encoding="utf-8"))
     texts = oracle["texts"]
@@ -345,19 +364,8 @@ def main() -> None:
         "",
         "## Models",
         "",
-        "| Model | Type | Normalizer | Pre-tokenizer | Post-processor | Decoder | Regexes "
-        "| Round trip | Special tokens | Clean-up | Chat template | |",
-        "|---|---|---|---|---|---|---:|---:|---|---|---|---|",
+        *model_table(rows, len(texts)),
     ]
-    for (model, kind, sections, ok_pats, n_pats, round_trip, special, clean, chat,
-         status) in rows:
-        regex_cell = f"{ok_pats} of {n_pats}" if n_pats else "–"
-        md.append(
-            f"| {model} | {kind} | {_cell(sections['normalizer'])} "
-            f"| {_cell(sections['pre_tokenizer'])} | {_cell(sections['post_processor'])} "
-            f"| {_cell(sections['decoder'])} | {regex_cell} | {round_trip} of {len(texts)} "
-            f"| {special} | {clean} | {chat} | {status} |"
-        )
     md += ["", f"## Not supported ({len(rows) - supported})", ""]
     if reasons:
         md += ["| Reason | Models |", "|---|---:|"]
