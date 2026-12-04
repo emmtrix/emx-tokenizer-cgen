@@ -25,7 +25,7 @@ import math
 from dataclasses import dataclass, replace
 
 KINDS = frozenset({"undefined", "none", "bool", "int", "str", "msgs", "msg", "loop", "ns",
-                   "strs", "sel", "func", "other"})
+                   "strs", "sel", "func", "json", "other"})
 SCALARS = frozenset({"undefined", "none", "bool", "int", "str"})
 
 # Most messages a conversation may have (the C API refuses more,
@@ -113,11 +113,12 @@ class V:
         """The test ``is <name>``, if the same for every value it may have."""
         if name not in TESTS or "other" in self.kinds or not self.kinds:
             return None
-        seen = {TESTS[name](kind) for kind in self.kinds}
+        seen = {_test(name, kind) for kind in self.kinds}
         return seen.pop() if len(seen) == 1 else None
 
 
-# The tests the analysis knows, per kind (other: either outcome).
+# The tests the analysis knows, per kind (other: either outcome; json, a
+# value of the tools: defined, else either).
 TESTS = {"defined": lambda k: k != "undefined", "undefined": lambda k: k == "undefined",
          "none": lambda k: k == "none", "string": lambda k: k == "str",
          # (Jinja's undefined iterates as empty, a loop over itself)
@@ -125,9 +126,15 @@ TESTS = {"defined": lambda k: k != "undefined", "undefined": lambda k: k == "und
          "mapping": lambda k: k == "msg"}  # (a namespace, loop: not)
 
 
+def _test(name: str, kind: str) -> bool | None:
+    if kind == "json" and name not in ("defined", "undefined"):
+        return None
+    return TESTS[name](kind)
+
+
 def passing(name: str, outcome: bool) -> frozenset[str]:
     """The kinds of the values whose test *name* has *outcome*."""
-    return frozenset(k for k in KINDS if k == "other" or TESTS[name](k) == outcome)
+    return frozenset(k for k in KINDS if k == "other" or _test(name, k) in (None, outcome))
 
 
 def _hull(a: V, b: V) -> tuple[float, float]:

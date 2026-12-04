@@ -1412,12 +1412,15 @@ size_t P_decode_step(struct P_stream *st, uint32_t id, char *text, size_t cap)
 
 _CHAT_MAIN = r"""    if (argc > 1 && argv[1][0] == 'c') {
         static struct P_chat_msg msgs[1 << 12];
+        static char tools[1 << 20];
         struct P_chat st;
         struct P_date date;
         unsigned long agp, nmsg, rl, k;
-        long cl, tl;
+        long cl, tl, jl;
         P_chat_init(&st, msgs, sizeof msgs / sizeof msgs[0], dec, sizeof dec);
-        if (scanf("%lu %d %d %d %lu", &agp, &date.year, &date.month, &date.day, &nmsg) != 5)
+        if (scanf("%lu %d %d %d %lu %ld", &agp, &date.year, &date.month, &date.day, &nmsg,
+                  &jl) != 6 || getchar() != '\n' || jl > (long)sizeof tools
+            || (jl > 0 && fread(tools, 1, (size_t)jl, stdin) != (size_t)jl))
             return 1;
         for (k = 0; k < nmsg; k++) {
             unsigned long c, t;
@@ -1433,7 +1436,8 @@ _CHAT_MAIN = r"""    if (argc > 1 && argv[1][0] == 'c') {
                             tl < 0 ? NULL : text + rl + c, t))
                 return 1;
         }
-        m = P_chat_render(&st, agp != 0, date.year ? &date : NULL, text, sizeof text);
+        m = P_chat_render(&st, agp != 0, date.year ? &date : NULL, jl < 0 ? NULL : tools,
+                          jl > 0 ? (size_t)jl : 0, text, sizeof text);
         if (m >= (size_t)-2) {
             printf("%d\n", m == (size_t)-1 ? -1 : -2);
             return 0;
@@ -1445,7 +1449,8 @@ _CHAT_MAIN = r"""    if (argc > 1 && argv[1][0] == 'c') {
 """
 
 _CHAT_DOC = """With "chat": read "<add_generation_prompt> <year> <month> <day>
- * <messages>" (the date of strftime_now; year 0: none), then per
+ * <messages> <tools length>" (the date of strftime_now; year 0: none; the
+ * tools' JSON text, -1: none), a newline, the tools, then per
  * message "<role length> <content length> <reasoning_content length>" (-1:
  * the field left out), a newline, the role, the content and the
  * reasoning_content; render the chat template, print the prompt's length and

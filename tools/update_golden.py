@@ -84,7 +84,7 @@ def main() -> None:
             for conv in CHATS:
                 try:
                     rendered.append(chat.apply_chat_template(
-                        conv["messages"], tokenize=False,
+                        conv["messages"], tools=conv.get("tools"), tokenize=False,
                         add_generation_prompt=conv["add_generation_prompt"]))
                 except jinja2.TemplateError as exc:
                     rendered.append({"error": f"{type(exc).__name__}: {exc}"})

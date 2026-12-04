@@ -193,8 +193,8 @@ CASES: dict[str, tuple[str, dict]] = {
         " not, + of strings (of an undefined field: error), loop.first / last / index0,"
         " is defined, bos_token / eos_token, a if c else b (a part of a + b),"
         " add_generation_prompt, raise_exception, namespace (a flag, a string growing in"
-        " the for); folded: a variable of a constant, a test the C API rules out (a field"
-        " is none)",
+        " the for), the tools (tojson, a for, an attribute, in); folded: a variable of a"
+        " constant, a test the C API rules out (a field is none)",
         _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<|im_start|>", {}),
                                   ("<|im_end|>", {})]),
     ),
@@ -215,7 +215,11 @@ _CHAT_TEMPLATE = """\
 {%- endif %}
 {%- if system is defined %}<|im_start|>system{{ sep }}{{ system }}<|im_end|>
 {% endif %}
-{%- if tools %}<tools>{{ tools | tojson }}</tools>{% endif %}
+{%- if tools %}<tools>{{ tools | tojson }}</tools>
+    {%- for t in tools %}[{{ t.function.name }}
+        {%- if 'parameters' in t.function %}{{ t.function.parameters | tojson(indent=2) }}
+        {%- endif %}]{% endfor %}
+{%- endif %}
 {%- macro visible(c, mark='') -%}
     {%- set text = c -%}
     {%- if c is string -%}{{ mark }}{{ text }}{%- else -%}(no text){%- endif -%}
@@ -313,4 +317,12 @@ CHATS: list[dict] = [
     {"messages": [{"role": "system", "content": None}], "add_generation_prompt": True},
     {"messages": [{"role": "user", "content": "a"}, {"role": "user", "content": "b"}],
      "add_generation_prompt": False},
+    {"messages": [{"role": "user", "content": "w?"}], "add_generation_prompt": True,
+     "tools": [{"type": "function", "function": {
+         "name": "weather", "description": "In \"°C\".\n",
+         "parameters": {"type": "object", "properties": {"city": {"type": "string"}},
+                        "required": ["city"]}}},
+               {"type": "function", "function": {"name": "now"}}]},
+    {"messages": [{"role": "user", "content": "a"}], "add_generation_prompt": False,
+     "tools": []},
 ]

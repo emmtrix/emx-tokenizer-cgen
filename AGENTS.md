@@ -144,11 +144,15 @@ management.  Every generator change keeps to these rules:
    `reasoning_content`; the strings are copied; false, the state
    unchanged, when full or at 2^16 messages; NULL: the field left out,
    as transformers drops `None` fields), and renders it,
-   `size_t <prefix>_chat_render(st, add_generation_prompt, date, out, cap)`
-   (*date*: the `struct <prefix>_date` strftime_now formats, NULL: none):
-   the prompt of transformers' `apply_chat_template`, `(size_t)-1` when
-   *cap* is too small, `<PREFIX>_CHAT_ERROR` where the template raises an
-   error (also strftime_now without a valid date)
+   `size_t <prefix>_chat_render(st, add_generation_prompt, date, tools,
+   tools_len, out, cap)` (*date*: the `struct <prefix>_date` strftime_now
+   formats, NULL: none; *tools*: the JSON text of transformers' `tools`, an
+   array, NULL: none): the prompt of transformers' `apply_chat_template`,
+   `(size_t)-1` when *cap* (or the rest of the text buffer, scratch for the
+   tools' strings with escapes and a kept `tojson`) is too small,
+   `<PREFIX>_CHAT_ERROR` where the template raises an error (also
+   strftime_now without a valid date, tools not JSON the render takes,
+   tools passed where the template's reads of them are not translated)
    (and where a step of an int `+` / `-` leaves [-2^31 + 1, 2^31 - 1]:
    Python's ints are unbounded, checked at run time where the analysis
    cannot bound them).

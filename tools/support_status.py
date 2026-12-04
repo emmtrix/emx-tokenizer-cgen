@@ -153,10 +153,13 @@ def chat_input(conv: dict, date: str) -> bytes:
     """A conversation for the generated ``main``'s chat mode: the date of
     strftime_now (*date*, ISO), role, content and reasoning_content of every
     message (the fields of the C API; -1: left out, as transformers drops a
-    None field)."""
+    None field), the tools as JSON (none: -1)."""
     year, month, day = (int(x) for x in date[:10].split("-"))
+    tools = (b"" if conv.get("tools") is None
+             else json.dumps(conv["tools"], ensure_ascii=False).encode("utf-8"))
     out = (f"{int(conv['add_generation_prompt'])} {year} {month} {day} "
-           f"{len(conv['messages'])}\n").encode()
+           f"{len(conv['messages'])} {-1 if conv.get('tools') is None else len(tools)}\n"
+           ).encode() + tools
     for msg in conv["messages"]:
         role = msg["role"].encode("utf-8")
         lens, data = [], b""

@@ -9,6 +9,7 @@ The generated C is compiled with the flags of the C code requirements.
 from __future__ import annotations
 
 import datetime
+import json
 import random
 import re
 import shutil
@@ -1056,9 +1057,11 @@ _CHAT = ("{% for m in messages %}<{{ m['role'] }}>{{ m.content }}{% endfor %}"
 _CHAT_DRIVER = r"""
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 /* argv: add_generation_prompt, cap, text cap, max messages, the date
- * "<year> <month> <day>" of strftime_now (year 0: none); per message on
+ * "<year> <month> <day>" of strftime_now (year 0: none)[, the tools' JSON
+ * text]; per message on
  * stdin "<role length> <content length> <reasoning_content length>\n<role>
  * <content><reasoning>" (-1: the field left out).
  * Prints "full <k>" per message k tok_chat_add rejects, then the prompt's
@@ -1087,7 +1090,8 @@ int main(int argc, char **argv)
             printf("full %lu\n", k);
         k++;
     }
-    m = tok_chat_render(&st, argv[1][0] == '1', date.year ? &date : NULL, out,
+    m = tok_chat_render(&st, argv[1][0] == '1', date.year ? &date : NULL,
+                        argc > 8 ? argv[8] : NULL, argc > 8 ? strlen(argv[8]) : 0, out,
                         (size_t)atol(argv[2]));
     if (m >= TOK_CHAT_ERROR) {
         printf("%d\n", m == TOK_CHAT_ERROR ? -2 : -1);
@@ -1104,8 +1108,9 @@ int main(int argc, char **argv)
 def chat(tmp_path):
     """Compile a chat template (keyword arguments: of generate); returns
     render(messages, agp=False, cap=4096, text_cap=4096, max_msgs=64,
-    date=DATE): the prompt, -1 or -2, after "full <k>" lines for rejected
-    messages (date: (year, month, day) of strftime_now, None: NULL)."""
+    date=DATE, tools=None): the prompt, -1 or -2, after "full <k>" lines for
+    rejected messages (date: (year, month, day) of strftime_now, None: NULL;
+    tools: passed as JSON (str, bytes: the JSON text), None: NULL)."""
 
     def build(template, **kwargs):
         c, exe = tmp_path / "chat.c", tmp_path / "chat"
@@ -1113,7 +1118,8 @@ def chat(tmp_path):
                      encoding="utf-8")
         subprocess.run(["gcc", *CFLAGS, "-o", str(exe), str(c)], check=True)
 
-        def render(messages, agp=False, cap=4096, text_cap=4096, max_msgs=64, date=DATE):
+        def render(messages, agp=False, cap=4096, text_cap=4096, max_msgs=64, date=DATE,
+                   tools=None):
             data = b""
             for role, *fields in messages:  # content[, reasoning_content]
                 fields = (fields + [None])[:2]
@@ -1122,7 +1128,10 @@ def chat(tmp_path):
                 data += (f"{len(role.encode())} {lens[0]} {lens[1]}\n".encode()
                          + role.encode() + body)  # (lengths in bytes)
             out = subprocess.run([str(exe), str(int(agp)), str(cap), str(text_cap),
-                                  str(max_msgs), *map(str, date or (0, 0, 0))],
+                                  str(max_msgs), *map(str, date or (0, 0, 0)),
+                                  *([] if tools is None else [
+                                      tools if isinstance(tools, (str, bytes))
+                                      else json.dumps(tools, ensure_ascii=False)])],
                                  input=data, capture_output=True, check=True).stdout
             full = ""
             while out.startswith(b"full"):

@@ -1,0 +1,145 @@
+"""The tools of a chat template (a JSON text per render call): the C
+render checked against Jinja's (transformers' environment)."""
+
+from __future__ import annotations
+
+import json
+import shutil
+
+import pytest
+from test_chat_differential import _reference
+from test_generator import chat  # noqa: F401  (the fixture)
+
+pytestmark = pytest.mark.skipif(shutil.which("gcc") is None, reason="needs gcc")
+
+_WEATHER = {"type": "function", "function": {
+    "name": "get_weather", "description": "Weather in a city.\nUse \"°C\".",
+    "parameters": {"type": "object", "properties": {
+        "city": {"type": "string", "description": "The city"},
+        "days": {"type": "integer", "minimum": 0, "maximum": 14, "default": 1.50}},
+        "required": ["city"]}}}
+_TIME = {"type": "function", "function": {"name": "now", "parameters": {},
+                                          "strict": True, "tags": [], "x": None}}
+_TOOLS = [_WEATHER, _TIME]
+_MSGS = [("user", "Hi")]
+
+
+def _same(chat, template, tools_list, messages=_MSGS, agp=False):  # noqa: F811  (the fixture)
+    """The C render of *template* is Jinja's, per tools in *tools_list*."""
+    render = chat(template)
+    for tools in tools_list:
+        assert render(messages, agp=agp, tools=tools) == _reference(
+            template, messages, agp, tools), (template, tools)
+
+
+@pytest.mark.parametrize("template", [
+    "{{ tools | tojson }}",
+    "{{ tools | tojson(indent=2) }}",
+    "{{ tools | tojson(indent=4) }}",
+    "{{ tools | tojson(ensure_ascii=True) }}",
+    "{{ tools | tojson(indent=0) }}",
+    "{% for t in tools %}{{ t | tojson(indent=2) }}\n{% endfor %}",
+    "{% for t in tools %}{{ t.function.parameters | tojson }}|{% endfor %}",
+    "{% set s = tools | tojson(indent=2) %}{{ s }}{{ s == '[]' }}",
+    "{{ 'x' + tools | tojson + 'y' }}",
+])
+def test_tools_tojson(chat, template):  # noqa: F811  (the fixture)
+    _same(chat, template, [_TOOLS, [], [{}], [[], {}, [[]]], [_TIME]])
+
+
+def test_tools_tojson_values(chat):  # noqa: F811  (the fixture)
+    # Python's json.dumps of strings, numbers, true, false, null.
+    values = ["\"\\\n\t\r\b\f\u0001\u007f", "é€😀", " ", -0, 0, 12345678901234567890,
+              1.5, 1.50, 0.0001, 0.1, -2.0, 123456789012345.0, True, False, None]
+    _same(chat, "{{ tools | tojson }}|{{ tools | tojson(ensure_ascii=True, indent=1) }}",
+          [values, [{"a": v} for v in values]])
+
+
+@pytest.mark.parametrize("template", [
+    "{% for t in tools %}[{{ t.function.name }}|{{ t['type'] }}|{{ t.function.description }}]"
+    "{% endfor %}",
+    "{% for t in tools %}{{ t.function.parameters.properties.days.default }}"
+    "{{ t.function.strict }}{{ t.function.x }}{{ t.function.nothing }}{% endfor %}",
+    "{% for t in tools %}{{ loop.index == 2 }}{{ loop.first }}{{ loop.last }}"
+    "{{ loop.revindex0 == 0 }}{% endfor %}",
+    "{% for t in tools %}{% for k in t.function %}{{ k }},{% endfor %};{% endfor %}",
+    "{% for t in tools %}{% for r in t.function.parameters.required %}{{ r }}{% endfor %}"
+    "{% endfor %}",
+    "{{ tools[0].function.name }}{{ tools[1]['function']['name'] }}",
+    "{% for t in tools %}{% if 'parameters' in t.function %}P{% endif %}"
+    "{% if 'x' not in t.function %}N{% endif %}{% endfor %}",
+    "{% for t in tools %}{{ t.function.name == 'now' }}{{ t.type != 'function' }}{% endfor %}",
+    "{% for t in tools %}{% set f = t.function %}{{ f.name }}{% if f.description %}d{% endif %}"
+    "{% endfor %}",
+    "{% if tools %}T{% endif %}{% if tools is none %}N{% endif %}{% if tools is defined %}D"
+    "{% endif %}",
+    "{% for t in tools %}{{ t.function.description is string }}{{ t is mapping }}"
+    "{{ t.function.tags is iterable }}{{ t.function.x is none }}"
+    "{{ t.function.y is defined }}{% endfor %}",
+    "{% for t in tools %}{{ t.function.tags | length == 0 }}{{ t | length > 1 }}"
+    "{% if t.function.tags %}t{% endif %}{% if t.function.parameters %}p{% endif %}"
+    "{% endfor %}{{ tools | length == 2 }}",
+    "{% for t in tools %}{{ t.function.name + '!' }}{{ '<' + t.type + '>' }}{% endfor %}",
+])
+def test_tools_read(chat, template):  # noqa: F811  (the fixture)
+    _same(chat, template, [_TOOLS, [_TIME], []])
+
+
+def test_tools_none(chat):  # noqa: F811  (the fixture)
+    # No tools (NULL): none, as transformers passes.
+    _same(chat, "{{ tools is none }}{{ tools | tojson }}{% if not tools %}n{% endif %}", [None])
+    assert chat("{{ tools }}")(_MSGS) == "None"
+
+
+@pytest.mark.parametrize("tools", [
+    "", "[", "{}", "1", "[1e5]", "[1E5]", "[01]", "[1.]", "[.5]", "[+1]", "[1,]", "[,]",
+    '[{"a":1,"a":2}]', '["\\ud800"]', '["\\udc00"]', '["\\x"]', '["\x01"]', "[nul]",
+    "[] x", "[[" * 65 + "]]" * 65, "[0.1234567890123456]", "[1e-5]", "[0.00001]",
+    "[10000000000000000.0]", "[" + "1" * 4301 + "]", b'["\xff"]', b'["\xc0\x80"]',
+    b'["\xed\xa0\x80"]',
+])
+def test_tools_invalid(chat, tools):  # noqa: F811  (the fixture)
+    # JSON the render does not take: the template's error.
+    render = chat("{{ tools | tojson }}")
+    assert render(_MSGS, tools=tools) == -2
+    assert render(_MSGS, tools="[" + "[" * 63 + "]" * 63 + ", 0.000100, 1234567890123450.0"
+                  "]") == _reference("{{ tools | tojson }}", _MSGS, False, json.loads(
+                      "[" + "[" * 63 + "]" * 63 + ", 0.0001, 1234567890123450.0]"))
+
+
+def test_tools_errors(chat):  # noqa: F811  (the fixture)
+    # Python's errors: the template's error (a for over a bool, its length,
+    # an attribute of undefined).
+    for template in ("{% for x in tools[0].function.strict %}{% endfor %}",
+                     "{{ tools[1].function.strict | length }}", "{{ tools[5].x.y }}",
+                     "{{ tools[0].function.name.x.y }}"):
+        _same(chat, template, [_TOOLS])
+    # Two numbers, bools or containers of different text compared (1 == 1.0):
+    # not translated (the render's error); of the same text equal.
+    render = chat("{{ tools[0].a == tools[0].b }}")
+    assert render(_MSGS, tools='[{"a": 1, "b": 1.0}]') == -2
+    assert render(_MSGS, tools='[{"a": true, "b": 1}]') == -2
+    assert render(_MSGS, tools='[{"a": [1], "b": [1]}]') == "True"
+    _same(chat, "{{ tools[0].a == tools[0].b }}{{ tools[0].a == 'x' }}",
+          [[{"a": 1, "b": 1}], [{"a": "x", "b": "y"}], [{"a": None, "b": None}]])
+    # Python's str of an object, a list: not translated (the render's error).
+    assert chat("{{ tools[0] }}")(_MSGS, tools=_TOOLS) == -2
+    assert chat("{{ tools[1].function.tags }}")(_MSGS, tools=_TOOLS) == -2
+
+
+def test_tools_scratch(chat):  # noqa: F811  (the fixture)
+    # A string with escapes and a tojson kept: in the rest of the text
+    # buffer; too small: as cap too small.
+    template = "{% for t in tools %}{% set d = t | tojson %}{{ d }}{{ t.function.description }}" \
+               "{% endfor %}"
+    render = chat(template)
+    assert render(_MSGS, tools=_TOOLS) == _reference(template, _MSGS, False, _TOOLS)
+    assert render(_MSGS, tools=_TOOLS, text_cap=64) == -1
+
+
+def test_tools_not_translated(chat):  # noqa: F811  (the fixture)
+    # A read of the tools the render does not translate: translated as if
+    # none were passed, with tools the render's error.
+    render = chat("{{ tools | map(attribute='type') | join(',') if tools else 'none' }}")
+    assert render(_MSGS) == "none"
+    assert render(_MSGS, tools=_TOOLS) == -2

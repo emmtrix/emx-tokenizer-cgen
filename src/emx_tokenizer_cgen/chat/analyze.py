@@ -104,6 +104,9 @@ class Analysis:
     def _expr_AddGenerationPrompt(self, e: ir.AddGenerationPrompt, env: Env) -> V:
         return of("bool")
 
+    def _expr_Tools(self, e: ir.Tools, env: Env) -> V:
+        return of("none", "json")
+
     def _expr_Function(self, e: ir.Function, env: Env) -> V:
         return of("func")
 
@@ -114,6 +117,8 @@ class Analysis:
         return self.read(e.sym, env)
 
     def _expr_Item(self, e: ir.Item, env: Env) -> V:
+        if "json" in self.values.get(e.loop.iter, TOP).kinds:  # of the tools
+            return of("json")  # (an element, a key)
         return of("msg")  # a message of the for over the messages: in range
 
     def _expr_LoopVar(self, e: ir.LoopVar, env: Env) -> V:
@@ -130,6 +135,10 @@ class Analysis:
         key = self.expr(e.key, env) if not isinstance(e.key, ir.Slice) else None
         if obj.kinds == {"undefined"}:  # nor an item
             return FAILS
+        if _jsonish(obj) and key is not None and key.kinds <= {"int", "str"} and key.kinds:
+            # An item of a value of the tools: maybe undefined; of undefined
+            # fails.
+            return of("json", "undefined", err=obj.err or key.err or "undefined" in obj.kinds)
         if obj.kinds == {"msgs"}:
             if isinstance(e.key, ir.Slice):
                 err = False  # a bound other than an int or none fails
@@ -185,6 +194,8 @@ class Analysis:
 
     def _item(self, obj: V, key: str, item: bool, env: Env, attr: bool) -> V:
         """``obj.key`` / ``obj[key]``; *item*: obj is a for's message."""
+        if _jsonish(obj):  # of a value of the tools (see _expr_Getitem)
+            return of("json", "undefined", err=obj.err or "undefined" in obj.kinds)
         if obj.kinds == {"msg"} or obj.kinds == {"msg", "undefined"}:
             # A message out of range (undefined): its fields fail.
             err = not item or obj.err
@@ -323,6 +334,10 @@ class Analysis:
             self.expr(x, env)
         if e.name == "length" and a.kinds == {"msgs"}:
             return interval(0, MAX_MESSAGES, a.err)
+        if e.name == "length" and _jsonish(a) and not e.args and not e.kwargs:
+            return interval(0, 2**31 - 1, err=True)  # (of a number, none: fails)
+        if e.name == "tojson" and _jsonish(a) and json_options(e) is not None:
+            return of("str", err=True)  # (of undefined: fails)
         if e.name in ("selectattr", "rejectattr") and a.kinds == {"msgs"} and _attr_test(e):
             # A selection of the messages (sel): a message (a dict) lacking
             # the attribute gives undefined, a test of it never fails.
@@ -771,6 +786,11 @@ def _attr_test(e: ir.Filter) -> bool:
 def absent(x: ir.Expr | None) -> bool:
     """A slice's bound (step) *x* is absent: none, or the constant none."""
     return x is None or isinstance(x, ir.Const) and x.value is None
+
+
+def _jsonish(v: V) -> bool:
+    """*v* a value of the tools (or none, undefined)."""
+    return "json" in v.kinds and v.kinds <= {"json", "none", "undefined"}
 
 
 def _stringish(v: V) -> bool:

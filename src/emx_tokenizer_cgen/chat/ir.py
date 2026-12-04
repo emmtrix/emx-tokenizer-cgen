@@ -74,6 +74,11 @@ class RaiseException(Expr):
 
 
 @dataclass(eq=False)
+class Tools(Expr):
+    """The caller's ``tools`` (see the C API): none or the JSON array."""
+
+
+@dataclass(eq=False)
 class Function(Expr):
     """A function transformers passes (``strftime_now``) as a value."""
 
