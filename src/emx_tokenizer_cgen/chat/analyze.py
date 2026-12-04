@@ -350,7 +350,9 @@ class Analysis:
             return of("sel", value=(), err=a.err)
         if e.name == "list" and not e.args and not e.kwargs and a.kinds <= {"sel", "msgs"} \
                 and a.kinds:
-            return of("sel", err=a.err)  # (of the messages: the same items)
+            # (of the messages, a selection: the same items)
+            return of("sel", value=() if a.kinds == {"sel"} and a.value == () else ANY,
+                      err=a.err)
         if e.name == "trim" and not e.args and not e.kwargs and a.kinds \
                 and a.kinds <= {"str", "undefined", "none"}:
             # Python's str.strip of Jinja's string of it (undefined: "").
@@ -789,19 +791,25 @@ def _attr_test(e: ir.Filter) -> bool:
         and all(type(x) in (str, int, bool, type(None)) for x in test[1:])
 
 
+# The safe tests (_SAFE_TESTS) of undefined, of any constant argument
+# (None: no test, its truth).
+_OF_UNDEFINED: dict[str | None, bool] = {
+    None: False, "equalto": False, "eq": False, "==": False, "ne": True, "!=": True,
+    "defined": False, "undefined": True, "none": False, "string": False}
+
+
 def _of_chars(e: ir.Filter) -> bool | None:
     """Whether *e* (selectattr / rejectattr, see _attr_test) of a string
     takes its characters: the attribute (not one of str's) undefined, the
     test of it Jinja's (equalto: false of every constant, its truth: false);
-    None: an attribute of str."""
+    None: not known so (an attribute of str, a path, an index)."""
     name, *test = (x.value for x in e.args if isinstance(x, ir.Const))
-    if not isinstance(name, str) or hasattr(str, name):
+    # (Jinja's attribute path: split at ".", a part of digits an index, the
+    # character's own)
+    if not isinstance(name, str) or "." in name or name.isdigit() or hasattr(str, name):
         return None
-    t = str(test[0]) if test else None  # (a test name, see _attr_test)
-    taken = {None: False, "equalto": False, "eq": False, "==": False, "ne": True,
-             "!=": True, "defined": False, "undefined": True, "none": False,
-             "string": False}[t]
-    return taken != (e.name == "rejectattr")
+    taken = _OF_UNDEFINED.get(str(test[0]) if test else None)
+    return None if taken is None else taken != (e.name == "rejectattr")
 
 
 def absent(x: ir.Expr | None) -> bool:

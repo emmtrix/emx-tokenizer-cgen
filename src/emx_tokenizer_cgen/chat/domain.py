@@ -15,7 +15,8 @@ Kinds:
   it is set to, whose attributes the analysis tracks);
 * ``strs``: a string's ``split`` (its pieces; exact: a tuple), only indexed;
 * ``sel``: a selection of the messages (``selectattr`` / ``rejectattr``,
-  ``| list``), its items not tracked;
+  ``| list``), its items not tracked; exact ``()``: none (of a string's
+  characters that lack the attribute, of none or undefined);
 * ``other``: anything else (what the translation does not know).
 """
 

@@ -1815,7 +1815,9 @@ def test_chat_selectattr_of_string(chat):
     render = chat("{% for m in messages %}[{% for c in m.content | selectattr('type', "
                   "'equalto', 'text') %}{{ c['text'] }}{% endfor %}"
                   "{% for c in m.content | rejectattr('type', 'ne', 'a') %}x{% endfor %}"
-                  "{% for c in none | selectattr('type') %}y{% endfor %}]{% endfor %}")
+                  "{% for c in none | selectattr('type') %}y{% endfor %}"
+                  "{% for c in m.content | selectattr('type', 'equalto', 'text') | list %}"
+                  "z{% endfor %}]{% endfor %}")
     assert render([("u", "text"), ("v", None)]) == "[][]"
     # Of all its characters (a test true of undefined), of str's attribute:
     # refused.
@@ -1825,6 +1827,11 @@ def test_chat_selectattr_of_string(chat):
         chat("{% for c in messages[0].content | rejectattr('type') %}x{% endfor %}")
     with pytest.raises(UnsupportedError, match="filter selectattr"):
         chat("{% for c in messages[0].content | selectattr('upper') %}x{% endfor %}")
+    # A digit (a path through one): Jinja's item of the character, defined.
+    for attr in ("0", "00", "0.x", "type.0"):
+        with pytest.raises(UnsupportedError, match="filter selectattr"):
+            chat(f"{{% for c in messages[0].content | selectattr('{attr}') %}}x{{% endfor %}}")
+
 
 def test_chat_namespace_counter(chat):
     # A namespace int counted per message (an induction variable: + / - a
