@@ -280,8 +280,14 @@ class _Gen:
         if kind == "set" and self.r.random() < 0.2:  # a selection of the messages, unread
             test = self.pick("'equalto', 'u'", "'equalto', 'a'", "'none'", "'defined'", "")
             sel = f"messages{self.pick('', '[1:]')} | {self.pick('selectattr', 'rejectattr')}"
-            return f"{{% set s = {sel}('{self.pick('role', 'content', 'x')}'" \
-                   f"{', ' + test if test else ''}){self.pick('', ' | list')} %}}"
+            listed = self.r.random() < 0.5
+            text = f"{{% set s = {sel}('{self.pick('role', 'content', 'x')}'" \
+                   f"{', ' + test if test else ''}){' | list' if listed else ''} %}}"
+            if listed and self.r.random() < 0.6:  # read: its length, truth, an item
+                k = self.pick("0", "1", "-1", "-2")
+                text += (f"{{{{ s | length }}}}{{% if s %}}+{{% endif %}}"
+                         f"{{% if s[{k}] is defined %}}{{{{ s[{k}].role }}}}{{% endif %}}")
+            return text
         if kind == "set":
             name = self.pick("v", "w")
             if name in self.vars:
