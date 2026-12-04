@@ -1251,6 +1251,46 @@ int main(void)
     assert subprocess.run([str(exe)], capture_output=True, check=True).stdout == \
         b"001011 abcdefg\n"
 
+@pytest.mark.parametrize("template, expected", [
+    # The fields: chat_add's, then those read (a name no identifier: in
+    # FIELDS only); tools, date and add_generation_prompt read.
+    ("{{ tools | length }}{{ strftime_now('%d') }}{{ add_generation_prompt }}"
+     "{{ messages[0].name }}{{ messages[0]['a-b\"\\\\'] }}",
+     b"0 role,1 content,2 reasoning_content,3 a-b\"\\,4 name,|5 4 1 1 1 65536\n"),
+    # None read; a folded add_generation_prompt is not read either.
+    ("{{ messages[0].content }}{% if false %}{{ add_generation_prompt }}{% endif %}",
+     b"0 role,1 content,2 reasoning_content,|3 - 0 0 0 65536\n"),
+])
+def test_chat_macros(tmp_path, template, expected):
+    # Macro reflection: what the template reads, for a generic driver
+    # (#if-usable integer constants, an X macro of the fields).
+    src = generate(_BYTES, chat_template=template) + r"""
+#include <stdio.h>
+#define SHOW(i, name) printf("%d %s,", i, name);
+#if TOK_CHAT_USES_TOOLS + TOK_CHAT_USES_DATE + TOK_CHAT_USES_GENERATION_PROMPT > 3
+#error not 0 / 1
+#endif
+int main(void)
+{
+    TOK_CHAT_FIELDS(SHOW)
+    printf("|%d ", TOK_CHAT_NFIELDS);
+#ifdef TOK_CHAT_FIELD_name
+    printf("%d ", TOK_CHAT_FIELD_name);
+#else
+    printf("- ");
+#endif
+    printf("%d %d %d %lu\n", TOK_CHAT_USES_TOOLS, TOK_CHAT_USES_DATE,
+           TOK_CHAT_USES_GENERATION_PROMPT, (unsigned long)TOK_CHAT_MAX_MESSAGES);
+    return TOK_CHAT_FIELD_role + TOK_CHAT_FIELD_content - 1
+        + TOK_CHAT_FIELD_reasoning_content - 2;
+}
+"""
+    c, exe = tmp_path / "macros.c", tmp_path / "macros"
+    c.write_text(src, encoding="utf-8")
+    subprocess.run(["gcc", *CFLAGS, "-o", str(exe), str(c)], check=True)
+    assert subprocess.run([str(exe)], capture_output=True, check=True).stdout == expected
+
+
 def test_chat_add_max_messages(chat):
     # chat_add refuses the 2^16 + 1st message, room or not: the analysis
     # bounds the int arithmetic over the message count by that.
