@@ -37,6 +37,7 @@ from typing import TypeGuard
 from . import ir, runtime
 from .analyze import Values, absent, attr_test, json_options, no_attribute, string_method
 from .domain import TOP
+from .fold import _exprs, _stmt_exprs
 from .ir import TemplateUnsupported
 from .runtime import LITERAL_MAX, c_string
 
@@ -212,6 +213,8 @@ class _Compiler:
         self.tools = False  # the template reads the tools
         self.uses: set[str] = set()  # of "date", "generation_prompt": the render reads it
         self.jloops: set[int] = set()  # the depths of a for over the tools
+        self.ploops: set[int] = set()  # of a for with a test (p: the items passed)
+        self.mloops: set[int] = set()  # of those counting their items ahead (m)
         self.no_tools: str | None = None  # why the tools were not translated
         self.refused: tuple[str, ...] = ()  # the JSON fields not translated
         self.why: str | None = None  # why (those or the tools)
@@ -630,9 +633,12 @@ class _Compiler:
             pos, rest = f"{n} - 1 - {i}", f"{i} - {start}"
             if not obj.loop["rev"]:
                 pos, rest = rest, pos
+            length = f"{n} - {start}"
+            if "pos" in obj.loop:  # of a for's items the test passes
+                pos, rest, length = obj.loop["pos"], obj.loop["rest"], obj.loop["len"]
             attrs = {
                 "index0": f"(long)({pos})", "index": f"(long)({pos} + 1)",
-                "length": f"(long)({n} - {start})",
+                "length": f"(long)({length})",
                 "revindex0": f"(long)({rest})", "revindex": f"(long)({rest} + 1)",
             }
             if key in attrs:
@@ -1627,7 +1633,7 @@ class _Compiler:
             self.emit(f"return {self.p.upper()}_CHAT_ERROR;")
             return
         if s.filtered:
-            raise TemplateUnsupported("for with recursive or if")
+            raise TemplateUnsupported("for with recursive")
         if s.tuple_target:
             raise TemplateUnsupported("for over a tuple")
         if it.kind == "str":
@@ -1649,18 +1655,65 @@ class _Compiler:
         self.depth += 1
         self.loops = max(self.loops, self.depth)
         self.emit(f"{start} = {it.c};")
+        self.counters[s] = {"i": i, "start": start, "n": "st->n", "rev": rev}
         if rev:  # from the last message down to start
             # (i + 1: past 0 i wraps to SIZE_MAX, i + 1 to 0)
-            self.emit(f"for ({i} = st->n - 1; {i} + 1 > {start}; {i}--) {{")
+            self._head(s, f"{i} = st->n - 1; {i} + 1 > {start}; {i}--", [])
         else:
-            self.emit(f"for ({i} = {start}; {i} < st->n; {i}++) {{")
-        self.counters[s] = {"i": i, "start": start, "n": "st->n", "rev": rev}
+            self._head(s, f"{i} = {start}; {i} < st->n; {i}++", [])
         self.frames.append(_Frame(len(self.lines), indent=self.indent + 1))
         self.block(s.body)
         self.frames.pop()
         del self.counters[s]
         self.depth -= 1
         self.emit("}")
+
+    def _head(self, s: ir.For, header: str, setup: list[str]) -> None:
+        """The header of for *s* (C: ``for (header) {``, then *setup* per
+        item; its counters set).  Of a test: an item it does not pass
+        skipped, p{d} the items passed (its loop.index); m{d} all of them
+        (loop.length, last, revindex: counted before)."""
+        d = self.depth - 1
+
+        def open_() -> None:
+            self.emit(f"for ({header}) {{")
+            self.lines += ["    " * (self.indent + 1) + x for x in setup]
+
+        if s.test is None:
+            open_()
+            return
+        self.ploops.add(d)
+        loop = self.counters[s]
+        loop.update(pos=f"(p{d} - 1)", rest=f"(m{d} - p{d})", len=f"m{d}")
+        if self._needs_length(s):
+            self.mloops.add(d)
+            self.emit(f"m{d} = 0;")
+            open_()
+            self.indent += 1
+            self.emit(f"if ({self.truth(s.test)})")
+            self.emit(f"    m{d}++;")
+            self.indent -= 1
+            self.emit("}")
+        self.emit(f"p{d} = 0;")
+        open_()
+        self.indent += 1
+        self.emit(f"if (!{self.truth(s.test)})")
+        self.emit("    continue;")
+        self.emit(f"p{d}++;")
+        self.indent -= 1
+
+    @staticmethod
+    def _needs_length(s: ir.For) -> bool:
+        """Whether for *s*'s body reads its loop other than by index,
+        index0, first (the count of its items, ahead)."""
+        uses = fine = 0
+        for x in ir.walk(s.body):
+            for e in _stmt_exprs(x):
+                for a in _exprs(e):
+                    uses += isinstance(a, ir.LoopVar) and a.loop is s
+                    fine += isinstance(a, ir.Getattr) and isinstance(a.obj, ir.LoopVar) \
+                        and a.obj.loop is s and a.attr in ("index", "index0", "first")
+        return uses > fine
 
     def _str_for(self, s: ir.For, it: _T) -> None:
         """A for over a string's characters (code points; see
@@ -1677,10 +1730,10 @@ class _Compiler:
         self.helpers |= {"chars", "char1"}
         self.emit(f"f{d} = {it.c};")
         self.emit(f"s{d} = {p}_chars(&o, f{d});")
-        self.emit(f"for (i{d} = 0, c{d} = f{d}.p; i{d} < s{d}; i{d}++, c{d} += t{d}.n) {{")
-        self.lines.append("    " * (self.indent + 1) + f"t{d} = {p}_char1(c{d}, f{d}.p + f{d}.n);")
         self.counters[s] = {"i": f"i{d}", "start": "0", "n": f"s{d}", "rev": False,
                             "char": f"t{d}"}
+        self._head(s, f"i{d} = 0, c{d} = f{d}.p; i{d} < s{d}; i{d}++, c{d} += t{d}.n",
+                   [f"t{d} = {p}_char1(c{d}, f{d}.p + f{d}.n);"])
         self.frames.append(_Frame(len(self.lines), indent=self.indent + 1))
         self.block(s.body)
         self.frames.pop()
@@ -1696,7 +1749,7 @@ class _Compiler:
         c{d} (see :func:`P_jitems`)."""
         p = self.p
         if s.else_ or s.filtered or s.tuple_target and not items:
-            raise TemplateUnsupported("for over a value of the tools with else, recursive, if "
+            raise TemplateUnsupported("for over a value of the tools with else, recursive "
                                       "or a tuple")
         for a in ir.walk(s.body):
             if isinstance(a, ir.SetAttr) and (a.name, a.attr) in self.accs:
@@ -1709,14 +1762,13 @@ class _Compiler:
         self.helpers |= {"jnext", "jitem", "jfirst"}
         self.emit(f"f{d} = {it.c};")
         self.emit(f"s{d} = {p}_{'jitems' if items else 'jfor'}(&o, f{d});")
-        self.emit(f"for (i{d} = 0, c{d} = s{d} ? {p}_jfirst(f{d}) : 0; "
-                  f"i{d} < s{d}; i{d}++, c{d} = {p}_jnext(f{d}, c{d})) {{")
-        self.lines.append("    " * (self.indent + 1) + f"t{d} = {p}_jitem(&o, f{d}, c{d});")
-        self.lines.append("    " * (self.indent + 1) + f"(void)t{d};")  # (maybe not read)
         self.counters[s] = {"i": f"i{d}", "start": "0", "n": f"s{d}", "rev": False,
                             "item": f"t{d}"}
         if items:
             self.counters[s]["member"] = f"{p}_jmember(&o, f{d}, c{d})"
+        self._head(s, f"i{d} = 0, c{d} = s{d} ? {p}_jfirst(f{d}) : 0; "
+                      f"i{d} < s{d}; i{d}++, c{d} = {p}_jnext(f{d}, c{d})",
+                   [f"t{d} = {p}_jitem(&o, f{d}, c{d});", f"(void)t{d};"])  # (maybe not read)
         self.frames.append(_Frame(len(self.lines), indent=self.indent + 1))
         self.block(s.body)
         self.frames.pop()
@@ -1757,6 +1809,9 @@ class _Compiler:
         p = self.p
         decls = [f"    size_t {', '.join(f'i{d}, s{d}' for d in range(self.loops))};"
                  ] if self.loops else []
+        counts = [f"p{d}" for d in sorted(self.ploops)] + [f"m{d}" for d in sorted(self.mloops)]
+        if counts:
+            decls.append(f"    size_t {', '.join(counts)};")
         if self.j:
             decls.append("    size_t j;")
         for d in sorted(self.jloops):

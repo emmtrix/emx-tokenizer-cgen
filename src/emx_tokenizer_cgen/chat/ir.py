@@ -288,10 +288,11 @@ class If(Stmt):
 
 @dataclass(eq=False)
 class For(Stmt):
-    """``{% for target in iter %}``; *locals*: the symbols set in the body
-    (its scope).  Not translated yet: *else_* (an ``else`` block),
-    *filtered* (``recursive`` or ``if``), *tuple_target* (but of names, *unpack*
-    of them: the item's elements, ``Item[k]``)."""
+    """``{% for target in iter if test %}``; *locals*: the symbols set in
+    the body (its scope); *test*: the items' filter (of the target and the
+    outer scope: ``loop`` the outer for's).  Not translated yet: *else_*
+    (an ``else`` block), *filtered* (``recursive``), *tuple_target* (but of
+    names, *unpack* of them: the item's elements, ``Item[k]``)."""
 
     iter: Expr
     body: list[Stmt] = field(default_factory=list)
@@ -300,6 +301,7 @@ class For(Stmt):
     filtered: bool = False
     tuple_target: bool = False
     unpack: int = 0
+    test: Expr | None = None
 
 
 @dataclass(eq=False)

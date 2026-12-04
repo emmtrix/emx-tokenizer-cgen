@@ -1276,15 +1276,14 @@ def test_chat_json_items(chat):
 
 
 @pytest.mark.parametrize("loop", [
-    "{% for k, v in c.function.arguments.items() if k != 'x' %}{{ k }}{% endfor %}",
     "{% for k, v in c.function.arguments.items() %}{{ k }}{% else %}-{% endfor %}",
     "{% for a, b, d in c.function.arguments.items() %}{{ a }}{% endfor %}",
     "{% for k, v in c.function.arguments.items() %}{{ k }}{% endfor %}"
     "{{ (c.function.arguments.items() | first) }}",
 ])
 def test_chat_json_items_refused(chat, loop):
-    # A for over items() with a filter, an else or three names, a pair as a
-    # value: not translated; a message with the arguments set is the
+    # A for over items() with an else or three names, a pair as a value: not
+    # translated; a message with the arguments set is the
     # render's error, one without renders.
     render = chat("{% for m in messages %}{{ m.role }}{% if m.tool_calls is defined %}"
                   "{% for c in m.tool_calls %}" + loop + "{% endfor %}{% endif %}{% endfor %}")
@@ -2712,6 +2711,47 @@ def test_chat_in_constant_list_json(chat):
                   [{"type": "x", "y": "s"}], [{"type": [1]}]):
         kw = {} if tools is None else {"tools": tools}
         assert render([("u", "a")], **kw) == _reference(template, [("u", "a")], False, **kw)
+
+@pytest.mark.parametrize("template", [
+    # Over the messages (also reversed, nested): loop counts the items the
+    # test passes; the test sees the target and the outer loop.
+    "{% for m in messages if m.role != 'system' %}{{ loop.index }}{{ loop.index0 }}"
+    "{{ loop.first }}{{ loop.last }}{{ loop.length }}{{ loop.revindex }}"
+    "{{ loop.revindex0 }}{{ m.role }};{% endfor %}",
+    "{% for m in messages[::-1] if m.content %}{{ loop.index }}{{ loop.last }}{{ m.content }};"
+    "{% endfor %}",
+    "{% for m in messages[1:] if m.role == 'user' %}{{ loop.length }}{{ m.content }};"
+    "{% endfor %}",
+    "{% for m in messages %}{% for n in messages if loop.index > 1 and n.role != m.role %}"
+    "{{ loop.index }}{{ n.role }}{% endfor %};{% endfor %}",
+    "{% set z = 'user' %}{% for m in messages if m.role != z %}{% set z = 'x' %}{{ m.role }}"
+    "{{ loop.last }}{% endfor %}",
+    "{% for m in messages if m.role != 'user' %}{% if loop.first %}{% continue %}{% endif %}"
+    "{{ loop.index }}{% endfor %}",
+    "{% for m in messages if m.content is string %}{{ m.content | length }}{% endfor %}",
+    # A test failing (an attribute of undefined; loop at the top: undefined):
+    # Jinja's error.
+    "{% for m in messages if m.x.y %}{{ m.role }}{% endfor %}",
+    "{% for m in messages if loop.index > 1 %}{{ m.role }}{% endfor %}",
+    # Over a string, the tools (an array, an object's members).
+    "{% for m in messages %}{% for c in m.content if c != 'a' %}{{ loop.index }}{{ c }}"
+    "{{ loop.last }}{% endfor %};{% endfor %}",
+    "{% if tools %}{% for t in tools if t.type == 'function' %}{{ loop.index }}/"
+    "{{ loop.length }}{{ t.function.name }};{% endfor %}"
+    "{% for k, v in tools[0].function.items() if k != 'name' %}{{ k }}{{ loop.last }};"
+    "{% endfor %}{% endif %}",
+])
+def test_chat_for_if(chat, template):
+    # for ... if test: the items the test passes (loop.* counting them).
+    from test_chat_differential import _reference
+    render = chat(template)
+    tools = [{"type": "function", "function": {"name": "f", "description": "d", "x": 1}},
+             {"type": "other"}, {"type": "function", "function": {"name": "g"}}]
+    for msgs in ([], [("system", "s")], [("user", "a")],
+                 [("system", "s"), ("user", "abca"), ("assistant", ""), ("user", "b")],
+                 [("user", None), ("assistant", "aa"), ("tool", "c")]):
+        for kw in ({}, {"tools": tools}):
+            assert render(msgs, **kw) == _reference(template, msgs, False, **kw), (msgs, kw)
 
 def test_chat_and_or_chain(chat):
     # A chain `a or b or c ...` (`and` alike): each operand translated once

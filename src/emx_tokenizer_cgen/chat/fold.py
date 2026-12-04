@@ -205,6 +205,16 @@ class Folding:
             if v.kinds == {"none"}:
                 return [ir.Raise()]
         s.iter = self.expr(s.iter)
+        if s.test is not None:
+            t = self._decided(s.test)
+            if self._fails(s.test):  # Jinja's error at the first item
+                s.test = None
+                s.body = [ir.Raise()]
+                return [s]
+            if t is True:  # every item passes (the test cannot fail)
+                s.test = None
+            else:
+                s.test = self.cond(s.test)
         s.body = self.block(s.body)
         return [s]
 
@@ -259,6 +269,8 @@ def _stmt_exprs(s: ir.Stmt):
             yield test
     elif isinstance(s, ir.For):
         yield s.iter
+        if s.test is not None:
+            yield s.test
 
 
 def _read(syms: set[ir.Sym], sym: ir.Sym | None) -> None:
