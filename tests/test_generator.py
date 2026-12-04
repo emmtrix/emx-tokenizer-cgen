@@ -1027,8 +1027,9 @@ def test_decode_stream_any_ids_are_safe(streamer):
     (lambda t: t.update(pre_tokenizer=_seq(_byte_level(), _split("*a", "Isolated")[
         "pretokenizers"][0])), "Split after ByteLevel: "),
     (lambda t: t.update(pre_tokenizer=_split("x", "Contiguous")), "Split behavior Contiguous"),
-    (lambda t: t.update(decoder={"type": "WordPiece", "prefix": "##", "cleanup": True}),
-     "decoder WordPiece"),
+    (lambda t: t.update(decoder={"type": "WordPiece", "prefix": "##", "cleanup": True},
+                        model={**t["model"], "vocab": {**t["model"]["vocab"], "do not": 300}}),
+     "decoder WordPiece cleanup across a token's spaces"),
     (lambda t: t.update(decoder={"type": "Sequence", "decoders": [
         {"type": "ByteFallback"}, _replace("_", " ")]}), "decoder Sequence order"),
     (lambda t: t.update(decoder={"type": "Replace", "pattern": {"Regex": "_"}, "content": " "}),
@@ -2194,3 +2195,137 @@ def test_chat_namespace_append_read(chat):
 def test_chat_unsupported(template, reason):
     with pytest.raises(UnsupportedError, match=f"chat template: {reason}"):
         generate(_BYTES, chat_template=template)
+
+
+# --- WordPiece (BERT) --------------------------------------------------------
+
+
+def _wordpiece(cleanup=True, max_chars=4, **changes):
+    """WordPiece with BertPreTokenizer and the WordPiece decoder; [CLS] an
+    added special token."""
+    vocab = {"[UNK]": 0, "a": 1, "##b": 2, "ab": 3, "##c": 4, "b": 5, ".": 6, "n't": 7,
+             "##\u00e9": 8, "\u00e9": 9, "do": 10, "[CLS]": 11, "##": 12, "?": 13, "x": 14}
+    tokenizer = {
+        "version": "1.0", "truncation": None, "padding": None,
+        "added_tokens": [{"id": 11, "content": "[CLS]", "single_word": False, "lstrip": False,
+                          "rstrip": False, "normalized": False, "special": True}],
+        "normalizer": None, "pre_tokenizer": {"type": "BertPreTokenizer"},
+        "post_processor": None,
+        "decoder": {"type": "WordPiece", "prefix": "##", "cleanup": cleanup},
+        "model": {"type": "WordPiece", "unk_token": "[UNK]", "continuing_subword_prefix": "##",
+                  "max_input_chars_per_word": max_chars, "vocab": vocab},
+    }
+    tokenizer.update(changes)
+    return tokenizer
+
+
+# Recorded from tokenizers 0.23.3 (encode without special tokens).
+_WORDPIECE_ENCODE = {
+    "abc": [3, 4], "abbc": [3, 2, 4], "ac": [1, 4], "x": [14], "b": [5],
+    "abcbc": [0],  # more than max_input_chars_per_word
+    "ab,,c": [3, 0, 0, 0],
+    "a\u3000b\u00a0ab\u2028x\u0085b": [1, 5, 3, 14, 5],
+    "a.b?": [1, 6, 5, 13], "a\u00e9": [1, 8], "\u00e9\u00e9": [9, 8], "ab$x": [3, 0, 14],
+    "[CLS]ab c": [11, 3, 0], "a\tb\nx": [1, 5, 14], "": [], "  ": [],
+    "a##b": [1, 0, 0, 5], "q": [0],
+    "a\u00e9\u00e9\u00e9\u00e9": [0],  # 5 characters (9 bytes)
+    "\u00e9\u00e9\u00e9\u00e9": [9, 8, 8, 8],
+}
+
+
+def test_wordpiece_encode(encoder):
+    encode = encoder(_wordpiece())
+    for text, ids in _WORDPIECE_ENCODE.items():
+        assert encode(text) == ids, text
+
+
+def test_wordpiece_untyped(encoder):
+    # As bert-base-uncased: a model without "type" is WordPiece by its fields.
+    tokenizer = _wordpiece()
+    del tokenizer["model"]["type"]
+    assert encoder(tokenizer)("abc x") == [3, 4, 14]
+
+
+def test_wordpiece_encode_cap(encoder):
+    encode = encoder(_wordpiece())
+    assert encode("abbc", cap=2) == -1
+    assert encode("abbc", cap=3) == [3, 2, 4]
+    assert encode("abcbc", cap=1) == [0]
+
+
+def test_wordpiece_no_prefix_tokens(encoder):
+    # Without a token after the prefix every continuation is unknown.
+    tokenizer = _wordpiece()
+    tokenizer["model"]["vocab"] = {"[UNK]": 0, "a": 1, "b": 2, "[CLS]": 11}
+    assert encoder(tokenizer)("ab a") == [0, 1]
+
+
+# Recorded from tokenizers 0.23.3: ids, skip_special -> text (cleanup True,
+# False).
+_WORDPIECE_DECODE = [
+    ([2, 1, 4, 6, 7, 13, 10, 11, 2], True, "##b ac.n't? dob", "##b ac . n't ? dob"),
+    ([2, 1, 4, 6, 7, 13, 10, 11, 2], False, "##b ac.n't? do [CLS]b",
+     "##b ac . n't ? do [CLS]b"),
+    ([1, 2, 0, 6], True, "ab [UNK].", "ab [UNK] ."),
+    ([12, 4], True, "##c", "##c"),
+    ([11, 2, 4], True, "##bc", "##bc"),
+    ([11, 2, 4], False, "[CLS]bc", "[CLS]bc"),
+    ([8, 9, 8], True, "##\u00e9 \u00e9\u00e9", "##\u00e9 \u00e9\u00e9"),
+]
+
+
+@pytest.mark.parametrize("cleanup", [True, False])
+def test_wordpiece_decode(decoder, cleanup):
+    decode = decoder(_wordpiece(cleanup))
+    for ids, skip, cleaned, raw in _WORDPIECE_DECODE:
+        assert decode(ids, skip=skip) == (cleaned if cleanup else raw), ids
+
+
+def test_wordpiece_empty_prefix(decoder):
+    # Recorded from tokenizers 0.23.3: every token "starts with" the empty
+    # prefix, so no spaces.
+    tokenizer = _wordpiece()
+    tokenizer["decoder"]["prefix"] = ""
+    assert decoder(tokenizer)([2, 1, 4]) == "##ba##c"
+
+
+def test_wordpiece_invalid_utf8(encoder):
+    """Any bytes are safe; an invalid byte matches no token (its word is
+    unknown)."""
+    encode = encoder(_wordpiece(max_chars=100), ["-g", "-fsanitize=address,undefined",
+                                                 "-fno-sanitize-recover=all"])
+    assert encode(b"ab\xc3 \xc3\xa9\xa9 a") == [0, 0, 1]
+    rnd = random.Random(1)
+    pieces = [b"a", b"##", b"b", b"\xc3\xa9", b"\xc3", b"\xa9", b" ", b".", b"\xff"]
+    for _ in range(40):
+        text = b"".join(rnd.choice(pieces) if rnd.random() < 0.7 else bytes([rnd.randrange(256)])
+                        for _ in range(rnd.randrange(30)))
+        assert isinstance(encode(text), list)
+
+
+def test_wordpiece_decode_cap(decoder):
+    decode = decoder(_wordpiece())
+    assert decode([2, 1], cap=4) == -1  # "##b a"
+    assert decode([2, 1], cap=5) == "##b a"
+
+
+def test_wordpiece_stream(streamer):
+    # Recorded from tokenizers 0.23.3 (DecodeStream).
+    stream = streamer(_wordpiece())
+    assert stream([2, 1, 4, 6, 7, 13, 10, 11, 2]) == [
+        "##b", " a", "c", ".", "n't", "?", " do", None, "b"]
+    assert stream([2, 1, 4, 6, 7, 13, 10, 11, 2], skip=False) == [
+        "##b", " a", "c", ".", "n't", "?", " do", " [CLS]", "b"]
+    assert stream([8, 9, 8]) == ["##\u00e9", " \u00e9", "\u00e9"]
+
+
+@pytest.mark.parametrize("change, reason", [
+    (lambda t: t.update(normalizer={"type": "NFC"}), "WordPiece with normalizer"),
+    (lambda t: t["model"].update(unk_token="[X]"), "WordPiece unk_token"),
+    (lambda t: t.update(pre_tokenizer=_byte_level()), "WordPiece with a ByteLevel"),
+])
+def test_wordpiece_unsupported(change, reason):
+    tokenizer = _wordpiece()
+    change(tokenizer)
+    with pytest.raises(UnsupportedError, match=reason):
+        generate(tokenizer)
