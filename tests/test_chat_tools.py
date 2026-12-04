@@ -8,7 +8,9 @@ import shutil
 
 import pytest
 from test_chat_differential import _reference
-from test_generator import chat  # noqa: F401  (the fixture)
+from test_generator import _tokenizer, chat  # noqa: F401  (the fixture)
+
+from emx_tokenizer_cgen import generate
 
 pytestmark = pytest.mark.skipif(shutil.which("gcc") is None, reason="needs gcc")
 
@@ -135,6 +137,20 @@ def test_tools_errors(chat):  # noqa: F811  (the fixture)
     # Python's str of an object, a list: not translated (the render's error).
     assert chat("{{ tools[0] }}")(_MSGS, tools=_TOOLS) == -2
     assert chat("{{ tools[1].function.tags }}")(_MSGS, tools=_TOOLS) == -2
+
+
+def test_tools_for_string(chat):  # noqa: F811  (the fixture)
+    # A for over a string of the tools: its characters (decoded: escapes).
+    _same(chat, "{% for t in tools %}{% for c in t.function.name %}{{ loop.index }}{{ c }}"
+          "{% if c == '\u00e9' %}!{% endif %}{% if loop.last %}.{{ loop.length }}{% endif %}"
+          "{% endfor %};{% endfor %}{% for c in tools[0].function.description %}[{{ c }}]"
+          "{% endfor %}",
+          [_TOOLS, [{"function": {"name": "\u00e9\U0001f642\"", "description": "a\nb"}}],
+           [{"function": {"name": "", "description": ""}}]])
+    # Its count is not bounded by an array's (65536): loop's ints checked.
+    src = generate(_tokenizer(["a b"]), prefix="tok", chat_template=(
+        "{% for c in tools[0].function.name %}{{ loop.index + 2147418111 }}{% endfor %}"))
+    assert "tok_add(&o" in src
 
 
 def test_tools_scratch(chat):  # noqa: F811  (the fixture)

@@ -1570,7 +1570,7 @@ class _Compiler:
 
     def _json_for(self, s: ir.For, it: _T) -> None:
         """A for over a value of the tools: an array's elements, an
-        object's keys (see :func:`P_jfor`); per depth d its item t{d}, the
+        object's keys, a string's characters (see :func:`P_jfor`); per depth d its item t{d}, the
         container f{d}, the item's text c{d}."""
         p = self.p
         if s.else_ or s.filtered or s.tuple_target:
@@ -1583,10 +1583,10 @@ class _Compiler:
         self.depth += 1
         self.loops = max(self.loops, self.depth)
         self.jloops.add(d)
-        self.helpers |= {"jfor", "jnext", "jitem", "jsp"}
+        self.helpers |= {"jfor", "jnext", "jitem", "jfirst"}
         self.emit(f"f{d} = {it.c};")
         self.emit(f"s{d} = {p}_jfor(&o, f{d});")
-        self.emit(f"for (i{d} = 0, c{d} = s{d} ? {p}_jsp(f{d}.p + 1, f{d}.p + f{d}.n) : 0; "
+        self.emit(f"for (i{d} = 0, c{d} = s{d} ? {p}_jfirst(f{d}) : 0; "
                   f"i{d} < s{d}; i{d}++, c{d} = {p}_jnext(f{d}, c{d})) {{")
         self.lines.append("    " * (self.indent + 1) + f"t{d} = {p}_jitem(&o, f{d}, c{d});")
         self.lines.append("    " * (self.indent + 1) + f"(void)t{d};")  # (maybe not read)
