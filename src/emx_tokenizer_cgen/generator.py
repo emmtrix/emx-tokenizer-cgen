@@ -119,6 +119,11 @@ def _class_regex(ranges: list[tuple[int, int]], byte_level: bool, runs: bool) ->
     return f"[{cls}]" + ("+" if runs else "")
 
 
+# WhitespaceSplit (and the first level of BertPreTokenizer): Rust's
+# char::is_whitespace removed.
+_WHITESPACE_SPLIT = _Level(_class_regex(_bert.WHITESPACE, False, True), False, True)
+
+
 def _split_level(node: dict, byte_level: bool) -> _Level:
     kind = node["type"]
     if kind == "Digits":  # each numeric character alone, or runs (Contiguous)
@@ -152,8 +157,9 @@ def _split_level(node: dict, byte_level: bool) -> _Level:
 
 def _char_levels(node: dict | None, norm: _Norm) -> list[_Level]:
     """The splits of the pre-tokenizer of a model over characters (no
-    ByteLevel); BertPreTokenizer is two: white space removed, then each
-    punctuation character (ASCII or P*, as Punctuation's) isolated.
+    ByteLevel); WhitespaceSplit removes white space; BertPreTokenizer is
+    two: white space removed, then each punctuation character (ASCII or P*,
+    as Punctuation's) isolated.
     A Split of a string whose first character the normalizer replaces never
     matches and is left out (gemma: Replace " " by U+2581, Split " ")."""
     nodes = [] if node is None else (
@@ -165,12 +171,15 @@ def _char_levels(node: dict | None, norm: _Norm) -> list[_Level]:
         if (literal and not child.get("invert") and ord(literal[0]) in norm.charmap
                 and literal[0] not in left):
             continue
-        if child["type"] not in ("Split", "Digits", "Punctuation", "BertPreTokenizer"):
+        if child["type"] not in ("Split", "Digits", "Punctuation", "BertPreTokenizer",
+                                 "WhitespaceSplit"):
             raise UnsupportedError(f"pre-tokenizer {child['type']}")
         if norm.charmap or norm.prefix:
             raise UnsupportedError("pre-tokenizer splits with normalizer Replace / Prepend")
-        if child["type"] == "BertPreTokenizer":
-            levels += [_Level(_class_regex(_bert.WHITESPACE, False, True), False, True),
+        if child["type"] == "WhitespaceSplit":
+            levels.append(_WHITESPACE_SPLIT)
+        elif child["type"] == "BertPreTokenizer":
+            levels += [_WHITESPACE_SPLIT,
                        _Level(_class_regex(category_data.PUNCTUATION, False, False), True, True)]
         else:
             levels.append(_split_level(child, False))
@@ -208,7 +217,8 @@ def _pre_tokenizer_levels(node: dict | None) -> list[_Level]:
         raise UnsupportedError("BPE without a ByteLevel pre-tokenizer")
     nodes = node.get("pretokenizers", []) if node["type"] == "Sequence" else [node]
     for child in nodes:
-        if child["type"] not in ("Split", "Digits", "Punctuation", "ByteLevel"):
+        if child["type"] not in ("Split", "Digits", "Punctuation", "ByteLevel",
+                                 "WhitespaceSplit"):
             raise UnsupportedError(f"pre-tokenizer {child['type']}")
     kinds = [child["type"] for child in nodes]
     if "ByteLevel" not in kinds:
@@ -219,10 +229,13 @@ def _pre_tokenizer_levels(node: dict | None) -> list[_Level]:
     byte_level = nodes[at]
     if byte_level.get("add_prefix_space", False):
         raise UnsupportedError("ByteLevel add_prefix_space")
-    levels = [_split_level(child, False) for child in nodes[:at]]
+    levels = [_WHITESPACE_SPLIT if child["type"] == "WhitespaceSplit"
+              else _split_level(child, False) for child in nodes[:at]]
     if byte_level.get("use_regex", True):
         levels.append(_Level(BYTE_LEVEL_REGEX, True, True))
-    levels += [_split_level(child, True) for child in nodes[at + 1:]]
+    # After ByteLevel no character is white space: WhitespaceSplit is a no-op.
+    levels += [_split_level(child, True) for child in nodes[at + 1:]
+               if child["type"] != "WhitespaceSplit"]
     return levels
 
 

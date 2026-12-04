@@ -245,6 +245,11 @@ CASES: dict[str, tuple[str, dict]] = {
                  added=[("<s>", {}), ("<m>", {}), ("</s>", {})],
                  decoder=_decoders({"type": "ByteFallback"}, {"type": "Fuse"})),
     ),
+    "whitespace_split": (
+        "WhitespaceSplit: white space (Rust's char::is_whitespace) removed; Unigram",
+        {**_unigram([("ab", -3.0), ("bc", -3.0)], added=[("<s>", {}), ("<m>", {}), ("</s>", {})]),
+         "pre_tokenizer": {"type": "WhitespaceSplit"}},
+    ),
     "bert": (
         "bert-base-uncased: BertNormalizer (clean_text, CJK, strip_accents, lowercase),"
         " BertProcessing [CLS] $A [SEP], transformers' clean-up (CONFIGS)",
