@@ -30,7 +30,7 @@ table has the current numbers.
 | Post-processor | the special tokens of `TemplateProcessing`, `RobertaProcessing`, `BertProcessing` | |
 | Decoder | `ByteLevel`; `Replace`, `ByteFallback`, `Fuse`, `Strip` (SentencePiece); `WordPiece` (with its `cleanup`); `Metaspace` (alone); none; transformers' clean-up (`clean_up_tokenization_spaces`, for BPE only with `clean_up_bpe=True`) | `Metaspace` in a `Sequence` |
 | Special tokens | a constant per role of `tokenizer_config.json` (BOS, EOS, UNK, PAD, ...) and per special added token | |
-| Chat template | Jinja to C: the message fields `role`, `content`, `reasoning_content`; `for` over the messages, `if`, comparisons, `and` / `or` / `not`, `+` of strings and ints, `loop`, the special tokens, `raise_exception`, `set` (Jinja's scoping), `messages[k]`, `messages[k:]`, `messages \| length`, `\| string` (of an int: a constant only), a string's `startswith` / `endswith` (of a constant), `strip` / `lstrip` / `rstrip` (of whitespace or constant ASCII characters), `split` (of a constant separator) indexed, macros (expanded at each call, their output a string: texts, outputs and `if`s left after folding, a `set` in the body; defaults, keyword arguments), a `set` never read removed where it cannot fail (e.g. `messages \| selectattr(...) \| list`), `namespace` (flags, ints (`+` / `-`; where the analysis cannot bound them to 32 bits checked at run time), strings; attributes also set after `namespace()` at the top level; a string growing in the for over the messages: kept as references in the caller's messages; its truth value, compared, tested, also of `a + b` with it and of `a if c else b` with it (a branch maybe not a string: its use per branch), `in` of it (either side)); `strftime_now` of a constant format (`%Y %y %m %d %e %j %b %B %a %A %%`; the caller's date); `tools` (the caller's JSON text per render, NULL: none; validated, then read in place: `tojson` with `indent` / `ensure_ascii` as `json.dumps`, `for` over an array (an object's keys), `.attr` / `['key']` / `[k]`, truth, `length`, `==` with a string, `'key' in`, `is defined` / `none` / `string` / `mapping` / `iterable`, `set`; a string with escapes and a kept `tojson` written to the rest of the text buffer; a template reading the tools otherwise: translated without them, rendering with tools fails) | `namespace` lists, ints beyond ±(2^31 − 1) (the render fails), other string methods, `split` not indexed, and a method of `a + b` or of a growing namespace string, macros with a `for`, or a `set` in a branch, left after folding, recursive ones, `caller`, a macro reading a template variable or named like a global, `strftime_now` of other conversions (`%H`, ...) or of a format not constant, most filters (the items of `selectattr`), of the tools `items()` / `\| items`, filters but `length` / `tojson`, `str` of an array or object, JSON numbers with an exponent or more than 15 significant digits (the render fails), the messages' `tool_calls`, content parts |
+| Chat template | Jinja to C: the message fields `role`, `content`, `reasoning_content`; `for` over the messages, `if`, comparisons, `and` / `or` / `not`, `+` of strings and ints, `loop`, the special tokens, `raise_exception`, `set` (Jinja's scoping), `messages[k]`, `messages[k:]`, `messages \| length`, `\| string` (of an int: a constant only), a string's `startswith` / `endswith` (of a constant), `strip` / `lstrip` / `rstrip` (of whitespace or constant ASCII characters), `split` (of a constant separator) indexed, macros (expanded at each call, their output a string: texts, outputs and `if`s left after folding, a `set` in the body; defaults, keyword arguments), a `set` never read removed where it cannot fail (e.g. `messages \| selectattr(...) \| list`), `namespace` (flags, ints (`+` / `-`; where the analysis cannot bound them to 32 bits checked at run time), strings; attributes also set after `namespace()` at the top level; a string growing in the for over the messages: kept as references in the caller's messages; its truth value, compared, tested, also of `a + b` with it and of `a if c else b` with it (a branch maybe not a string: its use per branch), `in` of it (either side)); `strftime_now` of a constant format (`%Y %y %m %d %e %j %b %B %a %A %%`; the caller's date); `tools` (the caller's JSON text per render, NULL: none; validated, then read in place: `tojson` with `indent` / `ensure_ascii` as `json.dumps`, `for` over an array (an object's keys), `.attr` / `['key']` / `[k]`, truth, `length`, `==` with a string, `'key' in`, `is defined` / `none` / `string` / `mapping` / `iterable`, `set`; a string with escapes and a kept `tojson` written to the rest of the text buffer; a template reading the tools otherwise: translated without them, rendering with tools fails); the messages' `tool_calls` (the caller's JSON text, read as the tools) | `namespace` lists, ints beyond ±(2^31 − 1) (the render fails), other string methods, `split` not indexed, and a method of `a + b` or of a growing namespace string, macros with a `for`, or a `set` in a branch, left after folding, recursive ones, `caller`, a macro reading a template variable or named like a global, `strftime_now` of other conversions (`%H`, ...) or of a format not constant, most filters (the items of `selectattr`), of the tools `items()` / `\| items`, filters but `length` / `tojson`, `str` of an array or object, JSON numbers with an exponent or more than 15 significant digits (the render fails), content parts |
 
 ## Usage
 
@@ -90,6 +90,8 @@ bool tok_chat_add(struct tok_chat *st, const char *role, size_t role_len,
                   const char *reasoning, size_t reasoning_len);  /* reasoning_content */
 bool tok_chat_set(struct tok_chat *st, const char *field,  /* of the last message */
                   const char *s, size_t len);              /* e.g. "thinking", "name" */
+bool tok_chat_set_json(struct tok_chat *st, const char *field,  /* "tool_calls" */
+                       const char *json, size_t len);           /* its JSON text */
 size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
                        const struct tok_date *date,  /* strftime_now's; NULL: none */
                        const char *tools, size_t tools_len,  /* JSON array; NULL: none */
@@ -101,7 +103,10 @@ too small; `tok_chat_add` returns false when the conversation is full
 or holds 2^16 messages (`NULL`: the field is left out); `tok_chat_set`
 sets another field of the message added last (a field the template does
 not read: ignored) and returns false when there is no message or the text
-buffer is full;
+buffer is full; `tok_chat_set_json` sets a JSON field (`tool_calls`, as
+the HF message schema has it) to a JSON value, read as the tools are (its
+text checked by the render as the tools'), likewise (both false of a value
+for a field of the other kind; NULL, left out, either takes);
 `tok_chat_render` returns `TOK_CHAT_ERROR` where the template raises an error (also where it calls
 `strftime_now` without a valid date: `struct tok_date {int year, month,
 day;}`, year 1..9999, and where *tools* is not JSON it takes: an array, at
@@ -113,12 +118,16 @@ For a driver generic over templates the generated code states what its
 template reads, as integer constants (usable in `#if`):
 `TOK_CHAT_MAX_MESSAGES`; the message fields as an X macro
 `TOK_CHAT_FIELDS(X)` (`X(index, "name")` each, chat_add's three first,
-then those `tok_chat_set` sets), their count `TOK_CHAT_NFIELDS` and per
-name that is a C identifier `TOK_CHAT_FIELD_<name>` (its index); and
+then those `tok_chat_set` and `tok_chat_set_json` set), their count
+`TOK_CHAT_NFIELDS` and per name that is a C identifier
+`TOK_CHAT_FIELD_<name>` (its index), the JSON fields among them
+`TOK_CHAT_JSON_FIELDS(X)` (tok_chat_set_json's); and
 `TOK_CHAT_USES_TOOLS`, `TOK_CHAT_USES_DATE` (strftime_now),
 `TOK_CHAT_USES_GENERATION_PROMPT`, 1 when the render may read it, 0 when
 never; `TOK_CHAT_TOOLS_REFUSED` 1 when the template's reads of the tools
-were not translated (tools passed: `TOK_CHAT_ERROR`).
+were not translated (tools passed: `TOK_CHAT_ERROR`), likewise
+`TOK_CHAT_JSON_REFUSED` of the JSON fields (one set by `tok_chat_set_json`:
+`TOK_CHAT_ERROR`).
 
 ```c
 uint32_t buf[64];
@@ -132,6 +141,8 @@ size_t n;
 tok_chat_init(&chat, msgs, 8, text, sizeof text);
 tok_chat_add(&chat, "user", 4, "Hi", 2, NULL, 0);  /* no reasoning_content */
 tok_chat_set(&chat, "name", "Ann", 3);              /* a field of that message */
+tok_chat_add(&chat, "assistant", 9, NULL, 0, NULL, 0);
+tok_chat_set_json(&chat, "tool_calls", "[]", 2);    /* a JSON field */
 n = tok_chat_render(&chat, true, &today, NULL, 0,  /* add_generation_prompt, no tools */
                     prompt, sizeof prompt);
 ```

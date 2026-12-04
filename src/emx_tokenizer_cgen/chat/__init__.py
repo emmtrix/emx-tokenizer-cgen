@@ -31,7 +31,7 @@ from .emit import emit
 from .fold import fold
 from .ir import TemplateUnsupported
 from .lower import PASSED_VARS, SPECIAL_VARS, Lowering
-from .runtime import FIELDS, c_string
+from .runtime import FIELDS, JSON_FIELDS, c_string
 
 __all__ = ["FIELDS", "PASSED_VARS", "SPECIAL_VARS", "TemplateUnsupported", "c_string",
            "select_template", "translate"]
@@ -74,16 +74,25 @@ def translate(prefix: str, template: str, config: dict | None) -> str:
         ast = _ENV.parse(template)
     except jinja2.TemplateSyntaxError as e:
         raise TemplateUnsupported(f"syntax error: {e}") from e
-    try:
-        stmts = Lowering(config).lower(ast)
+    # The template's reads of the tools or of the JSON fields (tool_calls)
+    # not translated: translated as if none were passed (tools none, the
+    # fields undefined), rendering with them fails.  Both kept first, then
+    # the tools, then the JSON fields.
+    why, last = None, None
+    for tools, json in ((True, True), (True, False), (False, True), (False, False)):
+        stmts = Lowering(config, tools=tools).lower(ast)
         fields = message_fields(stmts)  # of a message, those the C API sets
-        values = analyze(stmts, fields)
-        return emit(prefix, fold(stmts, values), values, fields)
-    except TemplateUnsupported as e:
-        # The template's reads of the tools not translated: translated as
-        # if no tools were passed (none), rendering with tools fails.
-        why = str(e)
-    stmts = Lowering(config, tools=False).lower(ast)
-    fields = message_fields(stmts)
-    values = analyze(stmts, fields)
-    return emit(prefix, fold(stmts, values), values, fields, no_tools=why)
+        refused = () if json else tuple(f for f in fields if f in JSON_FIELDS)
+        if not json and not refused:  # (none read: as tried before)
+            continue
+        fields = tuple(f for f in fields if f not in refused)
+        try:
+            values = analyze(stmts, fields)
+            return emit(prefix, fold(stmts, values), values, fields,
+                        no_tools=None if tools else why, refused=refused, why=why)
+        except TemplateUnsupported as e:
+            if why is None:
+                why = str(e)
+            last = e
+    assert last is not None  # (the first try is always made)
+    raise last

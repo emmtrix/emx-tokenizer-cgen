@@ -1062,32 +1062,40 @@ size_t tok_decode_step(struct tok_stream *st, uint32_t id, char *text, size_t ca
 
 /* The chat template.  The caller owns the state and its buffers: msgs, an
  * array of max_msgs messages, and text, cap bytes the strings are copied
- * to.  A message has the fields (0 "role", 1 "content", 2 "reasoning_content", 3 "name"), each with a kind
- * (0 undefined: left out, 2 string) and its bytes text[off, off + len). */
+ * to.  A message has the fields (0 "role", 1 "content", 2 "reasoning_content", 3 "name", 4 "tool_calls"), each with a kind
+ * (0 undefined: left out, 2 string, 3 JSON text) and its bytes
+ * text[off, off + len). */
 #define TOK_CHAT_ERROR ((size_t)-2)
 
 /* Reflection, for a driver generic over templates (integer constants, in
  * #if too): the most messages chat_add takes; the fields of a message
- * (X(index, name) each, chat_add's first, then those chat_set sets), their
- * count and per name an identifier its index; whether the render reads the
+ * (X(index, name) each, chat_add's first, then those chat_set and
+ * chat_set_json set), their count and per name an identifier its index;
+ * those of them chat_set_json sets (JSON values); whether the render reads the
  * tools, the date (strftime_now) and add_generation_prompt (0: never);
  * whether tools passed are the render's error (its reads of them not
- * translated). */
+ * translated); whether a JSON field set is (likewise, chat_set_json's
+ * fields of the HF message schema the template reads). */
 #define TOK_CHAT_MAX_MESSAGES 65536UL
-#define TOK_CHAT_NFIELDS 4
+#define TOK_CHAT_NFIELDS 5
 #define TOK_CHAT_FIELDS(X) \
     X(0, "role") \
     X(1, "content") \
     X(2, "reasoning_content") \
-    X(3, "name")
+    X(3, "name") \
+    X(4, "tool_calls")
+#define TOK_CHAT_JSON_FIELDS(X) \
+    X(4, "tool_calls")
 #define TOK_CHAT_FIELD_role 0
 #define TOK_CHAT_FIELD_content 1
 #define TOK_CHAT_FIELD_reasoning_content 2
 #define TOK_CHAT_FIELD_name 3
+#define TOK_CHAT_FIELD_tool_calls 4
 #define TOK_CHAT_USES_TOOLS 1
 #define TOK_CHAT_USES_DATE 1
 #define TOK_CHAT_USES_GENERATION_PROMPT 1
 #define TOK_CHAT_TOOLS_REFUSED 0
+#define TOK_CHAT_JSON_REFUSED 0
 
 struct tok_v {
     const char *p;
@@ -1101,8 +1109,8 @@ struct tok_date {
 };
 
 struct tok_chat_msg {
-    size_t off[4], len[4];
-    unsigned char kind[4];
+    size_t off[5], len[5];  /* (from 5 on: the JSON fields not translated) */
+    unsigned char kind[5];
     struct tok_v r[3]; /* tok_chat_render's: the strings a loop appends */
 };
 
@@ -2484,6 +2492,36 @@ static struct tok_v tok_jtools(struct tok_out *o, const char *tools, size_t n)
     return v;
 }
 
+/* The JSON fields f[0, nf) of the messages (chat_set_json's text, kind 3)
+ * JSON the render handles; else the error flag.  Serial (rule 9): per
+ * message and field. */
+static void tok_jmsgs(const struct tok_chat *st, struct tok_out *o, const int *f, size_t nf)
+{
+    size_t m, i;
+    for (m = 0; m < st->n; m++)
+        for (i = 0; i < nf; i++)
+            if (st->msgs[m].kind[f[i]] == 3
+                && !tok_jvalid(st->text + st->msgs[m].off[f[i]], st->msgs[m].len[f[i]]))
+                o->err = true;
+}
+
+/* The JSON field f (checked: see tok_jmsgs) of message m as the template
+ * reads it: undefined when left out; of a message out of range the error
+ * flag. */
+static struct tok_v tok_jfield(const struct tok_chat *st, struct tok_out *o, size_t m, int f)
+{
+    struct tok_v v = {0, 0, 0};
+    const char *s;
+    if (m >= st->n) {
+        o->err = true;
+        return v;
+    }
+    if (st->msgs[m].kind[f] == 0)
+        return v;
+    s = st->text + st->msgs[m].off[f];
+    return tok_jval(o, s, s + st->msgs[m].len[f]);
+}
+
 /* The (valid) JSON string at s is k (kn bytes, UTF-8). */
 static bool tok_jkeyis(const char *s, const char *k, size_t kn)
 {
@@ -2811,12 +2849,12 @@ void tok_chat_init(struct tok_chat *st, struct tok_chat_msg *msgs, size_t max_ms
 }
 
 static void tok_chat_put(struct tok_chat *st, struct tok_chat_msg *m, int f,
-                         const char *s, size_t len)
+                         const char *s, size_t len, unsigned char kind)
 {
     size_t i;
     m->off[f] = st->used;
     m->len[f] = s ? len : 0;
-    m->kind[f] = s ? 2 : 0;
+    m->kind[f] = s ? kind : 0;
     for (i = 0; s && i < len; i++)
         st->text[st->used + i] = s[i];
     if (s)
@@ -2842,30 +2880,25 @@ bool tok_chat_add(struct tok_chat *st, const char *role, size_t role_len,
         || more > st->cap - st->used - need || last > st->cap - st->used - need - more)
         return false;
     m = &st->msgs[st->n];
-    for (f = 0; f < 4; f++) {
+    for (f = 0; f < 5; f++) {
         m->off[f] = m->len[f] = 0;
         m->kind[f] = 0;
     }
-    tok_chat_put(st, m, 0, role, role_len);
-    tok_chat_put(st, m, 1, content, content_len);
-    tok_chat_put(st, m, 2, reasoning, reasoning_len);
+    tok_chat_put(st, m, 0, role, role_len, 2);
+    tok_chat_put(st, m, 1, content, content_len, 2);
+    tok_chat_put(st, m, 2, reasoning, reasoning_len, 2);
     st->n++;
     return true;
 }
 
-/* Set the field *field* (its name, NUL-terminated) of the message chat_add
- * appended last (after a rejected chat_add: the one before) to s (UTF-8,
- * len bytes; NULL: left out, undefined in the template), as transformers
- * passes a message's keys.  The template reads the fields ("role", "content", "reasoning_content", "name");
- * another one is ignored (true).  Returns false, the state unchanged, when
- * there is no message, field is NULL or text is full. */
-bool tok_chat_set(struct tok_chat *st, const char *field, const char *s, size_t len)
+/* The index of the field *field* (its name, NUL-terminated); from 5 on
+ * a JSON field whose reads are not translated; 5: not one the template
+ * reads. */
+static int tok_chat_field(const char *field)
 {
-    static const char *const names[4] = {"role", "content", "reasoning_content", "name"};
+    static const char *const names[5 + 1] = {"role", "content", "reasoning_content", "name", "tool_calls", ""};
     int f;
-    if (!field || st->n == 0)
-        return false;
-    for (f = 0; f < 4; f++) {
+    for (f = 0; f < 5; f++) {
         const char *a = names[f], *b = field;
         while (*a && *a == *b) {
             a++;
@@ -2874,11 +2907,70 @@ bool tok_chat_set(struct tok_chat *st, const char *field, const char *s, size_t 
         if (!*a && !*b)
             break;
     }
-    if (f == 4)  /* not read */
+    return f;
+}
+
+static const unsigned char tok_chat_json[5] = {0, 0, 0, 0, 1};
+
+/* Set the string field *field* (its name, NUL-terminated) of the message
+ * chat_add appended last (after a rejected chat_add: the one before) to s
+ * (UTF-8, len bytes; NULL: left out, undefined in the template), as
+ * transformers passes a message's keys.  The template reads the fields
+ * ("role", "content", "reasoning_content", "name", "tool_calls"); another one is ignored (true).  Returns false, the state
+ * unchanged, when there is no message, field is NULL, s of a JSON field
+ * (chat_set_json's; NULL: left out) or text is full. */
+bool tok_chat_set(struct tok_chat *st, const char *field, const char *s, size_t len)
+{
+    int f;
+    if (!field || st->n == 0)
+        return false;
+    f = tok_chat_field(field);
+    if (f == 5)  /* not read */
+        return true;
+    if (tok_chat_json[f] && s)  /* a JSON field: chat_set_json's */
+        return false;
+    if (f >= 5)  /* left out, of a JSON field whose reads are not translated */
         return true;
     if (s && len > st->cap - st->used)
         return false;
-    tok_chat_put(st, &st->msgs[st->n - 1], f, s, len);
+    tok_chat_put(st, &st->msgs[st->n - 1], f, s, len, 2);
+    return true;
+}
+
+/* Set the JSON field *field* (tool_calls, as the HF message schema has
+ * it) of the message chat_add appended last to the JSON value json (its
+ * text, len bytes; NULL: left out), as chat_set does a string field.  The
+ * template reads it as a JSON value; the text is checked by the render
+ * (not JSON the render handles: its error, as of the tools).  Returns
+ * false, the state unchanged, when there is no message, field is NULL, a
+ * string field or text is full.  A field the template reads where that is
+ * not translated (TOK_CHAT_JSON_REFUSED) set (not NULL): the render fails. */
+bool tok_chat_set_json(struct tok_chat *st, const char *field, const char *json,
+                       size_t len)
+{
+    int f;
+    if (!field || st->n == 0)
+        return false;
+    f = tok_chat_field(field);
+    if (f == 5)  /* not read */
+        return true;
+    if (!tok_chat_json[f])
+        return false;
+    if (f >= 5) {  /* read where not translated: set, the render fails (no text) */
+        tok_chat_put(st, &st->msgs[st->n - 1], f, json, 0, 3);
+        return true;
+    }
+    while (json && len > 0 && (*json == ' ' || *json == '\t' || *json == '\n'
+                               || *json == '\r')) {
+        json++;
+        len--;
+    }
+    while (json && len > 0 && (json[len - 1] == ' ' || json[len - 1] == '\t'
+                               || json[len - 1] == '\n' || json[len - 1] == '\r'))
+        len--;
+    if (json && len > st->cap - st->used)
+        return false;
+    tok_chat_put(st, &st->msgs[st->n - 1], f, json, len, 3);
     return true;
 }
 
@@ -2935,6 +3027,9 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     if (o.err)
         return TOK_CHAT_ERROR;
     (void)tv;
+    tok_jmsgs(st, &o, (const int[]){4}, 1);
+    if (o.err)
+        return TOK_CHAT_ERROR;
     (void)v0;
     (void)v1;
     (void)v2;
@@ -3094,6 +3189,16 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         }
         if (!(tok_field(st, &o, i0, 1).k == 2)) {
             tok_put(&o, "(parts)", 7);
+        }
+        f1 = tok_jfield(st, &o, i0, 4);
+        s1 = tok_jfor(&o, f1);
+        for (i1 = 0, c1 = s1 ? tok_jfirst(f1) : 0; i1 < s1; i1++, c1 = tok_jnext(f1, c1)) {
+            t1 = tok_jitem(&o, f1, c1);
+            (void)t1;
+            tok_jdump(&o, &o, t1, -1L, false);
+        }
+        if (tok_has(st, i0, 4)) {
+            tok_put(&o, "(calls)", 7);
         }
         if ((st->n - 1 - i0 == 0)) {
             v8 = (tok_cmp((long)(i0 - s0 + 1), 1L) > 0);

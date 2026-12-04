@@ -211,6 +211,8 @@ class _Compiler:
         self.uses: set[str] = set()  # of "date", "generation_prompt": the render reads it
         self.jloops: set[int] = set()  # the depths of a for over the tools
         self.no_tools: str | None = None  # why the tools were not translated
+        self.refused: tuple[str, ...] = ()  # the JSON fields not translated
+        self.why: str | None = None  # why (those or the tools)
 
     # --- symbols -------------------------------------------------------
 
@@ -593,6 +595,9 @@ class _Compiler:
                     return self._undefined()
                 self.helpers.add("nofield")
                 return _T("str", f"{self.p}_nofield(st, &o, {obj.c})")
+            if key in runtime.JSON_FIELDS:  # a JSON value (chat_set_json's)
+                self.helpers.add("jfield")
+                return _T("jv", f"{self.p}_jfield(st, &o, {obj.c}, {self.fields.index(key)})")
             self.helpers.add("field")
             return _T("str", f"{self.p}_field(st, &o, {obj.c}, {self.fields.index(key)})")
         if obj.kind == "msgs" and arg is not None:
@@ -1700,19 +1705,34 @@ class _Compiler:
                       "    (void)tools_len;"]
         else:  # the template reads none
             start += ["    (void)tools;", "    (void)tools_len;"]
+        if self.refused:  # a refused JSON field set: rendering fails
+            why = (self.why or "").replace("*/", "* /")
+            start += [f"    /* {', '.join(self.refused)} not translated: {why} */",
+                      f"    if ({p}_jrefused(st, {len(self.fields)}, "
+                      f"{len(self.fields) + len(self.refused)}))",
+                      f"        return {p.upper()}_CHAT_ERROR;"]
+            self.helpers.add("jrefused")
+        jf = [str(i) for i, f in enumerate(self.fields) if f in runtime.JSON_FIELDS]
+        if jf:  # chat_set_json's text checked (invalid: a render error)
+            self.helpers.add("jmsgs")
+            start += [f"    {p}_jmsgs(st, &o, (const int[]){{{', '.join(jf)}}}, {len(jf)});",
+                      "    if (o.err)", f"        return {p.upper()}_CHAT_ERROR;"]
         body = "\n".join(decls + clear + start
                          + [f"    (void)v{i};" for i in range(len(self.decls))]  # set, not read
                          + lines)
         uses = self.uses | ({"tools"} if self.tools else set()) \
             | ({"tools_refused"} if not self.tools and self.no_tools is not None else set())
-        return runtime.api(p, self.helpers, self.slots, body, self.fields, uses)
+        return runtime.api(p, self.helpers, self.slots, body, self.fields, uses, self.refused)
 
 
 def emit(prefix: str, stmts: list[ir.Stmt], values: Values, fields: tuple[str, ...],
-         no_tools: str | None = None) -> str:
+         no_tools: str | None = None, refused: tuple[str, ...] = (),
+         why: str | None = None) -> str:
     """The C chat API of prefix *prefix* rendering the template *stmts*
     (*values*: of its expressions, from the analysis; *fields*: of a
-    message, those the C API sets, as analyzed).  Raises
+    message, those the C API sets, as analyzed; *refused*: the JSON fields
+    the template reads where that is not translated, *why*; a message with
+    one set fails the render).  Raises
     :class:`TemplateUnsupported`.  A variable is a rope (its value an
     array of parts) where set to ``a + b`` (seen before translating) or to
     another value translated as parts (found translating: translated again,
@@ -1722,6 +1742,7 @@ def emit(prefix: str, stmts: list[ir.Stmt], values: Values, fields: tuple[str, .
         try:
             c = _Compiler(prefix, values, ropes, fields)
             c.no_tools = no_tools
+            c.refused, c.why = refused, why
             return c.translate(stmts)
         except _Rope as r:
             if r.name in ropes:  # not a fixpoint: a defect, refused all the same

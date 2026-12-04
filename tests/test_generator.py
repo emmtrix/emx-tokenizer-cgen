@@ -857,7 +857,7 @@ def test_only_the_api_is_external(tmp_path):
                          capture_output=True, text=True, check=True).stdout
     assert sorted(line.split()[-1] for line in out.splitlines()) == sorted(
         [f"{p}_{f}" for p in "abcd" for f in ("encode", "decode", "decode_step")]
-        + [f"d_chat_{f}" for f in ("init", "add", "set", "render")])
+        + [f"d_chat_{f}" for f in ("init", "add", "set", "set_json", "render")])
 
 
 @pytest.mark.parametrize("prefix", ["gguf", "most", "ntok"])
@@ -1065,7 +1065,8 @@ _CHAT_DRIVER = r"""
  * text]; per message on
  * stdin "<role length> <content length> <reasoning_content length> <more>\n
  * <role><content><reasoning>" (-1: the field left out), then per more field
- * "<name length> <value length>\n<name><value>" (tok_chat_set's).
+ * "<name length> <value length> <json>\n<name><value>" (tok_chat_set's,
+ * json 1: tok_chat_set_json's).
  * Prints "full <k>" per message k tok_chat_add rejects, "full <k>.<j>" per
  * field j tok_chat_set rejects, then the prompt's length (-1: cap too
  * small, -2: the template's error) and the prompt. */
@@ -1075,7 +1076,7 @@ int main(int argc, char **argv)
     static char text[1 << 17], out[4096], buf[4096];
     struct tok_chat st;
     struct tok_date date;
-    unsigned long rl, k = 0, more, j, nl;
+    unsigned long rl, k = 0, more, j, nl, js;
     long cl, tl, vl;
     size_t m, v;
     bool ok;
@@ -1094,14 +1095,15 @@ int main(int argc, char **argv)
         if (!ok)
             printf("full %lu\n", k);
         for (j = 0; j < more; j++) {
-            if (scanf("%lu %ld", &nl, &vl) != 2 || getchar() != '\n')
+            if (scanf("%lu %ld %lu", &nl, &vl, &js) != 3 || getchar() != '\n')
                 return 1;
             v = vl > 0 ? (size_t)vl : 0;
             if (nl >= sizeof buf || v > sizeof buf - nl - 1 || fread(buf, 1, nl, stdin) != nl
                 || fread(buf + nl + 1, 1, v, stdin) != v)
                 return 1;
             buf[nl] = '\0';
-            if (ok && !tok_chat_set(&st, buf, vl < 0 ? NULL : buf + nl + 1, v))
+            if (ok && !(js ? tok_chat_set_json : tok_chat_set)(&st, buf,
+                                                            vl < 0 ? NULL : buf + nl + 1, v))
                 printf("full %lu.%lu\n", k, j);
         }
         k++;
@@ -1128,7 +1130,8 @@ def chat(tmp_path):
     rejected messages, fields (date: (year, month, day) of strftime_now, None:
     NULL; tools: passed as JSON (str, bytes: the JSON text), None: NULL).  A
     message: (role, content[, reasoning_content][, {field: value}]), the
-    dict's fields set by chat_set."""
+    dict's fields set by chat_set (a str; else by chat_set_json: bytes the
+    JSON text, another value as JSON)."""
 
     def build(template, **kwargs):
         c, exe = tmp_path / "chat.c", tmp_path / "chat"
@@ -1148,9 +1151,12 @@ def chat(tmp_path):
                 data += (f"{len(role.encode())} {lens[0]} {lens[1]} {len(more)}\n".encode()
                          + role.encode() + body)  # (lengths in bytes)
                 for name, value in more.items():
-                    value = None if value is None else value.encode()
-                    data += (f"{len(name.encode())} {-1 if value is None else len(value)}\n"
-                             .encode() + name.encode() + (value or b""))
+                    js = value is not None and not isinstance(value, str)
+                    value = (None if value is None else value if isinstance(value, bytes)
+                             else value.encode() if isinstance(value, str)
+                             else json.dumps(value, ensure_ascii=False).encode())
+                    data += (f"{len(name.encode())} {-1 if value is None else len(value)} "
+                             f"{int(js)}\n".encode() + name.encode() + (value or b""))
             out = subprocess.run([str(exe), str(int(agp)), str(cap), str(text_cap),
                                   str(max_msgs), *map(str, date or (0, 0, 0)),
                                   *([] if tools is None else [
@@ -1209,6 +1215,122 @@ def test_chat_set(chat):
     # The text buffer full: rejected, the message unchanged.
     assert render([("user", "a", {"thinking": "x" * 20})], text_cap=10) == \
         "full 0.0;|False|False|usera;"
+
+
+_TOOL_CALLS = [{"id": "abc123XYZ", "type": "function",
+                "function": {"name": "get_weather",
+                             "arguments": {"city": "París \"x\"\n", "days": [1, 2.5],
+                                           "ok": True, "no": None}}},
+               {"type": "function", "function": {"name": "f", "arguments": "{}"}}]
+
+
+def test_chat_set_json(chat):
+    # A JSON field of the last message (tok_chat_set_json): tool_calls (the
+    # HF message schema's), read as a JSON value as the tools are.
+    from test_chat_differential import _reference
+    template = ("{% for m in messages %}{{ m.role }}:{% if m.tool_calls is defined %}"
+                "{% for c in m.tool_calls %}{{ c.function.name }}"
+                "({{ c.function.arguments | tojson }}){% if c.id is defined %}#{{ c.id }}"
+                "{% endif %},{% endfor %}{{ m.tool_calls | length }}{% endif %}"
+                "{{ m.tool_calls | tojson if 'tool_calls' in m }};{% endfor %}")
+    render = chat(template)
+    for msgs in ([("assistant", None, {"tool_calls": _TOOL_CALLS}),
+                  ("tool", "sunny", {"tool_call_id": "abc123XYZ", "name": "get_weather"})],
+                 [("assistant", "", {"tool_calls": []})],
+                 [("assistant", "a", {"tool_calls": _TOOL_CALLS[1:], "name": "n"})],
+                 [("user", "a")]):
+        assert render(msgs) == _reference(template, msgs, False)
+    # JSON text: white space around it; null none (set: defined).
+    assert render([("a", None, {"tool_calls": b" \n[ ]\t"})]) == "a:0[];"
+    assert chat("{% for m in messages %}{{ m.tool_calls is none }}{{ m.tool_calls is defined }}"
+                "{% endfor %}")([("a", None, {"tool_calls": b"null"})]) == "TrueTrue"
+    # Not JSON the render handles: the render's error (as of the tools),
+    # also where the template does not reach it.
+    for bad in (b"", b"[", b"[1,]", b"{'a': 1}", b"[1e5]", b"[" * 70 + b"]" * 70):
+        assert render([("a", None, {"tool_calls": bad})]) == -2
+        assert chat("{% if messages[0].role == 'x' %}{{ messages[0].tool_calls | length }}"
+                    "{% endif %}")([("a", None, {"tool_calls": bad})]) == -2
+
+
+def test_chat_set_json_refused(chat):
+    # A template whose reads of a JSON field are not translated: translated
+    # as if it were never set (undefined); a message with it set makes the
+    # render fail (as tools refused), left out (NULL) not.
+    render = chat("{% for m in messages %}{{ m.role }}{% if m.tool_calls is defined %}"
+                  "{{ m.tool_calls | first }}{% endif %}{% endfor %}")
+    assert render([("u", "a"), ("v", "b", {"tool_calls": None})]) == "uv"
+    assert render([("u", "a"), ("v", "b", {"tool_calls": []})]) == -2
+    src = generate(_BYTES, chat_template="{% if messages[0].tool_calls %}"
+                                         "{{ messages[0].tool_calls | first }}{% endif %}")
+    assert "#define TOK_CHAT_JSON_REFUSED 1\n" in src
+    assert "#define TOK_CHAT_JSON_FIELDS(X)\n" in src
+    assert "#define TOK_CHAT_JSON_REFUSED 0\n" in generate(
+        _BYTES, chat_template="{{ messages[0].tool_calls | length }}")
+
+
+def test_chat_set_json_refused_reset(tmp_path):
+    # A refused JSON field set again, left out (NULL): the render renders.
+    src = generate(_BYTES, chat_template="{% if messages[0].tool_calls %}"
+                                         "{{ messages[0].tool_calls | first }}{% endif %}x") + r"""
+#include <stdio.h>
+int main(void)
+{
+    static struct tok_chat_msg msgs[2];
+    static char text[64], out[16];
+    struct tok_chat st;
+    size_t n;
+    tok_chat_init(&st, msgs, 2, text, sizeof text);
+    tok_chat_add(&st, "u", 1, NULL, 0, NULL, 0);
+    tok_chat_set_json(&st, "tool_calls", "[]", 2);
+    n = tok_chat_render(&st, false, NULL, NULL, 0, out, sizeof out);
+    printf("%d ", n == TOK_CHAT_ERROR);
+    tok_chat_set_json(&st, "tool_calls", NULL, 0);
+    n = tok_chat_render(&st, false, NULL, NULL, 0, out, sizeof out);
+    printf("%.*s\n", (int)n, out);
+    return 0;
+}
+"""
+    c, exe = tmp_path / "rs.c", tmp_path / "rs"
+    c.write_text(src, encoding="utf-8")
+    subprocess.run(["gcc", *CFLAGS, "-o", str(exe), str(c)], check=True)
+    assert subprocess.run([str(exe)], capture_output=True, check=True).stdout == b"1 x\n"
+
+
+def test_chat_set_json_contract(tmp_path):
+    # tok_chat_set_json: false without a message, of a NULL field name,
+    # where the text buffer is full and of a string field (tok_chat_set's;
+    # tok_chat_set of a JSON field too); true of a field the template does
+    # not read (ignored).  TOK_CHAT_JSON_FIELDS: the JSON fields read.
+    src = generate(_BYTES, chat_template="{{ messages[0].tool_calls | tojson }}"
+                                         "{{ messages[0].thinking }}") + r"""
+#include <stdio.h>
+int main(void)
+{
+    static struct tok_chat_msg msgs[2];
+    static char text[8], out[16];
+    struct tok_chat st;
+    size_t n;
+#define J(i, name) printf("%d %s,", i, name);
+    TOK_CHAT_JSON_FIELDS(J)
+    tok_chat_init(&st, msgs, 2, text, sizeof text);
+    printf("%d", tok_chat_set_json(&st, "tool_calls", "[]", 2));
+    tok_chat_add(&st, "u", 1, NULL, 0, NULL, 0);
+    printf("%d", tok_chat_set_json(&st, NULL, "[]", 2));
+    printf("%d", tok_chat_set_json(&st, "other", "abcdefghij", 10));
+    printf("%d", tok_chat_set_json(&st, "tool_calls", "[1,2,3,4]", 9));
+    printf("%d", tok_chat_set_json(&st, "thinking", "1", 1));
+    printf("%d", tok_chat_set(&st, "tool_calls", "[]", 2));
+    printf("%d", tok_chat_set_json(&st, "tool_calls", " [1, 2] ", 8));
+    n = tok_chat_render(&st, false, NULL, NULL, 0, out, sizeof out);
+    printf(" %.*s\n", (int)n, out);
+    return 0;
+}
+"""
+    c, exe = tmp_path / "setj.c", tmp_path / "setj"
+    c.write_text(src, encoding="utf-8")
+    subprocess.run(["gcc", *CFLAGS, "-o", str(exe), str(c)], check=True)
+    assert subprocess.run([str(exe)], capture_output=True, check=True).stdout == \
+        b"4 tool_calls,0010001 [1, 2]\n"
 
 
 def test_chat_set_names(chat):
@@ -1425,15 +1547,15 @@ def test_chat_tools_set_over(chat):
 
 
 def test_chat_no_tools(chat):
-    # The C API has no tools: tools and documents are none, the other
-    # message fields undefined; what that rules out is not translated
-    # (here: filters not supported yet).
+    # The C API has no tools: tools and documents are none, a message's
+    # tool_calls undefined unless set; what that rules out is not
+    # translated (here: filters not supported yet).
     assert chat("{{ tools }}|{{ tools is none }}|{{ tools | tojson }}|{{ documents is defined }}|"
                 "{{ tools | tojson(indent=2) }}")([]) == "None|True|null|True|null"
     assert chat("{% if tools %}{{ tools | first }}{% elif not documents %}n{% else %}"
                 "{{ x | first }}{% endif %}")([]) == "n"
     assert chat("{% for m in messages %}{{ m.tool_calls is defined }}"
-                "{% for t in m.tool_calls %}{{ t | first }}{% endfor %}{% endfor %}")(
+                "{% for t in m.tool_calls %}{{ t.id }}{% endfor %}{% endfor %}")(
         [("u", "1")]) == "False"
     assert chat("{% if tools and tools | first %}a{% endif %}{% if documents or 1 %}b{% endif %}")(
         []) == "b"
@@ -2303,7 +2425,7 @@ def test_chat_int_bound_by_max_messages():
 def test_chat_message_field_out_of_range_prefix_i():
     # A prefix starting with "i" is not a for's message index.
     src = generate(_tokenizer(["a b"]), prefix="id",
-                   chat_template="{{ messages[5].tool_calls is defined }}")
+                   chat_template="{{ messages[5]['a\\x00b'] is defined }}")
     assert "id_nofield(st, &o, id_at(" in src
 
 
@@ -2502,7 +2624,7 @@ def test_chat_set_in_branch(chat):
     ("{% set ns = namespace(s='') %}{% for m in messages %}{% set ns.s = ns.s + 'a' %}"
      "{% set w = ns.s if m.role else m.content %}{{ w }}{% endfor %}",
      "conditional of acc and str"),
-    ("{% for m in messages %}{% for t in m.tool_calls %}{% else %}E{% endfor %}{% endfor %}",
+    ("{% for m in messages %}{% for t in m.content %}{% else %}E{% endfor %}{% endfor %}",
      "for with else"),
     ("{% for m in messages %}{{ messages[m.role].role }}{% endfor %}",
      "index of the messages of str"),
