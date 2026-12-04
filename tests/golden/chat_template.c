@@ -3233,6 +3233,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     for (j = st->n; j-- > 0;) {
         tok_put_v(&o, st->msgs[j].r[0]);
     }
+    tok_put_v(&o, ((tok_cmp((long)(st->n - 0), 3L) < 0) ? ((tok_cmp((long)(st->n - 0), 0L) == 0) ? (struct tok_v){"", 0, 2} : ((tok_cmp((long)(st->n - 0), 1L) == 0) ? (struct tok_v){"one", 3, 2} : (struct tok_v){"two", 3, 2})) : (struct tok_v){0, 0, 0}));
     v6 = tok_from(st, 0, 1L);
     if ((tok_sel_len(st, v6, 0, 1, 2, "user", 4, true) > 0)) {
         tok_put(&o, "[", 1);

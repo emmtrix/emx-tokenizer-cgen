@@ -1143,6 +1143,10 @@ class _Compiler:
             return self._json_test(e.name, t)
         if e.name == "iterable":
             return self._iterable(t)
+        if e.name in ("integer", "boolean") and t.kind in ("int", "bool"):
+            # Known by the kind (Jinja's: a bool no integer), still evaluated
+            # (the operand may fail).
+            return self._known(t, t.kind == {"integer": "int", "boolean": "bool"}[e.name])
         if e.name == "mapping":  # a message (a dict) in range; nothing else
             if t.kind == "msg":
                 return _T("bool", f"({t.c} < st->n)")

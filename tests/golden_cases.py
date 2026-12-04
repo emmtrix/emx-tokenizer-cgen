@@ -342,7 +342,7 @@ _CHAT_TEMPLATE = """\
 {%- set rv = namespace(s='') %}
 {%- for message in messages[::-1] %}{% if loop.first %}({{ message.role }} last){% endif %}
     {%- set rv.s = rv.s + message.role[0] %}
-{%- endfor %}{{ rv.s }}
+{%- endfor %}{{ rv.s }}{{ ['', 'one', 'two'][messages | length] }}
 {%- set others = messages[1:] | rejectattr('role', 'equalto', 'user') | list %}
 {%- if others %}[{{ others | length }} others, last {{ others[-1].role }}]{% endif %}
 {%- for message in loop_messages %}

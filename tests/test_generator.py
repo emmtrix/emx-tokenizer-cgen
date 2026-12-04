@@ -1803,13 +1803,15 @@ def test_chat_int_checked(chat):
                   "{% endfor %}")
     assert render([("a", "x"), ("b", "y")]) == "TrueTrueTrueTrueTrue"
     # Beyond [-2^31 + 1, 2^31 - 1]: the error flag (Python's ints are
-    # unbounded), of + and of -.
-    render = chat("{% if messages | length + 2147483646 > 0 %}x{% endif %}")
-    assert render([("a", "x")]) == "x"
+    # unbounded), of + and of -; a comparison its intervals decide: folded.
+    render = chat("{{ messages | length + 2147483646 }}")
+    assert render([("a", "x")]) == "2147483647"
     assert render([("a", "x")] * 2) == -2
-    render = chat("{{ (-2147483646 - (messages | length) - 1) < 0 }}")
-    assert render([]) == "True"
+    render = chat("{{ -2147483646 - (messages | length) - 1 }}")
+    assert render([]) == "-2147483647"
     assert render([("a", "x")]) == -2
+    assert chat("{% if messages | length + 2147483646 > 0 %}x{% endif %}")([("a", "x")] * 2) \
+        == "x"
 
 
 def test_chat_acc_concat(chat):
@@ -2286,11 +2288,11 @@ def test_chat_int_filter(chat):
         assert render(msgs) == _reference(template, msgs, False)
     assert chat("{{ x | int }}")([("u", "")]) == -2
     # Of a constant beyond a float: Jinja's (the default); beyond 32 bits:
-    # not translated (as such a literal).
-    template = "{{ 'inf' | int }}{{ '1e999' | int(3) }}"
+    # not translated (as such a literal), but where folded (compared).
+    template = "{{ 'inf' | int }}{{ '1e999' | int(3) }}{{ '" + "9" * 30 + "' | int > 7 }}"
     assert chat(template)([]) == _reference(template, [], False)
     with pytest.raises(UnsupportedError, match="outside of 32 bits"):
-        chat("{{ '" + "9" * 30 + "' | int > 7 }}")
+        chat("{{ ('" + "9" * 30 + "' | int) + (messages | length) }}")
     # Arguments Jinja's int fails on: failing.
     for template in ("{% for m in messages %}{{ loop.index | int(1, 2, 3) }}{% endfor %}",
                      "{% for m in messages %}{{ loop.index | int(foo=1) }}{% endfor %}"):
@@ -2788,6 +2790,36 @@ def test_chat_for_if_refused(template, reason):
         generate(_BYTES, chat_template=template)
 
 
+@pytest.mark.parametrize("template", [
+    "{{ ['a', 'b', 'c'][messages | length] }};{{ ['a', 'b', 'c'][(messages | length) - 3] }}",
+    "{{ [10, 20][messages | length > 1] + 1 }}",
+    "{% for m in messages %}{{ ['x', 'y'][m.role] }}{{ ['p', 'q'][loop.index0] is defined }}"
+    "{% endfor %}",
+    "{% set ns = namespace(d=0) %}{% set ns.d = [31, 28, 31][(messages | length) % 3] %}"
+    "{{ ns.d }}",
+    "{{ ('a', none, 'c')[-(messages | length)] }}{{ ['t'][messages | length > 0] }}",
+    # An index that may fail (the length of none): its test evaluated.
+    "{% for m in messages %}{{ ['a', 'b', 'c'][m.content | length] }}{% endfor %}",
+])
+def test_chat_const_list_index(chat, template):
+    # [c, ...][i] of constants: Python's index (negative from the end, a
+    # bool as 0 / 1), else undefined (out of range, not an int).
+    from test_chat_differential import _reference
+    render = chat(template)
+    for msgs in ([], [("system", "s")], [("user", "a"), ("assistant", "b")],
+                 [("system", "s"), ("user", "a"), ("assistant", "b"), ("user", "c")]):
+        assert render(msgs) == _reference(template, msgs, False), msgs
+
+
+def test_chat_const_list_index_refused():
+    # Ints, the index maybe out of range: an int or undefined.
+    with pytest.raises(UnsupportedError, match="conditional of int and str"):
+        generate(_BYTES, chat_template="{{ [31, 28][messages | length] }}")
+    # An index of the tools (a JSON number: 1.0 no index): not translated.
+    src = generate(_BYTES, chat_template="{% if tools %}{{ ['a', 'b'][tools[0].x] }}{% endif %}")
+    assert "tools not translated" in src
+
+
 def test_chat_for_if_scratch(chat):
     # Counting ahead over the tools: the scratch of its decoded strings
     # (escapes) freed after the count, a render fitting as without it.
@@ -2903,7 +2935,7 @@ def test_chat_and_or_chain(chat):
     ("{% for m in messages %}{{ m.content or 1 }}{% endfor %}", "output of cond"),
     ("{% for m in messages %}{% if (m.content or 1) == 1 %}{% endif %}{% endfor %}",
      "comparison eq of cond"),
-    ("{% for m in messages %}{% if loop.index == 4294967296 %}{% endif %}{% endfor %}",
+    ("{% for m in messages %}{{ loop.index + 4294967296 }}{% endfor %}",
      "integer 4294967296"),
 ])
 def test_chat_unsupported(template, reason):

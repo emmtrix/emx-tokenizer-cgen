@@ -292,6 +292,13 @@ class Analysis:
             a, b = (_py(v) for v in values)
             if op in ("eq", "ne"):
                 return of("bool", value=(a == b) == (op == "eq"), err=err)
+        if all(v.kinds == {"int"} for v in values):  # of ints: by their intervals
+            outcomes = {_interval_compare(op, a, b)
+                        for (op, _), a, b in zip(e.ops, values, values[1:])}
+            if False in outcomes:  # (Python's chain: and of its pairs)
+                return of("bool", value=False, err=err)
+            if outcomes == {True}:
+                return of("bool", value=True, err=err)
         return of("bool", err=err)
 
     def _contains(self, a: V, right: ir.Expr, b: V, env: Env) -> bool | None:
@@ -947,6 +954,17 @@ def analyze(stmts: list[ir.Stmt], fields: tuple[str, ...]) -> Values:
     """The value of every reached expression of *stmts* (*fields*: of a
     message, those the C API sets)."""
     return Analysis(fields).run(stmts)
+
+
+def _interval_compare(op: str, a: V, b: V) -> bool | None:
+    """``a <op> b`` of two ints if their intervals decide it."""
+    if op in ("eq", "ne") and (a.hi < b.lo or b.hi < a.lo):
+        return op == "ne"
+    lt = True if a.hi < b.lo else False if a.lo >= b.hi else None
+    le = True if a.hi <= b.lo else False if a.lo > b.hi else None
+    gt = None if le is None else not le
+    ge = None if lt is None else not lt
+    return {"lt": lt, "lteq": le, "gt": gt, "gteq": ge}.get(op)
 
 
 def _comparable(op: str, a: V, b: V) -> bool:
