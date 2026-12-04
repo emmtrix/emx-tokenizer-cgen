@@ -115,39 +115,48 @@ def check(tokenizer: dict, config: dict | None, texts: list[str], expected: dict
         expected = {**expected, "decoded": expected["decoded_cleanup"],
                     "decoded_special": expected["decoded_special_cleanup"]}
     with tempfile.TemporaryDirectory() as tmp:
-        c, exe = Path(tmp) / "tok.c", Path(tmp) / "tok"
-        c.write_text(src, encoding="utf-8")
-        cc = subprocess.run(["gcc", *CFLAGS, "-o", str(exe), str(c)],
-                            capture_output=True, text=True)
-        if cc.returncode:
-            first = (cc.stderr.strip().splitlines() or [f"exit {cc.returncode}"])[0]
-            raise RuntimeError(f"gcc: {first}")
-        run = subprocess.run([str(exe), "special"], capture_output=True, text=True,
-                             check=True)
-        lines = [line.split() for line in run.stdout.splitlines()]
-        if {r: int(i) for r, i in lines if r != "id"} != expected["roles"]:
-            raise AssertionError("special token roles differ")
-        if sorted(int(i) for r, i in lines if r == "id") != expected["special"]:
-            raise AssertionError("special token ids differ")
-        for i, text in enumerate(texts):
-            run = subprocess.run([str(exe)], input=text.encode("utf-8"), capture_output=True)
-            if run.returncode:
-                raise AssertionError(f"text {i}: exit {run.returncode}")
-            got, rest = run.stdout.split(b"\n", 1)
-            want = expected["ids"][i]
-            if [int(v) for v in got.split()] != want:
-                raise AssertionError(f"text {i}: ids differ")
-            for key in ("decoded", "decoded_special"):
+        _check_exe(_compile(src, Path(tmp)), texts, expected)
+
+
+def _compile(src: str, tmp: Path) -> Path:
+    """*src* compiled with gcc in *tmp*: the executable."""
+    c, exe = tmp / "tok.c", tmp / "tok"
+    c.write_text(src, encoding="utf-8")
+    cc = subprocess.run(["gcc", *CFLAGS, "-o", str(exe), str(c)], capture_output=True, text=True)
+    if cc.returncode:
+        first = (cc.stderr.strip().splitlines() or [f"exit {cc.returncode}"])[0]
+        raise RuntimeError(f"gcc: {first}")
+    return exe
+
+
+def _check_exe(exe: Path, texts: list[str], expected: dict) -> None:
+    """:func:`check` of the generated main *exe*."""
+    run = subprocess.run([str(exe), "special"], capture_output=True, text=True,
+                         check=True)
+    lines = [line.split() for line in run.stdout.splitlines()]
+    if {r: int(i) for r, i in lines if r != "id"} != expected["roles"]:
+        raise AssertionError("special token roles differ")
+    if sorted(int(i) for r, i in lines if r == "id") != expected["special"]:
+        raise AssertionError("special token ids differ")
+    for i, text in enumerate(texts):
+        run = subprocess.run([str(exe)], input=text.encode("utf-8"), capture_output=True)
+        if run.returncode:
+            raise AssertionError(f"text {i}: exit {run.returncode}")
+        got, rest = run.stdout.split(b"\n", 1)
+        want = expected["ids"][i]
+        if [int(v) for v in got.split()] != want:
+            raise AssertionError(f"text {i}: ids differ")
+        for key in ("decoded", "decoded_special"):
+            out, rest = _chunk(rest)
+            if out != expected[key][i]:
+                raise AssertionError(f"text {i}: {key} differs")
+        for key in ("stream", "stream_special"):
+            steps = []
+            for _ in want:
                 out, rest = _chunk(rest)
-                if out != expected[key][i]:
-                    raise AssertionError(f"text {i}: {key} differs")
-            for key in ("stream", "stream_special"):
-                steps = []
-                for _ in want:
-                    out, rest = _chunk(rest)
-                    steps.append(out or None)  # "" is no text yet
-                if steps != expected[key][i]:
-                    raise AssertionError(f"text {i}: {key} differs")
+                steps.append(out or None)  # "" is no text yet
+            if steps != expected[key][i]:
+                raise AssertionError(f"text {i}: {key} differs")
 
 
 def chat_input(conv: dict, date: str) -> bytes:
@@ -192,28 +201,26 @@ def check_chat(tokenizer: dict, config: dict | None, template: str, chats: list[
     compile."""
     src = emx_tokenizer_cgen.generate(tokenizer, emit_main=True, config=config,
                                       chat_template=template)
-    ok = 0
     with tempfile.TemporaryDirectory() as tmp:
-        c, exe = Path(tmp) / "tok.c", Path(tmp) / "tok"
-        c.write_text(src, encoding="utf-8")
-        cc = subprocess.run(["gcc", *CFLAGS, "-o", str(exe), str(c)],
-                            capture_output=True, text=True)
-        if cc.returncode:
-            first = (cc.stderr.strip().splitlines() or [f"exit {cc.returncode}"])[0]
-            raise RuntimeError(f"gcc: {first}")
-        for conv, want in zip(chats, expected, strict=True):
-            if isinstance(want, dict) and "unsupported" in want:
-                ok += 1
-                continue
-            run = subprocess.run([str(exe), "chat"], input=chat_input(conv, date),
-                                 capture_output=True)
-            if run.returncode:
-                continue
-            size, out = run.stdout.split(b"\n", 1)
-            if int(size) == -2:
-                ok += isinstance(want, dict)
-            elif int(size) >= 0:
-                ok += out[:int(size)].decode("utf-8") == want
+        return _check_chat_exe(_compile(src, Path(tmp)), chats, expected, date)
+
+
+def _check_chat_exe(exe: Path, chats: list[dict], expected: list, date: str) -> int:
+    """:func:`check_chat` of the generated main *exe*."""
+    ok = 0
+    for conv, want in zip(chats, expected, strict=True):
+        if isinstance(want, dict) and "unsupported" in want:
+            ok += 1
+            continue
+        run = subprocess.run([str(exe), "chat"], input=chat_input(conv, date),
+                             capture_output=True)
+        if run.returncode:
+            continue
+        size, out = run.stdout.split(b"\n", 1)
+        if int(size) == -2:
+            ok += isinstance(want, dict)
+        elif int(size) >= 0:
+            ok += out[:int(size)].decode("utf-8") == want
     return ok
 
 
@@ -283,6 +290,35 @@ def model_table(rows: list[ModelRow], n_texts: int) -> list[str]:
     return md
 
 
+def _model_status(model: str, texts: list[str], chats: list[dict], entry: dict,
+                  date: str) -> tuple[tuple[str, str], tuple[str, str]]:
+    """:func:`_status` and :func:`_chat_status` of *model*, the tokenizer's
+    texts and the chats checked with one generated main (one generate, one
+    gcc) where both pass; else each on its own (the reasons as they are)."""
+    template = None
+    if "chat" in entry:
+        config = json.loads(config_path(model).read_text(encoding="utf-8"))
+        template = select_template(config, template_path(model).read_text(encoding="utf-8"))
+    if template is not None:
+        tok = json.loads(tokenizer_path(model).read_text(encoding="utf-8"))
+        try:
+            src = emx_tokenizer_cgen.generate(tok, emit_main=True, config=config,
+                                              chat_template=template)
+            with tempfile.TemporaryDirectory() as tmp:
+                exe = _compile(src, Path(tmp))
+                _check_exe(exe, texts, entry)
+                ok = _check_chat_exe(exe, chats, entry["chat"], date)
+            if "decoded_cleanup" in entry:
+                check(tok, config, texts, entry, clean_up_bpe=True)
+        except Exception:  # noqa: BLE001 - each on its own: its reason
+            pass
+        else:
+            chat = (f"✅ {ok} of {len(chats)}", "") if ok == len(chats) \
+                else (f"❌ {ok} of {len(chats)}", "renders other prompts")
+            return ("✅", ""), chat
+    return _status(model, texts, entry), _chat_status(model, chats, entry, date)
+
+
 def main() -> None:
     oracle = json.loads(ORACLE.read_text(encoding="utf-8"))
     texts = oracle["texts"]
@@ -291,13 +327,12 @@ def main() -> None:
     components: dict[tuple[str, str], int] = Counter()
     # Generating and compiling takes seconds per model: in parallel.
     with ProcessPoolExecutor() as pool:
-        statuses = {model: pool.submit(_status, model, texts, entry)
-                    for model, entry in oracle["models"].items()}
-        chat_statuses = {model: pool.submit(_chat_status, model, oracle["chats"], entry,
-                                            oracle["date"])
-                         for model, entry in oracle["models"].items()}
-        statuses = {model: f.result() for model, f in statuses.items()}
-        chat_statuses = {model: f.result() for model, f in chat_statuses.items()}
+        futures = {model: pool.submit(_model_status, model, texts, oracle["chats"], entry,
+                                      oracle["date"])
+                   for model, entry in oracle["models"].items()}
+        both = {model: f.result() for model, f in futures.items()}
+    statuses = {model: b[0] for model, b in both.items()}
+    chat_statuses = {model: b[1] for model, b in both.items()}
     chat_reasons: Counter[str] = Counter()
     for model, entry in oracle["models"].items():
         path = tokenizer_path(model)
