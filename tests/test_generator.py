@@ -1017,8 +1017,6 @@ def test_decode_stream_any_ids_are_safe(streamer):
     (lambda t: t.update(pre_tokenizer=_seq(_split("x", "Isolated")["pretokenizers"][0], {
         "type": "Metaspace", "replacement": "_", "split": False})),
      "Metaspace with other pre-tokenizers"),
-    (lambda t: t.update(pre_tokenizer={"type": "WhitespaceSplit"}),
-     "pre-tokenizer WhitespaceSplit"),
     (lambda t: t.update(pre_tokenizer=_seq(_punct("MergedWithNext"), _byte_level())),
      "Punctuation behavior MergedWithNext"),
     (lambda t: t.update(pre_tokenizer=_seq(_byte_level(), _split(r"\s", "Isolated")[
@@ -2583,3 +2581,40 @@ def test_unigram_unsupported(change, reason):
     change(tokenizer)
     with pytest.raises(UnsupportedError, match=reason):
         generate(tokenizer)
+
+
+# --- WhitespaceSplit --------------------------------------------------------
+
+# Recorded from tokenizers 0.23.3: white space (Rust's char::is_whitespace)
+# removed; after ByteLevel nothing is white space (a no-op).
+_WS_UNIGRAM = {
+    'a b': [1, 2], 'ab\tc\nx': [3, 5, 10], 'a\u3000b\xa0c\u2028x\x85b': [1, 2, 5, 10, 2],
+    '  ab  ': [3], 'a\u200bb': [1, 0, 2], '': [], ' \t ': [], 'abc\u1680x': [1, 6, 10],
+}
+_WS_BPE = {
+    'a b': [97, 98], 'ab\tc\nx': [256, 99, 120],
+    'a\u3000b\xa0c\u2028x\x85b': [97, 98, 99, 120, 98], '  ab  ': [256],
+    'a\u200bb': [97, 226, 128, 139, 98], '': [], ' \t ': [], 'abc\u1680x': [256, 99, 120],
+}
+_WS_AFTER = {
+    'a b': [97, 32, 98], 'ab\tc\nx': [256, 9, 99, 10, 120],
+    'a\u3000b\xa0c\u2028x\x85b': [97, 227, 128, 128, 98, 194, 160, 99, 226, 128, 168,
+                                  120, 194, 133, 98],
+    '  ab  ': [32, 32, 256, 32, 32], 'a\u200bb': [97, 226, 128, 139, 98], '': [],
+    ' \t ': [32, 9, 32], 'abc\u1680x': [256, 99, 225, 154, 128, 120],
+}
+
+
+@pytest.mark.parametrize("case", ["unigram", "bpe", "after"])
+def test_whitespace_split(encoder, case):
+    ws = {"type": "WhitespaceSplit"}
+    if case == "unigram":
+        tokenizer, expected = {**_unigram(), "pre_tokenizer": ws}, _WS_UNIGRAM
+    else:
+        tokenizer = _tokenizer(["a b"])
+        tokenizer["pre_tokenizer"] = (_seq(ws, _byte_level()) if case == "bpe"
+                                      else _seq(_byte_level(True), ws))
+        expected = _WS_BPE if case == "bpe" else _WS_AFTER
+    encode = encoder(tokenizer)
+    for text, ids in expected.items():
+        assert encode(text) == ids, text

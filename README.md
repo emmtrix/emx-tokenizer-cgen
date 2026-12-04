@@ -23,9 +23,9 @@ table has the current numbers.
 
 | Part | Supported | Not yet |
 |---|---|---|
-| Model | BPE: byte-level (GPT-2 style), over characters with byte fallback (Llama-2 style), `ignore_merges`; WordPiece (BERT); Unigram (SentencePiece; byte fallback) | Unigram with a normalizer or `Metaspace` (T5: `Precompiled`, `WhitespaceSplit` + `Metaspace`) |
+| Model | BPE: byte-level (GPT-2 style), over characters with byte fallback (Llama-2 style), `ignore_merges`; WordPiece (BERT); Unigram (SentencePiece; byte fallback) | Unigram with a normalizer or `Metaspace` (T5: `Precompiled`, `Metaspace`) |
 | Normalizer | NFC, `Replace`, `Prepend`, `BertNormalizer` (alone) | `Precompiled` |
-| Pre-tokenizer | `ByteLevel`, `Split`, `Digits`, `Punctuation`, `Metaspace`, `BertPreTokenizer` | `WhitespaceSplit` |
+| Pre-tokenizer | `ByteLevel`, `Split`, `Digits`, `Punctuation`, `Metaspace`, `BertPreTokenizer`, `WhitespaceSplit` | `Metaspace` with `split` |
 | Added tokens | special and normalized, `lstrip` / `rstrip` | |
 | Post-processor | the special tokens of `TemplateProcessing`, `RobertaProcessing`, `BertProcessing` | |
 | Decoder | `ByteLevel`; `Replace`, `ByteFallback`, `Fuse`, `Strip` (SentencePiece); `WordPiece` (with its `cleanup`); none; transformers' clean-up (`clean_up_tokenization_spaces`, for BPE only with `clean_up_bpe=True`) | `Metaspace` |
