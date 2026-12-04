@@ -31,6 +31,8 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field, replace
 
+from jinja2.filters import do_int
+
 from . import ir
 from .domain import ANY, FAILS, MAX_MESSAGES, TOP, UNDEFINED, V, const, interval, of, passing
 from .runtime import FIELDS
@@ -339,8 +341,10 @@ class Analysis:
 
     def _expr_Filter(self, e: ir.Filter, env: Env) -> V:
         a = self.expr(e.operand, env)
-        for x in [*e.args, *e.kwargs.values()]:
-            self.expr(x, env)
+        args = [self.expr(x, env) for x in e.args]
+        kwargs = {k: self.expr(x, env) for k, x in e.kwargs.items()}
+        if e.name == "int":
+            return _int(a, args, kwargs)
         if e.name == "length" and a.kinds == {"msgs"}:
             return interval(0, MAX_MESSAGES, a.err)
         if e.name == "length" and _jsonish(a) and not e.args and not e.kwargs:
@@ -733,6 +737,30 @@ def _operands(e: ir.Expr) -> list[ir.Expr]:
     if isinstance(e, ir.MacroCall):
         return list(e.args)
     return []
+
+
+def _int(a: V, args: list[V], kwargs: dict[str, V]) -> V:
+    """Jinja's int (do_int: Python's int of a string in the base, else of
+    any value; failing, of its float; failing, the default): of a known
+    value folded, of an int itself, of a bool 0 or 1; of undefined it
+    fails (Jinja's Undefined has no int)."""
+    params = ("default", "base")
+    if len(args) > len(params) or not set(kwargs) <= set(params[len(args):]):
+        return FAILS  # (Python's TypeError of the call)
+    given = dict(zip(params, args)) | kwargs
+    if any(x.err or not x.exact() or "undefined" in x.kinds for x in given.values()):
+        return TOP  # (an argument known only at run time, undefined: not translated)
+    if a.kinds == {"undefined"}:
+        return FAILS
+    if a.exact():
+        opts: dict = {k: x.value for k, x in given.items()}  # (any value: Jinja's)
+        value = do_int(a.value, **opts)
+        return replace(const(value), err=a.err)
+    if a.kinds == {"int"}:
+        return interval(a.lo, a.hi, a.err)
+    if a.kinds == {"bool"}:
+        return interval(0, 1, a.err)
+    return TOP
 
 
 def _mod(a: V, b: V, err: bool) -> V:

@@ -773,6 +773,13 @@ class _Compiler:
                 raise TemplateUnsupported(f"filter trim of {t.kind}")
             self.helpers.add("trim")
             return _T("str", f"{self.p}_trim({t.c})")
+        if e.name == "int" and self.values.get(e, TOP).kinds == {"int"}:
+            # (of a known value: folded; its arguments known, fit do_int's)
+            kinds = self.values.get(e.operand, TOP).kinds
+            if kinds == {"int"}:
+                return self.expr(e.operand)
+            if kinds == {"bool"}:
+                return _T("int", f"({self.truth(e.operand)} ? 1L : 0L)")
         raise TemplateUnsupported(f"filter {e.name}")
 
     def truth(self, e: ir.Expr) -> str:

@@ -1193,6 +1193,26 @@ static struct tok_v tok_string(struct tok_v v)
     return v.k == 2 ? v : v.k == 1 ? none : empty;
 }
 
+/* A part of the decimal of x (|x| <= 2^31 - 1, see the translation): of
+ * d 0 its sign ("-" or ""), else its digit of 10^k = d ("" before the
+ * first digit, the one of 1 always there). */
+static struct tok_v tok_digit(long x, unsigned long d)
+{
+    static const char digits[] = "-0123456789";
+    struct tok_v v;
+    unsigned long u = x < 0 ? 0UL - (unsigned long)x : (unsigned long)x;
+    v.k = 2;
+    v.p = digits;
+    v.n = 0;
+    if (d == 0) {
+        v.n = x < 0;
+    } else if (u >= d || d == 1) {
+        v.p = digits + 1 + (u / d) % 10;
+        v.n = 1;
+    }
+    return v;
+}
+
 /* Python's str.lstrip (lead), rstrip (trail) of the string of v
  * (undefined: "", none: "None"), a part of v.  Serial (rule 9): scans from
  * each end. */
@@ -2672,6 +2692,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     (void)v7;
     (void)v8;
     tok_put(&o, "26 Jul", 6);
+    tok_put_v(&o, tok_digit(((tok_cmp((long)(st->n - 0), 2L) > 0) ? 1L : 0L), 1UL));
     tok_put(&o, " (", 2);
     tok_put_v(&o, tok_date(&o, date, "%A %d %B %Y, day %j", v0));
     tok_put(&o, ")", 1);
