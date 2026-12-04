@@ -2605,6 +2605,27 @@ def test_chat_namespace_append_read(chat):
                 "{{ ns.s == 'ab' }}")([]) == "True"
 
 
+def test_chat_set_in_branch(chat):
+    # A variable set in an if's branch is surely set after it in that
+    # branch (also in an if or for nested in it), not after the if.
+    from test_chat_differential import _reference
+    template = ("{% if messages | length > 1 %}{% set x = messages | length > 2 %}{{ x }}"
+                "{% if x %}{% set n = 1 %}{{ n + 1 }}"
+                "{% for m in messages %}{{ n + loop.index }}{% endfor %}{% endif %}"
+                "{{ not x }}{% else %}{% set x = false %}{{ x }}{% endif %}")
+    render = chat(template)
+    for msgs in ([], [("u", "a")] * 2, [("u", "a")] * 3):
+        assert render(msgs) == _reference(template, msgs, False)
+    # Not after the if (no else); in a later branch not set (undefined).
+    with pytest.raises(UnsupportedError, match="variable n maybe not set"):
+        chat("{% if messages %}{% set n = 1 %}{% endif %}{{ n == 1 }}")
+    template = ("{% if messages | length > 1 %}{% set n = 1 %}{% elif messages %}"
+                "{{ n == 1 }}{{ n is defined }}{% endif %}")
+    render = chat(template)
+    for msgs in ([], [("u", "a")], [("u", "a")] * 2):
+        assert render(msgs) == _reference(template, msgs, False)
+
+
 def test_chat_and_or_value(chat):
     # `and` / `or` of operands of one kind: the operand (Python's), a value
     # to set, print and compare.
