@@ -369,6 +369,8 @@ _CHAT_TEMPLATE = """\
     {%- if 'tool_calls' in message %}(calls){% endif %}
     {%- if message.role not in ['system', 'tool'] %}(talk){% endif %}
     {%- if message == messages[-1] %}(last msg){% endif %}
+    {%- for n in messages if n.role == message.role %}
+    {%- if loop.last %}({{ loop.length }} same){% endif %}{% endfor %}
     {%- if loop.last %}{% set many = loop.index > 1 %}{% if many %}(many){% endif %}{% endif %}
     {%- set either = message['content'] or role %}{{ either }}{{ loop.index and 2 }}
     {%- if 'content' not in message %}(no content){% endif %}

@@ -3091,6 +3091,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
 {
     struct tok_out o;
     size_t i0, s0, i1, s1, i2, s2;
+    size_t p1, m1;
     size_t j;
     const char *c0;
     struct tok_v f0, t0;
@@ -3338,6 +3339,27 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         }
         if (tok_msg_eq(st, &o, i0, tok_at(st, 0, -1L))) {
             tok_put(&o, "(last msg)", 10);
+        }
+        s1 = 0;
+        m1 = 0;
+        for (i1 = s1; i1 < st->n; i1++) {
+            if (tok_eq(tok_field(st, &o, i1, 0), tok_field(st, &o, i0, 0)))
+                m1++;
+        }
+        p1 = 0;
+        for (i1 = s1; i1 < st->n; i1++) {
+            if (!tok_eq(tok_field(st, &o, i1, 0), tok_field(st, &o, i0, 0)))
+                continue;
+            p1++;
+            if (((m1 - p1) == 0)) {
+                tok_put(&o, "(", 1);
+                tok_put_v(&o, tok_digit((long)(m1), 10000UL));
+                tok_put_v(&o, tok_digit((long)(m1), 1000UL));
+                tok_put_v(&o, tok_digit((long)(m1), 100UL));
+                tok_put_v(&o, tok_digit((long)(m1), 10UL));
+                tok_put_v(&o, tok_digit((long)(m1), 1UL));
+                tok_put(&o, " same)", 6);
+            }
         }
         if ((st->n - 1 - i0 == 0)) {
             v9 = (tok_cmp((long)(i0 - s0 + 1), 1L) > 0);

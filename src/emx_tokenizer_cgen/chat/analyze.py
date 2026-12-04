@@ -625,10 +625,19 @@ class Analysis:
         while True:
             rounds += 1
             self.loops.append(_Loop())
-            body = {k: v for k, v in head.items() if not own(k)}
-            end = self.block(s.body, body)
+            body: Env | None = {k: v for k, v in head.items() if not own(k)}
+            skip: Env | None = None  # an item the test does not pass
+            if s.test is not None and body is not None:
+                v = self.expr(s.test, body)
+                t = v.truth()
+                if v.fails():  # an item fails: no item, else no end
+                    body = None
+                else:
+                    skip = self._narrow(body, s.test, False) if t is not True else None
+                    body = self._narrow(body, s.test, True) if t is not False else None
+            end = None if body is None else self.block(s.body, body)
             loop = self.loops.pop()
-            new = self._join([head] + [outside(x) for x in [end, *loop.continues]])
+            new = self._join([head] + [outside(x) for x in [end, skip, *loop.continues]])
             if new is not None and rounds > _ROUNDS:  # an int still growing: unbounded
                 new = {k: self._widen(k, head[k], v, env, s, it)
                        if k in head and not _is_path(k) else v for k, v in new.items()}

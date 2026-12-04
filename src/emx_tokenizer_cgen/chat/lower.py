@@ -67,9 +67,11 @@ def _sets(body: list[nodes.Node]) -> list[str]:
 
 class _Scope:
     def __init__(self, syms: dict[str, ir.Sym], loop: ir.For | None = None,
-                 target: str | None = None, targets: tuple[str, ...] = ()):
+                 target: str | None = None, targets: tuple[str, ...] = (),
+                 loopvar: bool = True):
         self.syms = syms
         self.loop = loop
+        self.loopvar = loopvar  # loop its for's (not in its test: the outer one)
         self.target = target
         self.targets = targets  # of a tuple target (names): the item's elements
 
@@ -84,7 +86,7 @@ class _Scope:
             assert self.loop is not None
             k = len(self.targets) - 1 - self.targets[::-1].index(name)
             return ir.Getitem(ir.Item(self.loop), ir.Const(k))
-        if self.loop is not None and name == "loop":
+        if self.loop is not None and name == "loop" and self.loopvar:
             return ir.LoopVar(self.loop)
         return None
 
@@ -226,13 +228,17 @@ class Lowering:
 
     def _stmt_For(self, node: nodes.For) -> list[ir.Stmt]:
         loop = ir.For(iter=self.expr(node.iter), else_=bool(node.else_),
-                      filtered=node.recursive or node.test is not None,
+                      filtered=node.recursive,
                       tuple_target=not isinstance(node.target, nodes.Name))
         target = node.target.name if isinstance(node.target, nodes.Name) else None
         items = node.target.items if isinstance(node.target, nodes.Tuple) else []
         names = [t.name for t in items if isinstance(t, nodes.Name)]
         targets = tuple(names) if len(names) == len(items) else ()
         loop.unpack = len(targets)
+        if node.test is not None:  # of the target, else outside (its loop the outer one)
+            self.scopes.append(_Scope({}, loop, target, targets, loopvar=False))
+            loop.test = self.expr(node.test)
+            self.scopes.pop()
         scope = _Scope({}, loop, target, targets)
         scope.syms = {name: self._local(name, scope) for name in _sets(node.body)}
         loop.locals = list(scope.syms.values())
