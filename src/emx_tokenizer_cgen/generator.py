@@ -1973,16 +1973,16 @@ _CHAT_MAIN = r"""    if (argc > 1 && argv[1][0] == 'c') {
         static char tools[1 << 20];
         struct P_chat st;
         struct P_date date;
-        unsigned long agp, nmsg, rl, k;
-        long cl, tl, jl;
+        unsigned long agp, nmsg, rl, k, more, j, nl;
+        long cl, tl, jl, vl;
         P_chat_init(&st, msgs, sizeof msgs / sizeof msgs[0], dec, sizeof dec);
         if (scanf("%lu %d %d %d %lu %ld", &agp, &date.year, &date.month, &date.day, &nmsg,
                   &jl) != 6 || getchar() != '\n' || jl > (long)sizeof tools
             || (jl > 0 && fread(tools, 1, (size_t)jl, stdin) != (size_t)jl))
             return 1;
         for (k = 0; k < nmsg; k++) {
-            unsigned long c, t;
-            if (scanf("%lu %ld %ld", &rl, &cl, &tl) != 3 || getchar() != '\n'
+            unsigned long c, t, v;
+            if (scanf("%lu %ld %ld %lu", &rl, &cl, &tl, &more) != 4 || getchar() != '\n'
                 || rl > sizeof text)
                 return 1;
             c = cl > 0 ? (unsigned long)cl : 0;
@@ -1993,6 +1993,17 @@ _CHAT_MAIN = r"""    if (argc > 1 && argv[1][0] == 'c') {
             if (!P_chat_add(&st, text, rl, cl < 0 ? NULL : text + rl, c,
                             tl < 0 ? NULL : text + rl + c, t))
                 return 1;
+            for (j = 0; j < more; j++) {
+                if (scanf("%lu %ld", &nl, &vl) != 2 || getchar() != '\n' || nl >= sizeof text)
+                    return 1;
+                v = vl > 0 ? (unsigned long)vl : 0;
+                if (v > sizeof text - nl - 1 || fread(text, 1, nl, stdin) != nl
+                    || fread(text + nl + 1, 1, v, stdin) != v)
+                    return 1;
+                text[nl] = '\0';
+                if (!P_chat_set(&st, text, vl < 0 ? NULL : text + nl + 1, v))
+                    return 1;
+            }
         }
         m = P_chat_render(&st, agp != 0, date.year ? &date : NULL, jl < 0 ? NULL : tools,
                           jl > 0 ? (size_t)jl : 0, text, sizeof text);
@@ -2009,10 +2020,12 @@ _CHAT_MAIN = r"""    if (argc > 1 && argv[1][0] == 'c') {
 _CHAT_DOC = """With "chat": read "<add_generation_prompt> <year> <month> <day>
  * <messages> <tools length>" (the date of strftime_now; year 0: none; the
  * tools' JSON text, -1: none), a newline, the tools, then per
- * message "<role length> <content length> <reasoning_content length>" (-1:
- * the field left out), a newline, the role, the content and the
- * reasoning_content; render the chat template, print the prompt's length and
- * the prompt (-1: too long, -2: the template's error)."""
+ * message "<role length> <content length> <reasoning_content length>
+ * <more>" (-1: the field left out), a newline, the role, the content and
+ * the reasoning_content, then per more field (chat_set's) "<name length>
+ * <value length>", a newline, the name and the value; render the chat
+ * template, print the prompt's length and the prompt (-1: too long, -2:
+ * the template's error)."""
 
 
 _MAIN = r"""

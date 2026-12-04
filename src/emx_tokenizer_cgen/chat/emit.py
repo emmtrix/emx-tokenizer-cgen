@@ -581,6 +581,8 @@ class _Compiler:
                 return self._undefined()
             return attrs[key]
         if obj.kind == "msg" and key is not None:
+            if hasattr(dict, key):  # Jinja: the dict's method (of a key set: its value)
+                raise TemplateUnsupported(f"attribute {key} of a message")
             if key not in self.fields:  # the C API sets none of the others: undefined
                 if re.fullmatch(r"i\d+", obj.c):  # a for's message: in range
                     return self._undefined()
@@ -1680,7 +1682,8 @@ class _Compiler:
         if self.tools:  # (invalid JSON: a render error)
             self.helpers.add("jtools")
             start += [f"    tv = {p}_jtools(&o, tools, tools_len);",
-                      "    if (o.err)", f"        return {p.upper()}_CHAT_ERROR;"]
+                      "    if (o.err)", f"        return {p.upper()}_CHAT_ERROR;",
+                      "    (void)tv;"]  # (set over before every read: not read)
         elif self.no_tools is not None:  # the tools refused: rendering with them fails
             why = self.no_tools.replace("*/", "* /")
             start += [f"    /* tools not translated: {why} */",

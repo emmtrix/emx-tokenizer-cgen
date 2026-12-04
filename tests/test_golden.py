@@ -113,8 +113,9 @@ _CHAT_DRIVER = r"""
 /* argv[1]: add_generation_prompt, argv[2..4]: the date (year, month, day),
  * [argv[5]: the tools' JSON text];
  * per message on stdin "<role length>
- * <content length> <reasoning_content length>\n<role><content><reasoning>"
- * (-1: the field left out); prints the prompt's
+ * <content length> <reasoning_content length> <more>\n<role><content>
+ * <reasoning>" (-1: the field left out), then per more field "<name length>
+ * <value length>\n<name><value>" (tok_chat_set's); prints the prompt's
  * length (-2: the template's error) and the prompt. */
 int main(int argc, char **argv)
 {
@@ -122,16 +123,25 @@ int main(int argc, char **argv)
     static char text[4096], out[4096], buf[4096];
     struct tok_chat st;
     struct tok_date date;
-    unsigned long rl;
+    unsigned long rl, more, j, nl, v;
     long cl, tl;
     size_t m;
     tok_chat_init(&st, msgs, 16, text, sizeof text);
-    while (argc > 1 && scanf("%lu %ld %ld", &rl, &cl, &tl) == 3 && getchar() == '\n') {
+    while (argc > 1 && scanf("%lu %ld %ld %lu", &rl, &cl, &tl, &more) == 4
+           && getchar() == '\n') {
         size_t c = cl > 0 ? (size_t)cl : 0, t = tl > 0 ? (size_t)tl : 0, n = rl + c + t;
         if (n > sizeof buf || fread(buf, 1, n, stdin) != n
             || !tok_chat_add(&st, buf, rl, cl < 0 ? NULL : buf + rl, c,
                              tl < 0 ? NULL : buf + rl + c, t))
             return 1;
+        for (j = 0; j < more; j++) {
+            if (scanf("%lu %lu", &nl, &v) != 2 || getchar() != '\n' || nl + 1 + v > sizeof buf
+                || fread(buf, 1, nl, stdin) != nl || fread(buf + nl + 1, 1, v, stdin) != v)
+                return 1;
+            buf[nl] = '\0';
+            if (!tok_chat_set(&st, buf, buf + nl + 1, v))
+                return 1;
+        }
     }
     if (argc < 5)
         return 1;
@@ -168,7 +178,11 @@ def test_golden_chat(name, tmp_path):
             for value in (msg.get("content"), msg.get("reasoning_content")):
                 lens.append(-1 if value is None else len(value.encode()))
                 body += b"" if value is None else value.encode()
-            data += f"{len(role)} {lens[0]} {lens[1]}\n".encode() + role + body
+            more = {k: v.encode() for k, v in msg.items()
+                    if k not in ("role", "content", "reasoning_content") and isinstance(v, str)}
+            data += f"{len(role)} {lens[0]} {lens[1]} {len(more)}\n".encode() + role + body
+            for k, v in more.items():  # (chat_set's)
+                data += f"{len(k.encode())} {len(v)}\n".encode() + k.encode() + v
         out = subprocess.run([str(tmp_path / "g"), str(int(conv["add_generation_prompt"])),
                               *map(str, DATE),
                               *([] if conv.get("tools") is None

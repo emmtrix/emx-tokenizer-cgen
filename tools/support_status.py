@@ -152,8 +152,8 @@ def check(tokenizer: dict, config: dict | None, texts: list[str], expected: dict
 def chat_input(conv: dict, date: str) -> bytes:
     """A conversation for the generated ``main``'s chat mode: the date of
     strftime_now (*date*, ISO), role, content and reasoning_content of every
-    message (the fields of the C API; -1: left out, as transformers drops a
-    None field), the tools as JSON (none: -1)."""
+    message (chat_add's; -1: left out, as transformers drops a None field),
+    its other string fields (chat_set's), the tools as JSON (none: -1)."""
     year, month, day = (int(x) for x in date[:10].split("-"))
     tools = (b"" if conv.get("tools") is None
              else json.dumps(conv["tools"], ensure_ascii=False).encode("utf-8"))
@@ -166,7 +166,12 @@ def chat_input(conv: dict, date: str) -> bytes:
         for value in (msg.get("content"), msg.get("reasoning_content")):
             lens.append(-1 if value is None else len(value.encode("utf-8")))
             data += b"" if value is None else value.encode("utf-8")
-        out += f"{len(role)} {lens[0]} {lens[1]}\n".encode() + role + data
+        more = {k: v for k, v in msg.items()
+                if k not in ("role", "content", "reasoning_content") and isinstance(v, str)}
+        out += f"{len(role)} {lens[0]} {lens[1]} {len(more)}\n".encode() + role + data
+        for name, value in more.items():
+            out += (f"{len(name.encode('utf-8'))} {len(value.encode('utf-8'))}\n".encode()
+                    + name.encode("utf-8") + value.encode("utf-8"))
     return out
 
 

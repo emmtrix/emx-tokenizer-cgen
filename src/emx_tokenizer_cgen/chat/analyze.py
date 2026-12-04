@@ -29,12 +29,14 @@ it leave such an expression to the C translation (which may refuse it).
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
 from jinja2.filters import do_int
 
 from . import ir
 from .domain import ANY, FAILS, MAX_MESSAGES, TOP, UNDEFINED, V, const, interval, of, passing
+from .runtime import FIELDS
 
 _ROUNDS = 3  # rounds of a for's fixpoint before its ints widen
 
@@ -54,8 +56,11 @@ class _Loop:
 
 
 class Analysis:
-    def __init__(self, fields: tuple[str, ...]):
-        self.fields = fields  # the fields of a message the C API sets
+    def __init__(self, fields: tuple[str, ...] | None):
+        # The fields of a message the C API sets (None: any, those read
+        # collected in fields_read, see message_fields).
+        self.fields = fields
+        self.fields_read: set[str] = set()
         # Per reached expression its value; per reached SetAttr the value of
         # its target (a namespace, or what else the name may be).
         self.values: Values = {}
@@ -63,6 +68,18 @@ class Analysis:
         self.dead = 0  # analyzing statements that never run
         self.last: dict[ir.Expr, V] = {}  # per expression its value last evaluated
         self.captures: list[list[V]] = []  # per macro call being analyzed: its values
+
+    def _field(self, key: str, read: bool = False) -> bool:
+        """Whether the C API sets the field *key* of a message (*read*: of
+        a message the template reads it).  Not a name with a NUL (chat_set's
+        end at it) nor a dict's attribute (Jinja's: the method)."""
+        if "\0" in key or hasattr(dict, key):
+            return False
+        if self.fields is None:
+            if read:
+                self.fields_read.add(key)
+            return True
+        return key in self.fields
 
     def run(self, stmts: list[ir.Stmt]) -> Values:
         self.block(stmts, {})
@@ -75,7 +92,7 @@ class Analysis:
         v = method(e, env) if method else TOP
         if any(self.last.get(x, TOP).fails() for x in _operands(e)):  # an operand fails
             v = FAILS
-        path = _path(e, self.fields)
+        path = _path(e, self._field)
         if path in env and not v.fails():  # a test's outcome known here (evaluated: no fail)
             v = replace(v.restrict(env[path]), err=False)
         self.last[e] = v
@@ -209,7 +226,9 @@ class Analysis:
         if obj.kinds == {"msg"} or obj.kinds == {"msg", "undefined"}:
             # A message out of range (undefined): its fields fail.
             err = not item or obj.err
-            if key in self.fields:  # NULL: left out
+            if hasattr(dict, key):  # Jinja: the dict's method (see emit)
+                return TOP
+            if self._field(key, read=True):  # NULL: left out
                 return of("str", "undefined", err=err)
             return of("undefined", err=err)  # the C API sets no other field
         if _stringish(obj) and no_attribute(key):
@@ -280,9 +299,9 @@ class Analysis:
                 return False
             if a.kinds != {"str"} or not isinstance(a.value, str):
                 return None
-            if a.value not in self.fields:  # the C API sets no other field
+            if not self._field(a.value, read=True):  # the C API sets no other field
                 return False
-            path = _path(right, self.fields)
+            path = _path(right, self._field)
             if b.kinds != {"msg"} or path is None:  # (out of range: false)
                 return None
             field = env.get(path + (a.value,))
@@ -549,11 +568,11 @@ class Analysis:
             return self._narrow(self._narrow(env, test.left, outcome), test.right, outcome)
         if isinstance(test, ir.Compare) and len(test.ops) == 1 \
                 and test.ops[0][0] in ("in", "notin") and isinstance(test.left, ir.Const) \
-                and test.left.value in self.fields:
+                and isinstance(test.left.value, str) and self._field(test.left.value):
             # A field in a message: it is defined; not in a for's message
             # (in range): undefined.
             right = test.ops[0][1]
-            path = _path(right, self.fields)
+            path = _path(right, self._field)
             outcome = outcome == (test.ops[0][0] == "in")
             if path is not None and (outcome or isinstance(right, ir.Item)):
                 kinds = passing("defined", outcome)
@@ -569,7 +588,7 @@ class Analysis:
         x = test.operand
         if isinstance(x, ir.Name):  # (evaluated: it did not fail)
             env[x.sym] = replace(self.read(x.sym, env).restrict(kinds), err=False)
-        path = _path(x, self.fields)
+        path = _path(x, self._field)
         if path is not None:
             env[path] = env.get(path, kinds) & kinds
         return env
@@ -691,7 +710,7 @@ def _step(e: ir.Expr, attr: str, ours) -> int | None:
     return None
 
 
-def _path(e: ir.Expr, fields: tuple[str, ...]) -> tuple | None:
+def _path(e: ir.Expr, is_field: Callable[[str], bool]) -> tuple | None:
     """*e*'s key in the environment if a path: the messages, a for's
     message, an item of one of them by a constant key (its value the same
     until the for's next message), else None."""
@@ -700,12 +719,12 @@ def _path(e: ir.Expr, fields: tuple[str, ...]) -> tuple | None:
     if isinstance(e, ir.Item):
         return ("path", e.loop)
     if isinstance(e, ir.Getattr):
-        key = e.attr if e.attr in fields else ("attr", e.attr)  # (a field: either)
+        key = e.attr if is_field(e.attr) else ("attr", e.attr)  # (a field: either)
     elif isinstance(e, ir.Getitem) and _key(e.key) is not None:
         key = _key(e.key)
     else:
         return None
-    obj = _path(e.obj, fields)
+    obj = _path(e.obj, is_field)
     return None if obj is None else obj + (key,)
 
 
@@ -889,6 +908,15 @@ def _py(v: V) -> object:
 
 
 _UNDEF = object()
+
+
+def message_fields(stmts: list[ir.Stmt]) -> tuple[str, ...]:
+    """The fields of a message the C API sets for the template *stmts*:
+    those chat_add sets, then the string fields it reads of a message
+    (sorted; not tool_calls, a list: undefined)."""
+    analysis = Analysis(None)
+    analysis.run(stmts)
+    return FIELDS + tuple(sorted(analysis.fields_read - set(FIELDS) - {"tool_calls"}))
 
 
 def analyze(stmts: list[ir.Stmt], fields: tuple[str, ...]) -> Values:

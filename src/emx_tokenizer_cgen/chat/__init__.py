@@ -26,7 +26,7 @@ import jinja2
 from jinja2 import nodes
 from jinja2.ext import Extension, loopcontrols
 
-from .analyze import analyze
+from .analyze import analyze, message_fields
 from .emit import emit
 from .fold import fold
 from .ir import TemplateUnsupported
@@ -74,9 +74,9 @@ def translate(prefix: str, template: str, config: dict | None) -> str:
         ast = _ENV.parse(template)
     except jinja2.TemplateSyntaxError as e:
         raise TemplateUnsupported(f"syntax error: {e}") from e
-    fields = FIELDS  # of a message, those the C API sets
     try:
         stmts = Lowering(config).lower(ast)
+        fields = message_fields(stmts)  # of a message, those the C API sets
         values = analyze(stmts, fields)
         return emit(prefix, fold(stmts, values), values, fields)
     except TemplateUnsupported as e:
@@ -84,5 +84,6 @@ def translate(prefix: str, template: str, config: dict | None) -> str:
         # if no tools were passed (none), rendering with tools fails.
         why = str(e)
     stmts = Lowering(config, tools=False).lower(ast)
+    fields = message_fields(stmts)
     values = analyze(stmts, fields)
     return emit(prefix, fold(stmts, values), values, fields, no_tools=why)
