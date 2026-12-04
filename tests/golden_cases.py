@@ -300,7 +300,8 @@ CASES: dict[str, tuple[str, dict]] = {
         " not, + of strings (of an undefined field: error), loop.first / last / index0,"
         " is defined, bos_token / eos_token, a if c else b (a part of a + b),"
         " add_generation_prompt, raise_exception, namespace (a flag, a string growing in"
-        " the for), the tools (tojson, a for, an attribute, in, a for over a string);"
+        " the for), the tools (tojson, a for, an attribute, in, a for over a string),"
+        " int of a bool;"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
         _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<|im_start|>", {}),
                                   ("<|im_end|>", {})]),
@@ -310,7 +311,7 @@ CASES: dict[str, tuple[str, dict]] = {
 _CHAT_TEMPLATE = """\
 {%- if custom_tools is defined %}{% set tools = custom_tools %}{% endif %}
 {%- if date_string is not defined %}{% set date_string = '26 Jul' %}{% endif %}
-{{- date_string }}
+{{- date_string }}{{ (messages | length > 2) | int }}
 {%- if strftime_now is defined %} ({{ strftime_now('%A %d %B %Y, day %j') }}){% endif %}
 {%- set sep = ': ' %}
 {%- if messages[0]['role'] == 'system' %}

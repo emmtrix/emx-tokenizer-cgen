@@ -164,8 +164,11 @@ class _Gen:
         if [a for a, k in self.ns.items() if k == "int"]:
             options.append("ns")
         if d < 2:
-            options += ["add", "sub", "cond", "mod", "neg"]
+            options += ["add", "sub", "cond", "mod", "neg", "int"]
         kind = self.r.choice(options)
+        if kind == "int":  # Jinja's int of an int, a bool
+            x = self.integer(d + 1) if self.r.random() < 0.5 else self.boolean(d + 1, plain=True)
+            return f"(({x}) | int)"
         if kind == "lit":
             return str(self.pick(0, 1, 2, 3))
         if kind == "len":

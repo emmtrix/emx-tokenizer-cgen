@@ -1919,6 +1919,24 @@ def test_chat_int_string(chat):
                 "{{ s + '!' }}")([("u", "")] * 2) == "2!"
 
 
+def test_chat_int_filter(chat):
+    # Jinja's int (do_int) of an int: itself; of a bool: 0, 1; of none: the
+    # default; of a constant: folded (Python's int of a string, else of its
+    # float, else the default); of undefined: fails.
+    from test_chat_differential import _reference
+    template = ("{% for m in messages %}{{ loop.index | int }}{{ loop.first | int }},"
+                "{% endfor %}{{ ((messages | length) | int) + 1 }}|{{ none | int }}"
+                "{{ none | int(4) }}{{ ' 1_0 ' | int }}{{ '1.9' | int }}{{ 'a' | int(5) }}"
+                "{{ 'ff' | int(base=16) }}{{ true | int }}{{ 1 | int(base=16) }}"
+                "{{ (messages | length > 1) | int(7) }}")
+    render = chat(template)
+    for msgs in ([], [("u", "")] * 2):
+        assert render(msgs) == _reference(template, msgs, False)
+    assert chat("{{ x | int }}")([("u", "")]) == -2
+    with pytest.raises(UnsupportedError, match="filter int"):  # of a string at run time
+        chat("{{ messages[0].content | int }}")
+
+
 def test_chat_macro(chat):
     # A macro expanded at each call (folded there: the branches the call
     # rules out left out), its output a string; an if left: a conditional.
