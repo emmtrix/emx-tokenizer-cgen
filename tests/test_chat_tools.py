@@ -116,22 +116,37 @@ def test_tools_errors(chat):  # noqa: F811  (the fixture)
                      "{{ tools[1].function.strict | length }}", "{{ tools[5].x.y }}",
                      "{{ tools[0].function.name.x.y }}"):
         _same(chat, template, [_TOOLS])
-    # Two numbers, bools or containers of different text compared (1 == 1.0):
-    # not translated (the render's error); of the same text equal.
-    render = chat("{{ tools[0].a == tools[0].b }}")
-    assert render(_MSGS, tools='[{"a": 1, "b": 1.0}]') == -2
-    assert render(_MSGS, tools='[{"a": true, "b": 1}]') == -2
-    assert render(_MSGS, tools='[{"a": [1], "b": [1]}]') == "True"
+    # Two numbers or bools compared: by their value (1 == 1.0, True == 1,
+    # 0.5 == 0.50, -0.0 == 0); a container with a scalar never equal; two
+    # containers of different text: not translated (the render's error).
+    template = "{{ tools[0].a == tools[0].b }}{{ tools[0].a != tools[0].b }}"
+    render = chat(template)
+    for text in ('[{"a": 1, "b": 1.0}]', '[{"a": true, "b": 1}]', '[{"a": 1.0, "b": true}]',
+                 '[{"a": false, "b": -0.0}]', '[{"a": 0.5, "b": 0.50}]', '[{"a": 0.5, "b": 0.05}]',
+                 '[{"a": -1.5, "b": 1.5}]', '[{"a": 12.25, "b": 12.250}]', '[{"a": 10, "b": 1.0}]',
+                 '[{"a": true, "b": false}]', '[{"a": null, "b": 0}]', '[{"a": [1], "b": 1}]',
+                 '[{"a": 1, "b": {"x": 1}}]', '[{"a": 2.5, "b": 25}]', '[{"a": 0.0, "b": 0}]'):
+        expected = _reference(template, _MSGS, False, json.loads(text))
+        assert render(_MSGS, tools=text) == expected, text
+    assert render(_MSGS, tools='[{"a": [1], "b": [1.0]}]') == -2
+    assert render(_MSGS, tools='[{"a": [1], "b": [1]}]') == "TrueFalse"
     _same(chat, "{{ tools[0].a == tools[0].b }}{{ tools[0].a == 'x' }}",
           [[{"a": 1, "b": 1}], [{"a": "x", "b": "y"}], [{"a": None, "b": None}]])
-    # With an int or bool constant: by the JSON text (1.0 == 1, True == 1:
-    # not translated).
+    # With an int or bool constant: Python's == of numbers (1.0 == 1,
+    # True == 1, -0 == 0; a bool equal to a bool only by its value).
     _same(chat, "{% for x in tools %}{{ x == 2 }}{{ x != 7 }}{{ x == true }}{{ 2 == x }}"
-          "{{ x == none }}|{% endfor %}",
-          [[2, 3, -2, True, False, None, "2", [2], {"a": 2}, 20, 1.5, 2.5]])
-    assert chat("{{ tools[0] == 2 }}")(_MSGS, tools="[2.0]") == -2
-    assert chat("{{ tools[0] == 1 }}")(_MSGS, tools="[true]") == -2
-    assert chat("{{ tools[0] == 0 }}")(_MSGS, tools="[-0]") == -2
+          "{{ x == none }}{{ x == 0 }}{{ x == 1 }}{{ x == false }}{{ x == -2 }}|{% endfor %}",
+          [[2, 3, -2, True, False, None, "2", [2], {"a": 2}, 20, 1.5, 2.5, 0, 1, 0.0, 1.0,
+            -1, 10, 100, 0.5, 2.0, -2.0, 1.25]])
+    # Spellings json.loads makes equal values of (2.0, 2.00, -0, -0.0, 0.000):
+    # the C reads the text, not the parsed value.
+    template = ("{% for x in tools %}{{ x == 2 }}{{ x == 1 }}{{ x == 0 }}{{ x == true }}"
+                "{{ x == false }}{{ x == -20 }}{{ x == 20 }}|{% endfor %}")
+    render = chat(template)
+    for text in ("[2.0, 2.00, 2.5, -0, -0.0, 0.000, 1.0, 1.000, true, false, -20.0, -2]",
+                 "[-0.10, 0.10, 10.0, 0.01, 20.00, 200, -200.0]"):
+        expected = _reference(template, _MSGS, False, json.loads(text))
+        assert render(_MSGS, tools=text) == expected, text
     # Python's str of an object, a list: not translated (the render's error).
     assert chat("{{ tools[0] }}")(_MSGS, tools=_TOOLS) == -2
     assert chat("{{ tools[1].function.tags }}")(_MSGS, tools=_TOOLS) == -2

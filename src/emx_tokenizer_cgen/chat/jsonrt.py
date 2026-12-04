@@ -827,62 +827,99 @@ static struct P_v P_js(struct P_out *o, struct P_v v)
 }
 """)
 
-_helper("jeq", ("eq",), r"""
+_helper("jdec", (), r"""
+/* A JSON number or bool (n bytes; validated: no leading zeros, no
+ * exponent, at most 15 significant digits) as its decimal value: the sign,
+ * the integer digits (d, dn), the fraction digits but trailing zeros (f,
+ * fn); a bool 1 or 0; -0 not negative.  Else (a string, none, an array, an
+ * object) false. */
+static bool P_jdec(const char *s, size_t n, const char **d, size_t *dn, const char **f,
+                   size_t *fn, bool *neg)
+{
+    size_t i;
+    *neg = false;
+    *f = s;
+    *fn = 0;
+    if (s[0] == 't' || s[0] == 'f') {
+        *d = s[0] == 't' ? "1" : "0";
+        *dn = 1;
+        return true;
+    }
+    if (s[0] != '-' && (s[0] < '0' || s[0] > '9'))
+        return false;
+    if (s[0] == '-') {
+        *neg = true;
+        s++;
+        n--;
+    }
+    for (i = 0; i < n && s[i] != '.'; i++)
+        ;
+    *d = s;
+    *dn = i;
+    if (i < n) {
+        *f = s + i + 1;
+        *fn = n - i - 1;
+        while (*fn > 0 && (*f)[*fn - 1] == '0')
+            (*fn)--;
+    }
+    if (*dn == 1 && s[0] == '0' && *fn == 0)
+        *neg = false;  /* -0 */
+    return true;
+}
+
+/* Two JSON numbers or bools: Python's == of their values. */
+static bool P_jdec_eq(const char *s, size_t n, const char *t, size_t m, bool *num)
+{
+    const char *a, *af, *b, *bf;
+    size_t an, afn, bn, bfn, i;
+    bool aneg, bneg;
+    *num = P_jdec(s, n, &a, &an, &af, &afn, &aneg) && P_jdec(t, m, &b, &bn, &bf, &bfn, &bneg);
+    if (!*num || aneg != bneg || an != bn || afn != bfn)
+        return false;
+    for (i = 0; i < an && a[i] == b[i]; i++)
+        ;
+    if (i < an)
+        return false;
+    for (i = 0; i < afn && af[i] == bf[i]; i++)
+        ;
+    return i == afn;
+}
+""")
+
+_helper("jeq", ("eq", "jdec"), r"""
 /* Python's v == w (one a template value of the tools): a number, a bool,
- * an array, an object never equals a string, none, undefined; two of them
- * of the same text are equal, else not translated (1 == 1.0, True == 1,
- * containers: the error flag). */
+ * an array, an object never equals a string, none, undefined; two numbers
+ * or bools by their value (1 == 1.0, True == 1); a container never equals
+ * a scalar; two containers of the same text equal, else not translated
+ * (the error flag). */
 static bool P_jeq(struct P_out *o, struct P_v v, struct P_v w)
 {
-    if (v.k == 3 && w.k == 3 && !P_eq(v, w)) {
-        o->err = true;
+    bool num, eq, vc, wc;
+    if (v.k == 3 && w.k == 3) {
+        if (P_eq(v, w))
+            return true;
+        eq = P_jdec_eq(v.p, v.n, w.p, w.n, &num);
+        if (num)
+            return eq;
+        vc = v.p[0] == '[' || v.p[0] == '{';
+        wc = w.p[0] == '[' || w.p[0] == '{';
+        if (vc && wc)
+            o->err = true;
         return false;
     }
     return P_eq(v, w);
 }
 """)
 
-_helper("jeqc", (), r"""
+_helper("jeqc", ("jdec",), r"""
 /* Python's v == k (v a template value of the tools, k an int or a bool
  * constant: its JSON text, n bytes): a string, none, undefined, an array,
- * an object never equal; of the same text equal; else not equal where no
- * other spelling of the value is (two bools, two ints without -0, a
- * decimal with a fraction, an int or bool past 0 / 1 with the other); else
- * not translated (2.0 == 2, True == 1, -0 == 0: the error flag). */
-static bool P_jbit(const char *s, size_t n)
+ * an object never equal; numbers and bools by their value (True == 1,
+ * 2.0 == 2, -0 == 0). */
+static bool P_jeqc(struct P_v v, const char *k, size_t n)
 {
-    return (n == 1 && (s[0] == '0' || s[0] == '1')) || (n == 2 && s[0] == '-' && s[1] == '0')
-        || s[0] == 't' || s[0] == 'f';
-}
-
-static bool P_jeqc(struct P_out *o, struct P_v v, const char *k, size_t n)
-{
-    size_t i, dot = v.n;
-    bool vb, kb;
-    if (v.k != 3 || v.p[0] == '[' || v.p[0] == '{')
-        return false;
-    if (v.n == n) {
-        for (i = 0; i < n && v.p[i] == k[i]; i++)
-            ;
-        if (i == n)
-            return true;
-    }
-    vb = v.p[0] == 't' || v.p[0] == 'f';
-    kb = k[0] == 't' || k[0] == 'f';
-    if (vb && kb)
-        return false;
-    for (i = 0; i < v.n; i++)
-        if (v.p[i] == '.')
-            dot = i;
-    for (i = dot + 1; i < v.n; i++)
-        if (v.p[i] != '0')
-            return false;  /* not an integer */
-    if (dot == v.n && !(vb || kb) && !P_jbit(v.p, v.n))
-        return false;  /* two ints, v not -0 (k not: its JSON text) */
-    if (dot == v.n && (vb || kb) && !(P_jbit(v.p, v.n) && P_jbit(k, n)))
-        return false;  /* an int past 0 / 1 with a bool */
-    o->err = true;
-    return false;
+    bool num;
+    return v.k == 3 && P_jdec_eq(v.p, v.n, k, n, &num);
 }
 """)
 
