@@ -1124,8 +1124,9 @@ def chat(tmp_path):
             data = b""
             for role, *fields in messages:  # content[, reasoning_content]
                 fields = (fields + [None])[:2]
-                lens = [-1 if f is None else len(f.encode()) for f in fields]
-                body = b"".join(b"" if f is None else f.encode() for f in fields)
+                fields = [f.encode() if isinstance(f, str) else f for f in fields]  # (bytes: as is)
+                lens = [-1 if f is None else len(f) for f in fields]
+                body = b"".join(b"" if f is None else f for f in fields)
                 data += (f"{len(role.encode())} {lens[0]} {lens[1]}\n".encode()
                          + role.encode() + body)  # (lengths in bytes)
             out = subprocess.run([str(exe), str(int(agp)), str(cap), str(text_cap),
@@ -2124,6 +2125,11 @@ def test_chat_for_string(chat):
     with pytest.raises(UnsupportedError, match="growing string in a for over a string"):
         chat("{% set ns = namespace(s='') %}{% for c in messages[0].content %}"
              "{% set ns.s = ns.s + c %}{% endfor %}{{ ns.s }}")
+    # Not UTF-8 (the caller's fault): its count of items as many as it steps
+    # through (a continuation byte first: one item).
+    assert chat("{% for m in messages %}{% for c in m.content %}{{ loop.length }}{% endfor %}"
+                "{% endfor %}")([("u", b"\x80a\x80")]) == "22"
+
 
 def test_chat_for_reversed(chat):
     # for over messages[::-1] (of messages[k:]): from the last message
