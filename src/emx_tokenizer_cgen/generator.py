@@ -2094,17 +2094,19 @@ def _normalized(token: dict) -> bool:
     return token.get("normalized", not token.get("special", False))
 
 
-
-@functools.lru_cache(maxsize=64)
+@functools.lru_cache(maxsize=8)
 def _regex_code(regex: str, prefix: str, encoding: str, syntax: str) -> tuple[str, str]:
     """The C code of *regex*'s scan, its globals and match function
     (emx_regex_cgen: most of generate's time), once per process: the same
-    tokenizer generated again (tests, reports) reuses it.  A PatternError is
-    not cached (raised again)."""
+    tokenizer generated again (tests, reports) reuses it; a few entries (a
+    DFA's tables may be large).  A PatternError is not cached (raised
+    again).  A test patching ``emx_regex_cgen.generate`` clears it first
+    (``_regex_code.cache_clear()``)."""
     # linkage static: rule 7, only the API is external.
     code = emx_regex_cgen.generate(regex, scan=True, prefix=prefix, linkage="static",
                                    encoding=encoding, syntax=syntax)
     return code.globals, code.match_function
+
 
 def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False,
              config: dict | str | None = None, clean_up_bpe: bool = False,
