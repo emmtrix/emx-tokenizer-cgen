@@ -2772,6 +2772,42 @@ def test_chat_for_if(chat, template):
         for kw in ({}, {"tools": tools}):
             assert render(msgs, **kw) == _reference(template, msgs, False, **kw), (msgs, kw)
 
+@pytest.mark.parametrize("template, reason", [
+    # The test reads what the body sets: Jinja tests ahead lazily, with the
+    # state at loop.last (a count before the loop would differ).
+    ("{% set ns = namespace(f=true) %}{% for m in messages if ns.f %}{% set ns.f = false %}"
+     "{{ loop.last }}{{ loop.length }};{% endfor %}", "for with a test of what its body sets"),
+    # A test that may fail, a break: Jinja tests no item past the break.
+    ("{% for m in messages if m.content | length %}{{ loop.last }}{% break %}{% endfor %}",
+     "for with a test that may fail and a break"),
+])
+def test_chat_for_if_refused(template, reason):
+    # Counting the items a test passes ahead (loop.last, length, revindex):
+    # only where that equals Jinja's lazy look-ahead.
+    with pytest.raises(UnsupportedError, match=reason):
+        generate(_BYTES, chat_template=template)
+
+
+def test_chat_for_if_scratch(chat):
+    # Counting ahead over the tools: the scratch of its decoded strings
+    # (escapes) freed after the count, a render fitting as without it.
+    head = "{% if tools %}{% for k, v in tools[0].items() if k != 'x' %}{{ k }}"
+    plain, ahead = (chat(head + "{{ loop.index }}{% endfor %}{% endif %}"),
+                    chat(head + "{{ loop.last }}{% endfor %}{% endif %}"))
+    tools = '[{"\\u00e9a": 1, "\\u00e9b": 2, "\\u00e9c": 3}]'
+    msgs = [("u", "a")]
+
+    def fits(c: int) -> bool:
+        try:
+            out = plain(msgs, tools=tools, text_cap=c)
+        except TypeError:  # (the conversation itself not fitting: "full" and an int)
+            return False
+        return isinstance(out, str) and not out.startswith("full")
+
+    cap = next(c for c in range(1, 400) if fits(c))
+    assert ahead(msgs, tools=tools, text_cap=cap) == ahead(msgs, tools=tools)
+
+
 def test_chat_and_or_chain(chat):
     # A chain `a or b or c ...` (`and` alike): each operand translated once
     # per link in C, not the left operand again per link (exponential).

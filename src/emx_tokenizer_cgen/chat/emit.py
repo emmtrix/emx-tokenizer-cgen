@@ -1689,7 +1689,13 @@ class _Compiler:
         self.ploops.add(d)
         loop = self.counters[s]
         loop.update(pos=f"(p{d} - 1)", rest=f"(m{d} - p{d})", len=f"m{d}")
-        if self._needs_length(s):
+        if self._needs_length(s):  # (a pre-count: the test of each item, once before the loop)
+            sets = {x.sym for x in ir.walk(s.body) if isinstance(x, ir.SetAttr)}
+            if any(isinstance(x, ir.Name) and x.sym in sets for x in _exprs(s.test)):
+                raise TemplateUnsupported("for with a test of what its body sets")
+            breaks = any(isinstance(x, ir.Break) for x in ir.walk(s.body))
+            if breaks and self.values.get(s.test, TOP).err:
+                raise TemplateUnsupported("for with a test that may fail and a break")
             self.mloops.add(d)
             self.emit(f"m{d} = 0;")
             open_()
