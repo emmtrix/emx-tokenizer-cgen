@@ -74,14 +74,15 @@ def translate(prefix: str, template: str, config: dict | None) -> str:
         ast = _ENV.parse(template)
     except jinja2.TemplateSyntaxError as e:
         raise TemplateUnsupported(f"syntax error: {e}") from e
+    fields = FIELDS  # of a message, those the C API sets
     try:
         stmts = Lowering(config).lower(ast)
-        values = analyze(stmts)
-        return emit(prefix, fold(stmts, values), values)
+        values = analyze(stmts, fields)
+        return emit(prefix, fold(stmts, values), values, fields=fields)
     except TemplateUnsupported as e:
         # The template's reads of the tools not translated: translated as
         # if no tools were passed (none), rendering with tools fails.
         why = str(e)
     stmts = Lowering(config, tools=False).lower(ast)
-    values = analyze(stmts)
-    return emit(prefix, fold(stmts, values), values, no_tools=why)
+    values = analyze(stmts, fields)
+    return emit(prefix, fold(stmts, values), values, no_tools=why, fields=fields)

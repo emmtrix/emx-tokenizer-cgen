@@ -1042,13 +1042,15 @@ def called(p: str, used: set[str], slots: int, body: str) -> set[str]:
         used -= unused
 
 
-def api(p: str, used: set[str], slots: int, body: str) -> str:
+def api(p: str, used: set[str], slots: int, body: str,
+        fields: tuple[str, ...] = FIELDS) -> str:
     """The chat API of prefix *p*: *slots* columns r[] per message, *body*
-    the statements of the render (after ``struct <p>_out o;``)."""
+    the statements of the render (after ``struct <p>_out o;``), *fields*
+    those of a message (role, content and reasoning_content among them)."""
     used = called(p, used, slots, body)
     P = p.upper()
-    n = len(FIELDS)
-    fields = ", ".join(f"{i} {f}" for i, f in enumerate(FIELDS))
+    n = len(fields)
+    names = ", ".join(f"{i} {f}" for i, f in enumerate(fields))
     max_messages = MAX_MESSAGES
     # The strings a loop appends to (namespace), per message: written by
     # the render.
@@ -1057,7 +1059,7 @@ def api(p: str, used: set[str], slots: int, body: str) -> str:
     return f"""
 /* The chat template.  The caller owns the state and its buffers: msgs, an
  * array of max_msgs messages, and text, cap bytes the strings are copied
- * to.  A message has the fields ({fields}), each with a kind
+ * to.  A message has the fields ({names}), each with a kind
  * (0 undefined: left out, 2 string) and its bytes text[off, off + len). */
 #define {P}_CHAT_ERROR ((size_t)-2)
 
@@ -1143,9 +1145,9 @@ bool {p}_chat_add(struct {p}_chat *st, const char *role, size_t role_len,
         m->off[f] = m->len[f] = 0;
         m->kind[f] = 0;
     }}
-    {p}_chat_set(st, m, {FIELDS.index("role")}, role, role_len);
-    {p}_chat_set(st, m, {FIELDS.index("content")}, content, content_len);
-    {p}_chat_set(st, m, {FIELDS.index("reasoning_content")}, reasoning, reasoning_len);
+    {p}_chat_set(st, m, {fields.index("role")}, role, role_len);
+    {p}_chat_set(st, m, {fields.index("content")}, content, content_len);
+    {p}_chat_set(st, m, {fields.index("reasoning_content")}, reasoning, reasoning_len);
     st->n++;
     return true;
 }}

@@ -170,8 +170,9 @@ class _Rope(Exception):
 
 class _Compiler:
     def __init__(self, prefix: str, values: Values,
-                 ropes: AbstractSet[str] = frozenset()):
+                 ropes: AbstractSet[str] = frozenset(), fields: tuple[str, ...] = FIELDS):
         self.p = prefix
+        self.fields = fields  # the fields of a message the C API sets
         self.values = values  # of the analysis (.analyze)
         self.lines: list[str] = []
         self.helpers: set[str] = set()
@@ -580,13 +581,13 @@ class _Compiler:
                 return self._undefined()
             return attrs[key]
         if obj.kind == "msg" and key is not None:
-            if key not in FIELDS:  # the C API sets none of the others: undefined
+            if key not in self.fields:  # the C API sets none of the others: undefined
                 if re.fullmatch(r"i\d+", obj.c):  # a for's message: in range
                     return self._undefined()
                 self.helpers.add("nofield")
                 return _T("str", f"{self.p}_nofield(st, &o, {obj.c})")
             self.helpers.add("field")
-            return _T("str", f"{self.p}_field(st, &o, {obj.c}, {FIELDS.index(key)})")
+            return _T("str", f"{self.p}_field(st, &o, {obj.c}, {self.fields.index(key)})")
         if obj.kind == "msgs" and arg is not None:
             return self._msgs_item(obj, arg)
         if obj.kind == "loop" and arg is None:
@@ -976,10 +977,10 @@ class _Compiler:
             if a.kind in ("int", "bool") or a.kind == "str" and a.known is not None:
                 return false()  # no key of the message (hashable: no error)
             if a.kind == "str" and isinstance(left, ir.Const):
-                if left.value not in FIELDS:  # the C API sets no other field
+                if left.value not in self.fields:  # the C API sets no other field
                     return false()
                 self.helpers.add("has")
-                return f"{self.p}_has(st, {b.c}, {FIELDS.index(left.value)})"
+                return f"{self.p}_has(st, {b.c}, {self.fields.index(left.value)})"
         if a.kind in ("str", "cat") and b.kind in ("str", "cat"):
             self.helpers.add("in")
             return f"{self.p}_in(&o, {self._array(a)}, {self._array(b)})"
@@ -1687,11 +1688,11 @@ class _Compiler:
         body = "\n".join(decls + clear + start
                          + [f"    (void)v{i};" for i in range(len(self.decls))]  # set, not read
                          + lines)
-        return runtime.api(p, self.helpers, self.slots, body)
+        return runtime.api(p, self.helpers, self.slots, body, self.fields)
 
 
 def emit(prefix: str, stmts: list[ir.Stmt], values: Values,
-         no_tools: str | None = None) -> str:
+         no_tools: str | None = None, fields: tuple[str, ...] = FIELDS) -> str:
     """The C chat API of prefix *prefix* rendering the template *stmts*
     (*values*: of its expressions, from the analysis).  Raises
     :class:`TemplateUnsupported`.  A variable is a rope (its value an
@@ -1701,7 +1702,7 @@ def emit(prefix: str, stmts: list[ir.Stmt], values: Values,
     ropes: set[str] = set()
     while True:
         try:
-            c = _Compiler(prefix, values, ropes)
+            c = _Compiler(prefix, values, ropes, fields)
             c.no_tools = no_tools
             return c.translate(stmts)
         except _Rope as r:
