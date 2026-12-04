@@ -300,8 +300,8 @@ CASES: dict[str, tuple[str, dict]] = {
         " not, + of strings (of an undefined field: error), loop.first / last / index0,"
         " is defined, bos_token / eos_token, a if c else b (a part of a + b),"
         " add_generation_prompt, raise_exception, namespace (a flag, a string growing in"
-        " the for), the tools (tojson, a for, an attribute, in); folded: a variable of a"
-        " constant, a test the C API rules out (a field is none)",
+        " the for), the tools (tojson, a for, an attribute, in, a for over a string);"
+        " folded: a variable of a constant, a test the C API rules out (a field is none)",
         _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<|im_start|>", {}),
                                   ("<|im_end|>", {})]),
     ),
@@ -324,6 +324,7 @@ _CHAT_TEMPLATE = """\
 {% endif %}
 {%- if tools %}<tools>{{ tools | tojson }}</tools>
     {%- for t in tools %}[{{ t.function.name }}
+        {%- for c in t.function.name %}{% if loop.first %}({{ c }}){% endif %}{% endfor %}
         {%- if 'parameters' in t.function %}{{ t.function.parameters | tojson(indent=2) }}
         {%- endif %}]{% endfor %}
 {%- endif %}

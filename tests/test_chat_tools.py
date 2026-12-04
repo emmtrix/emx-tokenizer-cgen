@@ -137,6 +137,22 @@ def test_tools_errors(chat):  # noqa: F811  (the fixture)
     assert chat("{{ tools[1].function.tags }}")(_MSGS, tools=_TOOLS) == -2
 
 
+def test_tools_for_string(chat):  # noqa: F811  (the fixture)
+    # A for over a string of the tools: its characters (decoded: escapes).
+    _same(chat, "{% for t in tools %}{% for c in t.function.name %}{{ loop.index }}{{ c }}"
+          "{% if c == '\u00e9' %}!{% endif %}{% if loop.last %}.{{ loop.length }}{% endif %}"
+          "{% endfor %};{% endfor %}{% for c in tools[0].function.description %}[{{ c }}]"
+          "{% endfor %}",
+          [_TOOLS, [{"function": {"name": "\u00e9\U0001f642\"", "description": "a\nb"}}],
+           [{"function": {"name": "", "description": ""}}]])
+    # Its count is not bounded by an array's (65536): loop's ints checked
+    # (beyond a 32-bit long: fails).
+    render = chat("{% for c in tools[0].function.name %}{% if loop.last %}"
+                  "{{ loop.index + 2147418111 }}{% endif %}{% endfor %}")
+    assert render(_MSGS, tools=[{"function": {"name": "a" * 65536}}]) == "2147483647"
+    assert render(_MSGS, tools=[{"function": {"name": "a" * 65537}}]) == -2
+
+
 def test_tools_scratch(chat):  # noqa: F811  (the fixture)
     # A string with escapes and a tojson kept: in the rest of the text
     # buffer; too small: as cap too small.

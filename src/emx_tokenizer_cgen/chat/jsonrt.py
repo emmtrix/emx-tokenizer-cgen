@@ -11,7 +11,8 @@ recursion; the nesting a counter).
 What the render handles (else it fails, :func:`P_jvalid`): JSON as
 Python's ``json.loads`` reads it, without NaN / Infinity, in UTF-8, at
 most 64 containers deep and 65536 items each (the bound of a for's loop
-counters, as of the messages), an object of 4096 keys at most and no key
+counters over an array, as of the messages; a for over a string counts its
+code points, up to 2147483647), an object of 4096 keys at most and no key
 twice (Python keeps the last value at the first key's place; the check
 compares each key with those before it), numbers without an exponent:
 ints of at most 4300 digits (Python's limit) and decimals of at most 15
@@ -493,10 +494,16 @@ static bool P_jkeyis(const char *s, const char *k, size_t kn)
 
 _helper("jnext", ("jsp", "jend"), r"""
 /* In the array or object v: the item after the one at s (an element, a
- * key); at the last, the closing bracket. */
+ * key); at the last, the closing bracket.  In the string v (kind 2): the
+ * character after the one at s. */
 static const char *P_jnext(struct P_v v, const char *s)
 {
     const char *e = v.p + v.n;
+    if (v.k == 2) {  /* of a string (see P_jfor): the next character */
+        for (s++; s < e && ((unsigned char)*s & 0xC0) == 0x80; s++)
+            ;
+        return s;
+    }
     if (v.p[0] == '{')
         s = P_jsp(P_jsp(P_jend(s, e), e) + 1, e);  /* its value */
     s = P_jsp(P_jend(s, e), e);
@@ -646,23 +653,49 @@ static long P_jlen(struct P_out *o, struct P_v v)
 """)
 
 _helper("jfor", ("jcount",), r"""
-/* The items of a for over v: an array's elements, an object's keys; of
- * undefined none; of a string not translated, else Python's error (the
- * error flag). */
+/* The items of a for over v: an array's elements, an object's keys, a
+ * string's characters (code points: its lead bytes; valid UTF-8, see
+ * P_jvalid; beyond 2^31 - 1 the error flag); of undefined none, else
+ * Python's error (the error flag). */
 static size_t P_jfor(struct P_out *o, struct P_v v)
 {
+    size_t i, n = 0;
     if (v.k == 3 && (v.p[0] == '[' || v.p[0] == '{'))
         return P_jcount(v);
+    if (v.k == 2) {
+        for (i = 0; i < v.n; i++)
+            n += ((unsigned char)v.p[i] & 0xC0) != 0x80;
+        if (n <= 2147483647UL)
+            return n;
+        o->err = true;  /* (beyond loop's ints) */
+        return 0;
+    }
     if (v.k != 0)
         o->err = true;
     return 0;
 }
 """)
 
-_helper("jitem", ("jval", "jstr", "jend"), r"""
-/* The item at s of a for over v: an array's element, an object's key. */
+_helper("jfirst", ("jsp",), r"""
+/* The first item of a for over v (see P_jfor; it has one). */
+static const char *P_jfirst(struct P_v v)
+{
+    return v.k == 2 ? v.p : P_jsp(v.p + 1, v.p + v.n);
+}
+""")
+
+_helper("jitem", ("jval", "jstr", "jend", "jnext"), r"""
+/* The item at s of a for over v: an array's element, an object's key, a
+ * string's character. */
 static struct P_v P_jitem(struct P_out *o, struct P_v v, const char *s)
 {
+    struct P_v u;
+    if (v.k == 2) {
+        u.p = s;
+        u.n = (size_t)(P_jnext(v, s) - s);
+        u.k = 2;
+        return u;
+    }
     if (v.p[0] == '{')
         return P_jstr(o, s);
     return P_jval(o, s, P_jend(s, v.p + v.n));

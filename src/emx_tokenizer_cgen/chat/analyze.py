@@ -125,9 +125,12 @@ class Analysis:
         return of("msg")  # a message of the for over the messages: in range
 
     def _expr_LoopVar(self, e: ir.LoopVar, env: Env) -> V:
-        # (of a string's characters: as many as its code points)
-        return of("loop", value="chars" if _chars(self.values.get(e.loop.iter, TOP).kinds)
-                  else ANY)
+        # (of a string's characters, maybe a string of the tools: as many as
+        # its code points; a for over the tools' array is not told apart (its
+        # value's kind is known at the render only): its ints checked as of a
+        # string, at most 2147483647 iterations instead of 65536)
+        kinds = self.values.get(e.loop.iter, TOP).kinds
+        return of("loop", value="chars" if _chars(kinds) or "json" in kinds else ANY)
 
     def _expr_Getattr(self, e: ir.Getattr, env: Env) -> V:
         obj = self.expr(e.obj, env)
