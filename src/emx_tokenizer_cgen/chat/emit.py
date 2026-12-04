@@ -221,7 +221,9 @@ class _Compiler:
         with (its outer symbol's, its initial)."""
         var = self.vars.get(sym)
         if var is not None:
-            if var.kind not in ("str", "cat", "jv") and not self.sure.get(sym, True):
+            if var.kind not in ("str", "cat", "jv") and not self.sure.get(sym, True) \
+                    and not any(sym in b for f in self.frames for b in f.branches):
+                # (set in an open branch: on the way here)
                 raise TemplateUnsupported(f"variable {sym.name} maybe not set")
             return var
         if sym.outer is not None:
