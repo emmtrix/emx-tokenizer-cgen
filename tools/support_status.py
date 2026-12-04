@@ -118,11 +118,12 @@ def check(tokenizer: dict, config: dict | None, texts: list[str], expected: dict
         _check_exe(_compile(src, Path(tmp)), texts, expected)
 
 
-def _compile(src: str, tmp: Path) -> Path:
-    """*src* compiled with gcc in *tmp*: the executable."""
+def _compile(src: str, tmp: Path, flags: list[str] | None = None) -> Path:
+    """*src* compiled with gcc in *tmp* (*flags* after CFLAGS): the output."""
     c, exe = tmp / "tok.c", tmp / "tok"
     c.write_text(src, encoding="utf-8")
-    cc = subprocess.run(["gcc", *CFLAGS, "-o", str(exe), str(c)], capture_output=True, text=True)
+    cc = subprocess.run(["gcc", *CFLAGS, *(flags or []), "-o", str(exe), str(c)],
+                        capture_output=True, text=True)
     if cc.returncode:
         first = (cc.stderr.strip().splitlines() or [f"exit {cc.returncode}"])[0]
         raise RuntimeError(f"gcc: {first}")
@@ -293,25 +294,30 @@ def model_table(rows: list[ModelRow], n_texts: int) -> list[str]:
 def _model_status(model: str, texts: list[str], chats: list[dict], entry: dict,
                   date: str) -> tuple[tuple[str, str], tuple[str, str]]:
     """:func:`_status` and :func:`_chat_status` of *model*, the tokenizer's
-    texts and the chats checked with one generated main (one generate, one
-    gcc) where both pass; else each on its own (the reasons as they are)."""
+    texts and the chats checked with one generated main (one gcc run that
+    links) where both pass; else each on its own (the reasons as they are).
+    The tokenizer without the chat code is still generated and compiled
+    (``-O0 -c``: what differs is file-level, e.g. a helper only the chat
+    code uses; its functions are those of the main, compiled with CFLAGS)."""
+    config = json.loads(config_path(model).read_text(encoding="utf-8"))
     template = None
     if "chat" in entry:
-        config = json.loads(config_path(model).read_text(encoding="utf-8"))
         template = select_template(config, template_path(model).read_text(encoding="utf-8"))
     if template is not None:
         tok = json.loads(tokenizer_path(model).read_text(encoding="utf-8"))
         try:
             src = emx_tokenizer_cgen.generate(tok, emit_main=True, config=config,
                                               chat_template=template)
+            plain = emx_tokenizer_cgen.generate(tok, emit_main=True, config=config)
             with tempfile.TemporaryDirectory() as tmp:
+                _compile(plain, Path(tmp), ["-O0", "-c"])
                 exe = _compile(src, Path(tmp))
                 _check_exe(exe, texts, entry)
                 ok = _check_chat_exe(exe, chats, entry["chat"], date)
             if "decoded_cleanup" in entry:
                 check(tok, config, texts, entry, clean_up_bpe=True)
-        except Exception:  # noqa: BLE001 - each on its own: its reason
-            pass
+        except Exception as exc:  # noqa: BLE001 - each on its own: its reason
+            print(f"{model}: checked on its own ({type(exc).__name__})", file=sys.stderr)
         else:
             chat = (f"✅ {ok} of {len(chats)}", "") if ok == len(chats) \
                 else (f"❌ {ok} of {len(chats)}", "renders other prompts")
