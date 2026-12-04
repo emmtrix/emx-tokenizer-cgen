@@ -806,36 +806,26 @@ static struct P_v P_js(struct P_out *o, struct P_v v)
 }
 """)
 
-_helper("jeq", ("eq",), r"""
-/* Python's v == w (one a template value of the tools): a number, a bool,
- * an array, an object never equals a string, none, undefined; two of them
- * of the same text are equal, else not translated (1 == 1.0, True == 1,
- * containers: the error flag). */
-static bool P_jeq(struct P_out *o, struct P_v v, struct P_v w)
-{
-    if (v.k == 3 && w.k == 3 && !P_eq(v, w)) {
-        o->err = true;
-        return false;
-    }
-    return P_eq(v, w);
-}
-""")
-
-_helper("jeqc", (), r"""
-/* Python's v == k (v a template value of the tools, k an int or a bool
- * constant: its JSON text, n bytes): a string, none, undefined, an array,
- * an object never equal; numbers and bools by their value (True == 1,
- * 2.0 == 2, -0 == 0): of an integer value its sign and digits (JSON: no
- * leading zeros, no exponent: validated). */
-static bool P_jint(const char *s, size_t n, const char **d, size_t *dn, bool *neg)
+_helper("jdec", (), r"""
+/* A JSON number or bool (n bytes; validated: no leading zeros, no
+ * exponent, at most 15 significant digits) as its decimal value: the sign,
+ * the integer digits (d, dn), the fraction digits but trailing zeros (f,
+ * fn); a bool 1 or 0; -0 not negative.  Else (a string, none, an array, an
+ * object) false. */
+static bool P_jdec(const char *s, size_t n, const char **d, size_t *dn, const char **f,
+                   size_t *fn, bool *neg)
 {
     size_t i;
     *neg = false;
+    *f = s;
+    *fn = 0;
     if (s[0] == 't' || s[0] == 'f') {
         *d = s[0] == 't' ? "1" : "0";
         *dn = 1;
         return true;
     }
+    if (s[0] != '-' && (s[0] < '0' || s[0] > '9'))
+        return false;
     if (s[0] == '-') {
         *neg = true;
         s++;
@@ -845,27 +835,70 @@ static bool P_jint(const char *s, size_t n, const char **d, size_t *dn, bool *ne
         ;
     *d = s;
     *dn = i;
-    for (i++; i < n; i++)
-        if (s[i] != '0')
-            return false;  /* not an integer */
-    if (*dn == 1 && s[0] == '0')
+    if (i < n) {
+        *f = s + i + 1;
+        *fn = n - i - 1;
+        while (*fn > 0 && (*f)[*fn - 1] == '0')
+            (*fn)--;
+    }
+    if (*dn == 1 && s[0] == '0' && *fn == 0)
         *neg = false;  /* -0 */
     return true;
 }
 
-static bool P_jeqc(struct P_v v, const char *k, size_t n)
+/* Two JSON numbers or bools: Python's == of their values. */
+static bool P_jdec_eq(const char *s, size_t n, const char *t, size_t m, bool *num)
 {
-    const char *a, *b;
-    size_t an, bn, i;
+    const char *a, *af, *b, *bf;
+    size_t an, afn, bn, bfn, i;
     bool aneg, bneg;
-    if (v.k != 3 || v.p[0] == '[' || v.p[0] == '{' || v.p[0] == '"' || v.p[0] == 'n')
-        return false;
-    if (!P_jint(v.p, v.n, &a, &an, &aneg) || !P_jint(k, n, &b, &bn, &bneg)
-        || aneg != bneg || an != bn)
+    *num = P_jdec(s, n, &a, &an, &af, &afn, &aneg) && P_jdec(t, m, &b, &bn, &bf, &bfn, &bneg);
+    if (!*num || aneg != bneg || an != bn || afn != bfn)
         return false;
     for (i = 0; i < an && a[i] == b[i]; i++)
         ;
-    return i == an;
+    if (i < an)
+        return false;
+    for (i = 0; i < afn && af[i] == bf[i]; i++)
+        ;
+    return i == afn;
+}
+""")
+
+_helper("jeq", ("eq", "jdec"), r"""
+/* Python's v == w (one a template value of the tools): a number, a bool,
+ * an array, an object never equals a string, none, undefined; two numbers
+ * or bools by their value (1 == 1.0, True == 1); a container never equals
+ * a scalar; two containers of the same text equal, else not translated
+ * (the error flag). */
+static bool P_jeq(struct P_out *o, struct P_v v, struct P_v w)
+{
+    bool num, eq, vc, wc;
+    if (v.k == 3 && w.k == 3) {
+        if (P_eq(v, w))
+            return true;
+        eq = P_jdec_eq(v.p, v.n, w.p, w.n, &num);
+        if (num)
+            return eq;
+        vc = v.p[0] == '[' || v.p[0] == '{';
+        wc = w.p[0] == '[' || w.p[0] == '{';
+        if (vc && wc)
+            o->err = true;
+        return false;
+    }
+    return P_eq(v, w);
+}
+""")
+
+_helper("jeqc", ("jdec",), r"""
+/* Python's v == k (v a template value of the tools, k an int or a bool
+ * constant: its JSON text, n bytes): a string, none, undefined, an array,
+ * an object never equal; numbers and bools by their value (True == 1,
+ * 2.0 == 2, -0 == 0). */
+static bool P_jeqc(struct P_v v, const char *k, size_t n)
+{
+    bool num;
+    return v.k == 3 && P_jdec_eq(v.p, v.n, k, n, &num);
 }
 """)
 
