@@ -9,7 +9,8 @@ import re
 from . import jsonrt
 from .domain import MAX_MESSAGES
 
-# The message fields the C API stores, in order.
+# The message fields chat_add sets, in order (the base set; translate
+# chooses those of a template, see api).
 FIELDS = ("role", "content", "reasoning_content")
 
 LITERAL_MAX = 4000  # bytes per C string literal (C99 guarantees 4095)
@@ -1042,8 +1043,7 @@ def called(p: str, used: set[str], slots: int, body: str) -> set[str]:
         used -= unused
 
 
-def api(p: str, used: set[str], slots: int, body: str,
-        fields: tuple[str, ...] = FIELDS) -> str:
+def api(p: str, used: set[str], slots: int, body: str, fields: tuple[str, ...]) -> str:
     """The chat API of prefix *p*: *slots* columns r[] per message, *body*
     the statements of the render (after ``struct <p>_out o;``), *fields*
     those of a message (role, content and reasoning_content among them)."""

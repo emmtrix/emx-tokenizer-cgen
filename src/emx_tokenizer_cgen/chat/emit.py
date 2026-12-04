@@ -38,7 +38,7 @@ from . import ir, runtime
 from .analyze import Values, absent, json_options, no_attribute, string_method
 from .domain import TOP
 from .ir import TemplateUnsupported
-from .runtime import FIELDS, LITERAL_MAX, c_string
+from .runtime import LITERAL_MAX, c_string
 
 # Methods of a dict or a list (Jinja finds them before an item of a value of
 # the tools by attribute).
@@ -170,7 +170,7 @@ class _Rope(Exception):
 
 class _Compiler:
     def __init__(self, prefix: str, values: Values,
-                 ropes: AbstractSet[str] = frozenset(), fields: tuple[str, ...] = FIELDS):
+                 ropes: AbstractSet[str], fields: tuple[str, ...]):
         self.p = prefix
         self.fields = fields  # the fields of a message the C API sets
         self.values = values  # of the analysis (.analyze)
@@ -1691,10 +1691,11 @@ class _Compiler:
         return runtime.api(p, self.helpers, self.slots, body, self.fields)
 
 
-def emit(prefix: str, stmts: list[ir.Stmt], values: Values,
-         no_tools: str | None = None, fields: tuple[str, ...] = FIELDS) -> str:
+def emit(prefix: str, stmts: list[ir.Stmt], values: Values, fields: tuple[str, ...],
+         no_tools: str | None = None) -> str:
     """The C chat API of prefix *prefix* rendering the template *stmts*
-    (*values*: of its expressions, from the analysis).  Raises
+    (*values*: of its expressions, from the analysis; *fields*: of a
+    message, those the C API sets, as analyzed).  Raises
     :class:`TemplateUnsupported`.  A variable is a rope (its value an
     array of parts) where set to ``a + b`` (seen before translating) or to
     another value translated as parts (found translating: translated again,

@@ -78,11 +78,11 @@ def translate(prefix: str, template: str, config: dict | None) -> str:
     try:
         stmts = Lowering(config).lower(ast)
         values = analyze(stmts, fields)
-        return emit(prefix, fold(stmts, values), values, fields=fields)
+        return emit(prefix, fold(stmts, values), values, fields)
     except TemplateUnsupported as e:
         # The template's reads of the tools not translated: translated as
         # if no tools were passed (none), rendering with tools fails.
         why = str(e)
     stmts = Lowering(config, tools=False).lower(ast)
     values = analyze(stmts, fields)
-    return emit(prefix, fold(stmts, values), values, no_tools=why, fields=fields)
+    return emit(prefix, fold(stmts, values), values, fields, no_tools=why)

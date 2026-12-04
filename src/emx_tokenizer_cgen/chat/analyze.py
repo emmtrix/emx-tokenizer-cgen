@@ -35,7 +35,6 @@ from jinja2.filters import do_int
 
 from . import ir
 from .domain import ANY, FAILS, MAX_MESSAGES, TOP, UNDEFINED, V, const, interval, of, passing
-from .runtime import FIELDS
 
 _ROUNDS = 3  # rounds of a for's fixpoint before its ints widen
 
@@ -55,7 +54,7 @@ class _Loop:
 
 
 class Analysis:
-    def __init__(self, fields: tuple[str, ...] = FIELDS):
+    def __init__(self, fields: tuple[str, ...]):
         self.fields = fields  # the fields of a message the C API sets
         # Per reached expression its value; per reached SetAttr the value of
         # its target (a namespace, or what else the name may be).
@@ -885,7 +884,7 @@ def _py(v: V) -> object:
 _UNDEF = object()
 
 
-def analyze(stmts: list[ir.Stmt], fields: tuple[str, ...] = FIELDS) -> Values:
+def analyze(stmts: list[ir.Stmt], fields: tuple[str, ...]) -> Values:
     """The value of every reached expression of *stmts* (*fields*: of a
     message, those the C API sets)."""
     return Analysis(fields).run(stmts)
