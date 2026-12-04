@@ -2111,6 +2111,24 @@ def test_chat_selectattr(chat):
         chat("{% set u = messages | rejectattr('role', 'none', 1) | list %}x")
 
 
+def test_chat_message_equal(chat):
+    # A message == a message (dicts): the same one equal, undefined only to
+    # undefined; two of them differing in a field the template reads not
+    # equal; two others (maybe differing in a field it does not read, which
+    # the C API drops): not translated, the render fails.
+    from test_chat_differential import _reference
+    template = ("{% set u = messages | selectattr('role', 'equalto', 'user') | list %}"
+                "{% for m in messages %}{{ m == u[-1] }}{{ m != messages[0] }}"
+                "{{ m == messages[9] }}{{ messages[8] == messages[9] }}"
+                "{{ m.content }};{% endfor %}")
+    render = chat(template)
+    for msgs in ([("user", "a")], [("user", "a"), ("assistant", "b"), ("user", "c")],
+                 [("system", "s"), ("user", None), ("user", "")],
+                 [("user", "a"), ("assistant", "a", {"tool_calls": []})]):
+        assert render(msgs) == _reference(template, msgs, False), msgs
+    assert render([("user", "a"), ("user", "a")]) == -2
+    assert render([("user", "a", {"tool_calls": []}), ("user", "a", {"tool_calls": [1]})]) == -2
+
 def test_chat_selection_items(chat):
     # A selection of the messages (selectattr / rejectattr, | list): its
     # length and its items by index (from the end: negative).

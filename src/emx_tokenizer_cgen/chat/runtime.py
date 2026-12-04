@@ -756,6 +756,33 @@ static struct {p}_v {p}_char(struct {p}_out *o, struct {p}_v v, long k)
     return u;
 }}
 """)
+    if "msg_eq" in used:
+        helpers.append(f"""
+/* Python's a == b of messages (dicts; st->n: undefined, equal only to
+ * undefined): the same one equal; differing in a field the template reads
+ * (set or not, a string) not equal; else not translated (a field the C
+ * API drops, a JSON field's value: the error flag). */
+static bool {p}_msg_eq(const struct {p}_chat *st, struct {p}_out *o, size_t a, size_t b)
+{{
+    const struct {p}_chat_msg *x, *y;
+    size_t f, i;
+    if (a == b)
+        return true;
+    if (a >= st->n || b >= st->n)
+        return false;
+    x = &st->msgs[a];
+    y = &st->msgs[b];
+    for (f = 0; f < sizeof x->kind; f++) {{
+        if (x->kind[f] != y->kind[f] || (x->kind[f] == 2 && x->len[f] != y->len[f]))
+            return false;
+        for (i = 0; x->kind[f] == 2 && i < x->len[f]; i++)
+            if (st->text[x->off[f] + i] != st->text[y->off[f] + i])
+                return false;
+    }}
+    o->err = true;
+    return false;
+}}
+""")
     if "has" in used:
         helpers.append(f"""
 /* Python's key in a message (a dict): its field f set; of a message out
