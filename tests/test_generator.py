@@ -2010,7 +2010,7 @@ def test_chat_str_slice(chat):
                              ("{{ messages[0].role[messages[0].role:] }}",
                               "slice of a string by str"),
                              ("{% for m in messages %}{{ m.role[(1 if m.content else none):] }}"
-                              "{% endfor %}", "conditional of int and str"),
+                              "{% endfor %}", "conditional of int and none"),
                              ("{% for m in messages %}{{ (m.content if m.role else none)[1:] }}"
                               "{% endfor %}", "slice of none")]:
         with pytest.raises(UnsupportedError, match=reason):
@@ -2800,6 +2800,9 @@ def test_chat_for_if_refused(template, reason):
     "{{ ('a', none, 'c')[-(messages | length)] }}{{ ['t'][messages | length > 0] }}",
     # An index that may fail (the length of none): its test evaluated.
     "{% for m in messages %}{{ ['a', 'b', 'c'][m.content | length] }}{% endfor %}",
+    # An index of a string that may fail: no index (undefined), evaluated.
+    "{% for m in messages %}{{ ['a', 'b'][m.content + 'x'] }}{{ (m.content + 'x') is integer }}"
+    "{{ (m.content + 'x') is boolean }}{% endfor %}",
 ])
 def test_chat_const_list_index(chat, template):
     # [c, ...][i] of constants: Python's index (negative from the end, a
@@ -2813,7 +2816,7 @@ def test_chat_const_list_index(chat, template):
 
 def test_chat_const_list_index_refused():
     # Ints, the index maybe out of range: an int or undefined.
-    with pytest.raises(UnsupportedError, match="conditional of int and str"):
+    with pytest.raises(UnsupportedError, match="conditional of int and undefined"):
         generate(_BYTES, chat_template="{{ [31, 28][messages | length] }}")
     # An index of the tools (a JSON number: 1.0 no index): not translated.
     src = generate(_BYTES, chat_template="{% if tools %}{{ ['a', 'b'][tools[0].x] }}{% endif %}")

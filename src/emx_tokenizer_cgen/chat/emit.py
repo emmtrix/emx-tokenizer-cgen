@@ -54,6 +54,13 @@ _JINJA_NAMES = (ir.Name, ir.Item, ir.LoopVar, ir.Undefined, ir.Messages,
                 ir.AddGenerationPrompt, ir.RaiseException)
 
 
+def _kind(t: _T) -> str:
+    """*t*'s kind in a message: a string known undefined or none named so."""
+    if t.kind == "str" and t.known in (0, 1):
+        return "undefined" if t.known == 0 else "none"
+    return t.kind
+
+
 def _jinja_type(e: ir.Expr) -> str:
     """The jinja2 node type *e* was lowered from (for messages)."""
     if isinstance(e, ir.BinOp):
@@ -943,7 +950,7 @@ class _Compiler:
         a, b = self.expr(e.then), self.expr(e.else_)
         if {a.kind, b.kind} & {"acc", "segs"}:
             if self._split(e):  # (its users split it: see _split)
-                raise TemplateUnsupported(f"conditional of {a.kind} and {b.kind}")
+                raise TemplateUnsupported(f"conditional of {_kind(a)} and {_kind(b)}")
             return self._cond_segs(e, checked=False)
         if {a.kind, b.kind} <= {"str", "cat"} and "cat" in (a.kind, b.kind):
             # Part by part (the shorter one padded with empty strings; the
@@ -955,7 +962,7 @@ class _Compiler:
             return _T("cat", "", parts=[_T("str", f"({c} ? {x.c} : {y.c})")
                                         for x, y in zip(pa, pb)])
         if a.kind != b.kind or a.kind not in ("str", "int", "bool"):
-            raise TemplateUnsupported(f"conditional of {a.kind} and {b.kind}")
+            raise TemplateUnsupported(f"conditional of {_kind(a)} and {_kind(b)}")
         return _T(a.kind, f"({c} ? {a.c} : {b.c})")
 
     def _split(self, e: ir.Expr) -> ir.CondExpr | None:
@@ -1143,10 +1150,14 @@ class _Compiler:
             return self._json_test(e.name, t)
         if e.name == "iterable":
             return self._iterable(t)
-        if e.name in ("integer", "boolean") and t.kind in ("int", "bool"):
+        if e.name in ("integer", "boolean") and t.kind != "cond":
             # Known by the kind (Jinja's: a bool no integer), still evaluated
             # (the operand may fail).
-            return self._known(t, t.kind == {"integer": "int", "boolean": "bool"}[e.name])
+            value = t.kind == {"integer": "int", "boolean": "bool"}[e.name]
+            if t.kind in ("str", "cat"):
+                c = self._literal_array(t) if t.kind == "cat" else t.c
+                return _T("bool", f"((void)({c}), {'true' if value else 'false'})")
+            return self._known(t, value)
         if e.name == "mapping":  # a message (a dict) in range; nothing else
             if t.kind == "msg":
                 return _T("bool", f"({t.c} < st->n)")

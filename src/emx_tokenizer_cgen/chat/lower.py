@@ -25,6 +25,7 @@ translated.
 from __future__ import annotations
 
 import copy
+from typing import cast
 
 from jinja2 import nodes
 
@@ -283,7 +284,7 @@ class Lowering:
             # [c, ...][i] (constants): Python's index of an int (negative:
             # from the end) or a bool (0 / 1), out of range or another
             # index: undefined (Jinja's getitem); i lowered per use.
-            values = [x.value for x in items if isinstance(x, nodes.Const)]
+            values = [cast(nodes.Const, x).value for x in items]  # (all, by the guard)
             n = len(values)
             ints: ir.Expr = ir.Const(values[-1])
             for j in reversed(range(n - 1)):
