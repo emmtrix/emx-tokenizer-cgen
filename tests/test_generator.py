@@ -1848,6 +1848,24 @@ def test_chat_filter_string(chat):
         chat("{{ (messages | length) | string }}")
 
 
+def test_chat_tilde(chat):
+    # Jinja's ~: the str of each operand joined; none "None", undefined "",
+    # a bool "True" / "False" (no error, unlike +).
+    render = chat("{% for m in messages %}[{{ m.role ~ ':' ~ m.content }}|"
+                  "{{ m.content ~ none ~ u }}|{{ (m.role == 'u') ~ '!' }}|"
+                  "{{ 'x' ~ (m.role + '!') }}]{% endfor %}")
+    assert render([("u", "a"), ("v", None)]) == "[u:a|aNone|True!|xu!][v:|None|False!|xv!]"
+    # Into a variable, compared; into a namespace attribute, accumulated.
+    render = chat("{% set ns = namespace(s='') %}{% for m in messages %}"
+                  "{% set p = m.role ~ m.content %}{{ p == 'ua' }}"
+                  "{% set ns.s = ns.s ~ m.role ~ '\\n' %}{% endfor %}{{ ns.s }}")
+    assert render([("u", "a"), ("v", None)]) == "TrueFalseu\nv\n"
+    assert render([]) == ""
+    assert chat("{{ 'a' ~ 'b' == 'ab' }}{{ none ~ true }}")([]) == "TrueNoneTrue"
+    with pytest.raises(UnsupportedError, match="filter string of int"):
+        chat("{{ (messages | length) ~ '' }}")
+
+
 def test_chat_macro(chat):
     # A macro expanded at each call (folded there: the branches the call
     # rules out left out), its output a string; an if left: a conditional.

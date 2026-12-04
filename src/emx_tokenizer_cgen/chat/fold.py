@@ -11,6 +11,7 @@ of :mod:`.analyze`.
   become the operand Jinja returns; as a condition (only its truth value
   used: an ``if``'s test, and the ``and`` / ``or`` / ``not`` operands in
   it) ``a and b`` with *b* known true (``a or b``: false) becomes *a*.
+* ``x | string`` of a string *x* (that cannot fail) becomes *x*.
 * An ``if`` branch whose test is known false is removed; known true, it
   becomes the else and the branches after it are removed.  A test that
   may fail stays (evaluated), its branch emptied if known false, the
@@ -73,6 +74,10 @@ class Folding:
             t = self._decided(e.left)
             if t is not None:  # the left operand decides, or the right is the value
                 return self.expr(e.left if t == isinstance(e, ir.Or) else e.right)
+        if isinstance(e, ir.Filter) and e.name == "string" and not e.args and not e.kwargs:
+            w = self.values.get(e.operand)  # of a string: the string itself
+            if w is not None and not w.err and w.kinds == {"str"}:
+                return self.expr(e.operand)
         if isinstance(e, ir.MacroCall):  # its body folded (in the context of this call)
             new = ir.MacroCall(e.name, e.params, [self.expr(a) for a in e.args],
                                self.block(e.body))

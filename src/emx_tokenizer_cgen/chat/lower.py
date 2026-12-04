@@ -298,6 +298,16 @@ class Lowering:
             return ir.Unsupported(f"test {node.name} with arguments")
         return ir.Test(node.name, self.expr(node.node), *args)
 
+    def _expr_Concat(self, node: nodes.Concat) -> ir.Expr:
+        """``a ~ b ~ ...``: Jinja's ``"".join(str(x) ...)``, as
+        ``(a | string) + (b | string) + ...`` (the fold drops a ``string``
+        of a string)."""
+        parts = [ir.Filter("string", self.expr(n)) for n in node.nodes]
+        e: ir.Expr = parts[0]
+        for p in parts[1:]:
+            e = ir.BinOp("add", e, p)
+        return e
+
     def _expr_Filter(self, node: nodes.Filter) -> ir.Expr:
         args = self._call_args(node)
         if args is None or node.node is None:
