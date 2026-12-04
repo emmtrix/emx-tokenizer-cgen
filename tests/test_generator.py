@@ -1933,6 +1933,19 @@ def test_chat_int_filter(chat):
     for msgs in ([], [("u", "")] * 2):
         assert render(msgs) == _reference(template, msgs, False)
     assert chat("{{ x | int }}")([("u", "")]) == -2
+    # Of a constant beyond a float: Jinja's (the default); beyond 32 bits:
+    # not translated (as such a literal).
+    template = "{{ 'inf' | int }}{{ '1e999' | int(3) }}"
+    assert chat(template)([]) == _reference(template, [], False)
+    with pytest.raises(UnsupportedError, match="outside of 32 bits"):
+        chat("{{ '" + "9" * 30 + "' | int > 7 }}")
+    # Arguments Jinja's int fails on: failing.
+    for template in ("{% for m in messages %}{{ loop.index | int(1, 2, 3) }}{% endfor %}",
+                     "{% for m in messages %}{{ loop.index | int(foo=1) }}{% endfor %}"):
+        assert chat(template)([("u", "")]) == -2
+    # An undefined default: not translated (none's int: undefined).
+    with pytest.raises(UnsupportedError, match="filter int"):
+        chat("{{ (none | int(missing)) is defined }}")
     with pytest.raises(UnsupportedError, match="filter int"):  # of a string at run time
         chat("{{ messages[0].content | int }}")
 

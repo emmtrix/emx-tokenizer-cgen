@@ -746,10 +746,10 @@ def _int(a: V, args: list[V], kwargs: dict[str, V]) -> V:
     fails (Jinja's Undefined has no int)."""
     params = ("default", "base")
     if len(args) > len(params) or not set(kwargs) <= set(params[len(args):]):
-        return TOP  # (Jinja's error: not translated)
+        return FAILS  # (Python's TypeError of the call)
     given = dict(zip(params, args)) | kwargs
-    if any(x.err or not x.exact() for x in given.values()):
-        return TOP
+    if any(x.err or not x.exact() or "undefined" in x.kinds for x in given.values()):
+        return TOP  # (an argument known only at run time, undefined: not translated)
     if a.kinds == {"undefined"}:
         return FAILS
     if a.exact():
