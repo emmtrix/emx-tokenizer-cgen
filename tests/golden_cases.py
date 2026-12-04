@@ -343,6 +343,8 @@ _CHAT_TEMPLATE = """\
 {%- for message in messages[::-1] %}{% if loop.first %}({{ message.role }} last){% endif %}
     {%- set rv.s = rv.s + message.role[0] %}
 {%- endfor %}{{ rv.s }}
+{%- set others = messages[1:] | rejectattr('role', 'equalto', 'user') | list %}
+{%- if others %}[{{ others | length }} others, last {{ others[-1].role }}]{% endif %}
 {%- for message in loop_messages %}
     {%- if loop.first and system is not defined %}{{ bos_token }}{% endif %}
     {%- set role = message['role'] %}
