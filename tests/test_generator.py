@@ -2730,3 +2730,89 @@ def test_metaspace_split_unsupported(change, reason):
     change(tokenizer)
     with pytest.raises(UnsupportedError, match=reason):
         generate(tokenizer)
+
+
+# --- Metaspace decoder -------------------------------------------------------
+
+_MD_DEC = {
+    "t5": {"type": "Metaspace", "replacement": _SP, "str_rep": _SP, "add_prefix_space": True},
+    "never": {"type": "Metaspace", "replacement": _SP, "prepend_scheme": "never", "split": True},
+    "first": {"type": "Metaspace", "replacement": _SP, "prepend_scheme": "first",
+               "split": False},
+}
+
+
+def _md_unigram(dec):
+    """t5's form with the decoder Metaspace; tokens x\u2581y (23),
+    \u2581\u2581 (24) and the added "do not" (25)."""
+    tokenizer = _ms_unigram("t5")
+    vocab = tokenizer["model"]["vocab"]
+    vocab += [["x" + _SP + "y", -5.0], [_SP + _SP, -5.0], ["do not", -5.0]]
+    tokenizer["added_tokens"].append({"id": 25, "content": "do not", "single_word": False,
+                                      "lstrip": False, "rstrip": False, "normalized": False,
+                                      "special": False})
+    tokenizer["decoder"] = _MD_DEC[dec]
+    return tokenizer
+
+
+# Recorded from tokenizers 0.23.3: ids, text without and with the special
+# tokens.  The replacement becomes " "; in the first token (unless
+# prepend_scheme never) every replacement is dropped.
+_MD_DECODE = {
+    "t5": [
+        ([20, 18, 2], 'ab b', 'ab b'),
+        ([15, 20, 19], 'ab a', '<s> ab a'),
+        ([23, 20], 'xy ab', 'xy ab'),
+        ([24, 1, 18], 'a ', 'a '),
+        ([1, 23, 18, 1], 'ax y a', 'ax y a'),
+        ([18], '', ''),
+        ([15, 18, 2], 'b', '<s> b'),
+        ([12, 13, 14, 18], '<0x41><0xC3><0xA9> ', '<0x41><0xC3><0xA9> '),
+        ([25, 18, 20], 'do not  ab', 'do not  ab'),
+        ([20, 25], 'abdo not', 'abdo not'),
+    ],
+    "never": [
+        ([20, 18, 2], ' ab b', ' ab b'),
+        ([15, 20, 19], ' ab a', '<s> ab a'),
+        ([23, 20], 'x y ab', 'x y ab'),
+        ([24, 1, 18], '  a ', '  a '),
+        ([1, 23, 18, 1], 'ax y a', 'ax y a'),
+        ([18], ' ', ' '),
+        ([15, 18, 2], ' b', '<s> b'),
+        ([12, 13, 14, 18], '<0x41><0xC3><0xA9> ', '<0x41><0xC3><0xA9> '),
+        ([25, 18, 20], 'do not  ab', 'do not  ab'),
+        ([20, 25], ' abdo not', ' abdo not'),
+    ],
+    "first": [
+        ([20, 18, 2], 'ab b', 'ab b'),
+        ([15, 20, 19], 'ab a', '<s> ab a'),
+        ([23, 20], 'xy ab', 'xy ab'),
+        ([24, 1, 18], 'a ', 'a '),
+        ([1, 23, 18, 1], 'ax y a', 'ax y a'),
+        ([18], '', ''),
+        ([15, 18, 2], 'b', '<s> b'),
+        ([12, 13, 14, 18], '<0x41><0xC3><0xA9> ', '<0x41><0xC3><0xA9> '),
+        ([25, 18, 20], 'do not  ab', 'do not  ab'),
+        ([20, 25], 'abdo not', 'abdo not'),
+    ],
+}
+
+
+@pytest.mark.parametrize("dec", list(_MD_DEC))
+def test_metaspace_decoder(decoder, dec):
+    decode = decoder(_md_unigram(dec))
+    for ids, skipped, kept in _MD_DECODE[dec]:
+        assert decode(ids, skip=True) == skipped, ids
+        assert decode(ids, skip=False) == kept, ids
+
+
+@pytest.mark.parametrize("dec", ["t5", "never"])
+def test_metaspace_decoder_space_and_replacement(decoder, dec):
+    # A token with a space and the replacement: the first token drops only
+    # the replacement.  Recorded from tokenizers 0.23.3.
+    tokenizer = _md_unigram(dec)
+    tokenizer["model"]["vocab"].append(["a " + _SP + "b", -5.0])
+    decode = decoder(tokenizer)
+    expected = {"t5": ["a b ", "a  b", "a b"], "never": ["a  b ", " a  b", "a  b"]}[dec]
+    for ids, text in zip([[26, 18], [18, 26], [26]], expected):
+        assert decode(ids) == text, ids

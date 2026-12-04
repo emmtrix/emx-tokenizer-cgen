@@ -202,12 +202,18 @@ def _metaspace(node: dict | None, norm: _Norm) -> _Norm | None:
     if norm.nfc or norm.bert or norm.charmap or norm.prefix:
         raise UnsupportedError("pre-tokenizer Metaspace with a normalizer")
     rep = meta["replacement"]
-    scheme = meta.get("prepend_scheme") or (
-        "always" if meta.get("add_prefix_space", True) else "never")
+    scheme = _prepend_scheme(meta)
     if scheme not in ("always", "first", "never"):
         raise UnsupportedError(f"Metaspace prepend_scheme {scheme}")
     return _Norm(charmap={} if rep == " " else {ord(" "): rep},
                  meta="" if scheme == "never" else rep, meta_first=scheme == "first")
+
+
+def _prepend_scheme(node: dict) -> str:
+    """The prepend_scheme of a Metaspace (pre-tokenizer or decoder); older
+    files have add_prefix_space instead (true: always)."""
+    return node.get("prepend_scheme") or (
+        "always" if node.get("add_prefix_space", True) else "never")
 
 
 def _metaspace_split(node: dict | None) -> tuple[dict | None, tuple[str, bool] | None]:
@@ -224,8 +230,7 @@ def _metaspace_split(node: dict | None) -> tuple[dict | None, tuple[str, bool] |
     meta = nodes[-1]
     if not meta.get("split", True):
         raise UnsupportedError("Unigram with Metaspace without split")
-    scheme = meta.get("prepend_scheme") or (
-        "always" if meta.get("add_prefix_space", True) else "never")
+    scheme = _prepend_scheme(meta)
     if scheme not in ("always", "never"):
         # (first: only the segment at the start of the original text, also
         # after the white space a pre-tokenizer before removed)
@@ -1435,7 +1440,8 @@ class _Decoder:
     """The decoder: *byte_level* (ByteLevel), else the String *replace*s of
     every token, *byte_fallback* (runs of <0xHH> tokens) and *strip* (the
     content and count of Strip after Fuse, at the start of the text); *sep*
-    joins the tokens (" " without a decoder)."""
+    joins the tokens (" " without a decoder); *wordpiece* and *meta* (the
+    Metaspace replacement) as below."""
 
     byte_level: bool = False
     replace: list[tuple[str, str]] = field(default_factory=list)
@@ -1446,6 +1452,9 @@ class _Decoder:
     # WordPiece: its prefix (a token after the first: without it, else
     # after " ") and its own clean-up (per token).
     wordpiece: tuple[str, bool] | None = None
+    # Metaspace (unless prepend_scheme never): its replacement, which the
+    # first token drops (the others: " ", a Replace).
+    meta: str | None = None
 
 
 # transformers' clean_up_tokenization: these rewrites, each in turn over the
@@ -1514,15 +1523,21 @@ static size_t {prefix}_clean(unsigned char *t, size_t n)
 
 
 def _decoder(node: dict | None) -> _Decoder:
-    """The decoders this generator supports: none, ByteLevel, or a Sequence
-    of String Replaces, ByteFallback, Fuse and Strip in that order (the
-    SentencePiece chain), Strip only after Fuse and only at the start."""
+    """The decoders this generator supports: none, ByteLevel, WordPiece,
+    Metaspace (alone: the replacement is " ", the first token drops it
+    unless prepend_scheme never), or a Sequence of String Replaces,
+    ByteFallback, Fuse and Strip in that order (the SentencePiece chain),
+    Strip only after Fuse and only at the start."""
     if node is None:
         return _Decoder(sep=" ")
     if node["type"] == "ByteLevel":
         return _Decoder(byte_level=True)
     if node["type"] == "WordPiece":
         return _Decoder(wordpiece=(node.get("prefix", "##"), node.get("cleanup", True)))
+    if node["type"] == "Metaspace":
+        rep = node["replacement"]
+        scheme = _prepend_scheme(node)
+        return _Decoder(replace=[(rep, " ")], meta=None if scheme == "never" else rep)
     dec, fused, stage = _Decoder(), False, 0
     order = {"Replace": 0, "ByteFallback": 1, "Fuse": 2, "Strip": 3}
     for d in node.get("decoders", []) if node["type"] == "Sequence" else [node]:
@@ -1562,7 +1577,7 @@ def _fallback_byte(token: str) -> int | None:
     return int(hexa, 16) if _HEX_BYTE.fullmatch(hexa) else None
 
 
-_D_SPECIAL, _D_BYTE, _D_NONE, _D_SPACE, _D_CONT = 1, 2, 4, 8, 16
+_D_SPECIAL, _D_BYTE, _D_NONE, _D_SPACE, _D_CONT, _D_META = 1, 2, 4, 8, 16, 32
 
 
 def _wp_cleanup(text: str) -> str:
@@ -1700,11 +1715,13 @@ def _decode(prefix: str, tok: dict, dec: _Decoder) -> str:
                      else token.encode("utf-8"))
             most = max(most, 3 * len(piece))  # U+FFFD per byte at worst
         else:
-            for src, dst in dec.replace:
+            if dec.meta and dec.meta in token:
+                flag = _D_META  # replaced when copied: first or not
+            for src, dst in [] if flag & _D_META else dec.replace:
                 token = token.replace(src, dst)
             b = _fallback_byte(token) if dec.byte_fallback else None
             piece = token.encode("utf-8") if b is None else bytes([b])
-            flag = 0 if b is None else _D_BYTE
+            flag |= 0 if b is None else _D_BYTE
             most = max(most, 3 if b is not None else len(piece) + len(dec.sep))
         if original in special:  # tokenizers drops it before the decoders
             flag |= _D_SPECIAL
@@ -1713,6 +1730,8 @@ def _decode(prefix: str, tok: dict, dec: _Decoder) -> str:
         flags.append(flag)
     flag_doc = (f"{_D_SPECIAL}: special, {_D_BYTE}: a <0xHH> token (the piece is its"
                 f" byte), {_D_NONE}: no token")
+    if dec.meta:
+        flag_doc += f", {_D_META}: the piece has the replacement (as it is)"
     if dec.wordpiece:
         flag_doc += (f", {_D_SPACE}: \" \" before the piece unless first, {_D_CONT}: the"
                      f" prefix before the piece when first")
@@ -1729,7 +1748,7 @@ def _decode(prefix: str, tok: dict, dec: _Decoder) -> str:
         decl.append("    struct P_seq q = {0, 0, 0x80, 0xBF};".replace("P_", f"{p}_"))
     if dec.byte_fallback:
         decl.append(f"    size_t run = {none}; /* start of a run of <0xHH> tokens */")
-    if dec.sep or dec.wordpiece:
+    if dec.sep or dec.wordpiece or dec.meta:
         decl.append("    bool first = true;")
     body = [
         "    for (i = 0; i < n; i++) {",
@@ -1783,6 +1802,28 @@ def _decode(prefix: str, tok: dict, dec: _Decoder) -> str:
                 f"                return {none};",
             ] + [f"            t[w++] = {b};" for b in wp] + ["        }"]
         body.append("        first = false;")
+    if dec.meta:
+        mr = dec.meta.encode("utf-8")
+        hit = " && ".join(f"{p}_dblob[k + {j}] == {b}" for j, b in enumerate(mr))
+        body += [
+            f"        if (f & {_D_META}) {{ /* Metaspace: the replacement is \" \", the first"
+            " token drops it */",
+            f"            for (k = {p}_doff[id]; k < {p}_doff[id + 1];) {{",
+            f"                bool r = {p}_doff[id + 1] - k >= {len(mr)} && {hit};",
+            "                if (r && first) {",
+            f"                    k += {len(mr)};",
+            "                    continue;",
+            "                }",
+            "                if (w == cap)",
+            f"                    return {none};",
+            f"                t[w++] = r ? ' ' : {p}_dblob[k];",
+            f"                k += r ? {len(mr)} : 1;",
+            "            }",
+            "            first = false;",
+            "            continue;",
+            "        }",
+            "        first = false;",
+        ]
     if dec.byte_level:
         body += [
             f"        for (k = {p}_doff[id]; k < {p}_doff[id + 1]; k++) {{",
