@@ -364,6 +364,7 @@ _CHAT_TEMPLATE = """\
     {%- for call in message.tool_calls %}{{ call | tojson }}{% endfor %}
     {%- if 'tool_calls' in message %}(calls){% endif %}
     {%- if message.role not in ['system', 'tool'] %}(talk){% endif %}
+    {%- if loop.last %}{% set many = loop.index > 1 %}{% if many %}(many){% endif %}{% endif %}
     {%- set either = message['content'] or role %}{{ either }}{{ loop.index and 2 }}
     {%- if 'content' not in message %}(no content){% endif %}
     {%- if message is mapping and message['content'] is not mapping %}(dict){% endif %}
