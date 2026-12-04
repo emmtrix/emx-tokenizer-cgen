@@ -2570,8 +2570,6 @@ def test_unigram_decode(decoder):
     (lambda t: t["model"]["vocab"].append(["a", -1.0]), "Unigram with a token twice"),
     (lambda t: t.update(pre_tokenizer={"type": "ByteLevel", "add_prefix_space": False}),
      "Unigram with a ByteLevel pre-tokenizer"),
-    (lambda t: t.update(pre_tokenizer={"type": "Metaspace", "replacement": "_", "split": False}),
-     "Unigram with a Metaspace pre-tokenizer"),
     (lambda t: t.update(normalizer={"type": "Prepend", "prepend": "_"}),
      "Unigram with normalizer .*Prepend"),
     (lambda t: t.update(normalizer={"type": "NFC"}), "Unigram with normalizer NFC"),
@@ -2618,3 +2616,111 @@ def test_whitespace_split(encoder, case):
     encode = encoder(tokenizer)
     for text, ids in expected.items():
         assert encode(text) == ids, text
+
+
+# --- Metaspace with split (Unigram) ----------------------------------------
+
+
+def _ms(**kw):
+    return {"type": "Metaspace", "replacement": _SP, **kw}
+
+
+_MS_PRE = {
+    "t5": {"type": "Sequence", "pretokenizers": [
+        {"type": "WhitespaceSplit"}, _ms(str_rep=_SP, add_prefix_space=True)]},
+    "always": _ms(prepend_scheme="always", split=True),
+    "never": _ms(prepend_scheme="never", split=True),
+    "under": {"type": "Metaspace", "replacement": "_", "prepend_scheme": "always", "split": True},
+}
+
+
+def _ms_unigram(pre):
+    """Unigram with byte fallback, the pieces of the replacement, and *pre*."""
+    tokenizer = _unigram(True)
+    tokenizer["model"]["vocab"] += [[_SP, -1.0], [_SP + "a", -1.5], [_SP + "ab", -2.0],
+                                    ["_", -1.0], ["_b", -1.25]]
+    tokenizer["pre_tokenizer"] = _MS_PRE[pre]
+    return tokenizer
+
+
+# Recorded from tokenizers 0.23.3: spaces become the replacement, cut in
+# front of every replacement (merged with the next part), the replacement in
+# front of a segment not starting with it (always; t5: add_prefix_space).
+_MS_ENCODE = {
+    "t5": {
+        'ab': [20], 'a b': [19, 18, 2], ' ab': [20], 'a  b': [19, 18, 2], 'ab ': [20],
+        '\u2581ab': [20], 'a\u2581b': [19, 18, 2], 'a\u2581\u2581b': [19, 18, 18, 2],
+        'a\tb c': [19, 18, 2, 18, 5], '': [], ' ': [], 'q a': [18, 0, 19],
+        '<s>ab b': [15, 20, 18, 2], 'ab<s> b': [20, 15, 18, 2], '_b a_b': [18, 22, 19, 22],
+        '\xe9 x': [18, 7, 18, 10], 'a\u3000b': [19, 18, 2],
+    },
+    "always": {
+        'ab': [20], 'a b': [19, 18, 2], ' ab': [20], 'a  b': [19, 18, 18, 2], 'ab ': [20, 18],
+        '\u2581ab': [20], 'a\u2581b': [19, 18, 2], 'a\u2581\u2581b': [19, 18, 18, 2],
+        'a\tb c': [19, 0, 2, 18, 5], '': [], ' ': [18], 'q a': [18, 0, 19],
+        '<s>ab b': [15, 20, 18, 2], 'ab<s> b': [20, 15, 18, 2], '_b a_b': [18, 22, 19, 22],
+        '\xe9 x': [18, 7, 18, 10], 'a\u3000b': [19, 0, 2],
+    },
+    "never": {
+        'ab': [3], 'a b': [1, 18, 2], ' ab': [20], 'a  b': [1, 18, 18, 2], 'ab ': [3, 18],
+        '\u2581ab': [20], 'a\u2581b': [1, 18, 2], 'a\u2581\u2581b': [1, 18, 18, 2],
+        'a\tb c': [1, 0, 2, 18, 5], '': [], ' ': [18], 'q a': [0, 19],
+        '<s>ab b': [15, 3, 18, 2], 'ab<s> b': [3, 15, 18, 2], '_b a_b': [22, 19, 22],
+        '\xe9 x': [7, 18, 10], 'a\u3000b': [1, 0, 2],
+    },
+    "under": {
+        'ab': [21, 3], 'a b': [21, 1, 22], ' ab': [21, 3], 'a  b': [21, 1, 21, 22],
+        'ab ': [21, 3, 21], '\u2581ab': [21, 20], 'a\u2581b': [21, 1, 18, 2],
+        'a\u2581\u2581b': [21, 1, 18, 18, 2], 'a\tb c': [21, 1, 0, 2, 21, 5], '': [],
+        ' ': [21], 'q a': [21, 0, 21, 1], '<s>ab b': [15, 21, 3, 22],
+        'ab<s> b': [21, 3, 15, 22], '_b a_b': [22, 21, 1, 22], '\xe9 x': [21, 7, 21, 10],
+        'a\u3000b': [21, 1, 0, 2],
+    },
+}
+
+
+@pytest.mark.parametrize("pre", list(_MS_PRE))
+def test_metaspace_split(encoder, pre):
+    encode = encoder(_ms_unigram(pre))
+    for text, ids in _MS_ENCODE[pre].items():
+        assert encode(text) == ids, text
+
+
+@pytest.mark.parametrize("pre", ["t5", "under"])
+def test_metaspace_split_cap(encoder, pre):
+    tokenizer = _ms_unigram(pre)
+    found = re.search(r"cap >= (\d+) \* len always suffices", generate(tokenizer))
+    assert found
+    per_byte = int(found.group(1))
+    encode = encoder(tokenizer)
+    for text in ["a", "a b a b", "q q q", "A A", "\u00e8 A"]:
+        assert encode(text, cap=per_byte * len(text.encode())) != -1, text
+    assert encode("a b", cap=2) == -1
+
+
+def test_metaspace_split_invalid_utf8(encoder):
+    """Any bytes are safe; a broken replacement is no delimiter."""
+    encode = encoder(_ms_unigram("always"), ["-g", "-fsanitize=address,undefined",
+                                             "-fno-sanitize-recover=all"])
+    assert encode(b"a\xe2\x96b \xe2\x96\x81\xe2") == [19, 0, 2, 18, 18, 0]
+    rnd = random.Random(1)
+    pieces = [b"a", b"b", b" ", b"\xe2\x96\x81", b"\xe2", b"\x96", b"\x81", b"_", b"A",
+              b"\xc3\xa9", b"\xff", b"<s>"]
+    for _ in range(40):
+        text = b"".join(rnd.choice(pieces) if rnd.random() < 0.7 else bytes([rnd.randrange(256)])
+                        for _ in range(rnd.randrange(30)))
+        assert isinstance(encode(text), list)
+
+
+@pytest.mark.parametrize(("change", "reason"), [
+    (lambda t: t.update(pre_tokenizer=_ms(prepend_scheme="first", split=True)),
+     "Metaspace prepend_scheme first with split"),
+    (lambda t: t.update(pre_tokenizer={"type": "Sequence", "pretokenizers": [
+        _ms(split=True), {"type": "WhitespaceSplit"}]}), "Metaspace before other"),
+    (lambda t: t.update(pre_tokenizer=_ms(split=False)), "Unigram with Metaspace without split"),
+])
+def test_metaspace_split_unsupported(change, reason):
+    tokenizer = _ms_unigram("t5")
+    change(tokenizer)
+    with pytest.raises(UnsupportedError, match=reason):
+        generate(tokenizer)

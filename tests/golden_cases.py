@@ -250,6 +250,15 @@ CASES: dict[str, tuple[str, dict]] = {
         {**_unigram([("ab", -3.0), ("bc", -3.0)], added=[("<s>", {}), ("<m>", {}), ("</s>", {})]),
          "pre_tokenizer": {"type": "WhitespaceSplit"}},
     ),
+    "metaspace_split": (
+        "t5-base's pre-tokenizer: WhitespaceSplit, then Metaspace (add_prefix_space, split:"
+        " U+2581 in front of every word); Unigram",
+        {**_unigram([(_SP, -1.0), (_SP + "ab", -2.0), (_SP + "x", -2.5), ("bc", -3.0)],
+                    added=[("<s>", {}), ("<m>", {}), ("</s>", {})]),
+         "pre_tokenizer": _seq({"type": "WhitespaceSplit"},
+                               {"type": "Metaspace", "replacement": _SP, "str_rep": _SP,
+                                "add_prefix_space": True})},
+    ),
     "bert": (
         "bert-base-uncased: BertNormalizer (clean_text, CJK, strip_accents, lowercase),"
         " BertProcessing [CLS] $A [SEP], transformers' clean-up (CONFIGS)",
