@@ -837,13 +837,37 @@ class _Compiler:
     def _expr_Not(self, e: ir.Not) -> _T:
         return _T("bool", f"!{self.truth(e.operand)}")
 
-    # Jinja's `and` / `or` give an operand, not a bool: kind "cond", only
-    # its truth value is known (a condition, not a value to print or compare).
+    # Jinja's `and` / `or` give an operand, not a bool.  Of operands of
+    # one kind (str, int, bool) that value; else kind "cond", only its truth
+    # value known (a condition, not a value to print or compare).
     def _expr_And(self, e: ir.And) -> _T:
-        return _T("cond", f"({self.truth(e.left)} && {self.truth(e.right)})")
+        return self._and_or(e, "&&")
 
     def _expr_Or(self, e: ir.Or) -> _T:
-        return _T("cond", f"({self.truth(e.left)} || {self.truth(e.right)})")
+        return self._and_or(e, "||")
+
+    def _and_or(self, e: ir.And | ir.Or, op: str) -> _T:
+        """``a and b`` (*op* ``&&``) / ``a or b`` (``||``): of two bools
+        C's *op*; of two strings or ints the operand Jinja's gives, ``a``
+        evaluated again for it (an expression's translation is pure but
+        for the error flag, set alike each time)."""
+        operands: list[ir.Expr] = []  # of a chain ``a or b or c`` (left nested), flat:
+        while isinstance(e.left, type(e)):  # each operand once per link in C
+            operands.append(e.right)
+            e = e.left
+        operands += [e.right, e.left]
+        operands.reverse()
+        truths = [self.truth(o) for o in operands]
+        values = [self.expr(o) for o in operands]
+        kinds = {v.kind for v in values}
+        if kinds == {"bool"}:
+            return _T("bool", f"({f' {op} '.join(truths)})")
+        if len(kinds) == 1 and kinds <= {"str", "int"}:
+            c = values[-1].c  # the last operand if all others pass on
+            for t, v in zip(reversed(truths[:-1]), reversed(values[:-1])):
+                c = f"({t} ? {c} : {v.c})" if op == "&&" else f"({t} ? {v.c} : {c})"
+            return _T(values[0].kind, c)
+        return _T("cond", f"({f' {op} '.join(truths)})")
 
     def _expr_CondExpr(self, e: ir.CondExpr) -> _T:
         """``a if c else b``: C's ``c ? a : b`` (only the branch taken is

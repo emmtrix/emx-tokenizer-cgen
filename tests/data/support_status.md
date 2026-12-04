@@ -79,7 +79,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 | Reason | Models |
 |---|---:|
 | `renders other prompts` | 4 |
-| `UnsupportedError: chat template: set of cond` | 1 |
+| `UnsupportedError: chat template: variable leap maybe not set` | 1 |
 
 ## Components
 
