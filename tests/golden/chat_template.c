@@ -1481,6 +1481,28 @@ static struct tok_v tok_slice(struct tok_out *o, struct tok_v v, long a, int ha,
     return u;
 }
 
+/* A for over string v, its length: its count of code points (UTF-8; else
+ * as many as tok_char1 steps: the first byte and every lead byte after
+ * it); of undefined 0, of none (not iterable) and beyond 2^31 - 1 (loop's
+ * ints) the error flag.  Serial (rule 9): counts the lead bytes. */
+static size_t tok_chars(struct tok_out *o, struct tok_v v)
+{
+    size_t i, n;
+    if (v.k != 2) {
+        if (v.k == 1)
+            o->err = true;
+        return 0;
+    }
+    n = v.n > 0;
+    for (i = 1; i < v.n; i++)
+        n += ((unsigned char)v.p[i] & 0xC0) != 0x80;
+    if (n > 2147483647UL) {
+        o->err = true;
+        return 0;
+    }
+    return n;
+}
+
 /* Jinja's v[k] of a string: its code point k (UTF-8; from the end if k is
  * negative); out of range, of none undefined; of undefined the error
  * flag.  Serial (rule 9): counts the lead bytes up to it. */
@@ -2693,6 +2715,18 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     (void)v8;
     tok_put(&o, "26 Jul", 6);
     tok_put_v(&o, tok_digit(((tok_cmp((long)(st->n - 0), 2L) > 0) ? 1L : 0L), 1UL));
+    if ((st->n > 0)) {
+        tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 1000000000UL));
+        tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 100000000UL));
+        tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 10000000UL));
+        tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 1000000UL));
+        tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 100000UL));
+        tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 10000UL));
+        tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 1000UL));
+        tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 100UL));
+        tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 10UL));
+        tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 1UL));
+    }
     tok_put(&o, " (", 2);
     tok_put_v(&o, tok_date(&o, date, "%A %d %B %Y, day %j", v0));
     tok_put(&o, ")", 1);
