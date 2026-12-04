@@ -71,7 +71,10 @@ class Analysis:
 
     def _field(self, key: str, read: bool = False) -> bool:
         """Whether the C API sets the field *key* of a message (*read*: of
-        a message the template reads it)."""
+        a message the template reads it).  Not a name with a NUL (chat_set's
+        end at it) nor a dict's attribute (Jinja's: the method)."""
+        if "\0" in key or hasattr(dict, key):
+            return False
         if self.fields is None:
             if read:
                 self.fields_read.add(key)
@@ -223,6 +226,8 @@ class Analysis:
         if obj.kinds == {"msg"} or obj.kinds == {"msg", "undefined"}:
             # A message out of range (undefined): its fields fail.
             err = not item or obj.err
+            if hasattr(dict, key):  # Jinja: the dict's method (see emit)
+                return TOP
             if self._field(key, read=True):  # NULL: left out
                 return of("str", "undefined", err=err)
             return of("undefined", err=err)  # the C API sets no other field

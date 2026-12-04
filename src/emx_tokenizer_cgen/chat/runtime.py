@@ -1159,11 +1159,11 @@ bool {p}_chat_add(struct {p}_chat *st, const char *role, size_t role_len,
 }}
 
 /* Set the field *field* (its name, NUL-terminated) of the message chat_add
- * appended last to s (UTF-8, len bytes; NULL: left out, undefined in the
- * template), as transformers passes a message's keys.  The template reads
- * the fields ({read}); another one is ignored (true).  Returns false, the
- * state unchanged, when there is no message, field is NULL or text is
- * full. */
+ * appended last (after a rejected chat_add: the one before) to s (UTF-8,
+ * len bytes; NULL: left out, undefined in the template), as transformers
+ * passes a message's keys.  The template reads the fields ({read});
+ * another one is ignored (true).  Returns false, the state unchanged, when
+ * there is no message, field is NULL or text is full. */
 bool {p}_chat_set(struct {p}_chat *st, const char *field, const char *s, size_t len)
 {{
     static const char *const names[{n}] = {{{c_names}}};

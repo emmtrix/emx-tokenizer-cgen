@@ -1097,7 +1097,7 @@ int main(int argc, char **argv)
             if (scanf("%lu %ld", &nl, &vl) != 2 || getchar() != '\n')
                 return 1;
             v = vl > 0 ? (size_t)vl : 0;
-            if (nl + 1 + v > sizeof buf || fread(buf, 1, nl, stdin) != nl
+            if (nl >= sizeof buf || v > sizeof buf - nl - 1 || fread(buf, 1, nl, stdin) != nl
                 || fread(buf + nl + 1, 1, v, stdin) != v)
                 return 1;
             buf[nl] = '\0';
@@ -1209,6 +1209,15 @@ def test_chat_set(chat):
     # The text buffer full: rejected, the message unchanged.
     assert render([("user", "a", {"thinking": "x" * 20})], text_cap=10) == \
         "full 0.0;|False|False|usera;"
+
+
+def test_chat_set_names(chat):
+    # A name with a NUL is no field (chat_set's names end at it): a set
+    # "a" is not m['a\0b'] (read alone, no field "a" before it).
+    from test_chat_differential import _reference
+    template = "{% for m in messages %}{{ m['a\\x00b'] is defined }}{% endfor %}"
+    msgs = [("u", "x", {"a": "z"})]
+    assert chat(template)(msgs) == _reference(template, msgs, False) == "False"
 
 
 def test_chat_set_contract(tmp_path):
@@ -2412,6 +2421,9 @@ def test_chat_namespace_append_read(chat):
     ("{% macro f(a) %}{% if a == 'a' %}{% set c = 1 %}{% endif %}{{ c }}{% endmacro %}"
      "{% for m in messages %}{{ f(m.role) }}{% endfor %}", "macro f with a set left after folding"),
     ("{{ messages | first }}", "filter first"),
+    # A dict's attribute (its method in Jinja), not a field.
+    ("{% for m in messages %}{{ m.values }}{% endfor %}", "attribute values of a message"),
+    ("{{ messages[0]['get'] is defined }}", "attribute get of a message"),
     ("{% if %}", "syntax error"),
     # `or` gives an operand (here the content), not True / False.
     ("{% for m in messages %}{{ m.content or 'x' }}{% endfor %}", "output of cond"),

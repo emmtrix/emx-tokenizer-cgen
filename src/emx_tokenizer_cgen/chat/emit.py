@@ -581,6 +581,8 @@ class _Compiler:
                 return self._undefined()
             return attrs[key]
         if obj.kind == "msg" and key is not None:
+            if hasattr(dict, key):  # Jinja: the dict's method (of a key set: its value)
+                raise TemplateUnsupported(f"attribute {key} of a message")
             if key not in self.fields:  # the C API sets none of the others: undefined
                 if re.fullmatch(r"i\d+", obj.c):  # a for's message: in range
                     return self._undefined()
