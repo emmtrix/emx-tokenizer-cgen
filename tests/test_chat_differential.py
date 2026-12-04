@@ -320,7 +320,9 @@ class _Gen:
                 return text + "{% endif %}"
             self.loop += 1
             target = self.pick("messages", "messages", "messages[1:]", "messages[::-1]",
-                               "messages[1:][::-1]")
+                               "messages[1:][::-1]",
+                               # (a string's characters: m a character)
+                               self.pick("messages[0].content", "messages[-1].role", "'a\u00e9'"))
             text = f"{{% for m in {target} %}}{self.block(3)}{{% endfor %}}"
             self.loop -= 1
             return text

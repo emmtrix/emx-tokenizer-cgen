@@ -319,6 +319,8 @@ class _Compiler:
         loop = self.counters[e.loop]
         if "item" in loop:  # of the tools
             return _T("jv", loop["item"])
+        if "char" in loop:  # of a string
+            return _T("str", loop["char"])
         return _T("msg", loop["i"])
 
     def _expr_LoopVar(self, e: ir.LoopVar) -> _T:
@@ -1508,6 +1510,9 @@ class _Compiler:
             raise TemplateUnsupported("for with recursive or if")
         if s.tuple_target:
             raise TemplateUnsupported("for over a tuple")
+        if it.kind == "str":
+            self._str_for(s, it)
+            return
         if it.kind != "msgs":
             raise TemplateUnsupported(f"for over {it.kind}")
         i = f"i{self.depth}"
@@ -1530,6 +1535,32 @@ class _Compiler:
         else:
             self.emit(f"for ({i} = {start}; {i} < st->n; {i}++) {{")
         self.counters[s] = {"i": i, "start": start, "n": "st->n", "rev": rev}
+        self.frames.append(_Frame(len(self.lines), indent=self.indent + 1))
+        self.block(s.body)
+        self.frames.pop()
+        del self.counters[s]
+        self.depth -= 1
+        self.emit("}")
+
+    def _str_for(self, s: ir.For, it: _T) -> None:
+        """A for over a string's characters (code points; see
+        :func:`P_chars`): per depth d the string f{d}, its count s{d}, the
+        character t{d} at c{d} (none: Jinja's error, undefined: no items)."""
+        p = self.p
+        for a in ir.walk(s.body):
+            if isinstance(a, ir.SetAttr) and (a.name, a.attr) in self.accs:
+                raise TemplateUnsupported("a growing string in a for over a string")
+        d = self.depth
+        self.depth += 1
+        self.loops = max(self.loops, self.depth)
+        self.jloops.add(d)  # (its C variables those of a for over the tools)
+        self.helpers |= {"chars"}
+        self.emit(f"f{d} = {it.c};")
+        self.emit(f"s{d} = {p}_chars(&o, f{d});")
+        self.emit(f"for (i{d} = 0, c{d} = f{d}.p; i{d} < s{d}; i{d}++, c{d} += t{d}.n) {{")
+        self.lines.append("    " * (self.indent + 1) + f"t{d} = {p}_char1(c{d}, f{d}.p + f{d}.n);")
+        self.counters[s] = {"i": f"i{d}", "start": "0", "n": f"s{d}", "rev": False,
+                            "char": f"t{d}"}
         self.frames.append(_Frame(len(self.lines), indent=self.indent + 1))
         self.block(s.body)
         self.frames.pop()

@@ -1124,8 +1124,9 @@ def chat(tmp_path):
             data = b""
             for role, *fields in messages:  # content[, reasoning_content]
                 fields = (fields + [None])[:2]
-                lens = [-1 if f is None else len(f.encode()) for f in fields]
-                body = b"".join(b"" if f is None else f.encode() for f in fields)
+                fields = [f.encode() if isinstance(f, str) else f for f in fields]  # (bytes: as is)
+                lens = [-1 if f is None else len(f) for f in fields]
+                body = b"".join(b"" if f is None else f for f in fields)
                 data += (f"{len(role.encode())} {lens[0]} {lens[1]}\n".encode()
                          + role.encode() + body)  # (lengths in bytes)
             out = subprocess.run([str(exe), str(int(agp)), str(cap), str(text_cap),
@@ -2100,6 +2101,36 @@ def test_chat_namespace(chat):
         [("u", "1"), ("v", "2"), ("u", "3")]) == "True|u|3|False"
 
 
+def test_chat_for_string(chat):
+    # A for over a string: its characters (code points), with loop; of
+    # undefined no items, of none Jinja's error.
+    render = chat("{% for m in messages %}[{% for c in m.content %}{{ loop.index }}{{ c }}"
+                  "{% if c == '\u00e9' %}!{% endif %}{% if loop.last %}.{{ loop.length }}"
+                  "{% endif %}|{% endfor %}]{% endfor %}")
+    assert render([("u", "a\u00e9\U0001f642"), ("v", None), ("w", "")]) == \
+        "[1a|2\u00e9!|3\U0001f642.3|][][]"
+    # An item's attribute: undefined (+ of it Jinja's error).
+    render = chat("{% for m in messages %}{% for c in m.content %}{{ 'n: ' + c['name'] }}"
+                  "{% endfor %}{% endfor %}")
+    assert render([("u", "")]) == ""
+    assert render([("u", "a")]) == -2
+    render = chat("{% set ns = namespace(x=none) %}{% for m in messages %}"
+                  "{% set ns.x = m.content %}{% endfor %}{% for c in ns.x %}{{ c }}.{% endfor %}")
+    assert render([("u", "ab")]) == "a.b."
+    assert render([]) == -2
+    # Its count is not the messages': loop's int arithmetic checked.
+    src = generate(_tokenizer(["a b"]), prefix="tok", chat_template=(
+        "{% for c in messages[0].content %}{{ loop.index + 2147418111 }}{% endfor %}"))
+    assert "tok_add(&o" in src
+    with pytest.raises(UnsupportedError, match="growing string in a for over a string"):
+        chat("{% set ns = namespace(s='') %}{% for c in messages[0].content %}"
+             "{% set ns.s = ns.s + c %}{% endfor %}{{ ns.s }}")
+    # Not UTF-8 (the caller's fault): its count of items as many as it steps
+    # through (a continuation byte first: one item).
+    assert chat("{% for m in messages %}{% for c in m.content %}{{ loop.length }}{% endfor %}"
+                "{% endfor %}")([("u", b"\x80a\x80")]) == "22"
+
+
 def test_chat_for_reversed(chat):
     # for over messages[::-1] (of messages[k:]): from the last message
     # down; loop counts in its order; break; as Qwen3: the last user
@@ -2219,8 +2250,6 @@ def test_chat_namespace_append_read(chat):
     ("{% for m in messages %}{{ messages[m.role].role }}{% endfor %}",
      "index of the messages of str"),
     ("{% for m in messages %}{{ m | tojson }}{% endfor %}", "filter tojson of msg"),
-    ("{% for m in messages %}{{ m.content is defined }}{% for c in m.content %}{% endfor %}"
-     "{% endfor %}", "for over str"),
     ("{% set x = 1 %}{% if messages %}{% set x = 'a' %}{% endif %}{{ x == 1 }}",
      "variable x set to int and str"),
     ("{% if messages %}{% set x = 1 %}{% endif %}{% if x %}{% endif %}",

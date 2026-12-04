@@ -117,12 +117,17 @@ class Analysis:
         return self.read(e.sym, env)
 
     def _expr_Item(self, e: ir.Item, env: Env) -> V:
-        if "json" in self.values.get(e.loop.iter, TOP).kinds:  # of the tools
+        kinds = self.values.get(e.loop.iter, TOP).kinds
+        if "json" in kinds:  # of the tools
             return of("json")  # (an element, a key)
+        if _chars(kinds):
+            return of("str")  # a character of the string
         return of("msg")  # a message of the for over the messages: in range
 
     def _expr_LoopVar(self, e: ir.LoopVar, env: Env) -> V:
-        return of("loop")
+        # (of a string's characters: as many as its code points)
+        return of("loop", value="chars" if _chars(self.values.get(e.loop.iter, TOP).kinds)
+                  else ANY)
 
     def _expr_Getattr(self, e: ir.Getattr, env: Env) -> V:
         obj = self.expr(e.obj, env)
@@ -209,7 +214,8 @@ class Analysis:
         if obj.kinds == {"ns"} and obj.value is not ANY and attr:
             return env.get((obj.value, key), UNDEFINED).failing(obj.err)
         if obj.kinds == {"loop"} and attr:
-            n = MAX_MESSAGES
+            # (of a string's characters at most 2^31 - 1: see emit)
+            n = 2**31 - 1 if obj.value == "chars" else MAX_MESSAGES
             bounds = {"index0": (0, n - 1), "index": (1, n), "length": (1, n),
                       "revindex0": (0, n - 1), "revindex": (1, n)}
             if key in bounds:
@@ -815,6 +821,11 @@ def _of_chars(e: ir.Filter) -> bool | None:
 def absent(x: ir.Expr | None) -> bool:
     """A slice's bound (step) *x* is absent: none, or the constant none."""
     return x is None or isinstance(x, ir.Const) and x.value is None
+
+
+def _chars(kinds: frozenset[str]) -> bool:
+    """A for over a value of *kinds*: over a string's characters."""
+    return "str" in kinds and kinds <= {"str", "none", "undefined"}
 
 
 def _jsonish(v: V) -> bool:
