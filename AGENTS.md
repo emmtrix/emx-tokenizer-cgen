@@ -154,7 +154,8 @@ management.  Every generator change keeps to these rules:
    schema: `JSON_FIELDS` in `chat/runtime.py`), `bool
    <prefix>_chat_set_json(st, field, json, len)` (the value's JSON text,
    kind 3, checked by the render as the tools' and read as a value of the
-   tools; both setters false of a field of the other kind), and renders it,
+   tools; both setters false of a value for a field of the other kind, NULL
+   either takes), and renders it,
    `size_t <prefix>_chat_render(st, add_generation_prompt, date, tools,
    tools_len, out, cap)` (*date*: the `struct <prefix>_date` strftime_now
    formats, NULL: none; *tools*: the JSON text of transformers' `tools`, an

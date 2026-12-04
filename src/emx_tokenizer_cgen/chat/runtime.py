@@ -1297,8 +1297,8 @@ struct {p}_date {{
 }};
 
 struct {p}_chat_msg {{
-    size_t off[{n}], len[{n}];
-    unsigned char kind[{n}];{slots_decl}
+    size_t off[{nk}], len[{nk}];  /* (from {n} on: the JSON fields not translated) */
+    unsigned char kind[{nk}];{slots_decl}
 }};
 
 struct {p}_chat {{
@@ -1306,7 +1306,6 @@ struct {p}_chat {{
     size_t max_msgs, n;
     char *text;
     size_t cap, used;
-    bool refused;  /* a JSON field set whose reads are not translated */
 }};
 
 /* The render's output (p, cap bytes; n written, (size_t)-1 when a buffer
@@ -1330,7 +1329,6 @@ void {p}_chat_init(struct {p}_chat *st, struct {p}_chat_msg *msgs, size_t max_ms
     st->text = text;
     st->cap = cap;
     st->used = 0;
-    st->refused = false;
 }}
 
 static void {p}_chat_put(struct {p}_chat *st, struct {p}_chat_msg *m, int f,
@@ -1365,7 +1363,7 @@ bool {p}_chat_add(struct {p}_chat *st, const char *role, size_t role_len,
         || more > st->cap - st->used - need || last > st->cap - st->used - need - more)
         return false;
     m = &st->msgs[st->n];
-    for (f = 0; f < {n}; f++) {{
+    for (f = 0; f < {nk}; f++) {{
         m->off[f] = m->len[f] = 0;
         m->kind[f] = 0;
     }}
@@ -1441,8 +1439,8 @@ bool {p}_chat_set_json(struct {p}_chat *st, const char *field, const char *json,
         return true;
     if (!{p}_chat_json[f])
         return false;
-    if (f >= {n}) {{  /* read where not translated: the render fails */
-        st->refused = st->refused || json;
+    if (f >= {n}) {{  /* read where not translated: set, the render fails (no text) */
+        {p}_chat_put(st, &st->msgs[st->n - 1], f, json, 0, 3);
         return true;
     }}
     while (json && len > 0 && (*json == ' ' || *json == '\\t' || *json == '\\n'

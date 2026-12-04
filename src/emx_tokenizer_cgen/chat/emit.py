@@ -1706,7 +1706,10 @@ class _Compiler:
         if self.refused:  # a refused JSON field set: rendering fails
             why = (self.why or "").replace("*/", "* /")
             start += [f"    /* {', '.join(self.refused)} not translated: {why} */",
-                      "    if (st->refused)", f"        return {p.upper()}_CHAT_ERROR;"]
+                      f"    if ({p}_jrefused(st, {len(self.fields)}, "
+                      f"{len(self.fields) + len(self.refused)}))",
+                      f"        return {p.upper()}_CHAT_ERROR;"]
+            self.helpers.add("jrefused")
         jf = [str(i) for i, f in enumerate(self.fields) if f in runtime.JSON_FIELDS]
         if jf:  # chat_set_json's text checked (invalid: a render error)
             self.helpers.add("jmsgs")

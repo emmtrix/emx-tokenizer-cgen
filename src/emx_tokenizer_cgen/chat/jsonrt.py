@@ -488,6 +488,21 @@ static void P_jmsgs(const struct P_chat *st, struct P_out *o, const int *f, size
 }
 """)
 
+_helper("jrefused", (), r"""
+/* A message with one of the fields [a, b) set (JSON fields whose reads
+ * are not translated).  Serial (rule 9): per message and field. */
+static bool P_jrefused(const struct P_chat *st, int a, int b)
+{
+    size_t m;
+    int f;
+    for (m = 0; m < st->n; m++)
+        for (f = a; f < b; f++)
+            if (st->msgs[m].kind[f] != 0)
+                return true;
+    return false;
+}
+""")
+
 _helper("jfield", ("jval",), r"""
 /* The JSON field f (checked: see P_jmsgs) of message m as the template
  * reads it: undefined when left out; of a message out of range the error

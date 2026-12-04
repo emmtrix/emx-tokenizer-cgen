@@ -1268,6 +1268,34 @@ def test_chat_set_json_refused(chat):
         _BYTES, chat_template="{{ messages[0].tool_calls | length }}")
 
 
+def test_chat_set_json_refused_reset(tmp_path):
+    # A refused JSON field set again, left out (NULL): the render renders.
+    src = generate(_BYTES, chat_template="{% if messages[0].tool_calls %}"
+                                         "{{ messages[0].tool_calls | first }}{% endif %}x") + r"""
+#include <stdio.h>
+int main(void)
+{
+    static struct tok_chat_msg msgs[2];
+    static char text[64], out[16];
+    struct tok_chat st;
+    size_t n;
+    tok_chat_init(&st, msgs, 2, text, sizeof text);
+    tok_chat_add(&st, "u", 1, NULL, 0, NULL, 0);
+    tok_chat_set_json(&st, "tool_calls", "[]", 2);
+    n = tok_chat_render(&st, false, NULL, NULL, 0, out, sizeof out);
+    printf("%d ", n == TOK_CHAT_ERROR);
+    tok_chat_set_json(&st, "tool_calls", NULL, 0);
+    n = tok_chat_render(&st, false, NULL, NULL, 0, out, sizeof out);
+    printf("%.*s\n", (int)n, out);
+    return 0;
+}
+"""
+    c, exe = tmp_path / "rs.c", tmp_path / "rs"
+    c.write_text(src, encoding="utf-8")
+    subprocess.run(["gcc", *CFLAGS, "-o", str(exe), str(c)], check=True)
+    assert subprocess.run([str(exe)], capture_output=True, check=True).stdout == b"1 x\n"
+
+
 def test_chat_set_json_contract(tmp_path):
     # tok_chat_set_json: false without a message, of a NULL field name,
     # where the text buffer is full and of a string field (tok_chat_set's;

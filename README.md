@@ -105,8 +105,8 @@ sets another field of the message added last (a field the template does
 not read: ignored) and returns false when there is no message or the text
 buffer is full; `tok_chat_set_json` sets a JSON field (`tool_calls`, as
 the HF message schema has it) to a JSON value, read as the tools are (its
-text checked by the render as the tools'), likewise (both false of a field
-of the other kind);
+text checked by the render as the tools'), likewise (both false of a value
+for a field of the other kind; NULL, left out, either takes);
 `tok_chat_render` returns `TOK_CHAT_ERROR` where the template raises an error (also where it calls
 `strftime_now` without a valid date: `struct tok_date {int year, month,
 day;}`, year 1..9999, and where *tools* is not JSON it takes: an array, at

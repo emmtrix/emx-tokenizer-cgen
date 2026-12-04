@@ -28,6 +28,7 @@ from pathlib import Path
 import emx_regex_cgen
 
 import emx_tokenizer_cgen
+from emx_tokenizer_cgen.chat.runtime import JSON_FIELDS
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
@@ -153,7 +154,7 @@ def chat_input(conv: dict, date: str) -> bytes:
     """A conversation for the generated ``main``'s chat mode: the date of
     strftime_now (*date*, ISO), role, content and reasoning_content of every
     message (chat_add's; -1: left out, as transformers drops a None field),
-    its other fields (chat_set's; not a string: chat_set_json's, as JSON),
+    its other fields (chat_set's; of JSON_FIELDS chat_set_json's, as JSON),
     the tools as JSON (none: -1)."""
     year, month, day = (int(x) for x in date[:10].split("-"))
     tools = (b"" if conv.get("tools") is None
@@ -167,11 +168,13 @@ def chat_input(conv: dict, date: str) -> bytes:
         for value in (msg.get("content"), msg.get("reasoning_content")):
             lens.append(-1 if value is None else len(value.encode("utf-8")))
             data += b"" if value is None else value.encode("utf-8")
+        # (a string field's value no string: left out, the C API takes none)
         more = {k: v for k, v in msg.items()
-                if k not in ("role", "content", "reasoning_content") and v is not None}
+                if k not in ("role", "content", "reasoning_content") and v is not None
+                and (isinstance(v, str) or k in JSON_FIELDS)}
         out += f"{len(role)} {lens[0]} {lens[1]} {len(more)}\n".encode() + role + data
         for name, value in more.items():
-            js = not isinstance(value, str)
+            js = name in JSON_FIELDS
             text = (json.dumps(value, ensure_ascii=False) if js else value).encode("utf-8")
             out += (f"{len(name.encode('utf-8'))} {len(text)} {int(js)}\n".encode()
                     + name.encode("utf-8") + text)

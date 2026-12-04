@@ -1109,7 +1109,7 @@ struct tok_date {
 };
 
 struct tok_chat_msg {
-    size_t off[5], len[5];
+    size_t off[5], len[5];  /* (from 5 on: the JSON fields not translated) */
     unsigned char kind[5];
     struct tok_v r[3]; /* tok_chat_render's: the strings a loop appends */
 };
@@ -1119,7 +1119,6 @@ struct tok_chat {
     size_t max_msgs, n;
     char *text;
     size_t cap, used;
-    bool refused;  /* a JSON field set whose reads are not translated */
 };
 
 /* The render's output (p, cap bytes; n written, (size_t)-1 when a buffer
@@ -2847,7 +2846,6 @@ void tok_chat_init(struct tok_chat *st, struct tok_chat_msg *msgs, size_t max_ms
     st->text = text;
     st->cap = cap;
     st->used = 0;
-    st->refused = false;
 }
 
 static void tok_chat_put(struct tok_chat *st, struct tok_chat_msg *m, int f,
@@ -2958,8 +2956,8 @@ bool tok_chat_set_json(struct tok_chat *st, const char *field, const char *json,
         return true;
     if (!tok_chat_json[f])
         return false;
-    if (f >= 5) {  /* read where not translated: the render fails */
-        st->refused = st->refused || json;
+    if (f >= 5) {  /* read where not translated: set, the render fails (no text) */
+        tok_chat_put(st, &st->msgs[st->n - 1], f, json, 0, 3);
         return true;
     }
     while (json && len > 0 && (*json == ' ' || *json == '\t' || *json == '\n'
