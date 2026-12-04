@@ -1844,8 +1844,6 @@ def test_chat_filter_string(chat):
                   "{% set x = m.content %}{% endif %}{{ (x | string) + '!' }}"
                   "{{ (x | string) == '' }}{% endfor %}")
     assert render([("a", "x"), ("b", None), ("b", "y")]) == "aa!False!Truey!False"
-    with pytest.raises(UnsupportedError, match="filter string of int"):
-        chat("{{ (messages | length) | string }}")
 
 
 def test_chat_tilde(chat):
@@ -1866,8 +1864,33 @@ def test_chat_tilde(chat):
                 "{% for m in messages %}{% set ns.s = ns.s ~ m.role %}{% endfor %}"
                 "{{ ns.s }}")([("u", "")]) == "abu"
     assert chat("{{ 'a' ~ 'b' == 'ab' }}{{ none ~ true }}")([]) == "TrueNoneTrue"
-    with pytest.raises(UnsupportedError, match="filter string of int"):
-        chat("{{ (messages | length) ~ '' }}")
+
+
+def test_chat_int_string(chat):
+    # Jinja's string of an int at run time: its decimal (a sign, no zeros
+    # before), compared, its truth (a string: "0" true), into ~.
+    render = chat("{% for m in messages %}{{ loop.index | string }},"
+                  "{{ (loop.index0 - 1) ~ ';' }}{% endfor %}|"
+                  "{{ (messages | length) | string == '12' }}"
+                  "{{ ((messages | length) - 100) | string }}"
+                  "{% if ((messages | length) - 12) | string %}T{% endif %}")
+    assert render([("u", "")] * 12) == \
+        "1,-1;2,0;3,1;4,2;5,3;6,4;7,5;8,6;9,7;10,8;11,9;12,10;|True-88T"
+    assert render([]) == "|False-100T"
+    # Kept: accumulated; in a variable, the int's value then (not changed by
+    # the int's later).
+    render = chat("{% set ns = namespace(s='', n=7) %}{% for m in messages %}"
+                  "{% set ns.s = ns.s ~ loop.index ~ ' ' %}{% endfor %}"
+                  "{% set k = ns.n | string %}{% set ns.n = ns.n + 1 %}"
+                  "{{ ns.s }}|{{ k }}|{{ ns.n }}")
+    assert render([("u", "")] * 3) == "1 2 3 |7|8"
+    # An output of an int (Jinja's str of it).
+    assert chat("{% for m in messages %}{{ loop.index }}.{{ loop.index0 + 10 }} {% endfor %}"
+                "{{ messages | length }}{{ 0 - (messages | length) }}")([("u", "")] * 2) == \
+        "1.10 2.11 2-2"
+    # A macro's output of an int, as a value.
+    assert chat("{% macro n(k) %}{{ k }}{% endmacro %}{% set s = n(messages | length) %}"
+                "{{ s + '!' }}")([("u", "")] * 2) == "2!"
 
 
 def test_chat_macro(chat):
@@ -2183,7 +2206,6 @@ def test_chat_namespace_append_read(chat):
      "{% endif %}{% if x %}{% endif %}", "variable x maybe not set"),
     ("{{ messages[:1] }}", "slice of the messages other than"),
     ("{{ messages[-1:] }}", "slice of the messages other than"),
-    ("{{ messages | length }}", "output of int"),
     ("{% macro f(n) %}{{ f(n) }}{% endmacro %}{{ f(1) }}", "recursive macro f"),
     ("{% set x = 'a' %}{% macro f() %}{{ x }}{% endmacro %}{{ f() }}",
      "macro f reading variable x"),
@@ -2202,8 +2224,6 @@ def test_chat_namespace_append_read(chat):
      "macro f with a for left after folding"),
     ("{% macro f(a) %}{% if a == 'a' %}{% set c = 1 %}{% endif %}{{ c }}{% endmacro %}"
      "{% for m in messages %}{{ f(m.role) }}{% endfor %}", "macro f with a set left after folding"),
-    ("{% macro f(a) %}{{ a }}{% endmacro %}{{ f(messages | length) }}",
-     "macro f output of int"),
     ("{{ messages | first }}", "filter first"),
     ("{{ (bos_token | length) > 0 }}", "filter length of str"),
     ("{% if %}", "syntax error"),

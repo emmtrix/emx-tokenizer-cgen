@@ -163,6 +163,28 @@ static struct {p}_v {p}_string(struct {p}_v v)
     return v.k == 2 ? v : v.k == 1 ? none : empty;
 }}
 """)
+    if "digit" in used:
+        helpers.append(f"""
+/* A part of the decimal of x (|x| <= 2^31 - 1, see the translation): of
+ * d 0 its sign ("-" or ""), else its digit of 10^k = d ("" before the
+ * first digit, the one of 1 always there). */
+static struct {p}_v {p}_digit(long x, unsigned long d)
+{{
+    static const char digits[] = "-0123456789";
+    struct {p}_v v;
+    unsigned long u = x < 0 ? 0UL - (unsigned long)x : (unsigned long)x;
+    v.k = 2;
+    v.p = digits;
+    v.n = 0;
+    if (d == 0) {{
+        v.n = x < 0;
+    }} else if (u >= d || d == 1) {{
+        v.p = digits + 1 + (u / d) % 10;
+        v.n = 1;
+    }}
+    return v;
+}}
+""")
     if used & {"trim", "trimpart"}:
         helpers.append(f"""
 /* Python's str.lstrip (lead), rstrip (trail) of the string of v
