@@ -29,7 +29,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 
 | Oracle | emx-regex-cgen | Texts | Chats | Supported | Chat templates | Models |
 |---|---|---:|---:|---:|---:|---:|
-| `tokenizers 0.23.3`, `transformers 5.25.1` | 0.4.0 | 19 | 7 | 35 | 14 of 17 | 35 |
+| `tokenizers 0.23.3`, `transformers 5.25.1` | 0.4.0 | 19 | 7 | 35 | 15 of 17 | 35 |
 
 ## Models
 
@@ -47,7 +47,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 | Qwen/Qwen3-8B | ✅ | ✅ 7 of 7 | 17 of 19 | 1 of 1 | BPE | NFC | Split, ByteLevel | ByteLevel | ByteLevel | eos, pad; 14 | – |
 | mistralai/Mistral-7B-v0.1 | ✅ | – | 15 of 19 | – | BPE | – | Metaspace | TemplateProcessing | Replace, ByteFallback, Fuse, Strip | bos, eos, unk; 3 | – |
 | mistralai/Mistral-Small-24B-Instruct-2501 | ✅ | ❌ | 18 of 19 | 1 of 1 | BPE | – | Split, ByteLevel | TemplateProcessing | ByteLevel | bos, eos, unk; 1000 | – |
-| unsloth/Mistral-Nemo-Instruct-2407 | ✅ | ❌ 6 of 7 | 18 of 19 | 1 of 1 | BPE | – | Split, ByteLevel | TemplateProcessing | ByteLevel | bos, eos, unk, pad; 1000 | – |
+| unsloth/Mistral-Nemo-Instruct-2407 | ✅ | ✅ 7 of 7 | 18 of 19 | 1 of 1 | BPE | – | Split, ByteLevel | TemplateProcessing | ByteLevel | bos, eos, unk, pad; 1000 | – |
 | deepseek-ai/DeepSeek-V3 | ✅ | ✅ 7 of 7 | 19 of 19 | 3 of 3 | BPE | – | Split, Split, Split, ByteLevel | ByteLevel | ByteLevel | bos, eos, pad; 804 | – |
 | deepseek-ai/deepseek-coder-6.7b-base | ✅ | – | 18 of 19 | 4 of 4 | BPE | – | Split, Split, Split, Split, Digits, ByteLevel | ByteLevel | ByteLevel | bos, eos, pad; 2 | – |
 | deepseek-ai/deepseek-llm-7b-base | ✅ | – | 18 of 19 | 5 of 5 | BPE | – | Split, Split, Split, Split, Split, Digits, ByteLevel | ByteLevel | ByteLevel | bos, eos, pad; 2 | – |
@@ -74,12 +74,12 @@ render counts as rendered); ✅ all of them.  It does not count for
 ## Not supported (0)
 
 
-## Chat template not supported (3)
+## Chat template not supported (2)
 
 | Reason | Models |
 |---|---:|
-| `renders other prompts` | 2 |
 | `UnsupportedError: chat template: expression List` | 1 |
+| `renders other prompts` | 1 |
 
 ## Components
 
