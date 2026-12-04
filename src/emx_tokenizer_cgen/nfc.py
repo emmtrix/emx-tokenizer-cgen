@@ -51,6 +51,19 @@ def _decompose(cp: int) -> tuple[int, ...]:
     return full_decomposition().get(cp, (cp,))
 
 
+def nfd(text: str) -> list[int]:
+    """The code points of *text* decomposed and in canonical order (NFD)."""
+    cps = [x for c in text for x in _decompose(ord(c))]
+    ccc = ccc_table()
+    for i in range(1, len(cps)):  # a stable insertion sort of each run of marks
+        u, cc, j = cps[i], ccc.get(cps[i], 0), i
+        while cc and j > 0 and ccc.get(cps[j - 1], 0) > cc:
+            cps[j] = cps[j - 1]
+            j -= 1
+        cps[j] = u
+    return cps
+
+
 def _compose(a: int, b: int) -> int | None:
     if L_BASE <= a < L_BASE + L_COUNT and V_BASE <= b < V_BASE + V_COUNT:
         return S_BASE + ((a - L_BASE) * V_COUNT + b - V_BASE) * T_COUNT
@@ -116,8 +129,14 @@ def _trie(prefix: str, name: str, ctype: str, values: dict[int, int]) -> str:
             + _c_array(ctype, f"{prefix}_{name}_blk", data, per_line=16))
 
 
-def c_tables(prefix: str) -> str:
-    """The tables and lookup functions of the NFC stage."""
+def c_utf8(prefix: str) -> str:
+    """``P_u8size`` and ``P_u8put``: code points (and invalid bytes) to UTF-8."""
+    return _C_UTF8.replace("P_", f"{prefix}_")
+
+
+def c_tables(prefix: str, compose: bool = True) -> str:
+    """The tables and lookup functions of the NFC stage (*compose*) or of
+    NFD alone (``P_decompose``, ``P_order``)."""
     from .generator import _c_array  # noqa: PLC0415 - shared emitter
 
     p = prefix
@@ -129,21 +148,58 @@ def c_tables(prefix: str) -> str:
     for cp in seqs:
         dec_data += decomp[cp]
         dec_off.append(len(dec_data))
-    comp = compositions()
-    keys = sorted(comp)
-    return "".join([
+    parts = [
         _trie(p, "ccc", "uint8_t", ccc_table()),
         _trie(p, "dec", "uint16_t", dec_index),
         _c_array("uint16_t", f"{p}_dec_off", dec_off),
         _c_array("uint32_t", f"{p}_dec_data", [f"0x{x:X}u" for x in dec_data], per_line=8),
-        f"#define {p.upper()}_NCOMP {len(keys)}u\n",
-        _c_array("uint64_t", f"{p}_comp_key", [f"0x{a:X}{b:08X}u" for a, b in keys], per_line=4),
-        _c_array("uint32_t", f"{p}_comp_val", [f"0x{comp[k]:X}u" for k in keys], per_line=8),
-        _C_LOOKUPS.replace("P_", f"{p}_").replace("NCOMP", f"{p.upper()}_NCOMP"),
-    ])
+        _C_DECOMPOSE.replace("P_", f"{p}_"),
+        c_utf8(p),
+    ]
+    if compose:
+        comp = compositions()
+        keys = sorted(comp)
+        parts += [
+            f"#define {p.upper()}_NCOMP {len(keys)}u\n",
+            _c_array("uint64_t", f"{p}_comp_key", [f"0x{a:X}{b:08X}u" for a, b in keys],
+                     per_line=4),
+            _c_array("uint32_t", f"{p}_comp_val", [f"0x{comp[k]:X}u" for k in keys], per_line=8),
+            _C_COMPOSE.replace("P_", f"{p}_").replace("NCOMP", f"{p.upper()}_NCOMP"),
+        ]
+    return "".join(parts)
 
 
-_C_LOOKUPS = r"""
+_C_UTF8 = r"""
+/* The UTF-8 length of u, or 1 for an invalid byte (0x80000000 | byte). */
+static size_t P_u8size(uint32_t u)
+{
+    return u < 0x80u || u >= 0x80000000u ? 1u : u < 0x800u ? 2u : u < 0x10000u ? 3u : 4u;
+}
+
+/* Write u as UTF-8 (an invalid byte as it is) at o; returns the end. */
+static unsigned char *P_u8put(unsigned char *o, uint32_t u)
+{
+    if (u < 0x80u || u >= 0x80000000u) {
+        *o++ = (unsigned char)u;
+    } else if (u < 0x800u) {
+        *o++ = (unsigned char)(0xC0u | u >> 6);
+        *o++ = (unsigned char)(0x80u | (u & 0x3Fu));
+    } else if (u < 0x10000u) {
+        *o++ = (unsigned char)(0xE0u | u >> 12);
+        *o++ = (unsigned char)(0x80u | (u >> 6 & 0x3Fu));
+        *o++ = (unsigned char)(0x80u | (u & 0x3Fu));
+    } else {
+        *o++ = (unsigned char)(0xF0u | u >> 18);
+        *o++ = (unsigned char)(0x80u | (u >> 12 & 0x3Fu));
+        *o++ = (unsigned char)(0x80u | (u >> 6 & 0x3Fu));
+        *o++ = (unsigned char)(0x80u | (u & 0x3Fu));
+    }
+    return o;
+}
+
+"""
+
+_C_DECOMPOSE = r"""
 /* Canonical combining class (Unicode 9.0, as tokenizers). */
 static uint32_t P_ccc(uint32_t c)
 {
@@ -156,6 +212,48 @@ static uint32_t P_dec(uint32_t c)
     return c > 0x10FFFFu ? 0 : P_dec_blk[(uint32_t)P_dec_idx[c >> 7] << 7 | (c & 127u)];
 }
 
+/* Write the full canonical decomposition of u (Hangul algorithmically) to
+ * cp[0, ...): at most 4 code points; returns their number. */
+static size_t P_decompose(uint32_t u, uint32_t *cp)
+{
+    uint32_t k = P_dec(u), j;
+    size_t d = 0;
+    if (u - 0xAC00u < 11172u) {
+        uint32_t v = u - 0xAC00u;
+        cp[d++] = 0x1100u + v / 588u;
+        cp[d++] = 0x1161u + v % 588u / 28u;
+        if (v % 28u)
+            cp[d++] = 0x11A7u + v % 28u;
+    } else if (k) {
+        for (j = P_dec_off[k - 1]; j < P_dec_off[k]; j++)
+            cp[d++] = P_dec_data[j];
+    } else {
+        cp[d++] = u;
+    }
+    return d;
+}
+
+/* Canonical order of cp[0, d): a stable insertion sort of every run of
+ * marks; quadratic in the length of a run, which in real text is a few
+ * marks. */
+static void P_order(uint32_t *cp, size_t d)
+{
+    size_t i;
+    for (i = 1; i < d; i++) {
+        uint32_t u = cp[i], cc = P_ccc(u);
+        size_t j = i;
+        if (cc == 0)
+            continue;
+        while (j > 0 && P_ccc(cp[j - 1]) > cc) {
+            cp[j] = cp[j - 1];
+            j--;
+        }
+        cp[j] = u;
+    }
+}
+"""
+
+_C_COMPOSE = r"""
 /* The primary composite of (a, b), 0 for none: Hangul algorithmically,
  * the rest by a branchless binary search over the sorted pairs. */
 static uint32_t P_comp(uint32_t a, uint32_t b)
@@ -208,42 +306,17 @@ static size_t {p}_{name}(const unsigned char *s, size_t n, uint32_t *ids, size_t
     /* Decompose (Hangul algorithmically); an invalid byte (also of an
      * overlong form or beyond U+10FFFF) passes through as it is. */
     for (i = 0; i < n; i += l) {{
-        uint32_t u = {p}_cp(s, n, i, &l), k;
+        uint32_t u = {p}_cp(s, n, i, &l);
         if (u == 0xFFFFFFFFu || u > 0x10FFFFu || u < (l == 2 ? 0x80u : l == 3 ? 0x800u
                                                        : l == 4 ? 0x10000u : 0u)) {{
             u = 0x80000000u | s[i];
             l = 1;
         }}
-        k = {p}_dec(u);
         if (room - d < 4)
             return {none};
-        if (u - 0xAC00u < 11172u) {{
-            uint32_t v = u - 0xAC00u;
-            cp[d++] = 0x1100u + v / 588u;
-            cp[d++] = 0x1161u + v % 588u / 28u;
-            if (v % 28u)
-                cp[d++] = 0x11A7u + v % 28u;
-        }} else if (k) {{
-            uint32_t j;
-            for (j = {p}_dec_off[k - 1]; j < {p}_dec_off[k]; j++)
-                cp[d++] = {p}_dec_data[j];
-        }} else {{
-            cp[d++] = u;
-        }}
+        d += {p}_decompose(u, cp + d);
     }}
-    /* Canonical order: a stable insertion sort of every run of marks;
-     * quadratic in the length of a run, which in real text is a few marks. */
-    for (i = 1; i < d; i++) {{
-        uint32_t u = cp[i], cc = {p}_ccc(u);
-        size_t j = i;
-        if (cc == 0)
-            continue;
-        while (j > 0 && {p}_ccc(cp[j - 1]) > cc) {{
-            cp[j] = cp[j - 1];
-            j--;
-        }}
-        cp[j] = u;
-    }}
+    {p}_order(cp, d);
     /* Compose: a character joins the last starter unless one between them
      * blocks it (a starter, or a mark of the same or a higher class). */
     for (i = 0; i < d; i++) {{
@@ -262,31 +335,14 @@ static size_t {p}_{name}(const unsigned char *s, size_t n, uint32_t *ids, size_t
     }}
     /* UTF-8 at the end of the buffer, after the code points. */
     for (i = 0; i < c; i++)
-        t += cp[i] < 0x80u || cp[i] >= 0x80000000u ? 1u : cp[i] < 0x800u ? 2u
-             : cp[i] < 0x10000u ? 3u : 4u;
+        t += {p}_u8size(cp[i]);
     if (4 * cap - 4 * out < 4 * c + t)
         return {none};
     text = 4 * cap - t;
     {{
         unsigned char *o = (unsigned char *)ids + text;
-        for (i = 0; i < c; i++) {{
-            uint32_t u = cp[i];
-            if (u < 0x80u || u >= 0x80000000u) {{
-                *o++ = (unsigned char)u;
-            }} else if (u < 0x800u) {{
-                *o++ = (unsigned char)(0xC0u | u >> 6);
-                *o++ = (unsigned char)(0x80u | (u & 0x3Fu));
-            }} else if (u < 0x10000u) {{
-                *o++ = (unsigned char)(0xE0u | u >> 12);
-                *o++ = (unsigned char)(0x80u | (u >> 6 & 0x3Fu));
-                *o++ = (unsigned char)(0x80u | (u & 0x3Fu));
-            }} else {{
-                *o++ = (unsigned char)(0xF0u | u >> 18);
-                *o++ = (unsigned char)(0x80u | (u >> 12 & 0x3Fu));
-                *o++ = (unsigned char)(0x80u | (u >> 6 & 0x3Fu));
-                *o++ = (unsigned char)(0x80u | (u & 0x3Fu));
-            }}
-        }}
+        for (i = 0; i < c; i++)
+            o = {p}_u8put(o, cp[i]);
     }}
     return {nxt}((const unsigned char *)ids + text, t, ids, text / 4, out);
 }}

@@ -28,7 +28,8 @@ src/emx_tokenizer_cgen/        # the package
     runtime.py                 #   the C API around it (state, helpers)
   nfc.py                       # NFC: Python reference and the C stage
   nfc_data.py                  # Unicode 9.0 tables (unicode_nfc.py), as tokenizers
-  category_data.py             # character classes of Digits / Punctuation
+  bert.py                      # BertNormalizer: Python reference and the C stage
+  category_data.py             # character classes of Digits / Punctuation / BertNormalizer
 tests/                         # pytest suite (feature tests compile with gcc)
 tests/golden_cases.py          # one small tokenizer.json per feature
 tests/golden/                  # its <name>.json, generated <name>.c and the

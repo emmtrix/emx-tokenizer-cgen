@@ -12,8 +12,16 @@ Usage:
 * ``PUNCTUATION`` (``Punctuation``): ASCII punctuation or general category
   P* of the crate ``unicode_categories``, Unicode 8.0 (U+2E43, new in 9.0,
   is none; U+166D, Po until Unicode 11, is one).
+* ``OTHER`` (``BertNormalizer`` clean_text): general category Cc, Cf or Co
+  of ``unicode_categories``, Unicode 8.0 (without Cn: unassigned code
+  points stay).
+* ``NONSPACING`` (``BertNormalizer`` strip_accents): general category Mn of
+  ``unicode_categories``, Unicode 8.0.
+* ``LOWERCASE`` (``BertNormalizer`` lowercase): Rust's ``char::to_lowercase``,
+  Unicode 17.0: the simple lowercase mapping and SpecialCasing's
+  unconditional one (U+0130), per character (no final sigma).
 
-Both were checked against tokenizers 0.23.3 over every code point.
+All were checked against tokenizers 0.23.3 over every code point.
 """
 
 from __future__ import annotations
@@ -24,6 +32,8 @@ from pathlib import Path
 
 OUT = Path(__file__).resolve().parent.parent / "src" / "emx_tokenizer_cgen" / "category_data.py"
 URL = "https://www.unicode.org/Public/{}/ucd/extracted/DerivedGeneralCategory.txt"
+UCD = "https://www.unicode.org/Public/{}/ucd/{}"
+LOWER_VERSION = "17.0.0"
 
 # name: (Unicode version, general categories, extra code points, comment)
 CLASSES = {
@@ -31,12 +41,34 @@ CLASSES = {
     "PUNCTUATION": ("8.0.0", ("Pc", "Pd", "Ps", "Pe", "Pi", "Pf", "Po"),
                     tuple(ord(c) for c in string.punctuation),
                     "ASCII punctuation or category P (Punctuation)"),
+    "OTHER": ("8.0.0", ("Cc", "Cf", "Co"), (), "Category Cc, Cf or Co (BertNormalizer)"),
+    "NONSPACING": ("8.0.0", ("Mn",), (), "Category Mn (BertNormalizer strip_accents)"),
 }
 
 
+def _fetch(url: str) -> str:
+    with urllib.request.urlopen(url, timeout=60) as resp:
+        return resp.read().decode("utf-8")
+
+
+def _lowercase(version: str) -> dict[int, tuple[int, ...]]:
+    """Rust's char::to_lowercase where it is not the character itself."""
+    low: dict[int, tuple[int, ...]] = {}
+    for line in _fetch(UCD.format(version, "UnicodeData.txt")).splitlines():
+        f = line.split(";")
+        if f[13]:
+            low[int(f[0], 16)] = (int(f[13], 16),)
+    for line in _fetch(UCD.format(version, "SpecialCasing.txt")).splitlines():
+        f = [x.strip() for x in line.split("#")[0].split(";")]
+        if len(f) >= 5 and not f[4]:  # unconditional
+            cp, lower = int(f[0], 16), tuple(int(x, 16) for x in f[1].split())
+            if lower != (cp,):
+                low[cp] = lower
+    return low
+
+
 def _categories(version: str, cats: tuple[str, ...]) -> set[int]:
-    with urllib.request.urlopen(URL.format(version), timeout=60) as resp:
-        text = resp.read().decode("utf-8")
+    text = _fetch(URL.format(version))
     cps: set[int] = set()
     for line in text.splitlines():
         f = line.split("#")[0].split(";")
@@ -64,6 +96,12 @@ def main() -> None:
         lines += ["", f"# {comment}, Unicode {version}: (first, last) ranges.", f"{name} = ["]
         lines += [f"    (0x{a:04X}, 0x{b:04X})," for a, b in _ranges(cps)]
         lines.append("]")
+    lines += ["", f"# Rust's char::to_lowercase (BertNormalizer), Unicode {LOWER_VERSION}:",
+              "# code point -> its lowercase, where that is not the code point itself.",
+              "LOWERCASE = {"]
+    lines += [f"    0x{c:04X}: ({', '.join(f'0x{x:04X}' for x in low)},),"
+              for c, low in sorted(_lowercase(LOWER_VERSION).items())]
+    lines.append("}")
     OUT.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 

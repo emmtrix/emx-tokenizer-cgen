@@ -62,6 +62,30 @@ def _tokenizer(vocab, merges, *, pre, normalizer, added, post, decoder, ignore_m
     }
 
 
+def _wordpiece(words, *, normalizer=None, added=(), post=None):
+    """WordPiece with BertPreTokenizer and the WordPiece decoder: [UNK] (id
+    0), every character of TEXTS and its "##" form, *words*, then the
+    *added* tokens (content, overrides); *post* "BertProcessing": that of
+    the added [CLS] and [SEP]."""
+    vocab = {"[UNK]": 0}
+    for c in sorted({c for text in TEXTS for c in text if not c.isspace()}):
+        vocab.setdefault(c, len(vocab))
+        vocab.setdefault("##" + c, len(vocab))
+    for w in words:
+        vocab.setdefault(w, len(vocab))
+    tokenizer = _tokenizer(vocab, [], pre={"type": "BertPreTokenizer"}, normalizer=normalizer,
+                           added=added, post=None,
+                           decoder={"type": "WordPiece", "prefix": "##", "cleanup": True})
+    tokenizer["model"] = {"type": "WordPiece", "unk_token": "[UNK]",
+                          "continuing_subword_prefix": "##", "max_input_chars_per_word": 5,
+                          "vocab": vocab}
+    if post == "BertProcessing":
+        ids = {t["content"]: t["id"] for t in tokenizer["added_tokens"]}
+        tokenizer["post_processor"] = {"type": "BertProcessing", "sep": ["[SEP]", ids["[SEP]"]],
+                                       "cls": ["[CLS]", ids["[CLS]"]]}
+    return tokenizer
+
+
 def _byte_level(use_regex=False):
     return {"type": "ByteLevel", "add_prefix_space": False, "trim_offsets": True,
             "use_regex": use_regex}
@@ -188,6 +212,20 @@ CASES: dict[str, tuple[str, dict]] = {
                   added=[("<s>", {})], unk=True, fuse=True, fallback=True,
                   decoder=_decoders(*_SP_DECODERS, _STRIP)),
     ),
+    "wordpiece": (
+        "WordPiece (BERT): greedy longest match, \"##\" pieces, [UNK] for a word without a"
+        " match or of more than 5 characters; BertPreTokenizer; decoder WordPiece (cleanup)",
+        _wordpiece(["ab", "abc", "##bc", "##ab", "12", "##45"], added=[("<s>", {}), ("<m>", {})]),
+    ),
+    "bert": (
+        "bert-base-uncased: BertNormalizer (clean_text, CJK, strip_accents, lowercase),"
+        " BertProcessing [CLS] $A [SEP], transformers' clean-up (CONFIGS)",
+        _wordpiece(["ab", "abc", "##bc", "i"], normalizer={
+            "type": "BertNormalizer", "clean_text": True, "handle_chinese_chars": True,
+            "strip_accents": None, "lowercase": True},
+            added=[("[CLS]", {}), ("[SEP]", {}), ("<s>", {})],
+            post="BertProcessing"),
+    ),
     "chat_template": (
         "Chat template (CONFIGS): for over the messages, if / elif / else, ==, !=, and, or,"
         " not, + of strings (of an undefined field: error), loop.first / last / index0,"
@@ -293,6 +331,8 @@ CONFIGS: dict[str, dict] = {
     "cleanup": {"clean_up_tokenization_spaces": True,
                 "clean_up_tokenization_spaces_for_bpe_even_though_it_will_corrupt_output": True},
     "chat_template": {"bos_token": "<s>", "eos_token": "</s>", "chat_template": _CHAT_TEMPLATE},
+    "bert": {"clean_up_tokenization_spaces": True, "cls_token": "[CLS]", "sep_token": "[SEP]",
+             "unk_token": "[UNK]"},
 }
 
 # The conversations the chat template of a case renders

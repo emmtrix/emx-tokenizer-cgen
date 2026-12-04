@@ -29,7 +29,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 
 | Oracle | emx-regex-cgen | Texts | Chats | Supported | Chat templates | Models |
 |---|---|---:|---:|---:|---:|---:|
-| `tokenizers 0.23.3`, `transformers 5.25.1` | 0.4.0 | 19 | 7 | 33 | 7 of 17 | 35 |
+| `tokenizers 0.23.3`, `transformers 5.25.1` | 0.4.0 | 19 | 7 | 34 | 7 of 17 | 35 |
 
 ## Models
 
@@ -69,14 +69,13 @@ render counts as rendered); ✅ all of them.  It does not count for
 | MiniMaxAI/MiniMax-M1-80k | BPE | NFC | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 36 | – | ❌ | ✅ |
 | Salesforce/codegen-350M-mono | BPE | – | ByteLevel | ByteLevel | ByteLevel | – | 18 of 19 | bos, eos, unk; 1 | – | – | ✅ |
 | google-t5/t5-base | Unigram | Precompiled | WhitespaceSplit, Metaspace | TemplateProcessing | Metaspace | – | 8 of 19 | –; 103 | – | – | ❌ |
-| google-bert/bert-base-uncased | WordPiece | BertNormalizer | BertPreTokenizer | TemplateProcessing | WordPiece | – | 1 of 19 | –; 5 | – | – | ❌ |
+| google-bert/bert-base-uncased | WordPiece | BertNormalizer | BertPreTokenizer | TemplateProcessing | WordPiece | – | 1 of 19 | –; 5 | – | – | ✅ |
 
-## Not supported (2)
+## Not supported (1)
 
 | Reason | Models |
 |---|---:|
 | `UnsupportedError: normalizer Precompiled` | 1 |
-| `UnsupportedError: normalizer BertNormalizer` | 1 |
 
 ## Chat template not supported (10)
 

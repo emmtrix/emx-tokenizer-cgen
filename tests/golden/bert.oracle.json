@@ -1,0 +1,265 @@
+{
+ "ab c abc": {
+  "ids": [
+   63,
+   59,
+   35,
+   60,
+   64
+  ],
+  "decoded": "ab c abc",
+  "decoded_special": "[CLS] ab c abc [SEP]",
+  "stream": [
+   null,
+   "ab",
+   " c",
+   " abc",
+   null
+  ],
+  "stream_special": [
+   "[CLS]",
+   " ab",
+   " c",
+   " abc",
+   " [SEP]"
+  ]
+ },
+ "123 4567, x.y": {
+  "ids": [
+   63,
+   11,
+   14,
+   16,
+   17,
+   20,
+   22,
+   24,
+   5,
+   45,
+   7,
+   47,
+   64
+  ],
+  "decoded": "123 4567, x. y",
+  "decoded_special": "[CLS] 123 4567, x. y [SEP]",
+  "stream": [
+   null,
+   "1",
+   "2",
+   "3",
+   " 4",
+   "5",
+   "6",
+   "7",
+   ",",
+   " x",
+   ".",
+   " y",
+   null
+  ],
+  "stream_special": [
+   "[CLS]",
+   " 1",
+   "2",
+   "3",
+   " 4",
+   "5",
+   "6",
+   "7",
+   ",",
+   " x",
+   ".",
+   " y",
+   " [SEP]"
+  ]
+ },
+ "é é ²": {
+  "ids": [
+   63,
+   37,
+   37,
+   51,
+   64
+  ],
+  "decoded": "e e ²",
+  "decoded_special": "[CLS] e e ² [SEP]",
+  "stream": [
+   null,
+   "e",
+   " e",
+   " ²",
+   null
+  ],
+  "stream_special": [
+   "[CLS]",
+   " e",
+   " e",
+   " ²",
+   " [SEP]"
+  ]
+ },
+ "<s>ab  <m> xyz</s>": {
+  "ids": [
+   63,
+   65,
+   59,
+   25,
+   39,
+   27,
+   45,
+   48,
+   50,
+   25,
+   9,
+   43,
+   27,
+   64
+  ],
+  "decoded": "ab < m > xyz < / s >",
+  "decoded_special": "[CLS] <s> ab < m > xyz < / s > [SEP]",
+  "stream": [
+   null,
+   null,
+   "ab",
+   " <",
+   " m",
+   " >",
+   " x",
+   "y",
+   "z",
+   " <",
+   " /",
+   " s",
+   " >",
+   null
+  ],
+  "stream_special": [
+   "[CLS]",
+   " <s>",
+   " ab",
+   " <",
+   " m",
+   " >",
+   " x",
+   "y",
+   "z",
+   " <",
+   " /",
+   " s",
+   " >",
+   " [SEP]"
+  ]
+ },
+ "": {
+  "ids": [
+   63,
+   64
+  ],
+  "decoded": "",
+  "decoded_special": "[CLS] [SEP]",
+  "stream": [
+   null,
+   null
+  ],
+  "stream_special": [
+   "[CLS]",
+   " [SEP]"
+  ]
+ },
+ " a  b": {
+  "ids": [
+   63,
+   31,
+   33,
+   64
+  ],
+  "decoded": "a b",
+  "decoded_special": "[CLS] a b [SEP]",
+  "stream": [
+   null,
+   "a",
+   " b",
+   null
+  ],
+  "stream_special": [
+   "[CLS]",
+   " a",
+   " b",
+   " [SEP]"
+  ]
+ },
+ "qé😀": {
+  "ids": [
+   63,
+   41,
+   38,
+   58,
+   64
+  ],
+  "decoded": "qe😀",
+  "decoded_special": "[CLS] qe😀 [SEP]",
+  "stream": [
+   null,
+   "q",
+   "e",
+   "😀",
+   null
+  ],
+  "stream_special": [
+   "[CLS]",
+   " q",
+   "e",
+   "😀",
+   " [SEP]"
+  ]
+ },
+ "x , y ! I 'm a ' b .": {
+  "ids": [
+   63,
+   45,
+   5,
+   47,
+   1,
+   62,
+   3,
+   39,
+   31,
+   3,
+   33,
+   7,
+   64
+  ],
+  "decoded": "x, y! i'm a'b.",
+  "decoded_special": "[CLS] x, y! i'm a'b. [SEP]",
+  "stream": [
+   null,
+   "x",
+   ",",
+   " y",
+   "!",
+   " i",
+   " '",
+   " m",
+   " a",
+   " '",
+   " b",
+   ".",
+   null
+  ],
+  "stream_special": [
+   "[CLS]",
+   " x",
+   ",",
+   " y",
+   "!",
+   " i",
+   " '",
+   " m",
+   " a",
+   " '",
+   " b",
+   ".",
+   " [SEP]"
+  ]
+ }
+}

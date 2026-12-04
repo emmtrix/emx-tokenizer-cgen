@@ -1,0 +1,208 @@
+{
+ "ab c abc": {
+  "ids": [
+   59,
+   35,
+   60
+  ],
+  "decoded": "ab c abc",
+  "decoded_special": "ab c abc",
+  "stream": [
+   "ab",
+   " c",
+   " abc"
+  ],
+  "stream_special": [
+   "ab",
+   " c",
+   " abc"
+  ]
+ },
+ "123 4567, x.y": {
+  "ids": [
+   63,
+   16,
+   17,
+   20,
+   22,
+   24,
+   5,
+   45,
+   7,
+   47
+  ],
+  "decoded": "123 4567, x. y",
+  "decoded_special": "123 4567, x. y",
+  "stream": [
+   "12",
+   "3",
+   " 4",
+   "5",
+   "6",
+   "7",
+   ",",
+   " x",
+   ".",
+   " y"
+  ],
+  "stream_special": [
+   "12",
+   "3",
+   " 4",
+   "5",
+   "6",
+   "7",
+   ",",
+   " x",
+   ".",
+   " y"
+  ]
+ },
+ "é é ²": {
+  "ids": [
+   37,
+   56,
+   53,
+   51
+  ],
+  "decoded": "é é ²",
+  "decoded_special": "é é ²",
+  "stream": [
+   "e",
+   "́",
+   " é",
+   " ²"
+  ],
+  "stream_special": [
+   "e",
+   "́",
+   " é",
+   " ²"
+  ]
+ },
+ "<s>ab  <m> xyz</s>": {
+  "ids": [
+   65,
+   59,
+   66,
+   45,
+   48,
+   50,
+   25,
+   9,
+   43,
+   27
+  ],
+  "decoded": "ab xyz < / s >",
+  "decoded_special": "<s> ab <m> xyz < / s >",
+  "stream": [
+   null,
+   "ab",
+   null,
+   " x",
+   "y",
+   "z",
+   " <",
+   " /",
+   " s",
+   " >"
+  ],
+  "stream_special": [
+   "<s>",
+   " ab",
+   " <m>",
+   " x",
+   "y",
+   "z",
+   " <",
+   " /",
+   " s",
+   " >"
+  ]
+ },
+ "": {
+  "ids": [],
+  "decoded": "",
+  "decoded_special": "",
+  "stream": [],
+  "stream_special": []
+ },
+ " a  b": {
+  "ids": [
+   31,
+   33
+  ],
+  "decoded": "a b",
+  "decoded_special": "a b",
+  "stream": [
+   "a",
+   " b"
+  ],
+  "stream_special": [
+   "a",
+   " b"
+  ]
+ },
+ "qé😀": {
+  "ids": [
+   41,
+   54,
+   58
+  ],
+  "decoded": "qé😀",
+  "decoded_special": "qé😀",
+  "stream": [
+   "q",
+   "é",
+   "😀"
+  ],
+  "stream_special": [
+   "q",
+   "é",
+   "😀"
+  ]
+ },
+ "x , y ! I 'm a ' b .": {
+  "ids": [
+   45,
+   5,
+   47,
+   1,
+   29,
+   3,
+   39,
+   31,
+   3,
+   33,
+   7
+  ],
+  "decoded": "x, y! I ' m a ' b.",
+  "decoded_special": "x, y! I ' m a ' b.",
+  "stream": [
+   "x",
+   ",",
+   " y",
+   "!",
+   " I",
+   " '",
+   " m",
+   " a",
+   " '",
+   " b",
+   "."
+  ],
+  "stream_special": [
+   "x",
+   ",",
+   " y",
+   "!",
+   " I",
+   " '",
+   " m",
+   " a",
+   " '",
+   " b",
+   "."
+  ]
+ }
+}
