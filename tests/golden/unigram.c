@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdbool.h>
+#include <float.h>
 
 /* The ids of the special tokens: per role of tokenizer_config.json,
  * then per special added token. */
@@ -251,6 +252,13 @@ static const struct tok_added tok_added_raw = {
     tok_added_raw_blob, tok_added_raw_off, tok_added_raw_len, tok_added_raw_id, tok_added_raw_strip, tok_added_raw_first
 };
 
+
+/* The scores and their sums as Rust's f64: IEEE binary64, evaluated
+ * without extra precision (the ties of the best path depend on it). */
+#if DBL_MANT_DIG != 53 || DBL_MAX_EXP != 1024 || FLT_EVAL_METHOD != 0
+#error "Unigram needs double as IEEE binary64 without excess precision"
+#endif
+typedef char tok_dsize[sizeof(double) == 2 * sizeof(uint32_t) ? 1 : -1];
 static const uint32_t tok_wfirst[59] = {
     0, 27, 27, 27, 27, 28, 28, 29, 29, 29, 30, 30,
     31, 31, 36, 36, 36, 37, 38, 38, 38, 38, 38, 38,

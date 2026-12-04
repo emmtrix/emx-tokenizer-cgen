@@ -237,7 +237,7 @@ CASES: dict[str, tuple[str, dict]] = {
         _wordpiece(["ab", "abc", "##bc", "##ab", "12", "##45"], added=[("<s>", {}), ("<m>", {})]),
     ),
     "unigram": (
-        "Unigram (T5): the best path by the sum of the scores (ties: the first), unknown"
+        "Unigram (SentencePiece): the best path by the sum of the scores (ties: the first), unknown"
         " characters fused, byte fallback (the emoji: no byte tokens, unknown); decoders"
         " ByteFallback, Fuse",
         _unigram([("ab", -3.0), ("abc", -5.5), ("bc", -3.0), ("12", -2.0), ("45", -2.0),

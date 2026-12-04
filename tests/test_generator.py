@@ -2512,6 +2512,14 @@ def test_unigram_untyped(encoder):
     assert encoder(tokenizer)("abc q") == [1, 6, 0]
 
 
+def test_unigram_double_guard():
+    # The scores need IEEE binary64 evaluated as such (ties as in Rust).
+    src = generate(_unigram())
+    assert "#include <float.h>" in src
+    assert "DBL_MANT_DIG != 53" in src and "FLT_EVAL_METHOD" in src
+    assert "#include <float.h>" not in generate(_wordpiece())
+
+
 def test_unigram_encode_cap(encoder):
     tokenizer = _unigram()
     src = generate(tokenizer)
@@ -2556,6 +2564,11 @@ def test_unigram_decode(decoder):
 
 @pytest.mark.parametrize(("change", "reason"), [
     (lambda t: t["model"].update(unk_id=None), "Unigram without unk_id"),
+    (lambda t: t["model"].update(unk_id=18), "Unigram unk_id not in the vocabulary"),
+    (lambda t: t["model"].update(unk_id=-1), "Unigram unk_id not in the vocabulary"),
+    (lambda t: t["model"].update(vocab=[], unk_id=0), "Unigram unk_id not in the vocabulary"),
+    (lambda t: t["model"]["vocab"].append(["zz", float("-inf")]), "Unigram score not finite"),
+    (lambda t: t["model"]["vocab"].append(["zz", float("nan")]), "Unigram score not finite"),
     (lambda t: t["model"]["vocab"].append(["a", -1.0]), "Unigram with a token twice"),
     (lambda t: t.update(pre_tokenizer={"type": "ByteLevel", "add_prefix_space": False}),
      "Unigram with a ByteLevel pre-tokenizer"),
