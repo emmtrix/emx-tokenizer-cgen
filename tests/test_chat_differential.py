@@ -99,7 +99,7 @@ class _Gen:
         if [a for a, k in self.ns.items() if k == "str"]:
             options.append("ns")
         if d < 2:
-            options += ["add", "cond", "trim", "char", "strip", "split", "tostr"]
+            options += ["add", "cond", "trim", "char", "strip", "split", "tostr", "tilde"]
         if self.macro:
             options += ["macro"]
         kind = self.r.choice(options)
@@ -130,6 +130,9 @@ class _Gen:
         if kind == "tostr":  # Jinja's string filter (of a string, none, undefined, a bool)
             x = self.pick(self.string(d + 1), self.string(d + 1), f"({self.boolean(d + 1, True)})")
             return f"({x} | string)"
+        if kind == "tilde":  # Jinja's ~ (of a string, none, undefined, a bool)
+            x = self.pick(self.string(d + 1), "none", "u", f"({self.boolean(d + 1, True)})")
+            return f"({self.string(d + 1)} ~ {x})"
         if kind == "trim":
             return f"({self.string(d + 1)} | trim)"
         if kind == "lit":
