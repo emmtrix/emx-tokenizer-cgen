@@ -2593,6 +2593,14 @@ def test_chat_set_in_branch(chat):
     render = chat(template)
     for msgs in ([], [("u", "a")] * 2, [("u", "a")] * 3):
         assert render(msgs) == _reference(template, msgs, False)
+    # Not after the if (no else); in a later branch not set (undefined).
+    with pytest.raises(UnsupportedError, match="variable n maybe not set"):
+        chat("{% if messages %}{% set n = 1 %}{% endif %}{{ n == 1 }}")
+    template = ("{% if messages | length > 1 %}{% set n = 1 %}{% elif messages %}"
+                "{{ n == 1 }}{{ n is defined }}{% endif %}")
+    render = chat(template)
+    for msgs in ([], [("u", "a")], [("u", "a")] * 2):
+        assert render(msgs) == _reference(template, msgs, False)
 
 
 def test_chat_and_or_value(chat):
