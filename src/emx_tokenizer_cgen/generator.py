@@ -383,7 +383,7 @@ def _normalizer(node: dict | None) -> _Norm:
         elif kind == "Precompiled":
             if len(nodes) != 1:
                 raise UnsupportedError("normalizer Precompiled with other normalizers")
-            norm.precompiled = _precompiled.Charsmap.of(child["precompiled_charsmap"])
+            norm.precompiled = _precompiled.Charsmap.of(child.get("precompiled_charsmap"))
         elif kind == "Prepend":  # to a non-empty string; Replace keeps it non-empty
             norm.prefix = child["prepend"] + norm.prefix
         else:
@@ -2135,6 +2135,9 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
     if staged:  # tokenizers matches normalized tokens by their normalized content
         added = [{**t, "content": norm.apply(t["content"])} if _normalized(t) else t
                  for t in added]
+        if not all(t["content"] for t in added):
+            # (tokenizers then splits the text at every position)
+            raise UnsupportedError("normalized added token normalized to nothing")
     if any(t.get("single_word") for t in added):
         raise UnsupportedError("added token single_word")
     groups = [

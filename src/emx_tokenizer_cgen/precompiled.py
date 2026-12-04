@@ -111,8 +111,11 @@ class Charsmap:
     normalized: bytes
 
     @staticmethod
-    def of(blob: str) -> Charsmap:
-        """The charsmap of base64 *blob*; refused when malformed."""
+    def of(blob: object) -> Charsmap:
+        """The charsmap of base64 *blob*; refused when malformed (also when
+        tokenizers refuses it: strings not UTF-8)."""
+        if not isinstance(blob, str):
+            raise _unsupported("not base64")
         try:
             data = base64.b64decode(blob, validate=True)
         except (binascii.Error, ValueError):
@@ -122,6 +125,10 @@ class Charsmap:
         size = struct.unpack_from("<I", data)[0]
         if size == 0 or size % 4 or 4 + size > len(data):
             raise _unsupported("truncated")
+        try:
+            data[4 + size:].decode("utf-8")
+        except UnicodeDecodeError:
+            raise _unsupported("malformed") from None
         cm = Charsmap(struct.unpack_from(f"<{size // 4}I", data, 4), data[4 + size:])
         cm.growth()  # every value checked
         return cm
@@ -170,7 +177,7 @@ class Charsmap:
         # (bases), so a node has several keys: the shortest one (breadth
         # first) is the worst.
         children: dict[int, list[int]] = {}
-        for q in range(1, n):
+        for q in range(n):  # (also the root: a lookup may land on it)
             if units[q] & 0x800000FF and not units[q] >> 31:
                 children.setdefault(q ^ (units[q] & 0xFF), []).append(q)
         most = Fraction(1)

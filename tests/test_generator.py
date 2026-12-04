@@ -2922,6 +2922,12 @@ def test_precompiled_invalid_utf8(encoder):
     (lambda t: t.update(normalizer={"type": "Sequence", "normalizers": [
         t["normalizer"], {"type": "NFC"}]}), "normalizer Precompiled with other normalizers"),
     (lambda t: t["normalizer"].update(precompiled_charsmap="AAAA"), "Precompiled charsmap"),
+    (lambda t: t["normalizer"].pop("precompiled_charsmap"), "Precompiled charsmap"),
+    # (tokenizers then splits the text at every position)
+    (lambda t: t["added_tokens"].append({
+        "id": 18, "content": "\u00ad", "single_word": False, "lstrip": False,
+        "rstrip": False, "normalized": True, "special": False}),
+     "normalized added token normalized to nothing"),
 ])
 def test_precompiled_unsupported(change, reason):
     tokenizer = _pc(_unigram())

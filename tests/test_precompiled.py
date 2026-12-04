@@ -9,8 +9,10 @@ t5-base: 100 000 random strings of characters with grapheme properties
 
 from __future__ import annotations
 
+import base64
 import random
 import shutil
+import struct
 import subprocess
 from pathlib import Path
 
@@ -93,7 +95,23 @@ def test_growth():
     assert precompiled.Charsmap.of(charsmap({"a": "bcd", "\u00e9": "xxxxxxx"})).growth() == 3.5
 
 
-@pytest.mark.parametrize("blob", ["", "AAAA", "!!", charsmap({"a": "b"})[:-8]])
+def _root_leaf() -> str:
+    """A malformed charsmap: the root unit has the label "A" and base 0x41,
+    so "A" reaches unit 0 itself, a leaf whose value is past the strings."""
+    units = [0] * 256
+    units[0] = 0x41 << 10 | 0x100 | 0x41
+    units[0x41] = 0x80000000 | 1000
+    return base64.b64encode(struct.pack("<257I", 1024, *units) + b"b\0").decode()
+
+
+def _not_utf8() -> str:
+    """The charsmap of {"a": "b"} with the string 0xFF instead of "b"."""
+    data = base64.b64decode(charsmap({"a": "b"}))
+    return base64.b64encode(data[:-2] + b"\xff\0").decode()
+
+
+@pytest.mark.parametrize("blob", ["", "AAAA", "!!", charsmap({"a": "b"})[:-8], None, 5,
+                                  _root_leaf(), _not_utf8()])
 def test_invalid_charsmap(blob):
     with pytest.raises(generator.UnsupportedError, match="Precompiled charsmap"):
         precompiled.Charsmap.of(blob)
