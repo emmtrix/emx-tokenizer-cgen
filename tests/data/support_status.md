@@ -29,7 +29,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 
 | Oracle | emx-regex-cgen | Texts | Chats | Supported | Chat templates | Models |
 |---|---|---:|---:|---:|---:|---:|
-| `tokenizers 0.23.3`, `transformers 5.25.1` | 0.4.0 | 19 | 7 | 35 | 12 of 17 | 35 |
+| `tokenizers 0.23.3`, `transformers 5.25.1` | 0.4.0 | 19 | 7 | 35 | 13 of 17 | 35 |
 
 ## Models
 
@@ -54,7 +54,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 | unsloth/gemma-2-2b | ✅ | – | 18 of 19 | – | BPE | Replace | Split | TemplateProcessing | Replace, ByteFallback, Fuse | bos, eos, unk, pad; 6 | – |
 | unsloth/gemma-3-1b-it | ✅ | ✅ 7 of 7 | 18 of 19 | – | BPE | Replace | Split | TemplateProcessing | Replace, ByteFallback, Fuse | bos, eos, unk, pad; 9 | – |
 | tiiuae/falcon-7b | ✅ | – | 18 of 19 | 1 of 1 | BPE | – | Punctuation, ByteLevel, Digits, Split | – | ByteLevel | eos; 12 | – |
-| tiiuae/Falcon3-7B-Instruct | ✅ | ❌ 6 of 7 | 18 of 19 | – | BPE | – | Punctuation, ByteLevel, Digits | – | ByteLevel | eos, pad; 2022 | forced |
+| tiiuae/Falcon3-7B-Instruct | ✅ | ✅ 7 of 7 | 18 of 19 | – | BPE | – | Punctuation, ByteLevel, Digits | – | ByteLevel | eos, pad; 2022 | forced |
 | bigscience/bloom | ✅ | – | 18 of 19 | 1 of 1 | BPE | – | Split, ByteLevel | ByteLevel | ByteLevel | bos, eos, unk, pad; 4 | – |
 | bigcode/starcoder2-7b | ✅ | – | 18 of 19 | – | BPE | – | Digits, ByteLevel | – | ByteLevel | bos, eos, unk; 38 | forced |
 | allenai/OLMo-2-1124-7B | ✅ | – | 18 of 19 | 1 of 1 | BPE | – | Split, ByteLevel | – | ByteLevel | bos, eos, unk, pad; 8 | – |
@@ -74,12 +74,12 @@ render counts as rendered); ✅ all of them.  It does not count for
 ## Not supported (0)
 
 
-## Chat template not supported (5)
+## Chat template not supported (4)
 
 | Reason | Models |
 |---|---:|
-| `renders other prompts` | 4 |
-| `UnsupportedError: chat template: variable leap maybe not set` | 1 |
+| `renders other prompts` | 3 |
+| `UnsupportedError: chat template: expression List` | 1 |
 
 ## Components
 
