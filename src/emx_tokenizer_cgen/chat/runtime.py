@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import re
 
-from . import jsonrt
+from . import jsonrt, num_data
 from .domain import MAX_MESSAGES
 
 # The message fields chat_add sets, in order (the base set; translate
@@ -499,6 +499,186 @@ static struct {p}_v {p}_slice(struct {p}_out *o, struct {p}_v v, long a, int ha,
     u.p = v.p + bs;
     u.n = be - bs;
     return u;
+}}
+""")
+    if "toint" in used:
+        spaces, digits = num_data.SPACES, num_data.ZEROS
+        helpers.append(f"""
+/* The character at *s (before e), *s past it, as Python's int and float
+ * see it: ASCII as is, a space ' ', a decimal digit its ASCII digit, any
+ * other '?' (UTF-8; a byte not of it alone; Unicode {num_data.UNICODE_VERSION}). */
+static char {p}_numch(const char **s, const char *e)
+{{
+    static const uint32_t sp[{len(spaces)}] = {{{", ".join(map(hex, spaces))}}};
+    static const uint32_t d0[{len(digits)}] = {{{", ".join(map(hex, digits))}}};
+    unsigned char c = (unsigned char)**s;
+    uint32_t cp;
+    const uint32_t *a;
+    size_t k;
+    int n, i;
+    (*s)++;
+    if (c < 0x80)
+        return (char)c;
+    n = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
+    if (n == 1 || n - 1 > e - *s)
+        return '?';
+    cp = c & (0x7Fu >> n);
+    for (i = 1; i < n; i++) {{
+        if (((unsigned char)(*s)[i - 1] & 0xC0) != 0x80)
+            return '?';
+        cp = cp << 6 | ((unsigned char)(*s)[i - 1] & 0x3F);
+    }}
+    *s += n - 1;
+    /* Branchless binary searches (rule 9): the last entry <= cp. */
+    a = sp;
+    for (k = {len(spaces)}; k > 1; k -= k / 2)
+        a = a[k / 2] <= cp ? a + k / 2 : a;
+    if (*a == cp)
+        return ' ';
+    a = d0;
+    for (k = {len(digits)}; k > 1; k -= k / 2)
+        a = a[k / 2] <= cp ? a + k / 2 : a;
+    if (cp >= *a && cp - *a < 10)
+        return (char)('0' + (cp - *a));
+    return '?';
+}}
+
+/* Jinja's int of string v: Python's int of it, else of its float, else
+ * the default 0 (of none 0).  The error flag where that is not an int of
+ * 32 bits ([-2^31 + 1, 2^31 - 1]; Python's are unbounded) and where the
+ * float's rounding decides it (more than 15 significant digits and an
+ * integer within 10^-6 above; the value about 1e308, the largest
+ * float's).  Serial (rule 9): a scan for the syntax, one for the
+ * digits. */
+static long {p}_toint(struct {p}_out *o, struct {p}_v v)
+{{
+    const char *s = v.p, *e = v.p + v.n, *t, *u, *m, *me;
+    long k = 0, nd = 0, lead = -1, last = 0, x = 0, kk, i;
+    int neg = 0, dot = 0, prev = 0, nines = 0, fl = 0;
+    unsigned long n = 0;
+    char c;
+    if (v.k != 2) {{
+        if (v.k != 1)
+            o->err = true;
+        return 0;
+    }}
+    for (; s < e; s = t) {{  /* white space */
+        t = s;
+        c = {p}_numch(&t, e);
+        if (c != ' ' && (c < '\\t' || c > '\\r'))
+            break;
+    }}
+    if (s < e) {{
+        t = s;
+        c = {p}_numch(&t, e);
+        if (c == '+' || c == '-') {{
+            neg = c == '-';
+            s = t;
+        }}
+    }}
+    /* The digits (a _ between two), a . once; then e, a sign, digits. */
+    for (m = s; s < e; s = t) {{
+        t = s;
+        c = {p}_numch(&t, e);
+        if (c >= '0' && c <= '9') {{
+            if (c != '0') {{
+                if (lead < 0)
+                    lead = nd;
+                last = nd;
+            }}
+            k += !dot;
+            nd++;
+            prev = 1;
+            continue;
+        }}
+        u = t;
+        if (c == '_' && prev && t < e && (c = {p}_numch(&u, e)) >= '0' && c <= '9')
+            prev = 0;
+        else if (c == '.' && !dot)
+            dot = 1, prev = 0;
+        else
+            break;
+    }}
+    me = s;
+    if (nd == 0)
+        return 0;
+    t = s;
+    if (s < e && ((c = {p}_numch(&t, e)) == 'e' || c == 'E')) {{
+        int eneg = 0;
+        s = t;
+        if (s < e && ((c = {p}_numch(&t, e)) == '+' || c == '-')) {{
+            eneg = c == '-';
+            s = t;
+        }}
+        t = s;
+        if (s == e || (c = {p}_numch(&t, e)) < '0' || c > '9')
+            return 0;
+        for (prev = 0; s < e; s = t) {{
+            t = s;
+            c = {p}_numch(&t, e);
+            if (c >= '0' && c <= '9') {{
+                if (x < 1000L)  /* (beyond: see below) */
+                    x = x * 10 + (c - '0');
+                prev = 1;
+                continue;
+            }}
+            u = t;
+            if (c == '_' && prev && t < e && (c = {p}_numch(&u, e)) >= '0' && c <= '9')
+                prev = 0;
+            else
+                break;
+        }}
+        /* Saturated, against at most 500 digits: 0 or inf, all the same. */
+        if (x >= 1000L && nd > 500) {{
+            o->err = true;
+            return 0;
+        }}
+        fl = 1;
+        if (eneg)
+            x = -x;
+    }}
+    for (; s < e; s = t) {{  /* white space */
+        t = s;
+        c = {p}_numch(&t, e);
+        if (c != ' ' && (c < '\\t' || c > '\\r'))
+            break;
+    }}
+    if (s != e || lead < 0)  /* not a number: the default; all zeros: 0 */
+        return 0;
+    kk = k + x;  /* the digits [lead, kk) the integer part */
+    if (kk - lead > 309 && (fl || dot))  /* a float of 1e309 and more: inf, the default */
+        return 0;
+    if (kk - lead > 10) {{  /* (a float about 1e308: inf or not) */
+        o->err = true;
+        return 0;
+    }}
+    for (i = 0; m < me;) {{
+        c = {p}_numch(&m, me);
+        if (c < '0' || c > '9')
+            continue;
+        if (i >= lead && i < kk) {{
+            if (n > 214748364UL || (n == 214748364UL && c > '7')) {{
+                o->err = true;
+                return 0;
+            }}
+            n = n * 10 + (unsigned long)(c - '0');
+        }} else if (i >= kk && i < kk + 6) {{
+            nines += c == '9';
+        }}
+        i++;
+    }}
+    for (; i < kk; i++) {{  /* the exponent's zeros */
+        if (n > 214748364UL) {{
+            o->err = true;
+            return 0;
+        }}
+        n *= 10;
+    }}
+    if (last - lead + 1 > 15 && nines == 6) {{  /* float's rounding: maybe n + 1 */
+        o->err = true;
+        return 0;
+    }}
+    return neg ? -(long)n : (long)n;
 }}
 """)
     if "chars" in used:

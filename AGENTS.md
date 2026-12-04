@@ -26,6 +26,7 @@ src/emx_tokenizer_cgen/        # the package
     fold.py                    #   constant folding, dead branches removed
     emit.py                    #   IR -> the body of the C render
     runtime.py                 #   the C API around it (state, helpers)
+    num_data.py                #   Unicode 15.1 spaces / digits of Python's int
   nfc.py                       # NFC: Python reference and the C stage
   nfc_data.py                  # Unicode 9.0 tables (unicode_nfc.py), as tokenizers
   bert.py                      # BertNormalizer: Python reference and the C stage
@@ -57,6 +58,7 @@ tools/support_status.py        # writes support_status.md (generates, compiles
 tools/update_golden.py         # writes tests/golden/ (the `oracle` extra)
 tools/unicode_nfc.py           # writes nfc_data.py from the UCD 9.0 files
 tools/unicode_categories.py    # writes category_data.py from the UCD files
+tools/unicode_numbers.py       # writes chat/num_data.py (a Python of Unicode 15.1)
 ```
 
 ## Checks
@@ -160,7 +162,8 @@ management.  Every generator change keeps to these rules:
    tools passed where the template's reads of them are not translated)
    (and where a step of an int `+` / `-` leaves [-2^31 + 1, 2^31 - 1]:
    Python's ints are unbounded, checked at run time where the analysis
-   cannot bound them).  Reflection macros (integer constants) state what
+   cannot bound them; where `| int` of a string at run time does, or the
+   float's rounding decides it).  Reflection macros (integer constants) state what
    the template reads: `<PREFIX>_CHAT_MAX_MESSAGES`, `<PREFIX>_CHAT_FIELDS(X)`
    (`X(index, "name")` per message field), `<PREFIX>_CHAT_NFIELDS`,
    `<PREFIX>_CHAT_FIELD_<name>` (a name that is a C identifier) and
