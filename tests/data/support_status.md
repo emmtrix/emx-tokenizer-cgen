@@ -29,7 +29,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 
 | Oracle | emx-regex-cgen | Texts | Chats | Supported | Chat templates | Models |
 |---|---|---:|---:|---:|---:|---:|
-| `tokenizers 0.23.3`, `transformers 5.25.1` | 0.4.0 | 19 | 7 | 35 | 8 of 17 | 35 |
+| `tokenizers 0.23.3`, `transformers 5.25.1` | 0.4.0 | 19 | 7 | 35 | 12 of 17 | 35 |
 
 ## Models
 
@@ -41,10 +41,10 @@ render counts as rendered); ✅ all of them.  It does not count for
 | microsoft/phi-2 | BPE | – | ByteLevel | ByteLevel | ByteLevel | – | 18 of 19 | bos, eos, unk; 1 | forced | – | ✅ |
 | microsoft/phi-4 | BPE | – | Split, ByteLevel | – | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, pad; 96 | – | ✅ 7 of 7 | ✅ |
 | microsoft/Phi-3-mini-4k-instruct | BPE | Prepend, Replace | – | TemplateProcessing | Replace, ByteFallback, Fuse, Strip | – | 18 of 19 | bos, eos, unk, pad; 13 | – | ✅ 7 of 7 | ✅ |
-| unsloth/Llama-3.2-1B-Instruct | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | ByteLevel | 1 of 1 | 19 of 19 | bos, eos, pad; 256 | forced | ❌ 6 of 7 | ✅ |
-| unsloth/Meta-Llama-3.1-8B-Instruct | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | ByteLevel | 1 of 1 | 19 of 19 | bos, eos, pad; 256 | forced | ❌ 6 of 7 | ✅ |
-| Qwen/Qwen2.5-7B-Instruct | BPE | NFC | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 17 of 19 | eos, pad; 14 | – | ❌ 6 of 7 | ✅ |
-| Qwen/Qwen3-8B | BPE | NFC | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 17 of 19 | eos, pad; 14 | – | ❌ 6 of 7 | ✅ |
+| unsloth/Llama-3.2-1B-Instruct | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | ByteLevel | 1 of 1 | 19 of 19 | bos, eos, pad; 256 | forced | ✅ 7 of 7 | ✅ |
+| unsloth/Meta-Llama-3.1-8B-Instruct | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | ByteLevel | 1 of 1 | 19 of 19 | bos, eos, pad; 256 | forced | ✅ 7 of 7 | ✅ |
+| Qwen/Qwen2.5-7B-Instruct | BPE | NFC | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 17 of 19 | eos, pad; 14 | – | ✅ 7 of 7 | ✅ |
+| Qwen/Qwen3-8B | BPE | NFC | Split, ByteLevel | ByteLevel | ByteLevel | 1 of 1 | 17 of 19 | eos, pad; 14 | – | ✅ 7 of 7 | ✅ |
 | mistralai/Mistral-7B-v0.1 | BPE | – | Metaspace | TemplateProcessing | Replace, ByteFallback, Fuse, Strip | – | 15 of 19 | bos, eos, unk; 3 | – | – | ✅ |
 | mistralai/Mistral-Small-24B-Instruct-2501 | BPE | – | Split, ByteLevel | TemplateProcessing | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk; 1000 | – | ❌ | ✅ |
 | unsloth/Mistral-Nemo-Instruct-2407 | BPE | – | Split, ByteLevel | TemplateProcessing | ByteLevel | 1 of 1 | 18 of 19 | bos, eos, unk, pad; 1000 | – | ❌ 6 of 7 | ✅ |
@@ -74,11 +74,11 @@ render counts as rendered); ✅ all of them.  It does not count for
 ## Not supported (0)
 
 
-## Chat template not supported (9)
+## Chat template not supported (5)
 
 | Reason | Models |
 |---|---:|
-| `renders other prompts` | 8 |
+| `renders other prompts` | 4 |
 | `UnsupportedError: chat template: set of cond` | 1 |
 
 ## Components
