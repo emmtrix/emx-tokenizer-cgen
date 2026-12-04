@@ -145,8 +145,17 @@ def _split_level(node: dict, byte_level: bool) -> _Level:
     raise UnsupportedError(f"Split behavior {behavior}")
 
 
+# Rust's char::is_whitespace (the White_Space property, unchanged since
+# Unicode 6.3): BertPreTokenizer removes these.
+_WHITESPACE = [(0x9, 0xD), (0x20, 0x20), (0x85, 0x85), (0xA0, 0xA0), (0x1680, 0x1680),
+               (0x2000, 0x200A), (0x2028, 0x2029), (0x202F, 0x202F), (0x205F, 0x205F),
+               (0x3000, 0x3000)]
+
+
 def _char_levels(node: dict | None, norm: _Norm) -> list[_Level]:
-    """The splits of the pre-tokenizer of BPE over characters (no ByteLevel).
+    """The splits of the pre-tokenizer of a model over characters (no
+    ByteLevel); BertPreTokenizer is two: white space removed, then each
+    punctuation character (ASCII or P*, as Punctuation's) isolated.
     A Split of a string whose first character the normalizer replaces never
     matches and is left out (gemma: Replace " " by U+2581, Split " ")."""
     nodes = [] if node is None else (
@@ -158,11 +167,15 @@ def _char_levels(node: dict | None, norm: _Norm) -> list[_Level]:
         if (literal and not child.get("invert") and ord(literal[0]) in norm.charmap
                 and literal[0] not in left):
             continue
-        if child["type"] not in ("Split", "Digits", "Punctuation"):
+        if child["type"] not in ("Split", "Digits", "Punctuation", "BertPreTokenizer"):
             raise UnsupportedError(f"pre-tokenizer {child['type']}")
         if norm.charmap or norm.prefix:
             raise UnsupportedError("pre-tokenizer splits with normalizer Replace / Prepend")
-        levels.append(_split_level(child, False))
+        if child["type"] == "BertPreTokenizer":
+            levels += [_Level(_class_regex(_WHITESPACE, False, True), False, True),
+                       _Level(_class_regex(category_data.PUNCTUATION, False, False), True, True)]
+        else:
+            levels.append(_split_level(child, False))
     return levels
 
 
@@ -375,6 +388,17 @@ def _byte_level(tok: dict) -> bool:
     return any(child["type"] == "ByteLevel" for child in nodes)
 
 
+def _wordpiece_model(tok: dict) -> bool:
+    """Whether the model is WordPiece: by its type, or without one (as in
+    bert-base-uncased) by the fields only WordPiece has, as tokenizers
+    deserializes an untagged model."""
+    model = tok["model"]
+    if "type" in model:
+        return model["type"] == "WordPiece"
+    return "merges" not in model and {"vocab", "unk_token", "continuing_subword_prefix",
+                                      "max_input_chars_per_word"} <= set(model)
+
+
 def _check_unsupported(tok: dict) -> _Norm:
     """Raise for what is not supported; returns the normalizer."""
     norm = _normalizer(tok.get("normalizer"))
@@ -383,6 +407,15 @@ def _check_unsupported(tok: dict) -> _Norm:
         if tok.get(key) is not None:
             raise UnsupportedError(key)
     model = tok["model"]
+    if _wordpiece_model(tok):
+        if _byte_level(tok):
+            raise UnsupportedError("WordPiece with a ByteLevel pre-tokenizer")
+        if norm.nfc or norm.charmap or norm.prefix:
+            raise UnsupportedError("WordPiece with normalizer NFC / Replace / Prepend")
+        if model.get("unk_token") not in model["vocab"]:
+            # (tokenizers fails to encode a word without tokens)
+            raise UnsupportedError("WordPiece unk_token not in the vocabulary")
+        return norm
     if model.get("type", "BPE") != "BPE" or "merges" not in model:
         raise UnsupportedError(f"model {model.get('type')}")
     if model.get("dropout"):
@@ -825,6 +858,113 @@ def _char_bound(model: dict, vocab: dict[str, int], norm: _Norm) -> int:
     return per_byte + _char_ids(model, vocab, norm.prefix + norm.meta)
 
 
+def _wordpiece(prefix: str, model: dict, vocab: dict[str, int]) -> str:
+    """WordPiece (BERT): the vocabulary as a byte trie and the word function
+    of tokenizers' WordPiece::tokenize (greedy longest match from the left,
+    the continuing subword prefix in front of every piece after the first;
+    a word without a match or of more than max_input_chars_per_word
+    characters is the unknown token)."""
+    p, up = prefix, prefix.upper()
+    # The trie, its nodes in BFS order: node v's edges are e in
+    # [first[v], first[v + 1]) sorted by byte eb[e], edge e leads to node
+    # e + 1; tid[v]: the id + 1 of the token ending at v, 0 for none.
+    children: list[dict[int, int]] = [{}]
+    ends: dict[int, int] = {}
+    for token, i in vocab.items():
+        v = 0
+        for b in token.encode("utf-8"):
+            if b not in children[v]:
+                children[v][b] = len(children)
+                children.append({})
+            v = children[v][b]
+        ends[v] = i
+    order, remap = [0], {0: 0}
+    first, eb = [], []
+    for v in order:  # grows while walked: BFS
+        first.append(len(eb))
+        for b in sorted(children[v]):
+            eb.append(b)
+            remap[children[v][b]] = len(order)
+            order.append(children[v][b])
+    first.append(len(eb))
+    tid = [ends[v] + 1 if v in ends else 0 for v in order]
+    cont = 0
+    for b in model.get("continuing_subword_prefix", "##").encode("utf-8"):
+        nxt = children[order[cont]].get(b)
+        if nxt is None:
+            cont = None
+            break
+        cont = remap[nxt]
+    unk = vocab[model["unk_token"]]
+    max_chars = model.get("max_input_chars_per_word", 100)
+    no_cont = "" if cont is not None else (
+        "\n    /* No token starts with the prefix: no continuation matches. */")
+    start = f"start == 0 ? 0u : {cont}u" if cont is not None else "0u"
+    loop = "while (start < n && ok" + (")" if cont is not None else " && start == 0)")
+    return f"""{_c_array("uint32_t", f"{p}_wfirst", first)}
+{_c_bytes(f"{p}_web", bytes(eb))}
+{_c_array("uint32_t", f"{p}_wtid", tid)}
+/* The edge of trie node v for byte b, or {up}_NONE. */
+static size_t {p}_wedge(uint32_t v, unsigned char b)
+{{
+    size_t lo = {p}_wfirst[v], hi = {p}_wfirst[v + 1];
+    while (lo < hi) {{ /* binary search: serial by nature, log2(256) steps at most */
+        size_t mid = lo + (hi - lo) / 2;
+        if ({p}_web[mid] < b)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }}
+    return lo < {p}_wfirst[v + 1] && {p}_web[lo] == b ? lo : {up}_NONE;
+}}
+
+/* WordPiece over one pre-token s[0, n) into ids[out, cap) like tokenizers'
+ * WordPiece::tokenize: the longest token from the start, then the longest
+ * one of the prefix and the rest, and so on; when no token matches, or the
+ * word has more than {max_chars} characters, the whole word is the unknown
+ * token.  The pieces depend on the ones before, so this is serial. */
+static size_t {p}_word(const unsigned char *s, size_t n, uint32_t *ids, size_t cap,
+                       size_t out)
+{{
+    size_t i, chars = 0, start = 0, m = out;
+    bool ok = true;{no_cont}
+    for (i = 0; i < n; i++) /* the characters: their lead bytes */
+        chars += (s[i] & 0xC0u) != 0x80u;
+    ok = chars <= {max_chars}u;
+    {loop} {{
+        uint32_t v = {start}, id = 0;
+        size_t end = start, k;
+        for (k = start; k < n; k++) {{
+            size_t e = {p}_wedge(v, s[k]);
+            if (e == {up}_NONE)
+                break;
+            v = (uint32_t)e + 1u;
+            if ({p}_wtid[v] != 0) {{
+                end = k + 1;
+                id = {p}_wtid[v] - 1u;
+            }}
+        }}
+        if (end == start) {{
+            ok = false;
+            break;
+        }}
+        if (m >= cap)
+            return {up}_NONE;
+        ids[m++] = id;
+        start = end;
+    }}
+    if (ok && start < n)
+        ok = false;
+    if (ok)
+        return m;
+    if (out >= cap)
+        return {up}_NONE;
+    ids[out] = {unk}u;
+    return out + 1;
+}}
+"""
+
+
 def _char_bpe(prefix: str, model: dict, vocab: dict[str, int], norm: _Norm,
               before: int) -> str:
     """BPE over characters (Llama-2 / SentencePiece style) with the
@@ -994,6 +1134,9 @@ class _Decoder:
     strip: tuple[str, int] | None = None
     sep: str = ""
     cleanup: bool = False  # transformers' clean_up_tokenization after decode
+    # WordPiece: its prefix (a token after the first: without it, else
+    # after " ") and its own clean-up (per token).
+    wordpiece: tuple[str, bool] | None = None
 
 
 # transformers' clean_up_tokenization: these rewrites, each in turn over the
@@ -1069,6 +1212,8 @@ def _decoder(node: dict | None) -> _Decoder:
         return _Decoder(sep=" ")
     if node["type"] == "ByteLevel":
         return _Decoder(byte_level=True)
+    if node["type"] == "WordPiece":
+        return _Decoder(wordpiece=(node.get("prefix", "##"), node.get("cleanup", True)))
     dec, fused, stage = _Decoder(), False, 0
     order = {"Replace": 0, "ByteFallback": 1, "Fuse": 2, "Strip": 3}
     for d in node.get("decoders", []) if node["type"] == "Sequence" else [node]:
@@ -1108,7 +1253,38 @@ def _fallback_byte(token: str) -> int | None:
     return int(hexa, 16) if _HEX_BYTE.fullmatch(hexa) else None
 
 
-_D_SPECIAL, _D_BYTE, _D_NONE = 1, 2, 4
+_D_SPECIAL, _D_BYTE, _D_NONE, _D_SPACE, _D_CONT = 1, 2, 4, 8, 16
+
+
+def _wp_cleanup(text: str) -> str:
+    """tokenizers' cleanup of the WordPiece decoder (per token)."""
+    for src, dst in ((" .", "."), (" ?", "?"), (" !", "!"), (" ,", ","), (" ' ", "'"),
+                     (" n't", "n't"), (" 'm", "'m"), (" do not", " don't"), (" 's", "'s"),
+                     (" 've", "'ve"), (" 're", "'re")):
+        text = text.replace(src, dst)
+    return text
+
+
+def _wp_piece(token: str, prefix: str, clean: bool) -> tuple[str, int]:
+    """The piece and flags of *token* with the WordPiece decoder: first in
+    the text clean(token); after it clean(token without the prefix)
+    (_D_CONT: the piece, the prefix in front when first), else
+    clean(" " + token) (_D_SPACE: " " in front of the piece)."""
+    def c(t):
+        return _wp_cleanup(t) if clean else t
+
+    first = c(token)
+    if token.startswith(prefix):
+        rest = c(token[len(prefix):])
+        if first == prefix + rest:
+            return rest, _D_CONT
+    else:
+        rest = c(" " + token)
+        if rest == " " + first:
+            return first, _D_SPACE
+        if rest == first:
+            return first, 0
+    raise UnsupportedError("decoder WordPiece cleanup across a token's spaces")
 
 _RT_LOSSY = r"""
 /* Write U+FFFD at t[w]: the new w, or P_NONE when cap is too small. */
@@ -1206,6 +1382,10 @@ def _decode(prefix: str, tok: dict, dec: _Decoder) -> str:
         flag = 0
         if token is None:
             piece, flag = b"", _D_NONE
+        elif dec.wordpiece:
+            text, flag = _wp_piece(token, *dec.wordpiece)
+            piece = text.encode("utf-8")
+            most = max(most, len(dec.wordpiece[0].encode()) + len(piece) + 1)
         elif dec.byte_level:
             piece = (bytes(b2u[c] for c in token) if all(c in b2u for c in token)
                      else token.encode("utf-8"))
@@ -1224,6 +1404,9 @@ def _decode(prefix: str, tok: dict, dec: _Decoder) -> str:
         flags.append(flag)
     flag_doc = (f"{_D_SPECIAL}: special, {_D_BYTE}: a <0xHH> token (the piece is its"
                 f" byte), {_D_NONE}: no token")
+    if dec.wordpiece:
+        flag_doc += (f", {_D_SPACE}: \" \" before the piece unless first, {_D_CONT}: the"
+                     f" prefix before the piece when first")
     out = [
         f"/* The piece of id i: {p}_dblob[{p}_doff[i], {p}_doff[i + 1]). */",
         _c_bytes(f"{p}_dblob", bytes(blob)),
@@ -1237,7 +1420,7 @@ def _decode(prefix: str, tok: dict, dec: _Decoder) -> str:
         decl.append("    struct P_seq q = {0, 0, 0x80, 0xBF};".replace("P_", f"{p}_"))
     if dec.byte_fallback:
         decl.append(f"    size_t run = {none}; /* start of a run of <0xHH> tokens */")
-    if dec.sep:
+    if dec.sep or dec.wordpiece:
         decl.append("    bool first = true;")
     body = [
         "    for (i = 0; i < n; i++) {",
@@ -1272,6 +1455,21 @@ def _decode(prefix: str, tok: dict, dec: _Decoder) -> str:
             "            if (w == cap)",
             f"                return {none};",
             f"            t[w++] = {dec.sep.encode()[0]};",
+            "        }",
+            "        first = false;",
+        ]
+    if dec.wordpiece:
+        wp = dec.wordpiece[0].encode("utf-8")
+        body += [
+            f"        if (f & {_D_SPACE} && !first) {{",
+            "            if (w == cap)",
+            f"                return {none};",
+            "            t[w++] = ' ';",
+            "        }",
+            f"        if (f & {_D_CONT} && first) {{",
+            f"            if ({len(wp)} > cap - w)",
+            f"                return {none};",
+        ] + [f"            t[w++] = {b};" for b in wp] + [
             "        }",
             "        first = false;",
         ]
@@ -1547,8 +1745,11 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
     byte_level = _byte_level(tok)
     pre_node = tok.get("pre_tokenizer")
     word_norm = None if byte_level else _metaspace(pre_node, norm)
+    wordpiece = _wordpiece_model(tok)
     if word_norm is None:
         word_norm = norm
+    elif wordpiece:
+        raise UnsupportedError("WordPiece with a Metaspace pre-tokenizer")
     else:
         pre_node = None  # Metaspace runs in the word function
     levels = (_pre_tokenizer_levels(pre_node) if byte_level
@@ -1585,7 +1786,7 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
         "",
         *([constants] if constants else []),
         _runtime(p, any(not lv.byte_level for lv in levels), bool(groups),
-                 nfc or not byte_level, dec),
+                 nfc or not (byte_level or wordpiece), dec),
     ]
     for i, level in enumerate(levels):
         encoding, syntax = ("bytes", "re2") if level.byte_level else ("utf8", "oniguruma")
@@ -1603,8 +1804,11 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
     for name, toks in groups:
         out.append(_added_group(p, name, toks))
     before, after = _special_ids(tok.get("post_processor"))
-    out.append(_bpe(p, model, vocab) if byte_level
-               else _char_bpe(p, model, vocab, word_norm, len(before)))
+    if wordpiece:
+        out.append(_wordpiece(p, model, vocab))
+    else:
+        out.append(_bpe(p, model, vocab) if byte_level
+                   else _char_bpe(p, model, vocab, word_norm, len(before)))
     if nfc:
         out.append(_nfc.c_tables(p))
 
@@ -1627,7 +1831,8 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
         out.append(_nfc.c_stage(p, "nfc", stages[-1]))
         stages.append(f"{p}_nfc")
     nspecial = len(before) + len(after)
-    per_byte = 4 if nfc else 1 if byte_level else _char_bound(model, vocab, word_norm)
+    per_byte = (4 if nfc else 1 if byte_level or wordpiece
+                else _char_bound(model, vocab, word_norm))
     bound = (f"{per_byte} * len" if per_byte > 1 else "len") + (
         f" + {nspecial}" if nspecial else "")
     if nspecial:
