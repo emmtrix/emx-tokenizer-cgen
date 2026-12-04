@@ -2582,11 +2582,51 @@ def test_chat_namespace_append_read(chat):
                 "{{ ns.s == 'ab' }}")([]) == "True"
 
 
+def test_chat_and_or_value(chat):
+    # `and` / `or` of operands of one kind: the operand (Python's), a value
+    # to set, print and compare.
+    from test_chat_differential import _reference
+    template = ("{% set n = messages | length %}"
+                "{% set leap = n % 4 == 0 and (n % 100 != 0 or n % 400 == 0) %}{{ leap }}|"
+                "{{ n > 1 and n < 3 }}|{{ n and 7 }}|{{ n or 7 }}|{{ (n - 1 and n) + 1 }}|"
+                "{% for m in messages %}{{ m.content or 'x' }},{{ m.content and m.role }},"
+                "{{ (m.content or 'x') == 'x' }},{% set s = m.role or m.content %}{{ s }};"
+                "{% endfor %}")
+    render = chat(template)
+    for msgs in ([], [("u", "a")], [("u", None), ("", "")], [("a", "b"), ("", None), ("c", "")],
+                 [("u", "a")] * 4):
+        assert render(msgs) == _reference(template, msgs, False)
+
+
+def test_chat_and_or_chain(chat):
+    # A chain `a or b or c ...` (`and` alike): each operand translated once
+    # per link in C, not the left operand again per link (exponential).
+    from test_chat_differential import _reference
+
+    def chain(op, n):
+        names = ["m.content", "m.role", "m.reasoning_content"]
+        return f" {op} ".join(names[i % 3] for i in range(n))
+
+    def size(n):
+        return len(generate(_BYTES, chat_template="{% for m in messages %}{{ "
+                            + chain("or", n) + " }}{% endfor %}"))
+
+    base = size(1)
+    assert size(12) - base <= 2.5 * (size(6) - base)  # linear, not exponential
+    template = ("{% for m in messages %}{{ " + chain("or", 7) + " or 'x' }}|{{ " + chain("and", 7)
+                + " }}|{{ (loop.index - 1) or (loop.index - 2) or 9 }}|"
+                "{{ loop.index and loop.index - 1 and 5 }};{% endfor %}")
+    render = chat(template)
+    for msgs in ([], [("u", "a")], [("u", None), ("", "")], [("a", "b", "r"), ("", None, "q"),
+                                                              ("c", "", "")]):
+        assert render(msgs) == _reference(template, msgs, False)
+
+
 @pytest.mark.parametrize("template, reason", [
     ("{{ strftime_now }}", "function strftime_now as a value"),
     ("{% if range is defined %}{{ range }}{% endif %}", "variable range"),
     ("{% if self is defined %}A{% endif %}", "variable self"),
-    ("{{ (messages[0].role and messages[0].content) is mapping }}", "test mapping of cond"),
+    ("{{ (messages[0].role and 1) is mapping }}", "test mapping of cond"),
     ("{% set x, y = 1, 2 %}", "set of Tuple"),
     ("{% for m in messages %}{% set ns = namespace(a=1) %}{% set ns.a = loop.index %}"
      "{{ ns.a == 1 }}{% endfor %}",
@@ -2649,9 +2689,9 @@ def test_chat_namespace_append_read(chat):
     ("{% for m in messages %}{{ m.values }}{% endfor %}", "attribute values of a message"),
     ("{{ messages[0]['get'] is defined }}", "attribute get of a message"),
     ("{% if %}", "syntax error"),
-    # `or` gives an operand (here the content), not True / False.
-    ("{% for m in messages %}{{ m.content or 'x' }}{% endfor %}", "output of cond"),
-    ("{% for m in messages %}{% if (m.content or 'x') == 'x' %}{% endif %}{% endfor %}",
+    # `or` gives an operand (here the content or an int), not True / False.
+    ("{% for m in messages %}{{ m.content or 1 }}{% endfor %}", "output of cond"),
+    ("{% for m in messages %}{% if (m.content or 1) == 1 %}{% endif %}{% endfor %}",
      "comparison eq of cond"),
     ("{% for m in messages %}{% if loop.index == 4294967296 %}{% endif %}{% endfor %}",
      "integer 4294967296"),
