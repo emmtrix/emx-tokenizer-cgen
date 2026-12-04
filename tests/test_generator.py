@@ -2706,6 +2706,31 @@ def test_chat_and_or_value(chat):
         assert render(msgs) == _reference(template, msgs, False)
 
 
+def test_chat_in_constant_list(chat):
+    # `x in [c, ...]` (a list or tuple of constants; `not in`): x equal to
+    # one of them (Python's ==: undefined equal to none of them).
+    from test_chat_differential import _reference
+    template = ("{% for m in messages %}{{ m.role in ['user', 'system'] }},"
+                "{{ m.role not in ('user', 'a') }},{{ m.content in ['', none] }},"
+                "{{ m.x in ['user'] }},{{ loop.index in [1, 3] }},{{ loop.first in [true] }},"
+                "{{ 1 in [true] }};{% endfor %}")
+    render = chat(template)
+    for msgs in ([], [("user", "a")], [("system", None), ("a", ""), ("user", "b")]):
+        assert render(msgs) == _reference(template, msgs, False)
+
+
+def test_chat_in_constant_list_json(chat):
+    # `in` of a list of constants with a JSON value (the tools): == of each
+    # (a string's, none's), also through a JSON string's absence.
+    from test_chat_differential import _reference
+    template = ("{% if tools %}{{ tools[0].type in ['function', none] }},"
+                "{{ tools[0].type not in ('x',) }},{{ tools[0].y in [none] }}{% endif %}")
+    render = chat(template)
+    for tools in (None, [{"type": "function"}], [{"type": None, "y": None}],
+                  [{"type": "x", "y": "s"}], [{"type": [1]}]):
+        kw = {} if tools is None else {"tools": tools}
+        assert render([("u", "a")], **kw) == _reference(template, [("u", "a")], False, **kw)
+
 def test_chat_and_or_chain(chat):
     # A chain `a or b or c ...` (`and` alike): each operand translated once
     # per link in C, not the left operand again per link (exponential).
