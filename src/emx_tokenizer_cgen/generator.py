@@ -210,6 +210,91 @@ def _metaspace(node: dict | None, norm: _Norm) -> _Norm | None:
                  meta="" if scheme == "never" else rep, meta_first=scheme == "first")
 
 
+def _metaspace_split(node: dict | None) -> tuple[dict | None, tuple[str, bool] | None]:
+    """A Metaspace pre-tokenizer with split, the last one (Unigram), as its
+    own stage: the other pre-tokenizers and (the replacement, whether it is
+    prepended: prepend_scheme always); else *node* and None."""
+    nodes = [] if node is None else (
+        node.get("pretokenizers", []) if node["type"] == "Sequence" else [node])
+    at = [i for i, child in enumerate(nodes) if child["type"] == "Metaspace"]
+    if not at:
+        return node, None
+    if at != [len(nodes) - 1]:
+        raise UnsupportedError("pre-tokenizer Metaspace before other pre-tokenizers or twice")
+    meta = nodes[-1]
+    if not meta.get("split", True):
+        raise UnsupportedError("Unigram with Metaspace without split")
+    scheme = meta.get("prepend_scheme") or (
+        "always" if meta.get("add_prefix_space", True) else "never")
+    if scheme not in ("always", "never"):
+        # (first: only the segment at the start of the original text, also
+        # after the white space a pre-tokenizer before removed)
+        raise UnsupportedError(f"Metaspace prepend_scheme {scheme} with split")
+    rest = nodes[:-1]
+    return ({"type": "Sequence", "pretokenizers": rest} if rest else None,
+            (meta["replacement"], scheme == "always"))
+
+
+def _metaspace_c(prefix: str, nxt: str, replacement: str, prepend: bool) -> str:
+    """The Metaspace stage (split): tokenizers' Metaspace::pre_tokenize.  A
+    part goes to the end of ids[0, cap): never over *s*, which a normalizer
+    stage in front leaves after it (it passes the ids before its text)."""
+    p, none = prefix, f"{prefix.upper()}_NONE"
+    r = replacement.encode("utf-8")
+    test = " && ".join(f"s[i + {k}] == 0x{b:02X}u" for k, b in enumerate(r))
+    head = "lead = true;" if prepend else "lead = false; /* prepend_scheme never */"
+    front = ("and the replacement goes in front of\n * a segment not starting with it"
+             if prepend else "and nothing goes in front of a\n * segment (prepend_scheme never)")
+    return f"""{_c_bytes(f"{p}_mrep", r)}
+/* Whether the replacement starts at s[i] (of s[0, n)). */
+static bool {p}_isrep(const unsigned char *s, size_t n, size_t i)
+{{
+    return n - i >= {len(r)}u && {test};
+}}
+
+/* Metaspace with split like tokenizers': spaces become the replacement
+ * (U+{ord(replacement):04X}), the segment is cut in front of every
+ * replacement (merged with the part after it), {front}.  Each part, built at
+ * the end of the ids buffer, goes to {nxt} with the buffer before it.  A
+ * part's end depends on its start: serial. */
+static size_t {p}_meta(const unsigned char *s, size_t n, uint32_t *ids, size_t cap,
+                       size_t out)
+{{
+    size_t i = 0;
+    while (i < n) {{
+        size_t r = i, k, m, text, j;
+        unsigned char *t;
+        bool lead;
+        if (s[i] == 0x20u) {{
+            r = i + 1;
+            lead = true;
+        }} else if ({p}_isrep(s, n, i)) {{
+            r = i + {len(r)}u;
+            lead = true;
+        }} else {{ /* only at the start */
+            {head}
+        }}
+        for (k = r; k < n && s[k] != 0x20u && !{p}_isrep(s, n, k); k++) {{
+        }}
+        m = (lead ? {len(r)}u : 0u) + (k - r);
+        if (m > 4 * (cap - out))
+            return {none};
+        text = 4 * cap - m;
+        t = (unsigned char *)ids + text;
+        for (j = 0; lead && j < {len(r)}u; j++)
+            t[j] = {p}_mrep[j];
+        for (j = r; j < k; j++)
+            t[(lead ? {len(r)}u : 0u) + j - r] = s[j];
+        out = {nxt}(t, m, ids, text / 4, out);
+        if (out == {none})
+            return out;
+        i = k;
+    }}
+    return out;
+}}
+"""
+
+
 def _pre_tokenizer_levels(node: dict | None) -> list[_Level]:
     """The splits of the pre-tokenizer, in order; ByteLevel once (the
     levels after it see one character per byte)."""
@@ -1970,15 +2055,16 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
     nfc = norm.nfc
     byte_level = _byte_level(tok)
     pre_node = tok.get("pre_tokenizer")
-    word_norm = None if byte_level else _metaspace(pre_node, norm)
     wordpiece = _wordpiece_model(tok)
     unigram = tok["model"].get("type") == "Unigram"
+    meta_split = None
+    if unigram and not byte_level:
+        pre_node, meta_split = _metaspace_split(pre_node)
+    word_norm = None if byte_level else _metaspace(pre_node, norm)
     if word_norm is None:
         word_norm = norm
     elif wordpiece:
         raise UnsupportedError("WordPiece with a Metaspace pre-tokenizer")
-    elif unigram:
-        raise UnsupportedError("Unigram with a Metaspace pre-tokenizer")
     else:
         pre_node = None  # Metaspace runs in the word function
     levels = (_pre_tokenizer_levels(pre_node) if byte_level
@@ -2059,6 +2145,9 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
     # the text, the rest is normalized, then the normalized added tokens,
     # the splits and BPE (tokenizers' AddedVocabulary::extract_and_normalize).
     stages = [f"{p}_word"]
+    if meta_split:
+        out.append(_metaspace_c(p, stages[-1], *meta_split))
+        stages.append(f"{p}_meta")
     for i in reversed(range(len(levels))):
         name = f"split{i}"
         out.append(_regex_split(p, name, f"{p}_re{i}_find", levels[i], stages[-1]))
@@ -2074,6 +2163,12 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
     nspecial = len(before) + len(after)
     per_byte = (4 if nfc else 1 if byte_level or wordpiece else 3 if unigram
                 else _char_bound(model, vocab, word_norm))
+    if meta_split:
+        # A part of n bytes (its delimiter or the start of a segment) is
+        # n + r bytes at most (r: the replacement's), at the end of the ids
+        # buffer, and its lattice 3 ids per byte: per byte worst for n = 1.
+        r = len(meta_split[0].encode("utf-8"))
+        per_byte = 3 * (1 + r) + -(-(1 + r) // 4)
     if norm.bert:
         # The stage holds its code points and text in ids[out, cap); then
         # the stages after it have the ids buffer before the text (a byte
