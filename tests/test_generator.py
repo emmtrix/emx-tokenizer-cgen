@@ -2146,6 +2146,9 @@ def test_chat_length_of_string(chat):
     assert render([("u", b"\x80a\x80")]) == "2,1,True;2"  # (as the for: lead bytes)
     render = chat("{{ (none if messages else 'ab') | length }}")  # of none: fails
     assert (render([("u", "")]), render([])) == (-2, "2")
+    # A known string whose computing can fail: folded, the failure stays.
+    render = chat("{{ ('ab' if messages[0].content else 'ab') | length }}")
+    assert (render([]), render([("u", "")])) == (-2, "2")
 
 
 def test_chat_for_string(chat):
