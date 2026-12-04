@@ -1,0 +1,187 @@
+{
+ "ab c abc": {
+  "ids": [
+   30,
+   20,
+   31
+  ],
+  "decoded": "abcabc",
+  "decoded_special": "abcabc",
+  "stream": [
+   "ab",
+   "c",
+   "abc"
+  ],
+  "stream_special": [
+   "ab",
+   "c",
+   "abc"
+  ]
+ },
+ "123 4567, x.y": {
+  "ids": [
+   33,
+   10,
+   34,
+   36,
+   5,
+   25,
+   38
+  ],
+  "decoded": "1234567,x.y",
+  "decoded_special": "1234567,x.y",
+  "stream": [
+   "12",
+   "3",
+   "45",
+   "67",
+   ",",
+   "x",
+   ".y"
+  ],
+  "stream_special": [
+   "12",
+   "3",
+   "45",
+   "67",
+   ",",
+   "x",
+   ".y"
+  ]
+ },
+ "é é ²": {
+  "ids": [
+   21,
+   29,
+   1,
+   2,
+   28
+  ],
+  "decoded": "éé²",
+  "decoded_special": "éé²",
+  "stream": [
+   "e",
+   "́",
+   null,
+   "é",
+   "²"
+  ],
+  "stream_special": [
+   "e",
+   "́",
+   null,
+   "é",
+   "²"
+  ]
+ },
+ "<s>ab  <m> xyz</s>": {
+  "ids": [
+   39,
+   30,
+   40,
+   37,
+   27,
+   41
+  ],
+  "decoded": "abxyz",
+  "decoded_special": "<s>ab<m>xyz</s>",
+  "stream": [
+   null,
+   "ab",
+   null,
+   "xy",
+   "z",
+   null
+  ],
+  "stream_special": [
+   "<s>",
+   "ab",
+   "<m>",
+   "xy",
+   "z",
+   "</s>"
+  ]
+ },
+ "": {
+  "ids": [],
+  "decoded": "",
+  "decoded_special": "",
+  "stream": [],
+  "stream_special": []
+ },
+ " a  b": {
+  "ids": [
+   18,
+   19
+  ],
+  "decoded": "ab",
+  "decoded_special": "ab",
+  "stream": [
+   "a",
+   "b"
+  ],
+  "stream_special": [
+   "a",
+   "b"
+  ]
+ },
+ "qé😀": {
+  "ids": [
+   23,
+   0
+  ],
+  "decoded": "q<unk>",
+  "decoded_special": "q<unk>",
+  "stream": [
+   "q",
+   "<unk>"
+  ],
+  "stream_special": [
+   "q",
+   "<unk>"
+  ]
+ },
+ "x , y ! I 'm a ' b .": {
+  "ids": [
+   25,
+   5,
+   26,
+   3,
+   17,
+   4,
+   22,
+   18,
+   4,
+   19,
+   6
+  ],
+  "decoded": "x,y!I'ma'b.",
+  "decoded_special": "x,y!I'ma'b.",
+  "stream": [
+   "x",
+   ",",
+   "y",
+   "!",
+   "I",
+   "'",
+   "m",
+   "a",
+   "'",
+   "b",
+   "."
+  ],
+  "stream_special": [
+   "x",
+   ",",
+   "y",
+   "!",
+   "I",
+   "'",
+   "m",
+   "a",
+   "'",
+   "b",
+   "."
+  ]
+ }
+}

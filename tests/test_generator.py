@@ -2451,3 +2451,122 @@ def test_normalizer_with_chat_template(tmp_path, normalizer):
     c.write_text(generate({**_BYTES, "normalizer": normalizer}, chat_template=_CHAT),
                  encoding="utf-8")
     subprocess.run(["gcc", *CFLAGS, "-c", "-o", str(tmp_path / "s.o"), str(c)], check=True)
+
+
+# --- Unigram -----------------------------------------------------------------
+
+
+def _unigram(byte_fallback=False, **model):
+    """Unigram over the parts of a Split at " " (Removed); <s> an added
+    special token; <0x41>, <0xC3>, <0xA9> byte fallback tokens."""
+    vocab = [["<unk>", 0.0], ["a", -1.0], ["b", -1.5], ["ab", -2.0], ["abc", -3.75], ["c", -2.0],
+             ["bc", -1.75], ["\u00e9", -2.5], ["\u00e9a", -3.0], ["\u4e2d", -1.0], ["x", -0.5],
+             ["xx", -1.0], ["<0x41>", -9.0], ["<0xC3>", -9.0], ["<0xA9>", -9.0], ["<s>", 0.0],
+             ["aa", -2.0], ["ba", -2.5]]
+    return {"version": "1.0", "truncation": None, "padding": None,
+            "added_tokens": [{"id": 15, "content": "<s>", "single_word": False, "lstrip": False,
+                              "rstrip": False, "normalized": False, "special": True}],
+            "normalizer": None,
+            "pre_tokenizer": {"type": "Split", "pattern": {"String": " "}, "behavior": "Removed",
+                              "invert": False},
+            "post_processor": None, "decoder": None,
+            "model": {"type": "Unigram", "unk_id": 0, "vocab": vocab,
+                      "byte_fallback": byte_fallback, **model}}
+
+
+# Recorded from tokenizers 0.23.3 (encode without special tokens): ties keep
+# the first path to a position (aa), unknown characters fuse, a literal
+# "<unk>" is the unknown token, byte fallback only when every byte has a
+# token.
+_UNIGRAM_ENCODE = {
+    'A': [0], 'AA': [0], 'aAb': [1, 0, 2], 'A<unk>': [0], '<unk>': [0], 'A\xe8A': [0],
+    '\xe9A': [7, 0], 'abc': [1, 6], 'ab': [3], 'abab': [3, 3], 'aab': [1, 3], 'baa': [2, 16],
+    'xxx': [10, 11], 'xxxx': [11, 11], 'q': [0], 'qq a': [0, 1], 'qzq': [0], 'Aq': [0],
+    '\xe9a': [8], '\xe9\xe9': [7, 7], '\xe8': [0], 'A\xe8': [0], '\u4e2d\u4e2d': [9, 9],
+    'a<unk>b': [1, 0, 2], '<unk><unk>': [0], '<s>ab': [15, 3], 'a b  c': [1, 2, 5], '': [],
+    ' ': [], 'bca': [6, 1], 'cab': [5, 3], 'abcabc': [1, 6, 1, 6], 'x\xe8x': [10, 0, 10],
+    '\xe9\xe8a': [7, 0, 1],
+}
+_UNIGRAM_FALLBACK = {
+    'A': [12], 'AA': [12, 12], 'aAb': [1, 12, 2], 'A<unk>': [0], '<unk>': [0], 'A\xe8A': [0],
+    '\xe9A': [7, 12], 'abc': [1, 6], 'ab': [3], 'abab': [3, 3], 'aab': [1, 3], 'baa': [2, 16],
+    'xxx': [10, 11], 'xxxx': [11, 11], 'q': [0], 'qq a': [0, 1], 'qzq': [0], 'Aq': [0],
+    '\xe9a': [8], '\xe9\xe9': [7, 7], '\xe8': [0], 'A\xe8': [0], '\u4e2d\u4e2d': [9, 9],
+    'a<unk>b': [1, 0, 2], '<unk><unk>': [0], '<s>ab': [15, 3], 'a b  c': [1, 2, 5], '': [],
+    ' ': [], 'bca': [6, 1], 'cab': [5, 3], 'abcabc': [1, 6, 1, 6], 'x\xe8x': [10, 0, 10],
+    '\xe9\xe8a': [7, 0, 1],
+}
+
+
+@pytest.mark.parametrize("fallback", [False, True])
+def test_unigram_encode(encoder, fallback):
+    encode = encoder(_unigram(fallback))
+    for text, ids in (_UNIGRAM_FALLBACK if fallback else _UNIGRAM_ENCODE).items():
+        assert encode(text) == ids, text
+
+
+def test_unigram_untyped(encoder):
+    # As t5-base: a model without "type" is Unigram by its fields.
+    tokenizer = _unigram()
+    del tokenizer["model"]["type"], tokenizer["model"]["byte_fallback"]
+    assert encoder(tokenizer)("abc q") == [1, 6, 0]
+
+
+def test_unigram_encode_cap(encoder):
+    tokenizer = _unigram()
+    src = generate(tokenizer)
+    found = re.search(r"cap >= (\d+) \* len always suffices", src)
+    assert found
+    per_byte = int(found.group(1))
+    encode = encoder(tokenizer)
+    assert encode("abab", cap=per_byte * 4) == [3, 3]
+    assert encode("abab", cap=1) == -1
+    assert encode("q\u00e8", cap=per_byte * 3) == [0]
+
+
+def test_unigram_invalid_utf8(encoder):
+    """Any bytes are safe; an invalid byte is one unknown character (byte
+    fallback: its token if it has one)."""
+    flags = ["-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
+    assert encoder(_unigram(), flags)(b"a\xffb\xc3") == [1, 0, 2, 0]
+    encode = encoder(_unigram(True), flags)
+    assert encode(b"a\xc3b\xff\xc3\xa9a") == [1, 13, 2, 0, 8]
+    rnd = random.Random(1)
+    pieces = [b"a", b"b", b"c", b"x", b"\xc3\xa9", b"\xc3", b"\xa9", b" ", b"A", b"\xff",
+              b"\xe4\xb8\xad", b"<unk>"]
+    for _ in range(40):
+        text = b"".join(rnd.choice(pieces) if rnd.random() < 0.7 else bytes([rnd.randrange(256)])
+                        for _ in range(rnd.randrange(30)))
+        assert isinstance(encode(text), list)
+
+
+# Recorded from tokenizers 0.23.3 (no decoder: the tokens joined by " ").
+_UNIGRAM_DECODE = [
+    ([1, 6, 12, 0, 15, 7], True, "a bc <0x41> <unk> \u00e9"),
+    ([1, 6, 12, 0, 15, 7], False, "a bc <0x41> <unk> <s> \u00e9"),
+    ([15, 13, 14], False, "<s> <0xC3> <0xA9>"),
+]
+
+
+def test_unigram_decode(decoder):
+    decode = decoder(_unigram(True))
+    for ids, skip, text in _UNIGRAM_DECODE:
+        assert decode(ids, skip=skip) == text, ids
+
+
+@pytest.mark.parametrize(("change", "reason"), [
+    (lambda t: t["model"].update(unk_id=None), "Unigram without unk_id"),
+    (lambda t: t["model"]["vocab"].append(["a", -1.0]), "Unigram with a token twice"),
+    (lambda t: t.update(pre_tokenizer={"type": "ByteLevel", "add_prefix_space": False}),
+     "Unigram with a ByteLevel pre-tokenizer"),
+    (lambda t: t.update(pre_tokenizer={"type": "Metaspace", "replacement": "_", "split": False}),
+     "Unigram with a Metaspace pre-tokenizer"),
+    (lambda t: t.update(normalizer={"type": "Prepend", "prepend": "_"}),
+     "Unigram with normalizer .*Prepend"),
+    (lambda t: t.update(normalizer={"type": "NFC"}), "Unigram with normalizer NFC"),
+])
+def test_unigram_unsupported(change, reason):
+    tokenizer = _unigram()
+    change(tokenizer)
+    with pytest.raises(UnsupportedError, match=reason):
+        generate(tokenizer)
