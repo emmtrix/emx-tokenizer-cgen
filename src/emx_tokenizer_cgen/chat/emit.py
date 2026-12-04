@@ -789,6 +789,10 @@ class _Compiler:
                 return self.expr(e.operand)
             if kinds == {"bool"}:
                 return _T("int", f"({self.truth(e.operand)} ? 1L : 0L)")
+            t = self.expr(e.operand)
+            if t.kind == "str" and not e.args and not e.kwargs:  # (or none)
+                self.helpers.add("toint")
+                return _T("int", f"{self.p}_toint(&o, {t.c})")
         raise TemplateUnsupported(f"filter {e.name}")
 
     def truth(self, e: ir.Expr) -> str:

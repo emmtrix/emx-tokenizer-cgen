@@ -34,6 +34,7 @@ CONVERSATIONS = [
     [("\u3000 u\x85", " \u2028a b\xa0\t"), ("v", "\u200b")],
     [("a\"b\\", "\x01\n\r\t\b\f\x1f\x7f \u00e9"), ("x", None)],
     [("user", "q"), ("assistant", "a", "r\n"), ("assistant", None, "")],
+    [("1_0", " -3.9e1 ", "\u0661"), ("7", "0.5", "x")],
 ]
 
 SEEDS = range(160)
@@ -169,8 +170,12 @@ class _Gen:
         if d < 2:
             options += ["add", "sub", "cond", "mod", "neg", "int"]
         kind = self.r.choice(options)
-        if kind == "int":  # Jinja's int of an int, a bool
-            x = self.integer(d + 1) if self.r.random() < 0.5 else self.boolean(d + 1, plain=True)
+        if kind == "int":  # Jinja's int of an int, a bool, a string (a field)
+            r = self.r.random()
+            if r < 0.3:
+                msg = self.pick("m" if self.loop else "messages[0]", "messages[1]")
+                return f"({msg}.{self.pick('content', 'reasoning_content', 'role')} | int)"
+            x = self.integer(d + 1) if r < 0.65 else self.boolean(d + 1, plain=True)
             return f"(({x}) | int)"
         if kind == "lit":
             return str(self.pick(0, 1, 2, 3))

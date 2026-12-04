@@ -1504,6 +1504,170 @@ static struct tok_v tok_slice(struct tok_out *o, struct tok_v v, long a, int ha,
     return u;
 }
 
+/* The character at *s (before e), *s past it, as Python's int and float
+ * see it: ASCII as is, a space ' ', a decimal digit its ASCII digit, any
+ * other '?' (UTF-8; a byte not of it alone). */
+static char tok_numch(const char **s, const char *e)
+{
+    static const unsigned long sp[19] = {0x85, 0xa0, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000};
+    static const unsigned long d0[67] = {0x660, 0x6f0, 0x7c0, 0x966, 0x9e6, 0xa66, 0xae6, 0xb66, 0xbe6, 0xc66, 0xce6, 0xd66, 0xde6, 0xe50, 0xed0, 0xf20, 0x1040, 0x1090, 0x17e0, 0x1810, 0x1946, 0x19d0, 0x1a80, 0x1a90, 0x1b50, 0x1bb0, 0x1c40, 0x1c50, 0xa620, 0xa8d0, 0xa900, 0xa9d0, 0xa9f0, 0xaa50, 0xabf0, 0xff10, 0x104a0, 0x10d30, 0x11066, 0x110f0, 0x11136, 0x111d0, 0x112f0, 0x11450, 0x114d0, 0x11650, 0x116c0, 0x11730, 0x118e0, 0x11950, 0x11c50, 0x11d50, 0x11da0, 0x11f50, 0x16a60, 0x16ac0, 0x16b50, 0x1d7ce, 0x1d7d8, 0x1d7e2, 0x1d7ec, 0x1d7f6, 0x1e140, 0x1e2f0, 0x1e4f0, 0x1e950, 0x1fbf0};
+    unsigned char c = (unsigned char)**s;
+    unsigned long cp;
+    int n, i;
+    (*s)++;
+    if (c < 0x80)
+        return (char)c;
+    n = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
+    if (n == 1 || n - 1 > e - *s)
+        return '?';
+    cp = c & (0x7Fu >> n);
+    for (i = 1; i < n; i++) {
+        if (((unsigned char)(*s)[i - 1] & 0xC0) != 0x80)
+            return '?';
+        cp = cp << 6 | ((unsigned char)(*s)[i - 1] & 0x3F);
+    }
+    *s += n - 1;
+    for (i = 0; i < 19; i++)
+        if (cp == sp[i])
+            return ' ';
+    for (i = 0; i < 67; i++)
+        if (cp >= d0[i] && cp - d0[i] < 10)
+            return (char)('0' + (cp - d0[i]));
+    return '?';
+}
+
+/* Jinja's int of string v: Python's int of it, else of its float, else
+ * the default 0 (of none 0).  The error flag where that is not an int of
+ * 32 bits ([-2^31 + 1, 2^31 - 1]; Python's are unbounded) and where the
+ * float's rounding decides it (more than 15 significant digits and an
+ * integer within 10^-6 above; the value about 1e308, the largest
+ * float's).  Serial (rule 9): a scan for the syntax, one for the
+ * digits. */
+static long tok_toint(struct tok_out *o, struct tok_v v)
+{
+    const char *s = v.p, *e = v.p + v.n, *t, *u, *m, *me;
+    long k = 0, nd = 0, lead = -1, last = 0, x = 0, kk, i;
+    int neg = 0, dot = 0, prev = 0, nines = 0;
+    unsigned long n = 0;
+    char c;
+    if (v.k != 2) {
+        if (v.k != 1)
+            o->err = true;
+        return 0;
+    }
+    for (; s < e; s = t) {  /* white space */
+        t = s;
+        c = tok_numch(&t, e);
+        if (c != ' ' && (c < '\t' || c > '\r'))
+            break;
+    }
+    if (s < e) {
+        t = s;
+        c = tok_numch(&t, e);
+        if (c == '+' || c == '-') {
+            neg = c == '-';
+            s = t;
+        }
+    }
+    /* The digits (a _ between two), a . once; then e, a sign, digits. */
+    for (m = s; s < e; s = t) {
+        t = s;
+        c = tok_numch(&t, e);
+        if (c >= '0' && c <= '9') {
+            if (c != '0') {
+                if (lead < 0)
+                    lead = nd;
+                last = nd;
+            }
+            k += !dot;
+            nd++;
+            prev = 1;
+            continue;
+        }
+        u = t;
+        if (c == '_' && prev && t < e && (c = tok_numch(&u, e)) >= '0' && c <= '9')
+            prev = 0;
+        else if (c == '.' && !dot)
+            dot = 1, prev = 0;
+        else
+            break;
+    }
+    me = s;
+    if (nd == 0)
+        return 0;
+    t = s;
+    if (s < e && ((c = tok_numch(&t, e)) == 'e' || c == 'E')) {
+        int eneg = 0;
+        s = t;
+        if (s < e && ((c = tok_numch(&t, e)) == '+' || c == '-')) {
+            eneg = c == '-';
+            s = t;
+        }
+        t = s;
+        if (s == e || (c = tok_numch(&t, e)) < '0' || c > '9')
+            return 0;
+        for (prev = 0; s < e; s = t) {
+            t = s;
+            c = tok_numch(&t, e);
+            if (c >= '0' && c <= '9') {
+                if (x < 100000L)  /* (beyond: 0 or inf all the same) */
+                    x = x * 10 + (c - '0');
+                prev = 1;
+                continue;
+            }
+            u = t;
+            if (c == '_' && prev && t < e && (c = tok_numch(&u, e)) >= '0' && c <= '9')
+                prev = 0;
+            else
+                break;
+        }
+        if (eneg)
+            x = -x;
+    }
+    for (; s < e; s = t) {  /* white space */
+        t = s;
+        c = tok_numch(&t, e);
+        if (c != ' ' && (c < '\t' || c > '\r'))
+            break;
+    }
+    if (s != e || lead < 0)  /* not a number: the default; all zeros: 0 */
+        return 0;
+    kk = k + x;  /* the digits [lead, kk) the integer part */
+    if (kk - lead > 309)  /* 1e309 and more: inf, the default */
+        return 0;
+    if (kk - lead > 10) {  /* (about 1e308: inf or not) */
+        o->err = true;
+        return 0;
+    }
+    for (i = 0; m < me;) {
+        c = tok_numch(&m, me);
+        if (c < '0' || c > '9')
+            continue;
+        if (i >= lead && i < kk) {
+            if (n > 214748364UL || (n == 214748364UL && c > '7')) {
+                o->err = true;
+                return 0;
+            }
+            n = n * 10 + (unsigned long)(c - '0');
+        } else if (i >= kk && i < kk + 6) {
+            nines += c == '9';
+        }
+        i++;
+    }
+    for (; i < kk; i++) {  /* the exponent's zeros */
+        if (n > 214748364UL) {
+            o->err = true;
+            return 0;
+        }
+        n *= 10;
+    }
+    if (last - lead + 1 > 15 && nines == 6) {  /* float's rounding: maybe n + 1 */
+        o->err = true;
+        return 0;
+    }
+    return neg ? -(long)n : (long)n;
+}
+
 /* A for over string v, its length: its count of code points (UTF-8; else
  * as many as tok_char1 steps: the first byte and every lead byte after
  * it); of undefined 0, of none (not iterable) and beyond 2^31 - 1 (loop's
@@ -2779,6 +2943,17 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 100UL));
         tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 10UL));
         tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 1UL));
+        tok_put_v(&o, tok_digit(tok_toint(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 0UL));
+        tok_put_v(&o, tok_digit(tok_toint(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 1000000000UL));
+        tok_put_v(&o, tok_digit(tok_toint(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 100000000UL));
+        tok_put_v(&o, tok_digit(tok_toint(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 10000000UL));
+        tok_put_v(&o, tok_digit(tok_toint(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 1000000UL));
+        tok_put_v(&o, tok_digit(tok_toint(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 100000UL));
+        tok_put_v(&o, tok_digit(tok_toint(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 10000UL));
+        tok_put_v(&o, tok_digit(tok_toint(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 1000UL));
+        tok_put_v(&o, tok_digit(tok_toint(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 100UL));
+        tok_put_v(&o, tok_digit(tok_toint(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 10UL));
+        tok_put_v(&o, tok_digit(tok_toint(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 1UL));
     }
     tok_put(&o, " (", 2);
     tok_put_v(&o, tok_date(&o, date, "%A %d %B %Y, day %j", v0));

@@ -2089,8 +2089,39 @@ def test_chat_int_filter(chat):
     # An undefined default: not translated (none's int: undefined).
     with pytest.raises(UnsupportedError, match="filter int"):
         chat("{{ (none | int(missing)) is defined }}")
-    with pytest.raises(UnsupportedError, match="filter int"):  # of a string at run time
-        chat("{{ messages[0].content | int }}")
+
+
+_INT_OF = ["5", " +5 ", "\x0b5\x0c", "-0", "1_000", "010", "00", "1.5", "-1.9", "1e3", "1.5e2",
+           "1_0.5", ".5", "5.", "1.e2", "1.5e+2", "1.5e-1", "+.5e1", "1E2", "1.5E-0", "1.5_0",
+           "700000e-5", "0" * 40 + "7", "-.0", "2147483647", "-2147483647", "2147483647.5",
+           "1e-400", "1e309", "-1e999", "0.123456789012345678",
+           # Not a number: the default.
+           "", "+", "  ", " 1 2", "1__0", "_1", "1_", "0x10", "0b1", "1.0e", "e3", ".e1",
+           "1_.5", "1._5", "1e_1", "1_e1", "inf", "-Infinity", "nan", "\x1c5", "5\x1f",
+           "5\x00", "a",
+           # Unicode: its spaces and decimal digits as Python's int sees them.
+           "\xa05", "\x855\u3000", "\u0661\u0662", "\u0661_\u0662.\uff15e\u0661", "\U0001d7ce7",
+           "\u00e9", "1\u00a02", "\u2155", "\u00b2", "5\u200b", "\x80", "\ud7ff1"]
+
+
+def test_chat_int_of_string(chat):
+    # Jinja's int of a string at run time: Python's int of it, else of its
+    # float, else the default 0 (of none: 0).
+    from test_chat_differential import _reference
+    template = ("{% for m in messages %}{{ m.content | int }},{{ (m.content | int) > 3 }};"
+                "{% endfor %}")
+    render = chat(template)
+    for text in _INT_OF:
+        msgs = [("u", text)]
+        assert render(msgs) == _reference(template, msgs, False), repr(text)
+    # The render's error: beyond the ints of 32 bits (Python's are
+    # unbounded), a float's value not certain without its rounding (more
+    # than 15 digits, an integer within 10^-6; around 1e308, the largest
+    # float).
+    for text in ("9" * 30, "2147483648", "-2147483648", "1e1_0", "1e308", "1.8e308",
+                 "0.99999999999999999", "1.9999999999999999", "\u0662" * 11):
+        assert render([("u", text)]) == -2, repr(text)
+    assert chat("{{ (none if messages else '7') | int }}")([("u", "")]) == "0"  # of none
 
 
 def test_chat_macro(chat):

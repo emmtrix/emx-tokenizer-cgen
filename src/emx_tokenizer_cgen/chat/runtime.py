@@ -4,7 +4,9 @@ render."""
 
 from __future__ import annotations
 
+import functools
 import re
+import unicodedata
 
 from . import jsonrt
 from .domain import MAX_MESSAGES
@@ -29,6 +31,17 @@ def c_string(data: bytes) -> str:
         else:
             out.append(f"\\{b:03o}")
     return '"' + "".join(out) + '"'
+
+
+@functools.cache
+def _num_tables() -> tuple[list[int], list[int]]:
+    """Python's int and float (its unicodedata): the code points not ASCII
+    it reads as a space, the first of each run of decimal digits 0..9."""
+    spaces = [c for c in range(0x80, 0x110000) if chr(c).isspace()]
+    zeros = [c for c in range(0x80, 0x110000) if unicodedata.decimal(chr(c), None) == 0]
+    for z in zeros:  # (Unicode: decimal digits in runs 0..9)
+        assert all(unicodedata.decimal(chr(z + i), None) == i for i in range(10))
+    return spaces, zeros
 
 
 def helpers(p: str, used: set[str], slots: int = 0) -> list[str]:
@@ -499,6 +512,173 @@ static struct {p}_v {p}_slice(struct {p}_out *o, struct {p}_v v, long a, int ha,
     u.p = v.p + bs;
     u.n = be - bs;
     return u;
+}}
+""")
+    if "toint" in used:
+        spaces, digits = _num_tables()
+        helpers.append(f"""
+/* The character at *s (before e), *s past it, as Python's int and float
+ * see it: ASCII as is, a space ' ', a decimal digit its ASCII digit, any
+ * other '?' (UTF-8; a byte not of it alone). */
+static char {p}_numch(const char **s, const char *e)
+{{
+    static const unsigned long sp[{len(spaces)}] = {{{", ".join(map(hex, spaces))}}};
+    static const unsigned long d0[{len(digits)}] = {{{", ".join(map(hex, digits))}}};
+    unsigned char c = (unsigned char)**s;
+    unsigned long cp;
+    int n, i;
+    (*s)++;
+    if (c < 0x80)
+        return (char)c;
+    n = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
+    if (n == 1 || n - 1 > e - *s)
+        return '?';
+    cp = c & (0x7Fu >> n);
+    for (i = 1; i < n; i++) {{
+        if (((unsigned char)(*s)[i - 1] & 0xC0) != 0x80)
+            return '?';
+        cp = cp << 6 | ((unsigned char)(*s)[i - 1] & 0x3F);
+    }}
+    *s += n - 1;
+    for (i = 0; i < {len(spaces)}; i++)
+        if (cp == sp[i])
+            return ' ';
+    for (i = 0; i < {len(digits)}; i++)
+        if (cp >= d0[i] && cp - d0[i] < 10)
+            return (char)('0' + (cp - d0[i]));
+    return '?';
+}}
+
+/* Jinja's int of string v: Python's int of it, else of its float, else
+ * the default 0 (of none 0).  The error flag where that is not an int of
+ * 32 bits ([-2^31 + 1, 2^31 - 1]; Python's are unbounded) and where the
+ * float's rounding decides it (more than 15 significant digits and an
+ * integer within 10^-6 above; the value about 1e308, the largest
+ * float's).  Serial (rule 9): a scan for the syntax, one for the
+ * digits. */
+static long {p}_toint(struct {p}_out *o, struct {p}_v v)
+{{
+    const char *s = v.p, *e = v.p + v.n, *t, *u, *m, *me;
+    long k = 0, nd = 0, lead = -1, last = 0, x = 0, kk, i;
+    int neg = 0, dot = 0, prev = 0, nines = 0;
+    unsigned long n = 0;
+    char c;
+    if (v.k != 2) {{
+        if (v.k != 1)
+            o->err = true;
+        return 0;
+    }}
+    for (; s < e; s = t) {{  /* white space */
+        t = s;
+        c = {p}_numch(&t, e);
+        if (c != ' ' && (c < '\\t' || c > '\\r'))
+            break;
+    }}
+    if (s < e) {{
+        t = s;
+        c = {p}_numch(&t, e);
+        if (c == '+' || c == '-') {{
+            neg = c == '-';
+            s = t;
+        }}
+    }}
+    /* The digits (a _ between two), a . once; then e, a sign, digits. */
+    for (m = s; s < e; s = t) {{
+        t = s;
+        c = {p}_numch(&t, e);
+        if (c >= '0' && c <= '9') {{
+            if (c != '0') {{
+                if (lead < 0)
+                    lead = nd;
+                last = nd;
+            }}
+            k += !dot;
+            nd++;
+            prev = 1;
+            continue;
+        }}
+        u = t;
+        if (c == '_' && prev && t < e && (c = {p}_numch(&u, e)) >= '0' && c <= '9')
+            prev = 0;
+        else if (c == '.' && !dot)
+            dot = 1, prev = 0;
+        else
+            break;
+    }}
+    me = s;
+    if (nd == 0)
+        return 0;
+    t = s;
+    if (s < e && ((c = {p}_numch(&t, e)) == 'e' || c == 'E')) {{
+        int eneg = 0;
+        s = t;
+        if (s < e && ((c = {p}_numch(&t, e)) == '+' || c == '-')) {{
+            eneg = c == '-';
+            s = t;
+        }}
+        t = s;
+        if (s == e || (c = {p}_numch(&t, e)) < '0' || c > '9')
+            return 0;
+        for (prev = 0; s < e; s = t) {{
+            t = s;
+            c = {p}_numch(&t, e);
+            if (c >= '0' && c <= '9') {{
+                if (x < 100000L)  /* (beyond: 0 or inf all the same) */
+                    x = x * 10 + (c - '0');
+                prev = 1;
+                continue;
+            }}
+            u = t;
+            if (c == '_' && prev && t < e && (c = {p}_numch(&u, e)) >= '0' && c <= '9')
+                prev = 0;
+            else
+                break;
+        }}
+        if (eneg)
+            x = -x;
+    }}
+    for (; s < e; s = t) {{  /* white space */
+        t = s;
+        c = {p}_numch(&t, e);
+        if (c != ' ' && (c < '\\t' || c > '\\r'))
+            break;
+    }}
+    if (s != e || lead < 0)  /* not a number: the default; all zeros: 0 */
+        return 0;
+    kk = k + x;  /* the digits [lead, kk) the integer part */
+    if (kk - lead > 309)  /* 1e309 and more: inf, the default */
+        return 0;
+    if (kk - lead > 10) {{  /* (about 1e308: inf or not) */
+        o->err = true;
+        return 0;
+    }}
+    for (i = 0; m < me;) {{
+        c = {p}_numch(&m, me);
+        if (c < '0' || c > '9')
+            continue;
+        if (i >= lead && i < kk) {{
+            if (n > 214748364UL || (n == 214748364UL && c > '7')) {{
+                o->err = true;
+                return 0;
+            }}
+            n = n * 10 + (unsigned long)(c - '0');
+        }} else if (i >= kk && i < kk + 6) {{
+            nines += c == '9';
+        }}
+        i++;
+    }}
+    for (; i < kk; i++) {{  /* the exponent's zeros */
+        if (n > 214748364UL) {{
+            o->err = true;
+            return 0;
+        }}
+        n *= 10;
+    }}
+    if (last - lead + 1 > 15 && nines == 6) {{  /* float's rounding: maybe n + 1 */
+        o->err = true;
+        return 0;
+    }}
+    return neg ? -(long)n : (long)n;
 }}
 """)
     if "chars" in used:
