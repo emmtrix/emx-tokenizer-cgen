@@ -30,6 +30,7 @@ the workspace of BPE, Unigram and the normalizers).
 
 from __future__ import annotations
 
+import functools
 import json
 import math
 import re
@@ -2093,6 +2094,18 @@ def _normalized(token: dict) -> bool:
     return token.get("normalized", not token.get("special", False))
 
 
+
+@functools.lru_cache(maxsize=64)
+def _regex_code(regex: str, prefix: str, encoding: str, syntax: str) -> tuple[str, str]:
+    """The C code of *regex*'s scan, its globals and match function
+    (emx_regex_cgen: most of generate's time), once per process: the same
+    tokenizer generated again (tests, reports) reuses it.  A PatternError is
+    not cached (raised again)."""
+    # linkage static: rule 7, only the API is external.
+    code = emx_regex_cgen.generate(regex, scan=True, prefix=prefix, linkage="static",
+                                   encoding=encoding, syntax=syntax)
+    return code.globals, code.match_function
+
 def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False,
              config: dict | str | None = None, clean_up_bpe: bool = False,
              chat_template: str | None = None) -> str:
@@ -2177,16 +2190,14 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
     for i, level in enumerate(levels):
         encoding, syntax = ("bytes", "re2") if level.byte_level else ("utf8", "oniguruma")
         try:
-            # linkage static: rule 7, only the API is external.
-            code = emx_regex_cgen.generate(level.regex, scan=True, prefix=f"{p}_re{i}",
-                                           linkage="static", encoding=encoding, syntax=syntax)
+            code = _regex_code(level.regex, f"{p}_re{i}", encoding, syntax)
         except emx_regex_cgen.PatternError as e:
             if not level.byte_level:
                 raise
             raise UnsupportedError(f"Split after ByteLevel: {e}") from e
         # The DFA scan is serial by nature (one state after the other); the
         # requirements allow it as no data-parallel form exists.
-        out += [code.globals, code.match_function]
+        out += list(code)
     for name, toks in groups:
         out.append(_added_group(p, name, toks))
     before, after = _special_ids(tok.get("post_processor"))
