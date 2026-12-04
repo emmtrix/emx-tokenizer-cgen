@@ -101,7 +101,7 @@ def growth(bert: Bert) -> tuple[Fraction, Fraction]:
         out = max(out, Fraction(5, 3))
     candidates = set(category_data.LOWERCASE) if bert.lower else set()
     if bert.strip:
-        candidates |= set(_nfc.full_decomposition()) | {0xAC00}  # (Hangul: 3 bytes, 3 cps)
+        candidates |= set(_nfc.full_decomposition()) | {0xAC01}  # (Hangul LVT: 3 bytes, 3 cps)
     for c in candidates:
         size = len(chr(c).encode())
         if bert.strip:
