@@ -2329,3 +2329,125 @@ def test_wordpiece_unsupported(change, reason):
     change(tokenizer)
     with pytest.raises(UnsupportedError, match=reason):
         generate(tokenizer)
+
+
+# --- BertNormalizer -----------------------------------------------------------
+
+_BERT_CHARS = ("abcdei\u0307\u03c3\u03c2\u4e2d\u8c48\U0001d165\U0001d16d\u08d4\u0300\u0301"
+               "ABC\u00c0\u0130\u03a3\u00e0")
+
+
+def _bert_normalized(norm):
+    """WordPiece with BertPreTokenizer over a token per character of
+    _BERT_CHARS (and its "##" form): the ids show the normalized text."""
+    vocab = {"[UNK]": 0}
+    for c in _BERT_CHARS:
+        vocab.setdefault(c, len(vocab))
+        vocab.setdefault("##" + c, len(vocab))
+    tokenizer = _wordpiece(max_chars=100, normalizer={"type": "BertNormalizer", **norm})
+    tokenizer["model"]["vocab"] = vocab
+    tokenizer["added_tokens"] = []
+    return tokenizer
+
+
+_BERT_CONFIGS = {
+    "uncased": {"clean_text": True, "handle_chinese_chars": True, "strip_accents": None,
+                "lowercase": True},
+    "cased": {"clean_text": True, "handle_chinese_chars": True, "strip_accents": None,
+              "lowercase": False},
+    "strip": {"clean_text": False, "handle_chinese_chars": False, "strip_accents": True,
+              "lowercase": False},
+    "lower": {"clean_text": False, "handle_chinese_chars": False, "strip_accents": False,
+              "lowercase": True},
+}
+
+_BERT_TEXTS = ["\u00c0bC", "\u0130", "a\x00b\ufffd\u200dc\x0bd\x85e", "\u4e2da", "a\u3000b\u00a0c",
+               "\U0001d16d\u0301\U0001d165", "\u03a3\u03a3", "a\u0300\u0301", "\uf900",
+               "\u08d4\u0300\U0001d165", "\u00e0\u4e2d\u00e0", "a\U000e0001b", "\ue000a"]
+
+# Recorded from tokenizers 0.23.3: per configuration the tokens of _BERT_TEXTS.
+_BERT_TOKENS = {
+    "uncased": [["a", "##b", "##c"], ["i"], ["a", "##b", "##c", "##d", "##e"], ["\u4e2d", "a"],
+                ["a", "b", "c"], ["\U0001d165", "##\U0001d16d"], ["\u03c3", "##\u03c3"], ["a"],
+                ["\u8c48"], ["\U0001d165", "##\u08d4"], ["a", "\u4e2d", "a"], ["a", "##b"],
+                ["a"]],
+    "cased": [["\u00c0", "##b", "##C"], ["\u0130"], ["a", "##b", "##c", "##d", "##e"],
+              ["\u4e2d", "a"], ["a", "b", "c"], ["\U0001d16d", "##\u0301", "##\U0001d165"],
+              ["\u03a3", "##\u03a3"], ["a", "##\u0300", "##\u0301"], ["[UNK]"],
+              ["\u08d4", "##\u0300", "##\U0001d165"], ["\u00e0", "\u4e2d", "\u00e0"],
+              ["a", "##b"], ["a"]],
+    "strip": [["A", "##b", "##C"], ["[UNK]"], ["[UNK]", "d", "e"], ["\u4e2d", "##a"],
+              ["a", "b", "c"], ["\U0001d165", "##\U0001d16d"], ["\u03a3", "##\u03a3"], ["a"],
+              ["\u8c48"], ["\U0001d165", "##\u08d4"], ["a", "##\u4e2d", "##a"], ["[UNK]"],
+              ["[UNK]"]],
+    "lower": [["\u00e0", "##b", "##c"], ["i", "##\u0307"], ["[UNK]", "d", "e"], ["\u4e2d", "##a"],
+              ["a", "b", "c"], ["\U0001d16d", "##\u0301", "##\U0001d165"],
+              ["\u03c3", "##\u03c3"], ["a", "##\u0300", "##\u0301"], ["[UNK]"],
+              ["\u08d4", "##\u0300", "##\U0001d165"], ["\u00e0", "##\u4e2d", "##\u00e0"],
+              ["[UNK]"], ["[UNK]"]],
+}
+
+
+@pytest.mark.parametrize("config", list(_BERT_CONFIGS))
+def test_bert_normalizer(encoder, config):
+    tokenizer = _bert_normalized(_BERT_CONFIGS[config])
+    tokens = {i: t for t, i in tokenizer["model"]["vocab"].items()}
+    encode = encoder(tokenizer)
+    for text, want in zip(_BERT_TEXTS, _BERT_TOKENS[config], strict=True):
+        assert [tokens[i] for i in encode(text)] == want, (config, text)
+
+
+def test_bert_normalizer_added_normalized(encoder):
+    # Recorded from tokenizers 0.23.3: a normalized added token matches by
+    # its normalized content ("ab").
+    tokenizer = _bert_normalized(_BERT_CONFIGS["uncased"])
+    tokenizer["added_tokens"] = [{"id": 47, "content": "\u00c0B", "single_word": False,
+                                  "lstrip": False, "rstrip": False, "normalized": True,
+                                  "special": False}]
+    encode = encoder(tokenizer)
+    assert encode("cabc") == [5, 47, 5]
+    assert encode("c\u00e0Bc") == [5, 47, 5]
+    assert encode("AB") == [47]
+
+
+def test_bert_normalizer_cap(encoder):
+    encode = encoder(_bert_normalized(_BERT_CONFIGS["uncased"]))
+    assert encode("\u4e2d\u4e2d", cap=2) == -1  # " \u4e2d  \u4e2d " needs more room
+    assert encode("\u4e2d\u4e2d", cap=24) == [19, 19]  # 4 ids per byte suffice
+
+
+def test_bert_normalizer_bound(encoder):
+    # U+1D164 (4 bytes) decomposes to three kept marks (12 bytes): the most
+    # text per byte; the bound of the generated code still suffices.
+    tokenizer = _bert_normalized(_BERT_CONFIGS["uncased"])
+    src = generate(tokenizer)
+    found = re.search(r"cap >= (\d+) \* len always suffices", src)
+    assert found
+    per_byte = int(found.group(1))
+    text = "\U0001d164" * 3
+    assert encoder(tokenizer)(text, cap=per_byte * len(text.encode())) == [0]
+
+
+def test_bert_normalizer_invalid_utf8(encoder):
+    """Any bytes are safe; an invalid byte passes as it is (a word without a
+    token)."""
+    encode = encoder(_bert_normalized(_BERT_CONFIGS["uncased"]),
+                     ["-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all"])
+    assert encode(b"\xc3\x80b \xff \xe4\xb8\xad") == [1, 4, 0, 19]
+    rnd = random.Random(1)
+    pieces = [b"a", b"\xc3\x80", b"\xc3", b"\x80", b"\xe4\xb8\xad", b" ", b"\xcc\x81", b"\x00",
+              b"\xf0\x9d\x85\xad", b"\xef\xbf\xbd", b"\xff", b"\xc4\xb0"]
+    for _ in range(40):
+        text = b"".join(rnd.choice(pieces) if rnd.random() < 0.7 else bytes([rnd.randrange(256)])
+                        for _ in range(rnd.randrange(30)))
+        assert isinstance(encode(text), list)
+
+
+@pytest.mark.parametrize("normalizer", [{"type": "NFC"}, {"type": "BertNormalizer"}])
+def test_normalizer_with_chat_template(tmp_path, normalizer):
+    # The helpers of a normalizer stage and of the chat runtime share one
+    # file: their names must not clash (tok_put).
+    c = tmp_path / "s.c"
+    c.write_text(generate({**_BYTES, "normalizer": normalizer}, chat_template=_CHAT),
+                 encoding="utf-8")
+    subprocess.run(["gcc", *CFLAGS, "-c", "-o", str(tmp_path / "s.o"), str(c)], check=True)

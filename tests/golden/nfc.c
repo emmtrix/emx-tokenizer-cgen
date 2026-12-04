@@ -3468,6 +3468,86 @@ static const uint32_t tok_dec_data[3404] = {
     0x2A105u, 0x2A20Eu, 0x2A291u, 0x9EBBu, 0x4D56u, 0x9EF9u, 0x9EFEu, 0x9F05u,
     0x9F0Fu, 0x9F16u, 0x9F3Bu, 0x2A600u
 };
+
+/* Canonical combining class (Unicode 9.0, as tokenizers). */
+static uint32_t tok_ccc(uint32_t c)
+{
+    return c > 0x10FFFFu ? 0 : tok_ccc_blk[(uint32_t)tok_ccc_idx[c >> 7] << 7 | (c & 127u)];
+}
+
+/* 1 + the index of c's full canonical decomposition, 0 for none. */
+static uint32_t tok_dec(uint32_t c)
+{
+    return c > 0x10FFFFu ? 0 : tok_dec_blk[(uint32_t)tok_dec_idx[c >> 7] << 7 | (c & 127u)];
+}
+
+/* Write the full canonical decomposition of u (Hangul algorithmically) to
+ * cp[0, ...): at most 4 code points; returns their number. */
+static size_t tok_decompose(uint32_t u, uint32_t *cp)
+{
+    uint32_t k = tok_dec(u), j;
+    size_t d = 0;
+    if (u - 0xAC00u < 11172u) {
+        uint32_t v = u - 0xAC00u;
+        cp[d++] = 0x1100u + v / 588u;
+        cp[d++] = 0x1161u + v % 588u / 28u;
+        if (v % 28u)
+            cp[d++] = 0x11A7u + v % 28u;
+    } else if (k) {
+        for (j = tok_dec_off[k - 1]; j < tok_dec_off[k]; j++)
+            cp[d++] = tok_dec_data[j];
+    } else {
+        cp[d++] = u;
+    }
+    return d;
+}
+
+/* Canonical order of cp[0, d): a stable insertion sort of every run of
+ * marks; quadratic in the length of a run, which in real text is a few
+ * marks. */
+static void tok_order(uint32_t *cp, size_t d)
+{
+    size_t i;
+    for (i = 1; i < d; i++) {
+        uint32_t u = cp[i], cc = tok_ccc(u);
+        size_t j = i;
+        if (cc == 0)
+            continue;
+        while (j > 0 && tok_ccc(cp[j - 1]) > cc) {
+            cp[j] = cp[j - 1];
+            j--;
+        }
+        cp[j] = u;
+    }
+}
+
+/* The UTF-8 length of u, or 1 for an invalid byte (0x80000000 | byte). */
+static size_t tok_u8size(uint32_t u)
+{
+    return u < 0x80u || u >= 0x80000000u ? 1u : u < 0x800u ? 2u : u < 0x10000u ? 3u : 4u;
+}
+
+/* Write u as UTF-8 (an invalid byte as it is) at o; returns the end. */
+static unsigned char *tok_u8put(unsigned char *o, uint32_t u)
+{
+    if (u < 0x80u || u >= 0x80000000u) {
+        *o++ = (unsigned char)u;
+    } else if (u < 0x800u) {
+        *o++ = (unsigned char)(0xC0u | u >> 6);
+        *o++ = (unsigned char)(0x80u | (u & 0x3Fu));
+    } else if (u < 0x10000u) {
+        *o++ = (unsigned char)(0xE0u | u >> 12);
+        *o++ = (unsigned char)(0x80u | (u >> 6 & 0x3Fu));
+        *o++ = (unsigned char)(0x80u | (u & 0x3Fu));
+    } else {
+        *o++ = (unsigned char)(0xF0u | u >> 18);
+        *o++ = (unsigned char)(0x80u | (u >> 12 & 0x3Fu));
+        *o++ = (unsigned char)(0x80u | (u >> 6 & 0x3Fu));
+        *o++ = (unsigned char)(0x80u | (u & 0x3Fu));
+    }
+    return o;
+}
+
 #define TOK_NCOMP 940u
 static const uint64_t tok_comp_key[940] = {
     0x3C00000338u, 0x3D00000338u, 0x3E00000338u, 0x4100000300u,
@@ -3827,18 +3907,6 @@ static const uint32_t tok_comp_val[940] = {
     0x114BBu, 0x114BEu, 0x115BAu, 0x115BBu
 };
 
-/* Canonical combining class (Unicode 9.0, as tokenizers). */
-static uint32_t tok_ccc(uint32_t c)
-{
-    return c > 0x10FFFFu ? 0 : tok_ccc_blk[(uint32_t)tok_ccc_idx[c >> 7] << 7 | (c & 127u)];
-}
-
-/* 1 + the index of c's full canonical decomposition, 0 for none. */
-static uint32_t tok_dec(uint32_t c)
-{
-    return c > 0x10FFFFu ? 0 : tok_dec_blk[(uint32_t)tok_dec_idx[c >> 7] << 7 | (c & 127u)];
-}
-
 /* The primary composite of (a, b), 0 for none: Hangul algorithmically,
  * the rest by a branchless binary search over the sorted pairs. */
 static uint32_t tok_comp(uint32_t a, uint32_t b)
@@ -3908,42 +3976,17 @@ static size_t tok_nfc(const unsigned char *s, size_t n, uint32_t *ids, size_t ca
     /* Decompose (Hangul algorithmically); an invalid byte (also of an
      * overlong form or beyond U+10FFFF) passes through as it is. */
     for (i = 0; i < n; i += l) {
-        uint32_t u = tok_cp(s, n, i, &l), k;
+        uint32_t u = tok_cp(s, n, i, &l);
         if (u == 0xFFFFFFFFu || u > 0x10FFFFu || u < (l == 2 ? 0x80u : l == 3 ? 0x800u
                                                        : l == 4 ? 0x10000u : 0u)) {
             u = 0x80000000u | s[i];
             l = 1;
         }
-        k = tok_dec(u);
         if (room - d < 4)
             return TOK_NONE;
-        if (u - 0xAC00u < 11172u) {
-            uint32_t v = u - 0xAC00u;
-            cp[d++] = 0x1100u + v / 588u;
-            cp[d++] = 0x1161u + v % 588u / 28u;
-            if (v % 28u)
-                cp[d++] = 0x11A7u + v % 28u;
-        } else if (k) {
-            uint32_t j;
-            for (j = tok_dec_off[k - 1]; j < tok_dec_off[k]; j++)
-                cp[d++] = tok_dec_data[j];
-        } else {
-            cp[d++] = u;
-        }
+        d += tok_decompose(u, cp + d);
     }
-    /* Canonical order: a stable insertion sort of every run of marks;
-     * quadratic in the length of a run, which in real text is a few marks. */
-    for (i = 1; i < d; i++) {
-        uint32_t u = cp[i], cc = tok_ccc(u);
-        size_t j = i;
-        if (cc == 0)
-            continue;
-        while (j > 0 && tok_ccc(cp[j - 1]) > cc) {
-            cp[j] = cp[j - 1];
-            j--;
-        }
-        cp[j] = u;
-    }
+    tok_order(cp, d);
     /* Compose: a character joins the last starter unless one between them
      * blocks it (a starter, or a mark of the same or a higher class). */
     for (i = 0; i < d; i++) {
@@ -3962,31 +4005,14 @@ static size_t tok_nfc(const unsigned char *s, size_t n, uint32_t *ids, size_t ca
     }
     /* UTF-8 at the end of the buffer, after the code points. */
     for (i = 0; i < c; i++)
-        t += cp[i] < 0x80u || cp[i] >= 0x80000000u ? 1u : cp[i] < 0x800u ? 2u
-             : cp[i] < 0x10000u ? 3u : 4u;
+        t += tok_u8size(cp[i]);
     if (4 * cap - 4 * out < 4 * c + t)
         return TOK_NONE;
     text = 4 * cap - t;
     {
         unsigned char *o = (unsigned char *)ids + text;
-        for (i = 0; i < c; i++) {
-            uint32_t u = cp[i];
-            if (u < 0x80u || u >= 0x80000000u) {
-                *o++ = (unsigned char)u;
-            } else if (u < 0x800u) {
-                *o++ = (unsigned char)(0xC0u | u >> 6);
-                *o++ = (unsigned char)(0x80u | (u & 0x3Fu));
-            } else if (u < 0x10000u) {
-                *o++ = (unsigned char)(0xE0u | u >> 12);
-                *o++ = (unsigned char)(0x80u | (u >> 6 & 0x3Fu));
-                *o++ = (unsigned char)(0x80u | (u & 0x3Fu));
-            } else {
-                *o++ = (unsigned char)(0xF0u | u >> 18);
-                *o++ = (unsigned char)(0x80u | (u >> 12 & 0x3Fu));
-                *o++ = (unsigned char)(0x80u | (u >> 6 & 0x3Fu));
-                *o++ = (unsigned char)(0x80u | (u & 0x3Fu));
-            }
-        }
+        for (i = 0; i < c; i++)
+            o = tok_u8put(o, cp[i]);
     }
     return tok_split0((const unsigned char *)ids + text, t, ids, text / 4, out);
 }

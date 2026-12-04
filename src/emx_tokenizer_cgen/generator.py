@@ -18,22 +18,26 @@ and algorithms that can be vectorized.  Its one external symbol is::
     size_t <prefix>_encode(const char *text, size_t len, uint32_t *ids, size_t cap);
 
 It returns the number of ids, or ``(size_t)-1`` when *cap* is too small;
-``cap >= len`` always suffices with byte-level BPE, ``cap >= 4 * len`` with
-NFC, ``cap >= k * len`` with BPE over characters (*k* from the byte fallback
-of Replace, Prepend and Metaspace, stated in the generated code), plus the number of
-special tokens the post-processor adds (*ids* is also the workspace of BPE
-and NFC).
+``cap >= len`` always suffices with byte-level BPE and WordPiece,
+``cap >= 4 * len`` with NFC, ``cap >= k * len`` with BPE over characters (*k*
+from the byte fallback of Replace, Prepend and Metaspace) and with
+BertNormalizer (*k* from its growth, 5 for bert-base-uncased), *k* stated in
+the generated code, plus the number of special tokens the post-processor
+adds (*ids* is also the workspace of BPE and the normalizers).
 """
 
 from __future__ import annotations
 
 import json
+import math
 import re
 import string
 from dataclasses import dataclass, field
+from fractions import Fraction
 
 import emx_regex_cgen
 
+from . import bert as _bert
 from . import category_data
 from . import chat as _chat
 from . import nfc as _nfc
@@ -145,13 +149,6 @@ def _split_level(node: dict, byte_level: bool) -> _Level:
     raise UnsupportedError(f"Split behavior {behavior}")
 
 
-# Rust's char::is_whitespace (the White_Space property, unchanged since
-# Unicode 6.3): BertPreTokenizer removes these.
-_WHITESPACE = [(0x9, 0xD), (0x20, 0x20), (0x85, 0x85), (0xA0, 0xA0), (0x1680, 0x1680),
-               (0x2000, 0x200A), (0x2028, 0x2029), (0x202F, 0x202F), (0x205F, 0x205F),
-               (0x3000, 0x3000)]
-
-
 def _char_levels(node: dict | None, norm: _Norm) -> list[_Level]:
     """The splits of the pre-tokenizer of a model over characters (no
     ByteLevel); BertPreTokenizer is two: white space removed, then each
@@ -172,7 +169,7 @@ def _char_levels(node: dict | None, norm: _Norm) -> list[_Level]:
         if norm.charmap or norm.prefix:
             raise UnsupportedError("pre-tokenizer splits with normalizer Replace / Prepend")
         if child["type"] == "BertPreTokenizer":
-            levels += [_Level(_class_regex(_WHITESPACE, False, True), False, True),
+            levels += [_Level(_class_regex(_bert.WHITESPACE, False, True), False, True),
                        _Level(_class_regex(category_data.PUNCTUATION, False, False), True, True)]
         else:
             levels.append(_split_level(child, False))
@@ -192,7 +189,7 @@ def _metaspace(node: dict | None, norm: _Norm) -> _Norm | None:
     meta = nodes[0]
     if meta.get("split", True):
         raise UnsupportedError("pre-tokenizer Metaspace with split")
-    if norm.nfc or norm.charmap or norm.prefix:
+    if norm.nfc or norm.bert or norm.charmap or norm.prefix:
         raise UnsupportedError("pre-tokenizer Metaspace with a normalizer")
     rep = meta["replacement"]
     scheme = meta.get("prepend_scheme") or (
@@ -237,6 +234,7 @@ class _Norm:
     the one at the start of the text with *meta_first*)."""
 
     nfc: bool = False
+    bert: _bert.Bert | None = None  # BertNormalizer
     charmap: dict[int, str] = field(default_factory=dict)
     prefix: str = ""
     meta: str = ""
@@ -246,6 +244,8 @@ class _Norm:
         """*text* normalized (the content of a normalized added token)."""
         if self.nfc:
             return _nfc.nfc(text)
+        if self.bert:
+            return _bert.normalize(text, self.bert)
         mapped = "".join(self.charmap.get(ord(c), c) for c in text)
         return self.prefix + mapped if mapped else mapped
 
@@ -267,6 +267,10 @@ def _normalizer(node: dict | None) -> _Norm:
             norm.charmap = {c: s.replace(src, dst) for c, s in norm.charmap.items()}
             norm.charmap.setdefault(ord(src), dst)
             norm.prefix = norm.prefix.replace(src, dst)
+        elif kind == "BertNormalizer":
+            if len(nodes) != 1:
+                raise UnsupportedError("normalizer BertNormalizer with other normalizers")
+            norm.bert = _bert.Bert.of(child)
         elif kind == "Prepend":  # to a non-empty string; Replace keeps it non-empty
             norm.prefix = child["prepend"] + norm.prefix
         else:
@@ -428,8 +432,8 @@ def _check_unsupported(tok: dict) -> _Norm:
         if norm.charmap or norm.prefix:
             raise UnsupportedError("byte-level BPE with normalizer Replace / Prepend")
     else:
-        if norm.nfc:
-            raise UnsupportedError("BPE over characters with NFC")
+        if norm.nfc or norm.bert:
+            raise UnsupportedError("BPE over characters with NFC / BertNormalizer")
         if model.get("ignore_merges"):
             raise UnsupportedError("BPE over characters with ignore_merges")
         unk = model.get("unk_token")
@@ -1766,7 +1770,8 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
         # Replace / Prepend run in the word function, after the normalized
         # added tokens would have been split off.
         raise UnsupportedError("normalized added tokens with normalizer Replace / Prepend")
-    if nfc:  # tokenizers matches normalized tokens by their normalized content
+    staged = nfc or norm.bert is not None  # a normalizer stage in the pipeline
+    if staged:  # tokenizers matches normalized tokens by their normalized content
         added = [{**t, "content": norm.apply(t["content"])} if _normalized(t) else t
                  for t in added]
     if any(t.get("single_word") for t in added):
@@ -1787,7 +1792,7 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
         "",
         *([constants] if constants else []),
         _runtime(p, any(not lv.byte_level for lv in levels), bool(groups),
-                 nfc or not (byte_level or wordpiece), dec),
+                 staged or not (byte_level or wordpiece), dec),
     ]
     for i, level in enumerate(levels):
         encoding, syntax = ("bytes", "re2") if level.byte_level else ("utf8", "oniguruma")
@@ -1812,6 +1817,17 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
                    else _char_bpe(p, model, vocab, word_norm, len(before)))
     if nfc:
         out.append(_nfc.c_tables(p))
+    if norm.bert:
+        out += [_nfc.c_tables(p, compose=False) if norm.bert.strip else _nfc.c_utf8(p),
+                _bert.c_tables(p, norm.bert)]
+
+    def norm_stage(nxt: str) -> str:
+        """The normalizer stage before *nxt*: its name."""
+        if norm.bert:
+            out.append(_bert.c_stage(p, "bert", nxt, norm.bert))
+            return f"{p}_bert"
+        out.append(_nfc.c_stage(p, "nfc", nxt))
+        return f"{p}_nfc"
 
     # The pipeline, last stage first: the non-normalized added tokens split
     # the text, the rest is normalized, then the normalized added tokens,
@@ -1822,18 +1838,22 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
         out.append(_regex_split(p, name, f"{p}_re{i}_find", levels[i], stages[-1]))
         stages.append(f"{p}_{name}")
     for name, _ in reversed(groups):
-        if name == "added_raw" and nfc:
-            out.append(_nfc.c_stage(p, "nfc", stages[-1]))
-            stages.append(f"{p}_nfc")
+        if name == "added_raw" and staged:
+            stages.append(norm_stage(stages[-1]))
         stage = f"{name}_split"
         out.append(_added_split(p, stage, name, stages[-1]))
         stages.append(f"{p}_{stage}")
-    if nfc and stages[-1] != f"{p}_added_raw_split":
-        out.append(_nfc.c_stage(p, "nfc", stages[-1]))
-        stages.append(f"{p}_nfc")
+    if staged and stages[-1] != f"{p}_added_raw_split":
+        stages.append(norm_stage(stages[-1]))
     nspecial = len(before) + len(after)
     per_byte = (4 if nfc else 1 if byte_level or wordpiece
                 else _char_bound(model, vocab, word_norm))
+    if norm.bert:
+        # The stage holds its code points and text in ids[out, cap); then
+        # the stages after it have the ids buffer before the text (a byte
+        # of it at most 1 id: WordPiece, byte-level BPE), rounded down.
+        cps, text = _bert.growth(norm.bert)
+        per_byte = math.ceil(max(cps + text / 4, text + text / 4) + Fraction(3, 4))
     bound = (f"{per_byte} * len" if per_byte > 1 else "len") + (
         f" + {nspecial}" if nspecial else "")
     if nspecial:
