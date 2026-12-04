@@ -11,8 +11,9 @@ recursion; the nesting a counter).
 What the render handles (else it fails, :func:`P_jvalid`): JSON as
 Python's ``json.loads`` reads it, without NaN / Infinity, in UTF-8, at
 most 64 containers deep and 65536 items each (the bound of a for's loop
-counters, as of the messages), no key twice in an object (Python keeps
-the last value at the first key's place), numbers without an exponent:
+counters, as of the messages), an object of 4096 keys at most and no key
+twice (Python keeps the last value at the first key's place; the check
+compares each key with those before it), numbers without an exponent:
 ints of at most 4300 digits (Python's limit) and decimals of at most 15
 significant digits, 0 or in [0.0001, 1e16) (their Python repr: the digits
 without the trailing zeros of the fraction).
@@ -359,7 +360,7 @@ static bool P_jvalid(const char *s, size_t n)
                 return false;
             }
         } else {  /* a key: a string not seen before in its object */
-            if (s == e || *s != '"' || !(t = P_jvstr(s, e)))
+            if (items[d] > 4096 || s == e || *s != '"' || !(t = P_jvstr(s, e)))
                 return false;
             for (k = P_jsp(start[d] + 1, e); k != s;) {
                 if (P_jkeq(k, s))
@@ -735,6 +736,50 @@ static bool P_jeq(struct P_out *o, struct P_v v, struct P_v w)
         return false;
     }
     return P_eq(v, w);
+}
+""")
+
+_helper("jeqc", (), r"""
+/* Python's v == k (v a template value of the tools, k an int or a bool
+ * constant: its JSON text, n bytes): a string, none, undefined, an array,
+ * an object never equal; of the same text equal; else not equal where no
+ * other spelling of the value is (two bools, two ints without -0, a
+ * decimal with a fraction, an int or bool past 0 / 1 with the other); else
+ * not translated (2.0 == 2, True == 1, -0 == 0: the error flag). */
+static bool P_jbit(const char *s, size_t n)
+{
+    return (n == 1 && (s[0] == '0' || s[0] == '1')) || (n == 2 && s[0] == '-' && s[1] == '0')
+        || s[0] == 't' || s[0] == 'f';
+}
+
+static bool P_jeqc(struct P_out *o, struct P_v v, const char *k, size_t n)
+{
+    size_t i, dot = v.n;
+    bool vb, kb;
+    if (v.k != 3 || v.p[0] == '[' || v.p[0] == '{')
+        return false;
+    if (v.n == n) {
+        for (i = 0; i < n && v.p[i] == k[i]; i++)
+            ;
+        if (i == n)
+            return true;
+    }
+    vb = v.p[0] == 't' || v.p[0] == 'f';
+    kb = k[0] == 't' || k[0] == 'f';
+    if (vb && kb)
+        return false;
+    for (i = 0; i < v.n; i++)
+        if (v.p[i] == '.')
+            dot = i;
+    for (i = dot + 1; i < v.n; i++)
+        if (v.p[i] != '0')
+            return false;  /* not an integer */
+    if (dot == v.n && !(vb || kb) && !P_jbit(v.p, v.n))
+        return false;  /* two ints, v not -0 (k not: its JSON text) */
+    if (dot == v.n && (vb || kb) && !(P_jbit(v.p, v.n) && P_jbit(k, n)))
+        return false;  /* an int past 0 / 1 with a bool */
+    o->err = true;
+    return false;
 }
 """)
 

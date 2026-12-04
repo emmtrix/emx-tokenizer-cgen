@@ -95,7 +95,9 @@ def test_tools_none(chat):  # noqa: F811  (the fixture)
     "", "[", "{}", "1", "[1e5]", "[1E5]", "[01]", "[1.]", "[.5]", "[+1]", "[1,]", "[,]",
     '[{"a":1,"a":2}]', '["\\ud800"]', '["\\udc00"]', '["\\x"]', '["\x01"]', "[nul]",
     "[] x", "[[" * 65 + "]]" * 65, "[0.1234567890123456]", "[1e-5]", "[0.00001]",
-    "[10000000000000000.0]", "[" + "1" * 4301 + "]", b'["\xff"]', b'["\xc0\x80"]',
+    "[10000000000000000.0]",
+    "[" + "1" * 4301 + "]", b'["\xff"]', b'["\xc0\x80"]',
+    "[{" + ",".join(f'"k{i}": 0' for i in range(4097)) + "}]",  # (4096 keys at most)
     b'["\xed\xa0\x80"]',
 ])
 def test_tools_invalid(chat, tools):  # noqa: F811  (the fixture)
@@ -122,6 +124,14 @@ def test_tools_errors(chat):  # noqa: F811  (the fixture)
     assert render(_MSGS, tools='[{"a": [1], "b": [1]}]') == "True"
     _same(chat, "{{ tools[0].a == tools[0].b }}{{ tools[0].a == 'x' }}",
           [[{"a": 1, "b": 1}], [{"a": "x", "b": "y"}], [{"a": None, "b": None}]])
+    # With an int or bool constant: by the JSON text (1.0 == 1, True == 1:
+    # not translated).
+    _same(chat, "{% for x in tools %}{{ x == 2 }}{{ x != 7 }}{{ x == true }}{{ 2 == x }}"
+          "{{ x == none }}|{% endfor %}",
+          [[2, 3, -2, True, False, None, "2", [2], {"a": 2}, 20, 1.5, 2.5]])
+    assert chat("{{ tools[0] == 2 }}")(_MSGS, tools="[2.0]") == -2
+    assert chat("{{ tools[0] == 1 }}")(_MSGS, tools="[true]") == -2
+    assert chat("{{ tools[0] == 0 }}")(_MSGS, tools="[-0]") == -2
     # Python's str of an object, a list: not translated (the render's error).
     assert chat("{{ tools[0] }}")(_MSGS, tools=_TOOLS) == -2
     assert chat("{{ tools[1].function.tags }}")(_MSGS, tools=_TOOLS) == -2
@@ -135,6 +145,16 @@ def test_tools_scratch(chat):  # noqa: F811  (the fixture)
     render = chat(template)
     assert render(_MSGS, tools=_TOOLS) == _reference(template, _MSGS, False, _TOOLS)
     assert render(_MSGS, tools=_TOOLS, text_cap=64) == -1
+
+
+def test_tools_set(chat):  # noqa: F811  (the fixture)
+    # A set of a value of the tools: per iteration of a for (Jinja's
+    # scope), in a branch not taken the outer value.
+    tools = [{"a": "x\ny", "b": 2}, {"a": "z"}]
+    _same(chat, "{% for m in messages %}{% if loop.first %}{% set x = tools[0].a %}{% endif %}"
+          "{{ x }}|{% endfor %}", [tools], messages=[("user", "a"), ("user", "b")])
+    _same(chat, "{% if messages | length > 5 %}{% set tools = tools[0] %}{% endif %}"
+          "{{ tools | tojson }}{% set y = tools[1] %}{{ y.a }}", [tools])
 
 
 def test_tools_not_translated(chat):  # noqa: F811  (the fixture)

@@ -27,6 +27,7 @@ naming it.
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from collections.abc import Set as AbstractSet
@@ -236,7 +237,7 @@ class _Compiler:
         try:
             if s is sym:
                 assert s.initial is not None
-                return self.expr(s.initial)
+                return self.jexpr(s.initial)
             return self._read(s)
         except TemplateUnsupported:
             return None
@@ -874,6 +875,14 @@ class _Compiler:
                 self.helpers.add("jhas")
                 c = f"{self.p}_jhas(&o, {b.c}, {c_string(data)}, {len(data)})"
                 return _T("bool", c if op == "in" else f"!{c}")
+            const = e.left if b.kind == "jv" else right
+            if op in ("eq", "ne") and isinstance(const, ir.Const) \
+                    and type(const.value) in (int, bool):  # by its JSON text
+                v = b if b.kind == "jv" else a
+                data = json.dumps(const.value).encode()
+                self.helpers.add("jeqc")
+                c = f"{self.p}_jeqc(&o, {v.c}, {c_string(data)}, {len(data)})"
+                return _T("bool", c if op == "eq" else f"!{c}")
             a, b = self._narrow(a), self._narrow(b)
         if op in ("eq", "ne") and a.kind == b.kind == "str":
             self.helpers.add("eq")
@@ -1300,9 +1309,9 @@ class _Compiler:
             var = self.vars[sym] = _T(t.kind, c)
             if outer is not None and outer.kind == t.kind:
                 init = f"{c} = {outer.c};"
-            elif t.kind == "str" and len(self.frames) > 1:  # per iteration
+            elif t.kind in ("str", "jv") and len(self.frames) > 1:  # per iteration
                 init = f"{c} = (struct {self.p}_v){{0, 0, 0}};"
-            elif t.kind == "str":
+            elif t.kind in ("str", "jv"):
                 init = ""  # the template's: undefined from the declaration
             else:
                 init = None

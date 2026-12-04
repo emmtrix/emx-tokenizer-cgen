@@ -2139,7 +2139,7 @@ static bool tok_jvalid(const char *s, size_t n)
                 return false;
             }
         } else {  /* a key: a string not seen before in its object */
-            if (s == e || *s != '"' || !(t = tok_jvstr(s, e)))
+            if (items[d] > 4096 || s == e || *s != '"' || !(t = tok_jvstr(s, e)))
                 return false;
             for (k = tok_jsp(start[d] + 1, e); k != s;) {
                 if (tok_jkeq(k, s))
