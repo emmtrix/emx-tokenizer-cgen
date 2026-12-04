@@ -131,7 +131,7 @@ class _Gen:
             x = self.pick(self.string(d + 1), self.string(d + 1), f"({self.boolean(d + 1, True)})")
             return f"({x} | string)"
         if kind == "tilde":  # Jinja's ~ (of a string, none, undefined, a bool)
-            x = self.pick(self.string(d + 1), "none", f"({self.boolean(d + 1, True)})")
+            x = self.pick(self.string(d + 1), "none", "u", f"({self.boolean(d + 1, True)})")
             return f"({self.string(d + 1)} ~ {x})"
         if kind == "trim":
             return f"({self.string(d + 1)} | trim)"

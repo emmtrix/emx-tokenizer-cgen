@@ -1861,6 +1861,10 @@ def test_chat_tilde(chat):
                   "{% set ns.s = ns.s ~ m.role ~ '\\n' %}{% endfor %}{{ ns.s }}")
     assert render([("u", "a"), ("v", None)]) == "TrueFalseu\nv\n"
     assert render([]) == ""
+    # A constant step of a growing attribute stays an append (not folded).
+    assert chat("{% set ns = namespace(s='a') %}{% set ns.s = ns.s ~ 'b' %}"
+                "{% for m in messages %}{% set ns.s = ns.s ~ m.role %}{% endfor %}"
+                "{{ ns.s }}")([("u", "")]) == "abu"
     assert chat("{{ 'a' ~ 'b' == 'ab' }}{{ none ~ true }}")([]) == "TrueNoneTrue"
     with pytest.raises(UnsupportedError, match="filter string of int"):
         chat("{{ (messages | length) ~ '' }}")

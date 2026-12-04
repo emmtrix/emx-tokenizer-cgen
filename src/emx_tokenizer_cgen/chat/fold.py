@@ -160,6 +160,7 @@ class Folding:
                 while isinstance(e, ir.BinOp) and e.op == "add":
                     self.keep.add(e)
                     e = e.left
+                self.keep.add(e)  # (a string filter of it: of ~)
             new = ir.SetAttr(s.sym, s.name, s.attr, self.expr(s.expr))
             if s in self.values:  # its target's value
                 self.values[new] = self.values[s]
@@ -209,8 +210,12 @@ class Folding:
 
 
 def _first_operand(e: ir.Expr) -> ir.Expr:
+    """The first operand of a + b + ... (through a ``string`` filter of it,
+    as ``~`` lowers)."""
     while isinstance(e, ir.BinOp) and e.op == "add":
         e = e.left
+    if isinstance(e, ir.Filter) and e.name == "string" and not e.args and not e.kwargs:
+        e = e.operand
     return e
 
 
