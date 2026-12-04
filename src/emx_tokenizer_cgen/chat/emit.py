@@ -849,14 +849,23 @@ class _Compiler:
         C's *op*; of two strings or ints the operand Jinja's gives, ``a``
         evaluated again for it (an expression's translation is pure but
         for the error flag, set alike each time)."""
-        ta, tb = self.truth(e.left), self.truth(e.right)
-        a, b = self.expr(e.left), self.expr(e.right)
-        if a.kind == b.kind == "bool":
-            return _T("bool", f"({ta} {op} {tb})")
-        if a.kind == b.kind and a.kind in ("str", "int"):
-            x, y = (b, a) if op == "&&" else (a, b)
-            return _T(a.kind, f"({ta} ? {x.c} : {y.c})")
-        return _T("cond", f"({ta} {op} {tb})")
+        operands: list[ir.Expr] = []  # of a chain ``a or b or c`` (left nested), flat:
+        while isinstance(e.left, type(e)):  # each operand once per link in C
+            operands.append(e.right)
+            e = e.left
+        operands += [e.right, e.left]
+        operands.reverse()
+        truths = [self.truth(o) for o in operands]
+        values = [self.expr(o) for o in operands]
+        kinds = {v.kind for v in values}
+        if kinds == {"bool"}:
+            return _T("bool", f"({f' {op} '.join(truths)})")
+        if len(kinds) == 1 and kinds <= {"str", "int"}:
+            c = values[-1].c  # the last operand if all others pass on
+            for t, v in zip(reversed(truths[:-1]), reversed(values[:-1])):
+                c = f"({t} ? {c} : {v.c})" if op == "&&" else f"({t} ? {v.c} : {c})"
+            return _T(values[0].kind, c)
+        return _T("cond", f"({f' {op} '.join(truths)})")
 
     def _expr_CondExpr(self, e: ir.CondExpr) -> _T:
         """``a if c else b``: C's ``c ? a : b`` (only the branch taken is

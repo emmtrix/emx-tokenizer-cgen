@@ -2598,6 +2598,30 @@ def test_chat_and_or_value(chat):
         assert render(msgs) == _reference(template, msgs, False)
 
 
+def test_chat_and_or_chain(chat):
+    # A chain `a or b or c ...` (`and` alike): each operand translated once
+    # per link in C, not the left operand again per link (exponential).
+    from test_chat_differential import _reference
+
+    def chain(op, n):
+        names = ["m.content", "m.role", "m.reasoning_content"]
+        return f" {op} ".join(names[i % 3] for i in range(n))
+
+    def size(n):
+        return len(generate(_BYTES, chat_template="{% for m in messages %}{{ "
+                            + chain("or", n) + " }}{% endfor %}"))
+
+    base = size(1)
+    assert size(12) - base <= 2.5 * (size(6) - base)  # linear, not exponential
+    template = ("{% for m in messages %}{{ " + chain("or", 7) + " or 'x' }}|{{ " + chain("and", 7)
+                + " }}|{{ (loop.index - 1) or (loop.index - 2) or 9 }}|"
+                "{{ loop.index and loop.index - 1 and 5 }};{% endfor %}")
+    render = chat(template)
+    for msgs in ([], [("u", "a")], [("u", None), ("", "")], [("a", "b", "r"), ("", None, "q"),
+                                                              ("c", "", "")]):
+        assert render(msgs) == _reference(template, msgs, False)
+
+
 @pytest.mark.parametrize("template, reason", [
     ("{{ strftime_now }}", "function strftime_now as a value"),
     ("{% if range is defined %}{{ range }}{% endif %}", "variable range"),
