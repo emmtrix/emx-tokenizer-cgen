@@ -64,8 +64,11 @@ def _reference(template: str, messages, agp: bool, tools=None):
                           sort_keys=sort_keys)
 
     env.filters["tojson"] = tojson  # transformers' (no HTML escapes)
-    msgs = [{"role": r} | {k: v for k, v in zip(("content", "reasoning_content"), rest)
-                           if v is not None} for r, *rest in messages]
+    msgs = []
+    for r, *rest in messages:  # [..., a dict: more fields (chat_set's)]
+        more = rest.pop() if rest and isinstance(rest[-1], dict) else {}
+        fields = dict(zip(("content", "reasoning_content"), rest)) | more
+        msgs.append({"role": r} | {k: v for k, v in fields.items() if v is not None})
     try:
         return env.from_string(template).render(messages=msgs, add_generation_prompt=agp,
                                                 tools=tools, documents=None)

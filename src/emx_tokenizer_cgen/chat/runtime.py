@@ -1050,7 +1050,11 @@ def api(p: str, used: set[str], slots: int, body: str, fields: tuple[str, ...]) 
     used = called(p, used, slots, body)
     P = p.upper()
     n = len(fields)
-    names = ", ".join(f"{i} {f}" for i, f in enumerate(fields))
+    # (in comments as C strings, no / in them: a name may hold */ or /*)
+    quoted = [c_string(f.encode("utf-8")).replace("/", "\\/") for f in fields]
+    names = ", ".join(f"{i} {q}" for i, q in enumerate(quoted))
+    read = ", ".join(quoted)
+    c_names = ", ".join(c_string(f.encode("utf-8")) for f in fields)
     max_messages = MAX_MESSAGES
     # The strings a loop appends to (namespace), per message: written by
     # the render.
@@ -1109,7 +1113,7 @@ void {p}_chat_init(struct {p}_chat *st, struct {p}_chat_msg *msgs, size_t max_ms
     st->used = 0;
 }}
 
-static void {p}_chat_set(struct {p}_chat *st, struct {p}_chat_msg *m, int f,
+static void {p}_chat_put(struct {p}_chat *st, struct {p}_chat_msg *m, int f,
                          const char *s, size_t len)
 {{
     size_t i;
@@ -1145,10 +1149,39 @@ bool {p}_chat_add(struct {p}_chat *st, const char *role, size_t role_len,
         m->off[f] = m->len[f] = 0;
         m->kind[f] = 0;
     }}
-    {p}_chat_set(st, m, {fields.index("role")}, role, role_len);
-    {p}_chat_set(st, m, {fields.index("content")}, content, content_len);
-    {p}_chat_set(st, m, {fields.index("reasoning_content")}, reasoning, reasoning_len);
+    {p}_chat_put(st, m, {fields.index("role")}, role, role_len);
+    {p}_chat_put(st, m, {fields.index("content")}, content, content_len);
+    {p}_chat_put(st, m, {fields.index("reasoning_content")}, reasoning, reasoning_len);
     st->n++;
+    return true;
+}}
+
+/* Set the field *field* (its name, NUL-terminated) of the message chat_add
+ * appended last to s (UTF-8, len bytes; NULL: left out, undefined in the
+ * template), as transformers passes a message's keys.  The template reads
+ * the fields ({read}); another one is ignored (true).  Returns false, the
+ * state unchanged, when there is no message, field is NULL or text is
+ * full. */
+bool {p}_chat_set(struct {p}_chat *st, const char *field, const char *s, size_t len)
+{{
+    static const char *const names[{n}] = {{{c_names}}};
+    int f;
+    if (!field || st->n == 0)
+        return false;
+    for (f = 0; f < {n}; f++) {{
+        const char *a = names[f], *b = field;
+        while (*a && *a == *b) {{
+            a++;
+            b++;
+        }}
+        if (!*a && !*b)
+            break;
+    }}
+    if (f == {n})  /* not read */
+        return true;
+    if (s && len > st->cap - st->used)
+        return false;
+    {p}_chat_put(st, &st->msgs[st->n - 1], f, s, len);
     return true;
 }}
 

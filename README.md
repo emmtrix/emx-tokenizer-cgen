@@ -88,6 +88,8 @@ void tok_chat_init(struct tok_chat *st, struct tok_chat_msg *msgs, size_t max_ms
 bool tok_chat_add(struct tok_chat *st, const char *role, size_t role_len,
                   const char *content, size_t content_len,
                   const char *reasoning, size_t reasoning_len);  /* reasoning_content */
+bool tok_chat_set(struct tok_chat *st, const char *field,  /* of the last message */
+                  const char *s, size_t len);              /* e.g. "thinking", "name" */
 size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
                        const struct tok_date *date,  /* strftime_now's; NULL: none */
                        const char *tools, size_t tools_len,  /* JSON array; NULL: none */
@@ -96,7 +98,10 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
 
 The `size_t` functions return `(size_t)-1` when a buffer of the caller is
 too small; `tok_chat_add` returns false when the conversation is full
-or holds 2^16 messages (`NULL`: the field is left out);
+or holds 2^16 messages (`NULL`: the field is left out); `tok_chat_set`
+sets another field of the message added last (a field the template does
+not read: ignored) and returns false when there is no message or the text
+buffer is full;
 `tok_chat_render` returns `TOK_CHAT_ERROR` where the template raises an error (also where it calls
 `strftime_now` without a valid date: `struct tok_date {int year, month,
 day;}`, year 1..9999, and where *tools* is not JSON it takes: an array, at
@@ -115,6 +120,7 @@ struct tok_date today = {2026, 1, 2};
 size_t n;
 tok_chat_init(&chat, msgs, 8, text, sizeof text);
 tok_chat_add(&chat, "user", 4, "Hi", 2, NULL, 0);  /* no reasoning_content */
+tok_chat_set(&chat, "name", "Ann", 3);              /* a field of that message */
 n = tok_chat_render(&chat, true, &today, NULL, 0,  /* add_generation_prompt, no tools */
                     prompt, sizeof prompt);
 ```

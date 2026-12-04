@@ -1063,32 +1063,47 @@ _CHAT_DRIVER = r"""
 /* argv: add_generation_prompt, cap, text cap, max messages, the date
  * "<year> <month> <day>" of strftime_now (year 0: none)[, the tools' JSON
  * text]; per message on
- * stdin "<role length> <content length> <reasoning_content length>\n<role>
- * <content><reasoning>" (-1: the field left out).
- * Prints "full <k>" per message k tok_chat_add rejects, then the prompt's
- * length (-1: cap too small, -2: the template's error) and the prompt. */
+ * stdin "<role length> <content length> <reasoning_content length> <more>\n
+ * <role><content><reasoning>" (-1: the field left out), then per more field
+ * "<name length> <value length>\n<name><value>" (tok_chat_set's).
+ * Prints "full <k>" per message k tok_chat_add rejects, "full <k>.<j>" per
+ * field j tok_chat_set rejects, then the prompt's length (-1: cap too
+ * small, -2: the template's error) and the prompt. */
 int main(int argc, char **argv)
 {
     static struct tok_chat_msg msgs[65537];
     static char text[1 << 17], out[4096], buf[4096];
     struct tok_chat st;
     struct tok_date date;
-    unsigned long rl, k = 0;
-    long cl, tl;
-    size_t m;
+    unsigned long rl, k = 0, more, j, nl;
+    long cl, tl, vl;
+    size_t m, v;
+    bool ok;
     if (argc < 8)
         return 1;
     date.year = atoi(argv[5]);
     date.month = atoi(argv[6]);
     date.day = atoi(argv[7]);
     tok_chat_init(&st, msgs, (size_t)atol(argv[4]), text, (size_t)atol(argv[3]));
-    while (scanf("%lu %ld %ld", &rl, &cl, &tl) == 3 && getchar() == '\n') {
+    while (scanf("%lu %ld %ld %lu", &rl, &cl, &tl, &more) == 4 && getchar() == '\n') {
         size_t c = cl > 0 ? (size_t)cl : 0, t = tl > 0 ? (size_t)tl : 0, n = rl + c + t;
         if (n > sizeof buf || fread(buf, 1, n, stdin) != n)
             return 1;
-        if (!tok_chat_add(&st, buf, rl, cl < 0 ? NULL : buf + rl, c,
-                          tl < 0 ? NULL : buf + rl + c, t))
+        ok = tok_chat_add(&st, buf, rl, cl < 0 ? NULL : buf + rl, c,
+                          tl < 0 ? NULL : buf + rl + c, t);
+        if (!ok)
             printf("full %lu\n", k);
+        for (j = 0; j < more; j++) {
+            if (scanf("%lu %ld", &nl, &vl) != 2 || getchar() != '\n')
+                return 1;
+            v = vl > 0 ? (size_t)vl : 0;
+            if (nl + 1 + v > sizeof buf || fread(buf, 1, nl, stdin) != nl
+                || fread(buf + nl + 1, 1, v, stdin) != v)
+                return 1;
+            buf[nl] = '\0';
+            if (ok && !tok_chat_set(&st, buf, vl < 0 ? NULL : buf + nl + 1, v))
+                printf("full %lu.%lu\n", k, j);
+        }
         k++;
     }
     m = tok_chat_render(&st, argv[1][0] == '1', date.year ? &date : NULL,
@@ -1110,8 +1125,10 @@ def chat(tmp_path):
     """Compile a chat template (keyword arguments: of generate); returns
     render(messages, agp=False, cap=4096, text_cap=4096, max_msgs=64,
     date=DATE, tools=None): the prompt, -1 or -2, after "full <k>" lines for
-    rejected messages (date: (year, month, day) of strftime_now, None: NULL;
-    tools: passed as JSON (str, bytes: the JSON text), None: NULL)."""
+    rejected messages, fields (date: (year, month, day) of strftime_now, None:
+    NULL; tools: passed as JSON (str, bytes: the JSON text), None: NULL).  A
+    message: (role, content[, reasoning_content][, {field: value}]), the
+    dict's fields set by chat_set."""
 
     def build(template, **kwargs):
         c, exe = tmp_path / "chat.c", tmp_path / "chat"
@@ -1122,13 +1139,18 @@ def chat(tmp_path):
         def render(messages, agp=False, cap=4096, text_cap=4096, max_msgs=64, date=DATE,
                    tools=None):
             data = b""
-            for role, *fields in messages:  # content[, reasoning_content]
+            for role, *fields in messages:  # content[, reasoning_content][, more]
+                more = fields.pop() if fields and isinstance(fields[-1], dict) else {}
                 fields = (fields + [None])[:2]
                 fields = [f.encode() if isinstance(f, str) else f for f in fields]  # (bytes: as is)
                 lens = [-1 if f is None else len(f) for f in fields]
                 body = b"".join(b"" if f is None else f for f in fields)
-                data += (f"{len(role.encode())} {lens[0]} {lens[1]}\n".encode()
+                data += (f"{len(role.encode())} {lens[0]} {lens[1]} {len(more)}\n".encode()
                          + role.encode() + body)  # (lengths in bytes)
+                for name, value in more.items():
+                    value = None if value is None else value.encode()
+                    data += (f"{len(name.encode())} {-1 if value is None else len(value)}\n"
+                             .encode() + name.encode() + (value or b""))
             out = subprocess.run([str(exe), str(int(agp)), str(cap), str(text_cap),
                                   str(max_msgs), *map(str, date or (0, 0, 0)),
                                   *([] if tools is None else [
@@ -1169,6 +1191,56 @@ def test_chat_add_full(chat):
         "full 1;<user>abc<y>z"
     assert render([("user", "a"), ("b", "c")], max_msgs=1) == "full 1;<user>a"
 
+
+def test_chat_set(chat):
+    # A field of the last message (tok_chat_set): any the template reads,
+    # as transformers passes the message's keys (NULL: left out); another
+    # one is ignored; one set again replaces the value.
+    from test_chat_differential import _reference
+    template = ("{% for m in messages %}{{ m.thinking }}|{{ m['tool_call_id'] is defined }}|"
+                "{{ 'name' in m }}|{{ m.role }}{{ m.content }};{% endfor %}")
+    render = chat(template)
+    for msgs in ([("user", "a", {"thinking": "t\u00e9", "name": "n"})],
+                 [("user", "a", {"tool_call_id": "", "thinking": None}),
+                  ("tool", "b", None, {"name": "x", "other": "y"})],
+                 [("user", "a")],
+                 [("user", "a", {"content": "c2", "role": "r"})]):
+        assert render(msgs) == _reference(template, msgs, False)
+    # The text buffer full: rejected, the message unchanged.
+    assert render([("user", "a", {"thinking": "x" * 20})], text_cap=10) == \
+        "full 0.0;|False|False|usera;"
+
+
+def test_chat_set_contract(tmp_path):
+    # tok_chat_set: false without a message, of a NULL field name and
+    # where the text buffer is full; true of a field the template does not
+    # read (ignored).
+    src = generate(_BYTES, chat_template="{{ messages[0].thinking }}") + r"""
+#include <stdio.h>
+int main(void)
+{
+    static struct tok_chat_msg msgs[2];
+    static char text[8], out[16];
+    struct tok_chat st;
+    size_t n;
+    tok_chat_init(&st, msgs, 2, text, sizeof text);
+    printf("%d", tok_chat_set(&st, "thinking", "a", 1));
+    tok_chat_add(&st, "u", 1, NULL, 0, NULL, 0);
+    printf("%d", tok_chat_set(&st, NULL, "a", 1));
+    printf("%d", tok_chat_set(&st, "other", "abcdefghij", 10));
+    printf("%d", tok_chat_set(&st, "thinking", "abcdefgh", 8));
+    printf("%d", tok_chat_set(&st, "thinking", "abcdefg", 7));
+    printf("%d", tok_chat_set(&st, "thinkin", "x", 1));
+    n = tok_chat_render(&st, false, NULL, NULL, 0, out, sizeof out);
+    printf(" %.*s\n", (int)n, out);
+    return 0;
+}
+"""
+    c, exe = tmp_path / "set.c", tmp_path / "set"
+    c.write_text(src, encoding="utf-8")
+    subprocess.run(["gcc", *CFLAGS, "-o", str(exe), str(c)], check=True)
+    assert subprocess.run([str(exe)], capture_output=True, check=True).stdout == \
+        b"001011 abcdefg\n"
 
 def test_chat_add_max_messages(chat):
     # chat_add refuses the 2^16 + 1st message, room or not: the analysis

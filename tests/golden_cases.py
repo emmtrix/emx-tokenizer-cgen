@@ -301,7 +301,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " is defined, bos_token / eos_token, a if c else b (a part of a + b),"
         " add_generation_prompt, raise_exception, namespace (a flag, a string growing in"
         " the for), the tools (tojson, a for, an attribute, in, a for over a string),"
-        " int of a bool;"
+        " int of a bool, a field chat_add does not set (chat_set's);"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
         _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<|im_start|>", {}),
                                   ("<|im_end|>", {})]),
@@ -388,6 +388,7 @@ _CHAT_TEMPLATE = """\
 {%- if messages | length > 1 and messages[1].reasoning_content is defined %}
     {{- '<think>' + messages[1].reasoning_content + '</think>' }}
 {%- endif %}
+{%- if messages and messages[0].name is defined %}[name {{ messages[0].name }}]{% endif %}
 {%- if add_generation_prompt and messages[-1].role != 'assistant' %}
     {%- if messages | length > 2 %}(long) {% endif %}<|im_start|>assistant "??="
 {% endif %}
@@ -422,6 +423,8 @@ CHATS: list[dict] = [
     {"messages": [{"role": "user", "content": "a"}, {"role": "user", "content": None}],
      "add_generation_prompt": False},
     {"messages": [{"role": "tool", "content": "1"}], "add_generation_prompt": False},
+    {"messages": [{"role": "user", "content": "1", "name": "f", "tool_call_id": "x"}],
+     "add_generation_prompt": False},
     {"messages": [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}],
      "add_generation_prompt": True},
     {"messages": [{"role": "system", "content": "s"}], "add_generation_prompt": True},
