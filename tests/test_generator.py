@@ -3830,4 +3830,5 @@ def test_chat_list_of_other_refused():
     with pytest.raises(UnsupportedError, match="list of"):
         generate(_BYTES, chat_template="{% set ns = namespace(l=[], g=[]) %}"
                                        "{% for m in messages %}{% set ns.g = [m] %}"
-                                       "{% set ns.l = ns.l + ns.g %}{% endfor %}{{ ns.l | length }}")
+                                       "{% set ns.l = ns.l + ns.g %}{% endfor %}"
+                                       "{{ ns.l | length }}")
