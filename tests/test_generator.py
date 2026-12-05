@@ -3134,9 +3134,11 @@ def test_chat_int_string_once(chat):
     for template in ("{{ 'n=' ~ " + count + " }}",
                      "{% set s = 'n=' ~ " + count + " %}{{ s }}",
                      "{{ (" + count + " - 1) | string }}",
-                     "{% set s = 'n=' ~ " + count + " %}{{ s == 'n=1' }}"):
+                     "{% set s = 'n=' ~ " + count + " %}{{ s == 'n=1' }}",
+                     # maybe undefined (out of range): ""
+                     "{{ 'n=' ~ [1, 2][" + count + "] }}"):
         src = generate(_BYTES, chat_template=template)
-        assert src.count("_sel_len(st,") == 1, template
+        assert src.count("_sel_len(st,") == 1 and "_ldec(&o" in src, template
         render = chat(template)
         for msgs in ([], [("user", "a")], [("user", "a")] * 12):
             assert render(msgs) == _reference(template, msgs, False), (template, msgs)
