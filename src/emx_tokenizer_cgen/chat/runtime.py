@@ -1355,15 +1355,15 @@ def called(p: str, used: set[str], slots: int, body: str) -> set[str]:
 
 
 def api(p: str, used: set[str], slots: int, body: str, fields: tuple[str, ...],
-        uses: set[str], refused: tuple[str, ...] = ()) -> str:
+        uses: set[str], refused: tuple[str, ...] = (), functions: str = "") -> str:
     """The chat API of prefix *p*: *slots* columns r[] per message, *body*
     the statements of the render (after ``struct <p>_out o;``), *fields*
     those of a message (role, content and reasoning_content among them),
     *uses* of "tools", "date", "generation_prompt" those the render reads
     ("tools_refused": its reads of the tools not translated), *refused*
     the JSON fields it reads where that is not translated (one set: the
-    render fails)."""
-    used = called(p, used, slots, body)
+    render fails), *functions* the C of the macro functions it calls."""
+    used = called(p, used, slots, body + functions)
     P = p.upper()
     n = len(fields)
     # (in comments as C strings, no / in them: a name may hold */ or /*)
@@ -1444,7 +1444,7 @@ struct {p}_out {{
     char *sp;
     size_t sc, sn;
 }};
-{"".join(helpers(p, used, slots))}
+{"".join(helpers(p, used, slots))}{functions}
 /* An empty conversation in the caller's buffers. */
 void {p}_chat_init(struct {p}_chat *st, struct {p}_chat_msg *msgs, size_t max_msgs,
                    char *text, size_t cap)

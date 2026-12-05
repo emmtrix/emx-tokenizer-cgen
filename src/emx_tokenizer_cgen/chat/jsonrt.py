@@ -1221,6 +1221,42 @@ static struct P_v P_jdumps(struct P_out *o, struct P_v v, long ind, bool ascii)
 }
 """)
 
+_helper("fstr", ("alloc",), r"""
+/* The output of macro function f of the arguments a (at depth d) as a
+ * string in scratch: written twice, its length first (the scratch of the
+ * first pass reused). */
+static struct P_v P_fstr(struct P_out *o, struct P_chat *st,
+                         int (*f)(struct P_out *, struct P_chat *, const struct P_v *, int),
+                         const struct P_v *a, int d)
+{
+    struct P_out w = {0, 0, 0, false, 0, 0, 0};
+    struct P_v r = {0, 0, 2};
+    w.sp = o->sp;
+    w.sc = o->sc;
+    w.sn = o->sn;
+    (void)f(&w, st, a, d);
+    o->err = o->err || w.err;
+    if (w.n == (size_t)-1) {  /* (scratch full) */
+        o->n = (size_t)-1;
+        return r;
+    }
+    r.p = P_alloc(o, w.n);
+    if (!r.p)
+        return r;
+    r.n = w.n;
+    w.p = (char *)r.p;
+    w.cap = w.n;
+    w.n = 0;
+    w.sn = o->sn;
+    (void)f(&w, st, a, d);
+    o->sn = w.sn;
+    o->err = o->err || w.err;
+    if (w.n == (size_t)-1)
+        o->n = (size_t)-1;
+    return r;
+}
+""")
+
 NAMES = frozenset(_C)
 
 

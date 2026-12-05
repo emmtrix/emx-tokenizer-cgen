@@ -94,7 +94,8 @@ management.  Every generator change keeps to these rules:
    `tokenizers` (rule 9), the generator checks, when generating, the
    conditions under which both agree (e.g. merge ranks for BPE in rounds)
    and rejects a tokenizer.json that breaks them; the report confirms it.
-2. **No dynamic memory.**  No `malloc`/`free` and no recursion.
+2. **No dynamic memory.**  No `malloc`/`free`; recursion only where the
+   template recurses (a macro calling itself), bounded (64 calls deep).
    Variable-length arrays and `alloca` (the same thing) are allowed but
    avoided where possible.  Tables are `static const` (they can live in
    flash).  No mutable static or global data: the code is reentrant and
