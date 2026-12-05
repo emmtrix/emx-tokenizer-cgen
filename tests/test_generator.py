@@ -1275,6 +1275,30 @@ def test_chat_json_items(chat):
         assert render(msgs) == _reference(template, msgs, False) == -2
 
 
+def test_chat_default_filter(chat):
+    # x | default(d) (d alias; d '' if not given): x unless undefined (none
+    # kept); with boolean true: x unless false. Of the messages' fields,
+    # values of the tools, variables maybe set; outputs: jinja2's.
+    from test_chat_differential import _reference
+    template = ("{% if messages | length > 1 %}{% set v = 'set' %}{% endif %}"
+                "{{ v | default('dv') }}{{ v | d }}|{{ ns_x | default(none) }}|"
+                "{% for m in messages %}{{ m.reasoning_content | default('-') }}"
+                "{{ m.content | default('E', true) }}{{ m.content | d('F', boolean=false) }};"
+                "{% endfor %}{% for t in tools %}{{ t.n | default('N') }}"
+                "{{ t.n | default('B', true) }}{{ (t.l | default([])) | length }}"
+                "{{ t.l | default('x', boolean=true) | tojson }},{% endfor %}")
+    tools = [{"n": "a", "l": [1]}, {"n": "", "l": []}, {"n": None}, {}]
+    render = chat(template)
+    for msgs in ([("u", "a")], [("u", "", "r"), ("a", "b")]):
+        assert render(msgs, tools=tools) == _reference(template, msgs, False, tools=tools)
+    # d evaluated also where x is taken (Jinja's argument): failing, the
+    # render fails.
+    template = ("{% for m in messages %}{{ m.role | default(m.zz.y) }}"
+                "{{ m.content | default(m.zz.y, true) }}{% endfor %}")
+    for msgs in ([("u", "a")], [("u", "")]):
+        assert chat(template)(msgs) == _reference(template, msgs, False) == -2
+
+
 def test_chat_json_and_or(chat):
     # a or b / a and b of values of the tools (lists, dicts, strings: also
     # literals) as a value (an argument, an item, set): Jinja's operand (a

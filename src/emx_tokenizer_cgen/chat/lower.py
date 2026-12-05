@@ -383,7 +383,37 @@ class Lowering:
         args = self._call_args(node)
         if args is None or node.node is None:
             return ir.Unsupported(f"filter {node.name}")
+        if node.name in ("default", "d"):
+            return self._default(node)
         return ir.Filter(node.name, self.expr(node.node), *args)
+
+    def _default(self, node: nodes.Filter) -> ir.Expr:
+        """``x | default(d, boolean)`` (Jinja's do_default): ``x if x is
+        defined else d`` (boolean true: ``x if x else d``); x lowered for
+        each use (its evaluation has no effect), d '' if not given.  d is
+        Jinja's argument: evaluated also where x is taken (failing there
+        too), as ``(d is defined or true)`` after x's test (the fold drops
+        it where d cannot fail)."""
+        params = ("default_value", "boolean")
+        given: dict[str, nodes.Expr] = dict(zip(params, node.args))
+        for k in node.kwargs:
+            assert isinstance(k, nodes.Keyword)
+            if k.key not in params or k.key in given:
+                return ir.Unsupported(f"filter {node.name} with other arguments")
+            given[k.key] = k.value
+        if len(node.args) > len(params):
+            return ir.Unsupported(f"filter {node.name} with other arguments")
+        flag = given.get("boolean")
+        if flag is not None and not isinstance(flag, nodes.Const):
+            return ir.Unsupported(f"filter {node.name} of a boolean not a constant")
+        assert node.node is not None
+        d = given.get("default_value")
+        default = ir.Const("") if d is None else self.expr(d)
+        test = self.expr(node.node) if flag is not None and flag.value \
+            else ir.Test("defined", self.expr(node.node))
+        if d is not None and not isinstance(d, nodes.Const):
+            test = ir.And(test, ir.Or(ir.Test("defined", self.expr(d)), ir.Const(True)))
+        return ir.CondExpr(test, self.expr(node.node), default)
 
     def _expr_Call(self, node: nodes.Call) -> ir.Expr:
         if isinstance(node.node, nodes.Name) and node.node.name in self.macros \
