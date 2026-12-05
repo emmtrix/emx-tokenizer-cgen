@@ -619,7 +619,7 @@ static struct P_v P_jget(struct P_out *o, struct P_v v, const char *k, size_t kn
 }
 """)
 
-_helper("jattr", ("jget",), r"""
+_helper("jattr", ("jget", "dkey"), r"""
 /* v.k (item false) / v[k] (item true; k a string, kn bytes) where k names
  * an attribute of a dict, a list, a string or a number (Jinja's sandbox: of
  * a dict its member first for v[k], the attribute first for v.k; else the
@@ -633,6 +633,7 @@ static struct P_v P_jattr(struct P_out *o, struct P_v v, const char *k, size_t k
 {
     struct P_v m = {"", 0, -1}, x;
     unsigned t;
+    size_t i;
     if (v.k == 5 || (v.k == 3 && v.p[0] == '{'))
         t = 0;
     else if (v.k == 4 || (v.k == 3 && v.p[0] == '['))
@@ -645,8 +646,8 @@ static struct P_v P_jattr(struct P_out *o, struct P_v v, const char *k, size_t k
         return P_jget(o, v, k, kn);
     codes = codes >> (2 * t) & 3;
     if (t == 0 && (item || codes == 0)) {
-        x = P_jget(o, v, k, kn);
-        if (x.k != 0 || codes == 0)
+        x = P_jget(o, v, k, kn);  /* (a dict's member may be undefined) */
+        if (codes == 0 || x.k != 0 || (v.k == 5 && P_dkey(v, k, kn, &i)))
             return x;
     }
     if (codes == 3)

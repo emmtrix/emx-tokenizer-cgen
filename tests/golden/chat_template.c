@@ -2739,6 +2739,7 @@ static struct tok_v tok_jattr(struct tok_out *o, struct tok_v v, const char *k, 
 {
     struct tok_v m = {"", 0, -1}, x;
     unsigned t;
+    size_t i;
     if (v.k == 5 || (v.k == 3 && v.p[0] == '{'))
         t = 0;
     else if (v.k == 4 || (v.k == 3 && v.p[0] == '['))
@@ -2751,8 +2752,8 @@ static struct tok_v tok_jattr(struct tok_out *o, struct tok_v v, const char *k, 
         return tok_jget(o, v, k, kn);
     codes = codes >> (2 * t) & 3;
     if (t == 0 && (item || codes == 0)) {
-        x = tok_jget(o, v, k, kn);
-        if (x.k != 0 || codes == 0)
+        x = tok_jget(o, v, k, kn);  /* (a dict's member may be undefined) */
+        if (codes == 0 || x.k != 0 || (v.k == 5 && tok_dkey(v, k, kn, &i)))
             return x;
     }
     if (codes == 3)

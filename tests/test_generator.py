@@ -1319,6 +1319,14 @@ def test_chat_json_methods(chat):
     assert chat(template)([], tools=[{"n": 1}]) == "1TrueFalse"
     assert chat("{% set d = {'items': [tools[0].n]} %}{{ d.items | length }}")(
         [], tools=[{"n": 1}]) == -2
+    # A dict's member undefined: itself, not the method.
+    template = ("{% set d = {'items': tools[0].n} %}{{ d['items'] is defined }}"
+                "{{ 'y' if d['items'] else 'n' }}{{ d.items is defined }}")
+    assert chat(template)([], tools=[{}]) == _reference(template, [], False, tools=[{}])
+    # Any attribute of a number (a method too: the attributes of int and
+    # float differ between Python versions, is_integer from 3.12).
+    for attr in ("conjugate", "is_integer", "hex"):
+        assert chat(f"{{{{ tools[0].n.{attr} is defined }}}}")([], tools=[{"n": 1}]) == -2
     template = "{{ tools[0].n.real is defined }}"
     tools = [{"n": {"real": 1}}]
     assert chat(template)([], tools=tools) == _reference(template, [], False, tools=tools)

@@ -46,21 +46,38 @@ from .fold import _exprs, _stmt_exprs
 from .ir import TemplateUnsupported
 from .runtime import LITERAL_MAX, c_string
 
+# The methods of a dict, a list, a string (Python 3.10 on: the same).
+_METHODS = (
+    frozenset({"clear", "copy", "fromkeys", "get", "items", "keys", "pop", "popitem",
+               "setdefault", "update", "values"}),
+    frozenset({"append", "clear", "copy", "count", "extend", "index", "insert", "pop",
+               "remove", "reverse", "sort"}),
+    frozenset({"capitalize", "casefold", "center", "count", "encode", "endswith",
+               "expandtabs", "find", "format", "format_map", "index", "isalnum", "isalpha",
+               "isascii", "isdecimal", "isdigit", "isidentifier", "islower", "isnumeric",
+               "isprintable", "isspace", "istitle", "isupper", "join", "ljust", "lower",
+               "lstrip", "maketrans", "partition", "removeprefix", "removesuffix", "replace",
+               "rfind", "rindex", "rjust", "rpartition", "rsplit", "rstrip", "split",
+               "splitlines", "startswith", "strip", "swapcase", "title", "translate", "upper",
+               "zfill"}),
+)
+
 
 def _method_codes(key: str) -> int:
     """P_jattr's codes of the attribute *key*: 2 bits each for a dict, a
     list, a string, a number or bool (from bit 0), 0 none, 1 a method, 2 a
-    mutating one (the sandbox's undefined), 3 not translated (not one on
-    every number type, a value not a method)."""
-    def code(objs: tuple[object, ...]) -> int:
-        has = [hasattr(x, key) for x in objs]
-        if not any(has):
-            return 0
-        if not all(has) or not all(callable(getattr(x, key)) for x in objs):
-            return 3
-        return 2 if any(modifies_known_mutable(x, key) for x in objs) else 1
-    return (code(({},)) | code(([],)) << 2 | code(("",)) << 4
-            | code((0, 0.0, False)) << 6)
+    mutating one (the sandbox's undefined), 3 not translated: an attribute
+    of a number (int's and float's differ by Python version), one of a
+    newer Python than _METHODS'.  Not of the generator's Python."""
+    codes = 0
+    for i, (methods, obj) in enumerate(zip(_METHODS, ({}, [], ""))):
+        if key in methods:
+            codes |= (2 if modifies_known_mutable(obj, key) else 1) << 2 * i
+        elif hasattr(obj, key):
+            codes |= 3 << 2 * i
+    if any(hasattr(x, key) for x in (0, 0.0, False)):
+        codes |= 3 << 6
+    return codes
 
 
 _SEG = "\0seg "  # a line: the read of a segment of a growing string (see _put_acc)
