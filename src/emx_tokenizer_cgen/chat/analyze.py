@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field, fields, replace
 
 from jinja2.filters import do_int
 
@@ -75,6 +75,7 @@ class Analysis:
         self.loops: list[_Loop] = []
         self.dead = 0  # analyzing statements that never run
         self.last: dict[ir.Expr, V] = {}  # per expression its value last evaluated
+        self.any_safe = False  # a safe filter evaluated (see _of_safe)
         self.captures: list[list[V]] = []  # per macro call being analyzed: its values
 
     def _field(self, key: str, read: bool = False) -> bool:
@@ -119,12 +120,40 @@ class Analysis:
         path = _path(e, self._field)
         if path in env and not v.fails():  # a test's outcome known here (evaluated: no fail)
             v = replace(v.restrict(env[path]), err=False)
+        if isinstance(e, ir.Filter) and e.name == "safe":  # (whatever its operand)
+            self.any_safe = True
+            v = replace(v, safe=True)
+        elif self.any_safe and not v.safe \
+                and any(self.last.get(x, TOP).safe for x in _value_children(e)):
+            v = self._of_safe(e, v)
         self.last[e] = v
         if self.captures:
             self.captures[-1].append(v)
         old = self.values.get(e)
         self.values[e] = v if old is None else old.join(v)
         return v
+
+    def _of_safe(self, e: ir.Expr, v: V) -> V:
+        """*v*, the value of *e* of an operand it may be (see
+        _value_children) a Markup (safe's, autoescape off): Jinja's Markup
+        escapes the other operand of ``+`` (``*``, ``%``) and the arguments
+        of most of its methods (refused; a list holding one not); ``~``
+        (Python's str), some filters, of a string its characters give no
+        Markup; else it may be one."""
+        if isinstance(e, ir.BinOp):
+            if any(self.last.get(x, TOP).safe and self.last.get(x, TOP).kinds - {"list", "slist"}
+                   for x in (e.left, e.right)):
+                raise TemplateUnsupported(f"{_BINOPS.get(e.op, e.op)} of a safe string")
+            return replace(v, safe=True)  # (a list's +: its items)
+        if isinstance(e, ir.Method) and (e.args or e.kwargs) \
+                and e.name not in ("startswith", "endswith"):
+            raise TemplateUnsupported(f"method {e.name} of a safe string")
+        if isinstance(e, ir.Method) and e.name in ("startswith", "endswith") \
+                or isinstance(e, ir.Filter) and (e.of_concat or e.name in _NO_MARKUP) \
+                or isinstance(e, ir.Filter) and e.name == "list" \
+                and self.last.get(e.operand, TOP).kinds <= {"str", "undefined", "none"}:
+            return v
+        return replace(v, safe=True)
 
     def read(self, sym: ir.Sym, env: Env) -> V:
         """*sym*'s value: set in *env*, else what it starts with."""
@@ -164,7 +193,8 @@ class Analysis:
         if kinds & _DYNAMIC:  # of the tools, a list, a dict
             # (an element, a key; of a list maybe undefined: [x])
             v = of("json", *(("undefined",) if kinds & {"slist", "list"} else ()))
-            return replace(v, md=self.values.get(e.loop.iter, TOP).md)
+            it = self.values.get(e.loop.iter, TOP)
+            return replace(v, md=it.md, safe=it.safe)  # (a list's Markup: an item)
         if _chars(kinds):
             return of("str")  # a character of the string
         return of("msg")  # a message of the for over the messages: in range
@@ -491,13 +521,14 @@ class Analysis:
             if a.exact():
                 value = "" if a.kinds == {"undefined"} else str(a.value).strip()
             return of("str", value=value, err=a.err)
-        if e.name == "string" and not e.args and not e.kwargs and a.kinds \
+        if e.name in ("string", "safe") and not e.args and not e.kwargs and a.kinds \
                 and a.kinds <= {"str", "undefined", "none", "bool", "int"}:
-            # Jinja's string of it: Python's str (undefined: "").
+            # Jinja's string of it: Python's str (undefined: ""); safe's a
+            # Markup of it.
             value = ANY
             if a.exact():
                 value = "" if a.kinds == {"undefined"} else str(a.value)
-            return of("str", value=value, err=a.err)
+            return replace(of("str", value=value, err=a.err), safe=e.name == "safe")
         ascii_ = json_options(e)
         if e.name == "tojson" and ascii_ is not None and a.kinds \
                 and a.kinds <= {"str", "none", "int", "bool", "undefined"} \
@@ -869,6 +900,48 @@ def _key(e: ir.Expr) -> str | int | None:
 
 def _is_path(key) -> bool:
     return isinstance(key, tuple) and key[0] == "path"
+
+
+_BINOPS = {"add": "+", "sub": "-", "mul": "*", "div": "/", "floordiv": "//", "mod": "%",
+           "pow": "**"}
+# Filters of a Markup that give none (autoescape off)
+_NO_MARKUP = frozenset({"length", "count", "join", "tojson", "int", "float", "replace"})
+
+
+def _value_children(e: ir.Expr) -> list[ir.Expr]:
+    """The expressions *e*'s value may come from (a Markup of: see
+    Analysis._of_safe): not a test's, a key's, an argument's."""
+    if isinstance(e, ir.CondExpr):
+        return [e.then, e.else_]
+    if isinstance(e, (ir.Getitem, ir.Getattr, ir.Method)):
+        return [e.obj]
+    if isinstance(e, ir.Filter):
+        return [e.operand]
+    if isinstance(e, (ir.And, ir.Or, ir.BinOp)):
+        return [e.left, e.right]
+    if isinstance(e, (ir.Compare, ir.Test, ir.Not, ir.MacroCall)):
+        return []
+    return _children(e)
+
+
+def _children(e: ir.Expr) -> list[ir.Expr]:
+    """The expressions *e* holds directly (not a macro's body)."""
+    out: list[ir.Expr] = []
+
+    def add(x: object) -> None:
+        if isinstance(x, ir.Expr):
+            out.append(x)
+        elif isinstance(x, (list, tuple)):
+            for y in x:
+                add(y)
+        elif isinstance(x, dict):
+            for y in x.values():
+                add(y)
+
+    for f in fields(e):
+        if f.name != "body":
+            add(getattr(e, f.name))
+    return out
 
 
 def _operands(e: ir.Expr) -> list[ir.Expr]:

@@ -201,6 +201,7 @@ class Filter(Expr):
     operand: Expr
     args: list[Expr] = field(default_factory=list)
     kwargs: dict[str, Expr] = field(default_factory=dict)
+    of_concat: bool = False  # string: of ``~`` (Python's str, not Jinja's filter)
 
 
 @dataclass(eq=False)
