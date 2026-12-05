@@ -2917,8 +2917,8 @@ static bool tok_jeq(struct tok_out *o, struct tok_v v, struct tok_v w)
 }
 
 /* Python's a in v of a value a (Jinja's): of a string a see tok_jhas; of v
- * undefined false; of a list, an array an item equal to a (see tok_jeq; a
- * undefined: none); of a dict, an object (string keys) none (a list, a
+ * undefined false; of a list, an array an item equal to a (see tok_jeq:
+ * undefined equals undefined); of a dict, an object (string keys) none (a list, a
  * dict: unhashable, Python's error); else Python's error (the error
  * flag). */
 static bool tok_jhasv(struct tok_out *o, struct tok_v a, struct tok_v v)
@@ -2933,13 +2933,13 @@ static bool tok_jhasv(struct tok_out *o, struct tok_v a, struct tok_v v)
         return false;
     }
     if (v.k == 4) {
-        for (i = 0; i < v.n && a.k != 0; i++)
+        for (i = 0; i < v.n; i++)
             if (tok_jeq(o, tok_vitems(v)[i], a))
                 return true;
         return false;
     }
     if (v.k == 3 && v.p[0] == '[') {
-        for (s = tok_jsp(v.p + 1, e); *s != ']' && a.k != 0; s = tok_jnext(v, s))
+        for (s = tok_jsp(v.p + 1, e); *s != ']'; s = tok_jnext(v, s))
             if (tok_jeq(o, tok_jval(o, s, tok_jend(s, e)), a))
                 return true;
         return false;

@@ -1293,7 +1293,7 @@ def test_chat_json_and_or(chat):
     # none; or of a value and a string: a string (set to a string variable).
     template = ("{% set d = '' %}{% for t in tools %}{{ t.n in t.s }}{{ 'x' in t.s }}"
                 "{{ t.u in t.l }}{{ t.k in t.l }}{{ t.k in t.m }}{{ t.u in t.m }}"
-                "{% set d = t.s or 'none' %}{{ d }};{% endfor %}")
+                "{{ t.u in [t.u] }}{% set d = t.s or 'none' %}{{ d }};{% endfor %}")
     tools = [{"n": "ab", "s": "xabc", "l": [1, None, "q", True], "k": None, "m": {"q": 1}},
              {"n": "z", "s": "", "l": [], "k": 1.0, "m": {}},
              {"n": "", "s": "y", "l": ["a", 2], "k": 2, "m": {"2": 0}},
