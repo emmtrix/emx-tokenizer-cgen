@@ -1075,7 +1075,7 @@ def _analysis(stmts: list[ir.Stmt], fields: tuple[str, ...] | None) -> Analysis:
         analysis = Analysis(fields, names)
         analysis.run(stmts)
         mixed = mixed_names(stmts, analysis.values)
-        if mixed == names:
+        if mixed <= names:  # (one no longer mixed: as a value already)
             return analysis
         names = names | mixed
     raise TemplateUnsupported("variables of the messages and values: no fixpoint")
@@ -1093,10 +1093,12 @@ def message_fields(stmts: list[ir.Stmt]) -> tuple[str, ...]:
     return FIELDS + tuple(sorted(read - set(FIELDS)))
 
 
-def analyze(stmts: list[ir.Stmt], fields: tuple[str, ...]) -> Values:
+def analyze(stmts: list[ir.Stmt], fields: tuple[str, ...]) -> tuple[Values, frozenset[str]]:
     """The value of every reached expression of *stmts* (*fields*: of a
-    message, those the C API sets)."""
-    return _analysis(stmts, fields).values
+    message, those the C API sets), the variables set to a message as a
+    value (see mixed_names)."""
+    analysis = _analysis(stmts, fields)
+    return analysis.values, analysis.as_values
 
 
 def _interval_compare(op: str, a: V, b: V) -> bool | None:

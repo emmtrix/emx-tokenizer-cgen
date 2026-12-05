@@ -38,15 +38,7 @@ from dataclasses import dataclass, field
 from typing import TypeGuard
 
 from . import ir, runtime
-from .analyze import (
-    Values,
-    absent,
-    attr_test,
-    json_options,
-    mixed_names,
-    no_attribute,
-    string_method,
-)
+from .analyze import Values, absent, attr_test, json_options, no_attribute, string_method
 from .domain import TOP
 from .fold import _exprs, _stmt_exprs
 from .ir import TemplateUnsupported
@@ -231,7 +223,7 @@ class _Compiler:
         self.ns: dict[str, dict[str, _T]] = {}
         self.accs: set[tuple[str, str]] = set()  # (namespace, attribute) of kind acc
         self.ius: set[tuple[str, str]] = set()  # (namespace, attribute) set to undefined
-        self.mixed: frozenset[str] = frozenset()  # variables: see mixed_names
+        self.mixed: frozenset[str] = frozenset()  # variables: see analyze.mixed_names
         self.jv_attrs: set[tuple[str, str]] = set()  # (namespace, attribute) of kind jv
         self.iu_names: set[str] = set()  # the names of variables set to undefined
         # Per acc: its value after its initial string, in program order:
@@ -2056,7 +2048,6 @@ class _Compiler:
                         self.iu_names.add(s.sym.name)
                     else:
                         self.ius.add((s.name, s.attr))
-        self.mixed = mixed_names(stmts, self.values)
         for s in stmts:
             self.stmt(s)
         return self._source()
@@ -2141,7 +2132,7 @@ class _Compiler:
 
 def emit(prefix: str, stmts: list[ir.Stmt], values: Values, fields: tuple[str, ...],
          no_tools: str | None = None, refused: tuple[str, ...] = (),
-         why: str | None = None) -> str:
+         why: str | None = None, mixed: frozenset[str] = frozenset()) -> str:
     """The C chat API of prefix *prefix* rendering the template *stmts*
     (*values*: of its expressions, from the analysis; *fields*: of a
     message, those the C API sets, as analyzed; *refused*: the JSON fields
@@ -2157,6 +2148,7 @@ def emit(prefix: str, stmts: list[ir.Stmt], values: Values, fields: tuple[str, .
             c = _Compiler(prefix, values, ropes, fields)
             c.no_tools = no_tools
             c.refused, c.why = refused, why
+            c.mixed = mixed  # (the analysis's: see mixed_names)
             return c.translate(stmts)
         except _Rope as r:
             if r.name in ropes:  # not a fixpoint: a defect, refused all the same

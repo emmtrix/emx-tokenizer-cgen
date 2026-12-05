@@ -4004,6 +4004,17 @@ def test_chat_variable_messages_and_value(chat):
                   "{% set x = {'role': 'q'} %}{% endif %}{{ x.role }}{{ x.content is defined }}")
     assert render([("a", "x")]) == "aTrue"
     assert render([("a", "x"), ("b", "y")]) == "qFalse"
+    # Through a variable set to one of them (no longer mixed once it is a
+    # value), a set no read follows (folded away).
+    render = chat("{% set a = messages %}{% if messages | length > 1 %}"
+                  "{% set a = [{'role': 'x'}] %}{% endif %}{% set b = a %}"
+                  "{% if messages | length > 2 %}{% set b = [{'role': 'y'}] %}{% endif %}"
+                  "{% for m in b %}{{ m.role }}{% endfor %}")
+    assert [render(m) for m in ([("a", "1")], [("a", "1")] * 2, [("a", "1")] * 3)] \
+        == ["a", "x", "y"]
+    render = chat("{% set l = messages %}{% for m in l %}{{ m.role }}{% endfor %}"
+                  "{% set l = [] %}")
+    assert render([("a", "1"), ("b", "2")]) == "ab"
 
 
 def test_chat_message_values_whole_refused():

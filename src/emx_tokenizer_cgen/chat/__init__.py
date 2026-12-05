@@ -90,9 +90,10 @@ def translate(prefix: str, template: str, config: dict | None) -> str:
             continue
         fields = tuple(f for f in fields if f not in refused)
         try:
-            values = analyze(stmts, fields)
+            values, mixed = analyze(stmts, fields)
             return emit(prefix, fold(stmts, values), values, fields,
-                        no_tools=None if tools else why, refused=refused, why=why)
+                        no_tools=None if tools else why, refused=refused, why=why,
+                        mixed=mixed)
         except TemplateUnsupported as e:
             if why is None:
                 why = str(e)
