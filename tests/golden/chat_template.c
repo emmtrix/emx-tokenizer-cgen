@@ -4026,6 +4026,8 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_digit(v10, 10UL));
         tok_put_v(&o, tok_digit(v10, 1UL));
     }
+    if ((tok_at(st, 0, ((tok_cmp((long)(st->n - 0), 1L) > 0) ? 1L : 0L)) < st->n)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
+    if ((tok_at(st, 0, ((tok_cmp(((long)(st->n - 0) - 1L), 2L) < 0) ? ((tok_cmp(((long)(st->n - 0) - 1L), 0L) == 0) ? 1L : 0L) : (-2147483647L - 1))) < st->n)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     v11 = tok_msgsv(st, &o, 0, (const struct tok_v[]){{"role", 4, 2}, {"content", 7, 2}, {"reasoning_content", 17, 2}, {"name", 4, 2}, {"tool_calls", 10, 2}}, 5);
     if ((tok_cmp((long)(st->n - 0), 2L) > 0)) {
         v11 = tok_list(&o, (const struct tok_v[]){tok_list(&o, (const struct tok_v[]){(struct tok_v){"role", 4, 2}, (struct tok_v){"*", 1, 2}}, 1, 5)}, 1, 4);

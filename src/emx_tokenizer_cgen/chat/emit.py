@@ -1031,11 +1031,14 @@ class _Compiler:
             self.helpers.add("from")
             return _T("msgs", f"{self.p}_from(st, {obj.c}, {start})")
         k = const(arg)
-        if k is None:
-            t = self.expr(arg)
-            if t.kind != "int":
+        if k is None:  # an int known at the render, a bool (Python's int)
+            if self.values.get(arg, TOP).kinds == {"bool"}:
+                t = _T("int", f"({self.truth(arg)} ? 1L : 0L)")
+            else:
+                t = self.expr(arg)
+            if t.kind not in ("int", "iu"):
                 raise TemplateUnsupported(f"index of the messages of {t.kind}")
-            k = t.c
+            k = t.c  # (iu: undefined _UNDEF_INT out of range: Jinja's undefined)
         self.helpers.add("at")
         return _T("msg", f"{self.p}_at(st, {obj.c}, {k})")
 

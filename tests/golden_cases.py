@@ -312,7 +312,8 @@ CASES: dict[str, tuple[str, dict]] = {
         " a recursive macro (a function); a variable of the messages and a list in a macro;"
         " a code point of a string in a value (v[k]); default (d, boolean); value < int;"
         " value + int, value - int; an int known at the render as a value (d + 1);"
-        " messages[k:] of k < 0, of an int known at the render, of a bool;"
+        " messages[k:] of k < 0, of an int known at the render, of a bool; messages[k] of a bool,"
+        " of an int maybe undefined;"
         " safe (a Markup: ~ of it);"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
         _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<|im_start|>", {}),
@@ -349,6 +350,8 @@ _CHAT_TEMPLATE = """\
 {%- endif %}
 {%- for m in messages[-1:] %}({{ m.role }}{{ messages[(messages | length) - 2:] | length }})
 {{- messages[messages | length > 1:] | length }}{%- endfor %}
+{{- messages[messages | length > 1] is defined }}
+{{- messages[[1, 0][messages | length - 1]] is defined }}
 {%- macro visible(c, mark='') -%}
     {%- set text = c -%}
     {%- if c is string -%}{{ mark }}{{ text }}{%- else -%}(no text){%- endif -%}
