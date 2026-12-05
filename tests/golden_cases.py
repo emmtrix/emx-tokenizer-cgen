@@ -309,7 +309,8 @@ CASES: dict[str, tuple[str, dict]] = {
         " over it, an item, in), the messages as a list of dicts; a namespace per message"
         " (in the for); a variable of the messages and of a list;"
         " list of a value (a string's characters, a dict's keys); a macro with a for;"
-        " a recursive macro (a function); messages[k:] of k < 0, of an int known at the render;"
+        " a recursive macro (a function); a variable of the messages and a list in a macro;"
+        " messages[k:] of k < 0, of an int known at the render;"
         " safe (a Markup: ~ of it);"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
         _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<|im_start|>", {}),
@@ -352,6 +353,11 @@ _CHAT_TEMPLATE = """\
 {%- macro names(l) -%}
     {%- for c in l %}{{ c.function.name if c.function is defined }}/{% endfor -%}
 {%- endmacro -%}
+{%- macro initials() -%}
+    {%- set l = messages %}{% if messages | length > 2 %}{% set l = [{'role': '*'}] %}{% endif %}
+    {%- for m in l %}{{ m.role }},{% endfor -%}
+{%- endmacro -%}
+{{- initials() }}
 {%- macro flat(l, d=0) -%}
     {%- for x in l %}{% if x is string %}{{ x }}{% else %}({{ flat(x, 1) }}){% endif %}{% endfor -%}
     {{- d }}

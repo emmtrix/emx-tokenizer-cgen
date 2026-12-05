@@ -4131,6 +4131,16 @@ def test_chat_variable_messages_and_value(chat):
     render = chat("{% set l = messages %}{% for m in l %}{{ m.role }}{% endfor %}"
                   "{% set l = [] %}")
     assert render([("a", "1"), ("b", "2")]) == "ab"
+    # In a macro's body (expanded inline, a function) alike.
+    from test_chat_differential import _reference
+    body = ("{% set l = messages %}{% if messages | length > 1 %}{% set l = [{'role': 'z'}] %}"
+            "{% endif %}{% for m in l %}{{ m.role }}{% endfor %}")
+    for template in ("{% macro f(n) %}" + body + "{% endmacro %}{{ f(1) }}",
+                     "{% macro f(n) %}" + body + "{% if n %}({{ f(none) }}){% endif %}"
+                     "{% endmacro %}{{ f(1) }}"):
+        render = chat(template)
+        for messages in ([("a", "x")], [("a", "x"), ("b", "y")]):
+            assert render(messages) == _reference(template, messages, False), template
 
 
 def test_chat_message_values_whole_refused():
