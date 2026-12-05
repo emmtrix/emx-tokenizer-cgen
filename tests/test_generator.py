@@ -4197,6 +4197,12 @@ def test_chat_recursive_macro(chat):
                   "{% macro b(x) %}{% if x is string %}{{ x }}{% else %}({{ a(x) }}){% endif %}"
                   "{% endmacro %}{{ a(['p', ['q', [messages[0].role]], 'r']) }}")
     assert render([("u", "x")]) == "p(q(u))r"
+    # A call as a value renders twice (see P_fstr): it counts 8 calls, so a
+    # render's time at most 2**8 times Jinja's (the depth of the tools free).
+    render = chat("{% macro w(x) %}{% if x is string %}{{ x }}{% else %}{% set i = w(x[0]) %}"
+                  "[{{ i }}]{% endif %}{% endmacro %}{% for t in tools %}{{ w(t) }};{% endfor %}")
+    assert render([], tools=[[[[[[[["s"]]]]]]], "t"]) == "[[[[[[[s]]]]]]];t;"
+    assert render([], tools=[[[[[[[[["s"]]]]]]]]]) == -2
 
 
 @pytest.mark.parametrize("template, what", [

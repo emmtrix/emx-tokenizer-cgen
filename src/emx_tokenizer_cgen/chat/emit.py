@@ -628,9 +628,12 @@ class _Compiler:
 
     def _expr_FnCall(self, e: ir.FnCall) -> _T:
         """The output of a macro function as a string in scratch (see
-        P_fstr)."""
+        P_fstr: rendered twice, so the call counts 8 calls deep, nested
+        calls as values at most 2**8 times Jinja's time)."""
         self.helpers.add("fstr")
-        return _T("str", f"{self.p}_fstr(&o, st, {', '.join(self._fn_call(e))})")
+        name, args, depth = self._fn_call(e)
+        depth = "d + 8" if self.fn is not None else "0"
+        return _T("str", f"{self.p}_fstr(&o, st, {name}, {args}, {depth})")
 
     def _fn_call(self, e: ir.FnCall) -> tuple[str, str, str]:
         """The C function of the call *e* (translated at its first call), its
@@ -645,7 +648,11 @@ class _Compiler:
             self.functions[fn] = (name, "")
             sub = _Compiler(p, self.values, self.ropes, self.fields)
             sub.fn, sub.functions, sub.mixed = fn, self.functions, self.mixed
-            text = sub.translate(fn.body)
+            try:
+                text = sub.translate(fn.body)
+            except TemplateUnsupported:  # (where caught: never called untranslated)
+                del self.functions[fn]
+                raise
             self.helpers |= sub.helpers
             self.functions[fn] = (name, text)
         args = [self._item_value(a, f"argument of macro {fn.name}") for a in e.args]
