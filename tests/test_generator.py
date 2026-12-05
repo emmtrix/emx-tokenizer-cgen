@@ -1299,6 +1299,29 @@ def test_chat_default_filter(chat):
         assert chat(template)(msgs) == _reference(template, msgs, False) == -2
 
 
+def test_chat_json_order_int(chat):
+    # < <= > >= of a value of the tools and an int (also an argument of a
+    # macro function): numbers and bools by value (Python's), another value
+    # Python's error; outputs: jinja2's.
+    from test_chat_differential import _reference
+    template = ("{% for t in tools %}{{ t.n < 2 }}{{ t.n >= -3 }}{{ 0 > t.n }}{{ 7 <= t.n }}"
+                ";{% endfor %}")
+    for n in (2, 1.5, -3, -3.5, 0, -0.0, 7, 7.25, 123456789012345, -123456789012345,
+              True, False, 0.001):
+        tools = [{"n": n}]
+        assert chat(template)([], tools=tools) == _reference(template, [], False, tools=tools)
+    for n in ("1", None, [1], {"a": 1}):
+        tools = [{"n": n}]
+        assert chat(template)([], tools=tools) == _reference(template, [], False, tools=tools) \
+            == -2
+    tools = [{}]  # (undefined)
+    assert chat(template)([], tools=tools) == _reference(template, [], False, tools=tools) == -2
+    template = ("{% macro f(l, d) %}x{% if d < 2 %}[{{ f(l, 2) }}]{% endif %}{% endmacro %}"
+                "{% for t in tools %}{{ f(t.l, 0) }}{% endfor %}")
+    tools = [{"l": [1]}]
+    assert chat(template)([], tools=tools) == _reference(template, [], False, tools=tools)
+
+
 def test_chat_json_and_or(chat):
     # a or b / a and b of values of the tools (lists, dicts, strings: also
     # literals) as a value (an argument, an item, set): Jinja's operand (a

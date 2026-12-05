@@ -1020,7 +1020,9 @@ static bool P_jdec(const char *s, size_t n, const char **d, size_t *dn, const ch
         *neg = false;  /* -0 */
     return true;
 }
+""")
 
+_helper("jdec_eq", ("jdec",), r"""
 /* Two JSON numbers or bools: Python's == of their values. */
 static bool P_jdec_eq(const char *s, size_t n, const char *t, size_t m, bool *num)
 {
@@ -1040,7 +1042,7 @@ static bool P_jdec_eq(const char *s, size_t n, const char *t, size_t m, bool *nu
 }
 """)
 
-_helper("jeq", ("eq", "jdec"), r"""
+_helper("jeq", ("eq", "jdec_eq"), r"""
 /* Python's v == w (one a template value of the tools): a number, a bool,
  * an array, an object never equals a string, none, undefined; two numbers
  * or bools by their value (1 == 1.0, True == 1); a container never equals
@@ -1080,7 +1082,7 @@ static bool P_jeq(struct P_out *o, struct P_v v, struct P_v w)
 }
 """)
 
-_helper("jeqc", ("jdec",), r"""
+_helper("jeqc", ("jdec_eq",), r"""
 /* Python's v == k (v a template value of the tools, k an int or a bool
  * constant: its JSON text, n bytes): a string, none, undefined, an array,
  * an object never equal; numbers and bools by their value (True == 1,
@@ -1089,6 +1091,41 @@ static bool P_jeqc(struct P_v v, const char *k, size_t n)
 {
     bool num;
     return v.k == 3 && P_jdec_eq(v.p, v.n, k, n, &num);
+}
+""")
+
+_helper("jcmpi", ("jdec",), r"""
+/* Python's ordering of v (a template value of the tools) and x: of a
+ * number or a bool the sign of v - x (by value), else Python's error (the
+ * error flag; 0). */
+static int P_jcmpi(struct P_out *o, struct P_v v, long x)
+{
+    char buf[24];
+    const char *d, *f;
+    size_t dn, fn, xn = 0, i;
+    unsigned long m = x < 0 ? 0UL - (unsigned long)x : (unsigned long)x;
+    int sv, sx, c = 0;
+    bool neg;
+    if (v.k != 3 || !P_jdec(v.p, v.n, &d, &dn, &f, &fn, &neg)) {
+        o->err = true;
+        return 0;
+    }
+    do {
+        buf[sizeof buf - 1 - xn++] = (char)('0' + m % 10);
+        m /= 10;
+    } while (m > 0);
+    sv = dn == 1 && d[0] == '0' && fn == 0 ? 0 : neg ? -1 : 1;
+    sx = x < 0 ? -1 : x > 0;
+    if (sv != sx)
+        return sv > sx ? 1 : -1;
+    if (dn != xn) {
+        c = dn > xn ? 1 : -1;
+    } else {
+        for (i = 0; i < dn && d[i] == buf[sizeof buf - xn + i]; i++)
+            ;
+        c = i == dn ? (fn > 0) : d[i] > buf[sizeof buf - xn + i] ? 1 : -1;
+    }
+    return sv < 0 ? -c : c;
 }
 """)
 

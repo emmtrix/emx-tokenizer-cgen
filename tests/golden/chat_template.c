@@ -3132,6 +3132,39 @@ static void tok_jput(struct tok_out *o, struct tok_v v)
         tok_jnum(o, v.p, v.n);
 }
 
+/* Python's ordering of v (a template value of the tools) and x: of a
+ * number or a bool the sign of v - x (by value), else Python's error (the
+ * error flag; 0). */
+static int tok_jcmpi(struct tok_out *o, struct tok_v v, long x)
+{
+    char buf[24];
+    const char *d, *f;
+    size_t dn, fn, xn = 0, i;
+    unsigned long m = x < 0 ? 0UL - (unsigned long)x : (unsigned long)x;
+    int sv, sx, c = 0;
+    bool neg;
+    if (v.k != 3 || !tok_jdec(v.p, v.n, &d, &dn, &f, &fn, &neg)) {
+        o->err = true;
+        return 0;
+    }
+    do {
+        buf[sizeof buf - 1 - xn++] = (char)('0' + m % 10);
+        m /= 10;
+    } while (m > 0);
+    sv = dn == 1 && d[0] == '0' && fn == 0 ? 0 : neg ? -1 : 1;
+    sx = x < 0 ? -1 : x > 0;
+    if (sv != sx)
+        return sv > sx ? 1 : -1;
+    if (dn != xn) {
+        c = dn > xn ? 1 : -1;
+    } else {
+        for (i = 0; i < dn && d[i] == buf[sizeof buf - xn + i]; i++)
+            ;
+        c = i == dn ? (fn > 0) : d[i] > buf[sizeof buf - xn + i] ? 1 : -1;
+    }
+    return sv < 0 ? -c : c;
+}
+
 /* A string quoted as json.dumps writes it (Python's escapes, other
  * control characters \u00xx; ensure_ascii: all but printable ASCII
  * \uxxxx, beyond U+FFFF a surrogate pair): raw, the JSON string s (n
@@ -3537,6 +3570,9 @@ static int tok_m0_flat(struct tok_out *po, struct tok_chat *st, const struct tok
         }
     }
     tok_jput(&o, a[1]);
+    if ((tok_jcmpi(&o, a[1], 1L) < 0)) {
+        tok_put(&o, "<", 1);
+    }
     *po = o;
     return 0;
 }
