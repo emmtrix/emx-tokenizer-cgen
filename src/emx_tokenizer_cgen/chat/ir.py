@@ -204,6 +204,13 @@ class Filter(Expr):
 
 
 @dataclass(eq=False)
+class List(Expr):
+    """A list literal ``[a, ...]``."""
+
+    items: list[Expr]
+
+
+@dataclass(eq=False)
 class Namespace(Expr):
     """``namespace(a=x, ...)``; *bad*: it has positional or ``*`` / ``**``
     arguments."""

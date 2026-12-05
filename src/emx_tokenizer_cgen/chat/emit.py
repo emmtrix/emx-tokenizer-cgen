@@ -10,6 +10,8 @@ Every expression gets a type at translation time:
   the parts point into the messages and literals; the kind is the first
   part's, the other parts are strings;
 * ``bool``, ``int``: C ``bool`` / ``long`` expressions;
+* ``lst``: a list of strings (none, undefined) built at render time (a C ``struct <p>_l``:
+  its items, views, in scratch, the arena: see :mod:`.jsonrt`);
 * ``iu``: an int or undefined (an item of a list out of range): a C
   ``long``, undefined the value _UNDEF_INT (no int's: see _LONG_MAX);
 * ``msgs``: the messages from an index on; ``msg``: one message (its index);
@@ -459,6 +461,12 @@ class _Compiler:
             for t, s in zip(typed[1:], sums[1:]):
                 c = f"({c} + {t.c})" if self._fits(s) else self._checked("add", c, t.c)
             return _T("int", c)
+        if all(t.kind == "lst" for t in typed):  # lists (Python's +)
+            self.helpers.add("lcat")
+            c = typed[0].c
+            for t in typed[1:]:
+                c = f"{self.p}_lcat(&o, {c}, {t.c})"
+            return _T("lst", c)
         if any(t.kind in ("acc", "segs") for t in typed):
             # With a growing string: its segments as of here (a snapshot:
             # the string may grow later), the other operands' parts.
@@ -531,6 +539,22 @@ class _Compiler:
         parts += [_T("str", f"{self.p}_{digit}({t.c}, {10 ** j}UL)")
                   for j in reversed(range(width))]
         return parts[0] if len(parts) == 1 else _T("cat", "", parts=parts)
+
+    def _expr_List(self, e: ir.List) -> _T:
+        """A list literal of strings (none, undefined): its items (views)
+        copied to scratch."""
+        items = []
+        for x in e.items:
+            t = self.expr(x)
+            if t.kind != "str":
+                raise TemplateUnsupported(f"list of {t.kind}")
+            items.append(t.c)
+        self.helpers.add("lst")
+        if not items:
+            return _T("lst", f"(struct {self.p}_l){{0, 0}}")
+        self.helpers.add("list")
+        return _T("lst", f"{self.p}_list(&o, (const struct {self.p}_v[]){{{', '.join(items)}}}, "
+                         f"{len(items)})")
 
     def _expr_MacroCall(self, e: ir.MacroCall) -> _T:
         """The output of a macro's body (folded in the context of the
@@ -853,6 +877,9 @@ class _Compiler:
             if t.kind == "sel":
                 self.helpers |= {"sel_ok", "sel_len"}
                 return _T("int", f"(long){self.p}_sel_len(st, {t.c}, {t.spec})")
+            if t.kind == "lst":
+                self.helpers.add("llen")
+                return _T("int", f"{self.p}_llen(&o, {t.c})")
             if t.kind == "str":  # its code points, as a for over it counts
                 self.helpers.add("chars")
                 return _T("int", f"(long){self.p}_chars(&o, {t.c})")
@@ -874,6 +901,16 @@ class _Compiler:
             raise TemplateUnsupported(f"filter tojson of {t.kind}")
         if e.name == "string" and not e.args and not e.kwargs:
             return self._str_of(self.expr(e.operand), "filter string", e.operand)
+        if e.name == "join" and len(e.args) <= 1 and not e.kwargs:
+            t = self.expr(e.operand)
+            if t.kind != "lst":
+                raise TemplateUnsupported(f"filter join of {_kind(t)}")
+            sep = self._literal("") if not e.args else \
+                self._str_of(self.expr(e.args[0]), "separator of join", e.args[0])
+            if sep.kind != "str":
+                raise TemplateUnsupported(f"filter join with a separator of {sep.kind}")
+            self.helpers.add("join")
+            return _T("str", f"{self.p}_join(&o, {t.c}, {sep.c})")
         if e.name == "trim" and not e.args and not e.kwargs:
             t = self.expr(e.operand)
             if t.kind == "cat":  # part by part (strip of the whole), no copy
@@ -912,6 +949,8 @@ class _Compiler:
             return t.c
         if t.kind == "int":
             return f"({t.c} != 0)"
+        if t.kind == "lst":
+            return f"({t.c}.n != 0)"
         if t.kind == "iu":  # (undefined: false)
             self.helpers.add("iu_true")
             return f"{self.p}_iu_true({t.c})"
@@ -995,7 +1034,7 @@ class _Compiler:
                 return _T("int", f"({c} ? {a.c} : {b.c})")
             ca, cb = (_UNDEF_INT if x.kind == "str" else x.c for x in (a, b))
             return _T("iu", f"({c} ? {ca} : {cb})")
-        if a.kind != b.kind or a.kind not in ("str", "int", "bool"):
+        if a.kind != b.kind or a.kind not in ("str", "int", "bool", "lst"):
             raise TemplateUnsupported(f"conditional of {_kind(a)} and {_kind(b)}")
         return _T(a.kind, f"({c} ? {a.c} : {b.c})")
 
@@ -1157,8 +1196,8 @@ class _Compiler:
         if t.kind in ("str", "cat"):
             c = f"(({self._literal_array(t)})[0])" if t.kind == "cat" else t.c
             return _T("bool", f"({c}.k != 1)")
-        if t.kind in ("acc", "segs", "msgs", "msg", "loop", "bool", "int", "ns", "strs"):
-            return self._known(t, t.kind in ("acc", "segs", "msgs", "msg", "loop", "strs"))
+        if t.kind in ("acc", "segs", "msgs", "msg", "loop", "bool", "int", "ns", "strs", "lst"):
+            return self._known(t, t.kind in ("acc", "segs", "msgs", "msg", "loop", "strs", "lst"))
         raise TemplateUnsupported(f"test iterable of {t.kind}")
 
     def _known(self, t: _T, value: bool) -> _T:
@@ -1169,6 +1208,8 @@ class _Compiler:
             return _T("bool", f"({self.p}_cmp((long)({t.c}), 0L) {'!=' if value else '=='} 2)")
         if t.kind == "strs":  # its string evaluated: a list (of none, undefined: fails)
             return _T("bool", f"({self._piece(t).c}.k {'==' if value else '!='} 2)")
+        if t.kind == "lst":  # (evaluated: its items may fail, scratch be full)
+            return _T("bool", f"((void){t.c}, {'true' if value else 'false'})")
         if t.kind == "segs":  # its parts evaluated (one not a string: the error flag)
             self.helpers.add("seg")
             return _T("bool", f"((void)(const struct {self.p}_seg[]){{{', '.join(t.segs or [])}}}, "
@@ -1202,7 +1243,7 @@ class _Compiler:
                 return _T("bool", f"({t.c} < st->n)")
             if t.kind in ("acc", "loop", "ns"):
                 return _T("bool", "false")
-            if t.kind == "segs":
+            if t.kind in ("segs", "lst"):
                 return self._known(t, False)
             return _T("bool", self._never(t, "test mapping"))
         if t.kind in ("str", "cat"):
@@ -1507,6 +1548,7 @@ class _Compiler:
             raise _Rope(sym.name)
         ctypes = {"str": (f"struct {self.p}_v", "{0, 0, 0}"), "bool": ("bool", "false"),
                   "int": ("long", "0"), "iu": ("long", _UNDEF_INT),
+                  "lst": (f"struct {self.p}_l", "{0, 0}"),
                   "msgs": ("size_t", "0"), "msg": ("size_t", "0"),
                   "sel": ("size_t", "0"), "jv": (f"struct {self.p}_v", "{0, 0, 0}")}
         if t.kind not in ctypes:
@@ -1580,7 +1622,8 @@ class _Compiler:
 
     def _attr_var(self, attr: str, kind: str) -> _T:
         ctypes = {"str": (f"struct {self.p}_v", "{0, 0, 0}"), "bool": ("bool", "false"),
-                  "int": ("long", "0"), "iu": ("long", _UNDEF_INT)}
+                  "int": ("long", "0"), "iu": ("long", _UNDEF_INT),
+                  "lst": (f"struct {self.p}_l", "{0, 0}")}
         if kind not in ctypes:
             raise TemplateUnsupported(f"namespace attribute {attr} of {kind}")
         c = f"v{len(self.decls)}"
@@ -1883,14 +1926,14 @@ class _Compiler:
         while True:
             more = {s.sym.name for s in sets
                     if _has_add(s.expr) and self.values.get(s.expr) is not None
-                    and self.values[s.expr].kinds != {"int"}
+                    and self.values[s.expr].kinds not in ({"int"}, {"slist"})
                     or isinstance(s.expr, ir.Name) and s.expr.sym.name in self.ropes}
             if more <= self.ropes:
                 break
             self.ropes |= more
         for s in ir.walk(stmts):
             if isinstance(s, ir.SetAttr) and self._appends(s.name, s.attr, s.expr) \
-                    and self.values.get(s.expr, TOP).kinds != {"int"}:  # a string
+                    and self.values.get(s.expr, TOP).kinds not in ({"int"}, {"slist"}):  # a string
                 self.accs.add((s.name, s.attr))
             if isinstance(s, (ir.Set, ir.SetAttr)):  # maybe set to undefined (an int's: iu)
                 kinds = self.values.get(s.expr, TOP).kinds

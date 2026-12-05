@@ -3772,3 +3772,35 @@ def test_chat_int_or_undefined_in_range():
     # (No red test by behaviour: a long has 64 bits here.)
     src = generate(_BYTES, chat_template="{{ [10, 20][messages | length] - 1 }}")
     assert "_iu(&o, " in src and ", 10L) - 1L)" in src
+
+
+def test_chat_str_list(chat):
+    # Lists of strings built at render time (the arena: the rest of the
+    # text buffer): a literal, +, a conditional, a namespace attribute or
+    # variable; join (of an undefined separator: ""), length, truth, tests.
+    render = chat("{% set ns = namespace(parts=[]) %}{% for m in messages %}"
+                  "{% if m.content is string %}"
+                  "{% set ns.parts = ns.parts + ([m.content] if m.content else []) %}"
+                  "{% endif %}{% endfor %}[{{ ns.parts | join('\\n\\n') }}]{{ ns.parts | length }}"
+                  "{% if ns.parts %}T{% else %}F{% endif %}{{ ns.parts is defined }}"
+                  "{{ ns.parts is string }}{{ ns.parts is iterable }}")
+    assert render([]) == "[]0FTrueFalseTrue"
+    assert render([("a", "x")]) == "[x]1TTrueFalseTrue"
+    assert render([("a", "x"), ("b", ""), ("c", "yz")]) == "[x\n\nyz]2TTrueFalseTrue"
+    assert render([("a", None), ("b", "q")]) == "[q]1TTrueFalseTrue"
+    render = chat("{% for m in messages %}{% set l = ['<', m.role] + [] + ['>'] %}"
+                  "{{ l | join }}{{ l | join(m.content) }}{% endfor %}"
+                  "{{ [] | join('x') }}|{{ ([] if messages else ['e']) | length }}")
+    assert render([]) == "|1"
+    assert render([("a", "x")]) == "<a><xax>|0"
+    assert render([("a", None), ("b", "q")]) == "<a><a><b><qbq>|0"
+
+
+def test_chat_str_list_arena_full(chat):
+    # A list or a join beyond the arena: the render's "buffer too small".
+    render = chat("{% set ns = namespace(parts=[]) %}{% for m in messages %}"
+                  "{% set ns.parts = ns.parts + [m.content] %}{% endfor %}"
+                  "{{ ns.parts | join(',') }}")
+    msgs = [("a", "xy")] * 20
+    assert render(msgs) == ",".join(["xy"] * 20)
+    assert render(msgs, text_cap=70) == -1  # (the messages: 60 bytes)

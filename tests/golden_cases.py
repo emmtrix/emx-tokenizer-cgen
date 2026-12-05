@@ -303,7 +303,8 @@ CASES: dict[str, tuple[str, dict]] = {
         " the for), the tools (tojson, a for, an attribute, in, a for over a string),"
         " int of a bool, of a string, length of a string, a field chat_add does not set"
         " (chat_set's), the reflection macros (the fields, what the render reads),"
-        " an int maybe undefined (an item of a list of ints out of range);"
+        " an int maybe undefined (an item of a list of ints out of range), a list of"
+        " strings built in the for (+, join; in scratch);"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
         _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<|im_start|>", {}),
                                   ("<|im_end|>", {})]),
@@ -403,6 +404,8 @@ _CHAT_TEMPLATE = """\
 {%- endif %}
 {%- if messages and messages[0].name is defined %}[name {{ messages[0].name }}]{% endif %}
 {%- set pick = [7, 3, 9][messages | length] %}{% if pick is defined %}({{ pick + 1 }}){% endif %}
+{%- set lp = namespace(l=[]) %}{% for m in messages %}{% set lp.l = lp.l + [m.role] %}{% endfor %}
+{{- (lp.l + ['end']) | join('/') }}
 {%- if add_generation_prompt and messages[-1].role != 'assistant' %}
     {%- if messages | length > 2 %}(long) {% endif %}<|im_start|>assistant "??="
 {% endif %}

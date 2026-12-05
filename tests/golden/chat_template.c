@@ -2953,6 +2953,120 @@ static void tok_jdump(struct tok_out *w, struct tok_out *o, struct tok_v v, long
         }
 }
 
+/* A list of strings: n items at p (in scratch). */
+struct tok_l {
+    const struct tok_v *p;
+    size_t n;
+};
+
+/* n items of scratch (aligned); NULL when too small (the render returns
+ * (size_t)-1). */
+static struct tok_v *tok_valloc(struct tok_out *o, size_t n)
+{
+    struct tok_al {
+        char c;
+        struct tok_v v;
+    };
+    size_t a = offsetof(struct tok_al, v);
+    size_t pad = (a - (size_t)((uintptr_t)(o->sp + o->sn) % a)) % a;
+    struct tok_v *v;
+    if (pad > o->sc - o->sn || n > (o->sc - o->sn - pad) / sizeof(struct tok_v)) {
+        o->n = (size_t)-1;
+        return NULL;
+    }
+    v = (struct tok_v *)(void *)(o->sp + o->sn + pad);
+    o->sn += pad + n * sizeof(struct tok_v);
+    return v;
+}
+
+/* The list of the n items at s (copied to scratch: s is a temporary). */
+static struct tok_l tok_list(struct tok_out *o, const struct tok_v *s, size_t n)
+{
+    struct tok_l l = {0, 0};
+    struct tok_v *v = tok_valloc(o, n);
+    size_t i;
+    if (v == NULL)
+        return l;
+    for (i = 0; i < n; i++)
+        v[i] = s[i];
+    l.p = v;
+    l.n = n;
+    return l;
+}
+
+/* a + b of lists.  Items in scratch are never written again: one list
+ * empty, the other; b right after a (a literal appended), a view of both;
+ * a ending at the top of scratch, b copied after it; else both copied
+ * (an append in a for: linear in scratch, not quadratic). */
+static struct tok_l tok_lcat(struct tok_out *o, struct tok_l a, struct tok_l b)
+{
+    struct tok_l l = {0, 0};
+    struct tok_v *v;
+    size_t i;
+    if (a.n == 0 || b.n == 0)
+        return a.n == 0 ? b : a;
+    if (a.p + a.n == b.p) {
+        a.n += b.n;
+        return a;
+    }
+    if ((const char *)(a.p + a.n) == o->sp + o->sn
+            && b.n <= (o->sc - o->sn) / sizeof(struct tok_v)) {
+        v = tok_valloc(o, b.n);  /* (no padding: at an item's end) */
+        for (i = 0; i < b.n; i++)
+            v[i] = b.p[i];
+        a.n += b.n;
+        return a;
+    }
+    v = tok_valloc(o, a.n + b.n);
+    if (v == NULL)
+        return l;
+    for (i = 0; i < a.n; i++)
+        v[i] = a.p[i];
+    for (i = 0; i < b.n; i++)
+        v[a.n + i] = b.p[i];
+    l.p = v;
+    l.n = a.n + b.n;
+    return l;
+}
+
+/* The length of Python's str of a string, none ("None") or undefined (""). */
+static size_t tok_strn(struct tok_v v)
+{
+    return v.k == 2 ? v.n : v.k == 1 ? 4 : 0;
+}
+
+/* Jinja's join of a list with sep (a string): Python's str of each item
+ * (none "None", undefined ""), in scratch (one string item: itself). */
+static struct tok_v tok_join(struct tok_out *o, struct tok_l l, struct tok_v sep)
+{
+    struct tok_v r = {"", 0, 2}, none = {"None", 4, 2};
+    size_t i, j, n = 0;
+    char *s;
+    if (l.n == 1 && l.p[0].k == 2)
+        return l.p[0];
+    for (i = 0; i < l.n; i++) {
+        size_t more = tok_strn(l.p[i]) + (i ? sep.n : 0);
+        if (more > (size_t)-1 - n) {
+            o->n = (size_t)-1;
+            return r;
+        }
+        n += more;
+    }
+    s = tok_alloc(o, n);
+    if (s == NULL)
+        return r;
+    r.p = s;
+    r.n = n;
+    for (i = 0; i < l.n; i++) {
+        struct tok_v v = l.p[i].k == 2 ? l.p[i] : l.p[i].k == 1 ? none : r;
+        for (j = 0; i && j < sep.n; j++)
+            *s++ = sep.p[j];
+        for (j = 0; j < tok_strn(v); j++)
+            *s++ = v.p[j];
+    }
+    return r;
+}
+
 /* An empty conversation in the caller's buffers. */
 void tok_chat_init(struct tok_chat *st, struct tok_chat_msg *msgs, size_t max_msgs,
                    char *text, size_t cap)
@@ -3131,6 +3245,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     struct tok_v v10 = {0, 0, 0};
     struct tok_v v11[2] = {{0, 0, 0}};
     long v12 = (-2147483647L - 1);
+    struct tok_l v13 = {0, 0};
     for (j = 0; j < st->n; j++) {
         st->msgs[j].r[0] = (struct tok_v){0, 0, 0};
         st->msgs[j].r[1] = (struct tok_v){0, 0, 0};
@@ -3166,6 +3281,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     (void)v10;
     (void)v11;
     (void)v12;
+    (void)v13;
     tok_put(&o, "26 Jul", 6);
     tok_put_v(&o, tok_digit(((tok_cmp((long)(st->n - 0), 2L) > 0) ? 1L : 0L), 1UL));
     if ((st->n > 0)) {
@@ -3491,6 +3607,12 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_digit((tok_iu(&o, v12, 3L) + 1L), 1UL));
         tok_put(&o, ")", 1);
     }
+    v13 = (struct tok_l){0, 0};
+    s0 = 0;
+    for (i0 = s0; i0 < st->n; i0++) {
+        v13 = tok_lcat(&o, v13, tok_list(&o, (const struct tok_v[]){tok_field(st, &o, i0, 0)}, 1));
+    }
+    tok_put_v(&o, tok_join(&o, tok_lcat(&o, v13, tok_list(&o, (const struct tok_v[]){(struct tok_v){"end", 3, 2}}, 1)), (struct tok_v){"/", 1, 2}));
     if ((add_generation_prompt && !tok_eq(tok_field(st, &o, tok_at(st, 0, -1L), 0), (struct tok_v){"assistant", 9, 2}))) {
         if ((tok_cmp((long)(st->n - 0), 2L) > 0)) {
             tok_put(&o, "(long) ", 7);
