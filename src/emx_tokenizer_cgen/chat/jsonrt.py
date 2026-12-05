@@ -1130,6 +1130,20 @@ static struct P_v P_jlong(struct P_out *o, long x)
 }
 """)
 
+
+_helper("ldec", ("jlong",), r"""
+/* The decimal of an int as a string (its text as P_jlong's: x evaluated
+ * once, not per digit); an int maybe undefined undefined: "". */
+static struct P_v P_ldec(struct P_out *o, long x)
+{
+    struct P_v v = P_jlong(o, x);
+    if (v.p == 0)
+        v.p = "";
+    v.k = 2;
+    return v;
+}
+""")
+
 _helper("jint", (), r"""
 /* v (a template value of the tools) where Python adds an int: an int (a
  * bool 1 or 0) its value; a decimal (Python's float) or an int beyond

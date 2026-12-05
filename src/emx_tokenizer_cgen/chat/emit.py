@@ -142,6 +142,7 @@ class _T:
     data: bytes | None = None  # a string known when translating: its bytes
     parts: list[_T] | None = None  # kind "cat": its parts (kind str)
     known: int | None = None  # kind "str": its kind when known (0 undefined, 1 none)
+    string: bool = False  # kind "str": surely a string (its text known at the render only)
     sep: bytes | None = None  # kind "strs" (a split's pieces of string c): the separator
     segs: list[str] | None = None  # kind "segs": its segments (see _seg_list)
     opts: tuple[int, bool] | None = None  # kind "json" of a jv: tojson's indent, ensure_ascii
@@ -201,6 +202,11 @@ def _operands(e: ir.Expr) -> list[ir.Expr]:
         else:
             parts.append(n)
     return parts
+
+
+def _simple(c: str) -> bool:
+    """C expression *c* a variable or a constant (cheap to evaluate again)."""
+    return re.fullmatch(r"[A-Za-z_]\w*|-?\d+L|\(-?\d+L\)", c) is not None
 
 
 def _is_add(e: ir.Expr) -> TypeGuard[ir.BinOp]:
@@ -576,7 +582,7 @@ class _Compiler:
             if t.kind not in ("str", "cat"):
                 raise TemplateUnsupported(f"+ of {t.kind}")
             first, *rest = t.pieces()
-            if first.data is None:
+            if first.data is None and not first.string:
                 self.helpers.add("s")
                 first = _T("str", f"{self.p}_s(&o, {first.c})")
             parts += [first, *rest]
@@ -588,11 +594,16 @@ class _Compiler:
         decimal (see _decimal)."""
         if t.kind == "acc" or t.data is not None:  # (an acc starts with a string)
             return t
+        if t.kind in ("int", "iu") and e is not None and re.search(r"\w\(", t.c):
+            # A call in it (a count, a checked operation, ...): evaluated
+            # once, its decimal in scratch (else per digit, no scratch).
+            self.helpers.add("ldec")
+            return _T("str", f"{self.p}_ldec(&o, {t.c})", string=True)
         if t.kind in ("int", "iu") and e is not None:
             return self._decimal(t, self._bounds(e))
         if t.kind == "cat":  # a string where its first part is (that may be not)
             first, *rest = t.pieces()
-            if first.data is None:
+            if first.data is None and not first.string:
                 self.helpers.add("string")
                 first = _T("str", f"{self.p}_string({first.c})")
             return _T("cat", "", parts=[first, *rest])
@@ -1662,7 +1673,7 @@ class _Compiler:
             self.emit(f'if ({t.c}) {self.p}_put(&o, "True", 4); '
                       f'else {self.p}_put(&o, "False", 5);')
         elif t.kind in ("int", "iu"):
-            if not re.fullmatch(r"[A-Za-z_]\w*|-?\d+L|\(-?\d+L\)", t.c):
+            if not _simple(t.c):
                 # Evaluated once (_decimal evaluates per digit): a temporary.
                 c = f"v{len(self.decls)}"
                 self.decls.append(f"long {c} = 0L;")
@@ -1688,7 +1699,7 @@ class _Compiler:
         # evaluates the whole expression first (of a "cat" its first part).
         checks = [t.pieces()[0].c for t in typed
                   if t.kind not in ("acc", "segs", "json")
-                  and t.pieces()[0].data is None]
+                  and t.pieces()[0].data is None and not t.pieces()[0].string]
         if checks:
             cond = " || ".join(f"{c}.k != 2" for c in checks)
             self.emit(f"if ({cond})")

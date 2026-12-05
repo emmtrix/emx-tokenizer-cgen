@@ -3175,6 +3175,17 @@ static struct tok_v tok_jlong(struct tok_out *o, long x)
     return v;
 }
 
+/* The decimal of an int as a string (its text as tok_jlong's: x evaluated
+ * once, not per digit); an int maybe undefined undefined: "". */
+static struct tok_v tok_ldec(struct tok_out *o, long x)
+{
+    struct tok_v v = tok_jlong(o, x);
+    if (v.p == 0)
+        v.p = "";
+    v.k = 2;
+    return v;
+}
+
 /* v (a template value of the tools) where Python adds an int: an int (a
  * bool 1 or 0) its value; a decimal (Python's float) or an int beyond
  * [-2147483647, 2147483647] not translated, another value Python's error:
@@ -4020,6 +4031,8 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         v9 = (long)(st->n - 0);
     }
     if (tok_iu_def(v9)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
+    tok_put(&o, "u=", 2);
+    tok_put_v(&o, tok_ldec(&o, (long)tok_sel_len(st, 0, 0, 1, 2, "user", 4, false)));
     s0 = tok_from(st, 0, -1L);
     for (i0 = s0; i0 < st->n; i0++) {
         tok_put(&o, "(", 1);
