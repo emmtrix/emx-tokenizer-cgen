@@ -380,11 +380,12 @@ class Lowering:
         return e
 
     def _expr_Filter(self, node: nodes.Filter) -> ir.Expr:
-        args = self._call_args(node)
-        if args is None or node.node is None:
+        if node.dyn_args is not None or node.dyn_kwargs is not None or node.node is None:
             return ir.Unsupported(f"filter {node.name}")
         if node.name in ("default", "d"):
             return self._default(node)
+        args = self._call_args(node)
+        assert args is not None
         return ir.Filter(node.name, self.expr(node.node), *args)
 
     def _default(self, node: nodes.Filter) -> ir.Expr:
