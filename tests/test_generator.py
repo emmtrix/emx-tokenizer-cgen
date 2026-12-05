@@ -2990,7 +2990,7 @@ def test_chat_or_string_and_value(chat):
     # tools (a list, a dict): a value, Jinja's operand (str of a list, a
     # dict not translated); outputs: jinja2's.
     from test_chat_differential import _reference
-    tools = [{"a": 1}, "s"]
+    tools = [{"a": 1}, "s", 3, True]
     for template in (
             "{% for m in messages %}{{ m.content or tools[1] }};{% endfor %}",
             "{% for m in messages %}{{ (m.content or tools) | tojson }};{% endfor %}",
@@ -3002,7 +3002,11 @@ def test_chat_or_string_and_value(chat):
             "{% for m in messages %}{{ (m.content or tools[0]) | tojson }};"
             "{{ tools[1] and m.content }}"
             "{% endfor %}",
-            "{{ (bos_token or tools) | length }}"):
+            "{{ (bos_token or tools) | length }}",
+            # a message: a dict of its fields; a number, a bool: Jinja's str
+            "{% for m in messages %}{{ (m or tools) | tojson }}{% endfor %}",
+            "{% for m in messages %}{{ m.content or tools[2] }};{{ m.content or tools[3] }};"
+            "{% endfor %}"):
         render = chat(template)
         for msgs in ([("user", "")], [("user", "x"), ("user", "")]):
             assert render(msgs, tools=tools) == _reference(template, msgs, False, tools=tools), \
