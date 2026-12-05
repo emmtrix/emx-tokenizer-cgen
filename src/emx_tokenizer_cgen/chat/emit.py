@@ -662,10 +662,15 @@ class _Compiler:
         :meth:`_body_parts`): its body in place, as statements (Jinja
         writes the call's output where the body would; an error fails the
         render all the same).  An argument that may fail is evaluated
-        first (Jinja evaluates them at the call)."""
+        first (Jinja evaluates them at the call).  A namespace attribute
+        set in it is refused (the analysis keeps the caller's values)."""
+        if any(isinstance(s, ir.SetAttr) for s in ir.walk(e.body)):
+            raise TemplateUnsupported(f"macro {e.name} setting a namespace attribute")
         for a in e.args:
             if self.values.get(a, TOP).err:
                 t = self.expr(a)
+                if t.kind not in ("str", "cat", "int", "bool"):
+                    raise TemplateUnsupported(f"macro {e.name} of an argument maybe failing")
                 for x in (t.pieces() if t.kind == "cat" else [t]):
                     self.emit(f"(void)({x.c});")
         sets = [s.sym for s in ir.walk(e.body) if isinstance(s, ir.Set)]

@@ -2950,6 +2950,11 @@ def test_chat_and_or_chain(chat):
     ("{% macro f(a) %}{% if a == 'a' %}{% set c = 1 %}{% endif %}{{ c }}{% endmacro %}"
      "{% for m in messages %}{{ f(m.role) ~ '.' }}{% endfor %}",
      "macro f with a set left after folding"),
+    ("{% set ns = namespace(n=0) %}{% macro f(ns) %}{% set ns.n = 5 %}{% endmacro %}"
+     "{{ f(ns) }}[{{ ns.n }}]", "macro f setting a namespace attribute"),
+    ("{% set ns = namespace(s='') %}{% macro f(ns) %}{% for m in messages %}"
+     "{% set ns.s = ns.s ~ m.role %}{% endfor %}{% endmacro %}{{ f(ns) }}{{ ns.s }}",
+     "macro f setting a namespace attribute"),
     ("{{ messages | first }}", "filter first"),
     # A dict's attribute (its method in Jinja), not a field.
     ("{% for m in messages %}{{ m.values }}{% endfor %}", "attribute values of a message"),
@@ -4071,3 +4076,7 @@ def test_chat_macro_call_with_for(chat):
                   "{% set c = 2 %}{% endif %}"
                   "{{ c }}{% endmacro %}{% for m in messages %}{{ f(m.role) }};{% endfor %}")
     assert render([("a", "x"), ("b", "y")]) == "1;2;"
+    render = chat("{% macro f(a) %}{% for m in messages %}{% set x = m.role + a %}{{ x }};"
+                  "{% set y = [1, 2][m.role | length] %}{{ y is defined }};{% endfor %}"
+                  "{% endmacro %}{{ f('!') }}")  # (a set in its for: a + b, maybe undefined)
+    assert render([("ab", "x"), ("c", "y")]) == "ab!;False;c!;True;"
