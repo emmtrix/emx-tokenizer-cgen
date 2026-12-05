@@ -1307,7 +1307,7 @@ def test_chat_json_order_int(chat):
     template = ("{% for t in tools %}{{ t.n < 2 }}{{ t.n >= -3 }}{{ 0 > t.n }}{{ 7 <= t.n }}"
                 ";{% endfor %}")
     for n in (2, 1.5, -3, -3.5, 0, -0.0, 7, 7.25, 123456789012345, -123456789012345,
-              True, False, 0.001):
+              True, False, 0.001, 10**25, -10**25):
         tools = [{"n": n}]
         assert chat(template)([], tools=tools) == _reference(template, [], False, tools=tools)
     for n in ("1", None, [1], {"a": 1}):
@@ -1320,6 +1320,13 @@ def test_chat_json_order_int(chat):
                 "{% for t in tools %}{{ f(t.l, 0) }}{% endfor %}")
     tools = [{"l": [1]}]
     assert chat(template)([], tools=tools) == _reference(template, [], False, tools=tools)
+    # an int that may be undefined (iu): undefined Jinja's error
+    template = "{% for t in tools %}{{ t.n < [1, 0][messages | length - 1] }};{% endfor %}"
+    tools = [{"n": 0}, {"n": -1}]
+    for messages in ([], [{"role": "user", "content": "a"}],
+                     [{"role": "user", "content": "a"}] * 3):
+        assert chat(template)(messages, tools=tools) \
+            == _reference(template, messages, False, tools=tools)
 
 
 def test_chat_json_and_or(chat):

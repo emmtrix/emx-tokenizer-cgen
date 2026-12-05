@@ -2856,7 +2856,8 @@ static bool tok_jhas(struct tok_out *o, struct tok_v v, const char *k, size_t kn
 }
 
 /* A JSON number or bool (n bytes; validated: no leading zeros, no
- * exponent, at most 15 significant digits) as its decimal value: the sign,
+ * exponent, an int of up to 4300 digits, a decimal of at most 15
+ * significant digits) as its decimal value: the sign,
  * the integer digits (d, dn), the fraction digits but trailing zeros (f,
  * fn); a bool 1 or 0; -0 not negative.  Else (a string, none, an array, an
  * object) false. */

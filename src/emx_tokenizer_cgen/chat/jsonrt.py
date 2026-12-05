@@ -983,7 +983,8 @@ static struct P_v P_js(struct P_out *o, struct P_v v)
 
 _helper("jdec", (), r"""
 /* A JSON number or bool (n bytes; validated: no leading zeros, no
- * exponent, at most 15 significant digits) as its decimal value: the sign,
+ * exponent, an int of up to 4300 digits, a decimal of at most 15
+ * significant digits) as its decimal value: the sign,
  * the integer digits (d, dn), the fraction digits but trailing zeros (f,
  * fn); a bool 1 or 0; -0 not negative.  Else (a string, none, an array, an
  * object) false. */
