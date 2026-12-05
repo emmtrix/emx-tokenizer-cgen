@@ -3860,6 +3860,11 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_digit((long)(st->n - tok_from(st, 0, ((long)(st->n - 0) - 2L))), 10UL));
         tok_put_v(&o, tok_digit((long)(st->n - tok_from(st, 0, ((long)(st->n - 0) - 2L))), 1UL));
         tok_put(&o, ")", 1);
+        tok_put_v(&o, tok_digit((long)(st->n - tok_from(st, 0, ((tok_cmp((long)(st->n - 0), 1L) > 0) ? 1L : 0L))), 10000UL));
+        tok_put_v(&o, tok_digit((long)(st->n - tok_from(st, 0, ((tok_cmp((long)(st->n - 0), 1L) > 0) ? 1L : 0L))), 1000UL));
+        tok_put_v(&o, tok_digit((long)(st->n - tok_from(st, 0, ((tok_cmp((long)(st->n - 0), 1L) > 0) ? 1L : 0L))), 100UL));
+        tok_put_v(&o, tok_digit((long)(st->n - tok_from(st, 0, ((tok_cmp((long)(st->n - 0), 1L) > 0) ? 1L : 0L))), 10UL));
+        tok_put_v(&o, tok_digit((long)(st->n - tok_from(st, 0, ((tok_cmp((long)(st->n - 0), 1L) > 0) ? 1L : 0L))), 1UL));
     }
     v4 = tok_msgsv(st, &o, 0, (const struct tok_v[]){{"role", 4, 2}, {"content", 7, 2}, {"reasoning_content", 17, 2}, {"name", 4, 2}, {"tool_calls", 10, 2}}, 5);
     if ((tok_cmp((long)(st->n - 0), 2L) > 0)) {

@@ -1654,6 +1654,13 @@ def test_chat_messages_slice(chat):
     assert render([("a", ""), ("b", ""), ("c", ""), ("d", "")]) == "cd;d;;|cd|abcd|d|2143"
     assert render([]) == "||||"
     assert chat("{% for m in messages[none:] %}{{ m.role }}{% endfor %}")([("a", "")]) == "a"
+    # Of an int maybe undefined (Jinja's error), of a bool (Python's int).
+    from test_chat_differential import _reference
+    template = ("{% for m in messages[[1, 0][messages | length - 1]:] %}{{ m.role }}"
+                "{% endfor %}|"
+                "{% for m in messages[messages | length > 2:] %}{{ m.role }}{% endfor %}")
+    for msgs in ([("a", "")], [("a", ""), ("b", "")], [("a", ""), ("b", ""), ("c", "")]):
+        assert chat(template)(msgs) == _reference(template, msgs, False)
 
 
 def test_chat_set_concat(chat):
