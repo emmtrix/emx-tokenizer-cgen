@@ -3107,6 +3107,18 @@ def test_chat_const_list_index(chat, template):
         assert render(msgs) == _reference(template, msgs, False), msgs
 
 
+def test_chat_const_list_index_once(chat):
+    # The index evaluated once (a temporary), not per comparison.
+    from test_chat_differential import _reference
+    template = ("{{ ['a', 'b', 'c'][messages | selectattr('role', 'equalto', 'user')"
+                " | list | length] }}")
+    src = generate(_BYTES, chat_template=template)
+    assert src.count("_sel_len(st,") == 1
+    render = chat(template)
+    for msgs in ([], [("user", "a")], [("user", "a")] * 3):
+        assert render(msgs) == _reference(template, msgs, False), msgs
+
+
 def test_chat_const_list_index_refused():
     # An index of the tools (a JSON number: 1.0 no index): not translated.
     src = generate(_BYTES, chat_template="{% if tools %}{{ ['a', 'b'][tools[0].x] }}{% endif %}")

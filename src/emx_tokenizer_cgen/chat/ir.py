@@ -188,6 +188,16 @@ class CondExpr(Expr):
 
 
 @dataclass(eq=False)
+class Let(Expr):
+    """*body* with *sym* bound to *value*, evaluated once before it (a
+    temporary of the lowering: no name of the template)."""
+
+    sym: Sym
+    value: Expr
+    body: Expr
+
+
+@dataclass(eq=False)
 class Test(Expr):
     name: str
     operand: Expr

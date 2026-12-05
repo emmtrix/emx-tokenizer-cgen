@@ -461,6 +461,12 @@ class Analysis:
             return replace(v, md=md)
         return a.join(b).failing(test.err)
 
+    def _expr_Let(self, e: ir.Let, env: Env) -> V:
+        value = self.expr(e.value, env)
+        if value.fails():
+            return FAILS
+        return self.expr(e.body, {**env, e.sym: value})
+
     def _expr_Test(self, e: ir.Test, env: Env) -> V:
         a = self.expr(e.operand, env)
         for x in [*e.args, *e.kwargs.values()]:

@@ -1258,6 +1258,31 @@ class _Compiler:
             return _T(values[0].kind, c)
         return _T("cond", f"({f' {op} '.join(truths)})")
 
+    def _expr_Let(self, e: ir.Let) -> _T:
+        """*e*'s body with its temporary: C's ``(t = value, body)`` (the
+        value evaluated once, where Jinja does)."""
+        t = self.jexpr(e.value)
+        v = f"struct {self.p}_v"
+        ctypes = {"str": (v, "{0, 0, 0}"), "jv": (v, "{0, 0, 0}"), "bool": ("bool", "false"),
+                  "int": ("long", "0"), "iu": ("long", "0"), "msg": ("size_t", "0")}
+        stored = t.kind in ctypes  # (else, a string of parts: evaluated per read)
+        c = f"v{len(self.decls)}"
+        if stored:
+            self.decls.append(f"{ctypes[t.kind][0]} {c} = {ctypes[t.kind][1]};")
+        old = self.vars.get(e.sym)
+        self.vars[e.sym] = _T(t.kind, c) if stored else t  # (per translation: of a macro per call)
+        try:
+            body = self.jexpr(e.body)
+        finally:
+            if old is None:
+                del self.vars[e.sym]
+            else:
+                self.vars[e.sym] = old
+        if stored and (body.kind not in ("str", "jv", "bool", "int", "iu", "cond")
+                       or body.parts or body.segs):
+            raise TemplateUnsupported(f"index of {_kind(body)}")
+        return _T(body.kind, f"({c} = {t.c}, {body.c})") if stored else body
+
     def _expr_CondExpr(self, e: ir.CondExpr) -> _T:
         """``a if c else b``: C's ``c ? a : b`` (only the branch taken is
         evaluated, as in Jinja), of two strings, ints or bools."""
