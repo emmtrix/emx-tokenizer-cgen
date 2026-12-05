@@ -302,6 +302,7 @@ class _Compiler:
         # of all (shared: per macro its C name and text, "" while translated).
         self.fn: ir.Macro | None = None
         self.functions: dict[ir.Macro, tuple[str, str]] = {}
+        self.fn_names: list[str] = []  # of the functions, all translated so far
 
     # --- symbols -------------------------------------------------------
 
@@ -642,16 +643,20 @@ class _Compiler:
         p = self.p
         fn = e.macro
         if fn not in self.functions:
-            name = f"{p}_m{len(self.functions)}"
+            name = f"{p}_m{len(self.fn_names)}"  # (names never reused)
             if re.fullmatch(r"[A-Za-z0-9_]+", fn.name):
                 name += f"_{fn.name}"
+            self.fn_names.append(name)
+            before = dict(self.functions)
             self.functions[fn] = (name, "")
             sub = _Compiler(p, self.values, self.ropes, self.fields)
             sub.fn, sub.functions, sub.mixed = fn, self.functions, self.mixed
+            sub.fn_names = self.fn_names
             try:
                 text = sub.translate(fn.body)
-            except TemplateUnsupported:  # (where caught: never called untranslated)
-                del self.functions[fn]
+            except TemplateUnsupported:  # (where caught: those translated since dropped,
+                self.functions.clear()  # never called untranslated)
+                self.functions.update(before)
                 raise
             self.helpers |= sub.helpers
             self.functions[fn] = (name, text)
