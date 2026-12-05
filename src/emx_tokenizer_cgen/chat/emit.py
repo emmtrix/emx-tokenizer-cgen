@@ -216,7 +216,8 @@ class _Compiler:
         self.decls: list[str] = []  # C declarations of the variables
         self.ropes: set[str] = set(ropes)  # the names set to a "cat" somewhere
         self.parts: dict[str, int] = {}  # per cat variable: most parts so far
-        # Namespaces (set at the top level only): per name its attributes,
+        # Namespaces (set in one place, maybe in a for or if: there its
+        # attributes set again each time): per name its attributes,
         # each a C variable (kind bool, int, str) or kind "acc", a string
         # that only grows (set ns.a = ns.a + ...), see _append.
         self.ns: dict[str, dict[str, _T]] = {}
@@ -1653,8 +1654,10 @@ class _Compiler:
         is never a value: no older one is read after)."""
         name = sym.name
         nested = len(self.frames) > 1 or bool(self.frames[0].branches)
-        if name in self.ns or call.bad:
-            raise TemplateUnsupported(f"namespace {name} set twice or with arguments")
+        if name in self.ns:  # (one set of C variables: the branches of an if too)
+            raise TemplateUnsupported(f"namespace {name} set in more than one place")
+        if call.bad:
+            raise TemplateUnsupported(f"namespace {name} with arguments")
         for ns, key in sorted(self.accs):
             if nested and ns == name:  # (its parts written at the top level)
                 raise TemplateUnsupported(f"growing namespace attribute {key} of a "
@@ -1715,8 +1718,8 @@ class _Compiler:
             self._append(name, attr, s.expr)
             return
         if attr not in attrs:
-            # Set after namespace(): at the top level (outside any for or if,
-            # as the namespace) it is set on every path from here on; read
+            # Set after namespace(): at the top level only (outside any for
+            # or if; so is the namespace) it is set on every path from here on; read
             # before (translated already) it is undefined, as in Jinja.
             if len(self.frames) > 1 or self.frames[0].branches:
                 raise TemplateUnsupported(f"namespace attribute {attr} not in its "

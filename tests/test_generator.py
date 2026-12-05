@@ -2893,7 +2893,11 @@ def test_chat_and_or_chain(chat):
     ("{% if messages %}{% set ns = namespace(a=1) %}{% endif %}{{ ns.a }}",
      "variable ns maybe not set"),
     ("{% set ns = namespace(n=1) %}{% set ns = namespace(n=1) %}{% for m in messages %}"
-     "{% set ns.n = loop.index %}{% endfor %}{{ ns.n == 1 }}", "namespace ns set twice"),
+     "{% set ns.n = loop.index %}{% endfor %}{{ ns.n == 1 }}",
+     "namespace ns set in more than one place"),
+    ("{% if messages %}{% set ns = namespace(a=1) %}{% else %}{% set ns = namespace(a=2) %}"
+     "{% endif %}{{ ns.a }}", "namespace ns set in more than one place"),
+    ("{% set ns = namespace({'a': 1}) %}{{ ns.a }}", "namespace ns with arguments"),
     ("{% set ns = namespace(s='') %}{% set ns.s = ns.s + 'a' %}{% set ns.s = 'b' %}",
      "growing namespace attribute s set other than by appending"),
     ("{% set ns = namespace(s=none) %}{% set ns.s = ns.s + 'a' %}",
