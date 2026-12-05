@@ -37,6 +37,8 @@ from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 from typing import TypeGuard
 
+from jinja2.sandbox import modifies_known_mutable
+
 from . import ir, runtime
 from .analyze import Values, absent, attr_test, json_options, no_attribute, string_method
 from .domain import TOP
@@ -44,9 +46,22 @@ from .fold import _exprs, _stmt_exprs
 from .ir import TemplateUnsupported
 from .runtime import LITERAL_MAX, c_string
 
-# Methods of a dict or a list (Jinja finds them before an item of a value of
-# the tools by attribute).
-_CONTAINER_ATTRS = frozenset(n for n in dir(dict) + dir(list) if not n.startswith("__"))
+
+def _method_codes(key: str) -> int:
+    """P_jattr's codes of the attribute *key*: 2 bits each for a dict, a
+    list, a string, a number or bool (from bit 0), 0 none, 1 a method, 2 a
+    mutating one (the sandbox's undefined), 3 not translated (not one on
+    every number type, a value not a method)."""
+    def code(objs: tuple[object, ...]) -> int:
+        has = [hasattr(x, key) for x in objs]
+        if not any(has):
+            return 0
+        if not all(has) or not all(callable(getattr(x, key)) for x in objs):
+            return 3
+        return 2 if any(modifies_known_mutable(x, key) for x in objs) else 1
+    return (code(({},)) | code(([],)) << 2 | code(("",)) << 4
+            | code((0, 0.0, False)) << 6)
+
 
 _SEG = "\0seg "  # a line: the read of a segment of a growing string (see _put_acc)
 _COLS = "\0cols "  # in a line: the columns of a segment, up to a NUL (see _segments)
@@ -847,11 +862,14 @@ class _Compiler:
         member (a string constant), an array's element (an int)."""
         p = self.p
         if key is not None:
-            # Jinja finds a method of a dict or list before the item: not
-            # translated.
-            if key in _CONTAINER_ATTRS or not no_attribute(key):
+            if key.startswith("_"):  # (the sandbox's)
                 raise TemplateUnsupported(f"attribute {key} of a value of the tools")
             data = key.encode("utf-8")
+            codes = _method_codes(key)
+            if codes:  # a method of some value (see P_jattr)
+                self.helpers.add("jattr")
+                return _T("jv", f"{p}_jattr(&o, {obj.c}, {c_string(data)}, {len(data)}, "
+                                f"{'true' if arg is not None else 'false'}, {codes}u)")
             self.helpers.add("jget")
             return _T("jv", f"{p}_jget(&o, {obj.c}, {c_string(data)}, {len(data)})")
         if arg is not None and not isinstance(arg, ir.Slice):

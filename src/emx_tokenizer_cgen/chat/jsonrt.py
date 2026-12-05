@@ -619,6 +619,46 @@ static struct P_v P_jget(struct P_out *o, struct P_v v, const char *k, size_t kn
 }
 """)
 
+_helper("jattr", ("jget",), r"""
+/* v.k (item false) / v[k] (item true; k a string, kn bytes) where k names
+ * an attribute of a dict, a list, a string or a number (Jinja's sandbox: of
+ * a dict its member first for v[k], the attribute first for v.k; else the
+ * attribute): codes, 2 bits each for a dict, a list, a string, a number or
+ * bool (from bit 0), 0 no such attribute (the member or undefined), 1 a
+ * method (a value of its own: kind -1), 2 a mutating one (the sandbox's
+ * undefined), 3 not translated (the error flag).  Of none, undefined, a
+ * method as P_jget. */
+static struct P_v P_jattr(struct P_out *o, struct P_v v, const char *k, size_t kn, bool item,
+                          unsigned codes)
+{
+    struct P_v m = {"", 0, -1}, x;
+    unsigned t;
+    if (v.k == 5 || (v.k == 3 && v.p[0] == '{'))
+        t = 0;
+    else if (v.k == 4 || (v.k == 3 && v.p[0] == '['))
+        t = 1;
+    else if (v.k == 2)
+        t = 2;
+    else if (v.k == 3)
+        t = 3;
+    else
+        return P_jget(o, v, k, kn);
+    codes = codes >> (2 * t) & 3;
+    if (t == 0 && (item || codes == 0)) {
+        x = P_jget(o, v, k, kn);
+        if (x.k != 0 || codes == 0)
+            return x;
+    }
+    if (codes == 3)
+        o->err = true;
+    if (codes == 1)
+        return m;
+    m.p = 0;
+    m.k = 0;
+    return m;
+}
+""")
+
 _helper("jidx", ("jcount", "jval", "vitems"), r"""
 /* v[k] (k an int): of an array, a list its element k (from the end if
  * negative), out of range undefined; of an object, a dict (string keys),
@@ -699,10 +739,12 @@ static bool P_jhas(struct P_out *o, struct P_v v, const char *k, size_t kn)
 """)
 
 _helper("jtrue", ("jsp",), r"""
-/* Python's truth value of v. */
+/* Python's truth value of v (a method: true). */
 static bool P_jtrue(struct P_v v)
 {
     size_t i;
+    if (v.k < 0)
+        return true;
     if (v.k >= 4)  /* a list, a dict: not empty */
         return v.n != 0;
     if (v.k != 3)
@@ -859,12 +901,12 @@ static void P_jnum(struct P_out *w, const char *s, size_t n)
 
 _helper("jput", ("put_v", "jnum"), r"""
 /* Jinja's str() of v written: a string, none, undefined, True, False, a
- * number; of an array, an object (Python's repr) not translated (the
- * error flag). */
+ * number; of an array, an object, a method (Python's repr) not translated
+ * (the error flag). */
 static void P_jput(struct P_out *o, struct P_v v)
 {
-    if (v.k >= 4)
-        o->err = true;  /* (a list, a dict: Python's repr) */
+    if (v.k >= 4 || v.k < 0)
+        o->err = true;  /* (a list, a dict, a method: Python's repr) */
     else if (v.k != 3)
         P_put_v(o, v);
     else if (v.p[0] == 't')
@@ -880,10 +922,11 @@ static void P_jput(struct P_out *o, struct P_v v)
 
 _helper("js", (), r"""
 /* v where the template takes a string: of an array, an object, a list, a
- * dict, a number, a bool not translated, or Python's error (the error flag). */
+ * dict, a number, a bool, a method not translated, or Python's error (the
+ * error flag). */
 static struct P_v P_js(struct P_out *o, struct P_v v)
 {
-    if (v.k >= 3) {
+    if (v.k >= 3 || v.k < 0) {
         o->err = true;
         v.k = 0;
         v.n = 0;
@@ -956,10 +999,16 @@ _helper("jeq", ("eq", "jdec"), r"""
  * an array, an object never equals a string, none, undefined; two numbers
  * or bools by their value (1 == 1.0, True == 1); a container never equals
  * a scalar; two containers of the same text (a list, a dict: itself)
- * equal, else not translated (the error flag). */
+ * equal, else not translated (the error flag); a method never equals
+ * another value, two not translated (the error flag). */
 static bool P_jeq(struct P_out *o, struct P_v v, struct P_v w)
 {
     bool num, eq, vc, wc;
+    if (v.k < 0 || w.k < 0) {
+        if (v.k < 0 && w.k < 0)
+            o->err = true;
+        return false;
+    }
     if (v.k >= 4 || w.k >= 4) {  /* a list, a dict: itself; never a scalar */
         if (v.k == w.k && v.p == w.p && v.n == w.n)
             return true;
@@ -1059,14 +1108,15 @@ static void P_jnl(struct P_out *w, long ind, long d)
 
 /* transformers' tojson of v (json.dumps: indent ind, negative none;
  * ensure_ascii) written to w, at depth d (of a list or dict built at render
- * time its items in turn); of undefined Jinja's error (o's error flag). */
+ * time its items in turn); of undefined Jinja's error, of a method Python's
+ * (o's error flag). */
 static void P_jdumpd(struct P_out *w, struct P_out *o, struct P_v v, long ind, bool ascii,
                      long d)
 {
     const char *s = v.p, *e = v.p + v.n, *t;
     const struct P_v *it;
     size_t i;
-    if (v.k == 0) {
+    if (v.k <= 0) {  /* (a method: Python's error) */
         o->err = true;
         return;
     }
