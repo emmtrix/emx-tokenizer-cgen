@@ -1210,7 +1210,7 @@ def mixed_names(stmts: list[ir.Stmt], values: Values) -> frozenset[str]:
 def _analysis(stmts: list[ir.Stmt], fields: tuple[str, ...] | None) -> Analysis:
     """The analysis of *stmts*, its mixed_names (as values) a fixpoint."""
     names: frozenset[str] = frozenset()
-    for _ in range(len(list(ir.walk(stmts))) + 2):
+    for _ in range(len(_with_macros(stmts)) + 2):  # (each round one name more)
         analysis = Analysis(fields, names)
         analysis.run(stmts)
         mixed = mixed_names(stmts, analysis.values)
