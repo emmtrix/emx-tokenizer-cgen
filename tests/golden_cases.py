@@ -310,7 +310,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " (in the for); a variable of the messages and of a list;"
         " list of a value (a string's characters, a dict's keys); a macro with a for;"
         " a recursive macro (a function); a variable of the messages and a list in a macro;"
-        " a code point of a string in a value (v[k]); default (d, boolean);"
+        " a code point of a string in a value (v[k]); default (d, boolean); value < int;"
         " messages[k:] of k < 0, of an int known at the render, of a bool;"
         " safe (a Markup: ~ of it);"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
@@ -362,7 +362,7 @@ _CHAT_TEMPLATE = """\
 {{- messages[0].content | d("_", true) }}
 {%- macro flat(l, d=0) -%}
     {%- for x in l %}{% if x is string %}{{ x }}{% else %}({{ flat(x, 1) }}){% endif %}{% endfor -%}
-    {{- d }}
+    {{- d }}{% if d < 1 %}<{% endif %}
 {%- endmacro -%}
 {%- set ns = namespace(roles='') %}
 {%- set ns.user = false %}

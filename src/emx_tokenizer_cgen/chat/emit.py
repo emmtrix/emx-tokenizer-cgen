@@ -1334,6 +1334,14 @@ class _Compiler:
                 self.helpers.add("jhasv")
                 c = f"{self.p}_jhasv(&o, {a.c}, {b.c})"
                 return _T("bool", c if op == "in" else f"!{c}")
+            orders = {"lt": "<", "lteq": "<=", "gt": ">", "gteq": ">="}
+            if op in orders and {a.kind, b.kind} <= {"jv", "int", "iu"} and a.kind != b.kind:
+                # (Python's: of a number, a bool by value; see P_jcmpi)
+                v, x = (a, self._int(b, right)) if a.kind == "jv" else (b, self._int(a, e.left))
+                self.helpers.add("jcmpi")
+                c = f"{self.p}_jcmpi(&o, {v.c}, {x.c})"
+                return _T("bool", f"({c} {orders[op]} 0)" if a.kind == "jv"
+                          else f"(0 {orders[op]} {c})")
             const = e.left if b.kind == "jv" else right
             if op in ("eq", "ne") and isinstance(const, ir.Const) \
                     and type(const.value) in (int, bool):  # by its value
