@@ -1647,18 +1647,25 @@ class _Compiler:
         return _T("iu", _UNDEF_INT if t.kind == "str" else t.c)
 
     def _namespace(self, sym: ir.Sym, call: ir.Namespace) -> None:
-        """``{% set ns = namespace(a=x, ...) %}``: at the top level only
-        (set once, before all its uses), its attributes C variables."""
+        """``{% set ns = namespace(a=x, ...) %}``: set once (in the
+        template's text), its attributes C variables.  In a for or if a new
+        namespace each time it is set: its attributes set again (a namespace
+        is never a value: no older one is read after)."""
         name = sym.name
-        if len(self.frames) > 1 or self.frames[0].branches:
-            raise TemplateUnsupported("namespace in a for or if")
+        nested = len(self.frames) > 1 or bool(self.frames[0].branches)
         if name in self.ns or call.bad:
             raise TemplateUnsupported(f"namespace {name} set twice or with arguments")
+        for ns, key in sorted(self.accs):
+            if nested and ns == name:  # (its parts written at the top level)
+                raise TemplateUnsupported(f"growing namespace attribute {key} of a "
+                                          "namespace in a for or if")
         self.ns[name] = {}
         for key, value in call.attrs:
             self._new_attr(name, key, self._attr_value(name, key, value))
         self.vars[sym] = _T("ns", name)
-        self.sure[sym] = True
+        if nested:
+            self.sure[sym] = False
+        self._set_here(sym)
 
     def _new_attr(self, name: str, key: str, t: _T) -> None:
         """Attribute *key* of namespace *name* starts with *t*: a C

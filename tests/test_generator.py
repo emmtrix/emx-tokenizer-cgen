@@ -2625,6 +2625,23 @@ def test_chat_for_reversed(chat):
     assert render([("a", "x"), ("b", "y"), ("c", "z")]) == "FalseTrueFalse"
 
 
+def test_chat_namespace_in_for_if(chat):
+    # A namespace set in a for (a new one per iteration) or an if (read in
+    # its branch); its attributes a for in it sets (outputs: jinja2's).
+    render = chat("{% for m in messages %}{% set ns = namespace(a=1, l=[], n=0) %}"
+                  "{% set ns.a = loop.index %}{% for c in m.content %}"
+                  "{% set ns.l = ns.l + [c] %}{% set ns.n = ns.n + 1 %}{% endfor %}"
+                  "{{ ns.a }}:{{ ns.l | join('-') }}:{{ ns.n }};{% endfor %}")
+    assert render([]) == ""
+    assert render([("a", "xy"), ("b", ""), ("c", "z")]) == "1:x-y:2;2::0;3:z:1;"
+    render = chat("{% if messages %}{% set ns = namespace(r=none) %}"
+                  "{% for m in messages %}{% if m.role == 'b' %}{% set ns.r = m.content %}"
+                  "{% endif %}{% endfor %}{{ ns.r }}{% else %}E{% endif %}")
+    assert render([]) == "E"
+    assert render([("a", "x")]) == "None"
+    assert render([("a", "x"), ("b", "y")]) == "y"
+
+
 def test_chat_namespace_append(chat):
     # A string that grows: at the top level, per message in a for (read in
     # the loop as well), in two loops, after a break.
@@ -2870,9 +2887,11 @@ def test_chat_and_or_chain(chat):
     ("{% if self is defined %}A{% endif %}", "variable self"),
     ("{{ (messages[0].role and 1) is mapping }}", "test mapping of cond"),
     ("{% set x, y = 1, 2 %}", "set of Tuple"),
-    ("{% for m in messages %}{% set ns = namespace(a=1) %}{% set ns.a = loop.index %}"
-     "{{ ns.a == 1 }}{% endfor %}",
-     "namespace in a for or if"),
+    ("{% for m in messages %}{% set ns = namespace(s='') %}{% for c in m.content %}"
+     "{% set ns.s = ns.s + c %}{% endfor %}{{ ns.s }}{% endfor %}",
+     "growing namespace attribute s of a namespace in a for or if"),
+    ("{% if messages %}{% set ns = namespace(a=1) %}{% endif %}{{ ns.a }}",
+     "variable ns maybe not set"),
     ("{% set ns = namespace(n=1) %}{% set ns = namespace(n=1) %}{% for m in messages %}"
      "{% set ns.n = loop.index %}{% endfor %}{{ ns.n == 1 }}", "namespace ns set twice"),
     ("{% set ns = namespace(s='') %}{% set ns.s = ns.s + 'a' %}{% set ns.s = 'b' %}",
