@@ -1751,6 +1751,35 @@ def test_chat_messages_index_bool_iu(chat):
             assert render(messages) == _reference(template, messages, False), (template, messages)
 
 
+def test_chat_int_set_in_branch(chat):
+    # An int set only in a branch (in a for: per iteration), read where it
+    # may be unset: undefined there (as Jinja: its output "", arithmetic and
+    # ordering Jinja's error, is defined false); outputs: jinja2's.
+    from test_chat_differential import _reference
+    for template in (
+            "{% if messages %}{% set x = messages | length %}{% endif %}[{{ x }}]",
+            "{% if messages | length > 1 %}{% set x = 2 %}{% endif %}{{ x is defined }}",
+            "{% if messages %}{% set x = messages | length %}{% endif %}{{ x + 1 }}",
+            "{% if messages %}{% set x = messages | length %}{% else %}{% set x = 0 %}{% endif %}"
+            "{{ x - 1 }}",
+            "{% for m in messages %}{% if loop.first %}{% set k = loop.index %}{% endif %}"
+            "({{ k }}{{ k is defined }}){% endfor %}",
+            "{% if messages %}{% set x = messages | length %}{% endif %}"
+            "{% if x is defined and x > 1 %}many{% endif %}",
+            "{% if messages %}{% set x = 1 %}{% endif %}{% if x %}y{% endif %}",
+            "{% if messages %}{% if bos_token %}{% set x = 1 %}{% else %}{% set x = 2 %}"
+            "{% endif %}{% endif %}{% if x %}y{% endif %}",
+            "{% if messages %}{% if messages | length > 1 %}{% set x = 1 %}{% endif %}"
+            "{% else %}{% set x = 2 %}{% endif %}{% if x %}y{% endif %}{{ x }}",
+            "{% if messages | length > 1 %}{% set x = messages | length %}{% endif %}"
+            "{{ [x] | tojson }}{% set ns = namespace(a=0) %}{% set ns.a = x %}{{ ns.a }}",
+            "{% macro f() %}{% if messages | length > 1 %}{% set y = 2 %}{% endif %}"
+            "{{ y is defined }}{{ y }}{% endmacro %}{{ f() }}"):
+        render = chat(template)
+        for messages in ([], [("user", "a")], [("user", "a"), ("assistant", "b")]):
+            assert render(messages) == _reference(template, messages, False), (template, messages)
+
+
 def test_chat_messages_slice(chat):
     render = chat("{% set rest = messages[1:] %}{% for m in rest %}{% if loop.first %}^"
                   "{% endif %}{{ m.role }}{% endfor %}|{{ rest[0].role }}|{{ rest[-1].role }}|"
@@ -2940,9 +2969,15 @@ def test_chat_set_in_branch(chat):
     render = chat(template)
     for msgs in ([], [("u", "a")] * 2, [("u", "a")] * 3):
         assert render(msgs) == _reference(template, msgs, False)
-    # Not after the if (no else); in a later branch not set (undefined).
-    with pytest.raises(UnsupportedError, match="variable n maybe not set"):
-        chat("{% if messages %}{% set n = 1 %}{% endif %}{{ n == 1 }}")
+    # Not after the if (no else): an int undefined there (see
+    # test_chat_int_set_in_branch), another kind not translated; in a later
+    # branch not set (undefined).
+    template = "{% if messages %}{% set n = 1 %}{% endif %}{{ n == 1 }}"
+    render = chat(template)
+    for msgs in ([], [("u", "a")]):
+        assert render(msgs) == _reference(template, msgs, False)
+    with pytest.raises(UnsupportedError, match="variable b maybe not set"):
+        chat("{% if messages %}{% set b = messages | length > 1 %}{% endif %}{{ b }}")
     template = ("{% if messages | length > 1 %}{% set n = 1 %}{% elif messages %}"
                 "{{ n == 1 }}{{ n is defined }}{% endif %}")
     render = chat(template)
@@ -3164,11 +3199,14 @@ def test_chat_and_or_chain(chat):
     ("{% for m in messages %}{{ m | tojson }}{% endfor %}", "filter tojson of msg"),
     ("{% set x = 1 %}{% if messages %}{% set x = 'a' %}{% endif %}{{ x == 1 }}",
      "variable x set to int and str"),
-    ("{% if messages %}{% set x = 1 %}{% endif %}{% if x %}{% endif %}",
+    ("{% if messages %}{% set x = messages | length > 1 %}{% endif %}"
+     "{% if x %}{% endif %}",
      "variable x maybe not set"),
-    ("{% if messages %}{% if bos_token %}{% set x = 1 %}{% else %}{% set x = 2 %}{% endif %}"
+    ("{% if messages %}{% if messages | length > 1 %}{% set x = true %}{% else %}"
+     "{% set x = false %}{% endif %}"
      "{% endif %}{% if x %}{% endif %}", "variable x maybe not set"),
-    ("{% if messages %}{% if bos_token %}{% set x = 1 %}{% endif %}{% else %}{% set x = 2 %}"
+    ("{% if messages %}{% if messages | length > 1 %}{% set x = true %}{% endif %}{% else %}"
+     "{% set x = false %}"
      "{% endif %}{% if x %}{% endif %}", "variable x maybe not set"),
     ("{{ messages[:1] }}", "slice of the messages other than"),
     ("{% set x = 'a' %}{% macro f() %}{{ x }}{% endmacro %}{{ f() }}",
