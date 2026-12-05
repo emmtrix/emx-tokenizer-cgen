@@ -2967,9 +2967,7 @@ static void tok_jesc(struct tok_out *w, const char *s, size_t n, bool ascii, boo
     tok_put(w, "\"", 1);
 }
 
-/* transformers' tojson of v (json.dumps: indent ind, negative none;
- * ensure_ascii) written to w, at depth d (of a list or dict built at render
- * time its items in turn); of undefined Jinja's error (o's error flag). */
+/* json.dumps' new line of indent ind (negative: none) at depth d. */
 static void tok_jnl(struct tok_out *w, long ind, long d)
 {
     long i;
@@ -2980,6 +2978,9 @@ static void tok_jnl(struct tok_out *w, long ind, long d)
         tok_put(w, " ", 1);
 }
 
+/* transformers' tojson of v (json.dumps: indent ind, negative none;
+ * ensure_ascii) written to w, at depth d (of a list or dict built at render
+ * time its items in turn); of undefined Jinja's error (o's error flag). */
 static void tok_jdumpd(struct tok_out *w, struct tok_out *o, struct tok_v v, long ind, bool ascii,
                      long d)
 {
@@ -3064,6 +3065,7 @@ static void tok_jdumpd(struct tok_out *w, struct tok_out *o, struct tok_v v, lon
         }
 }
 
+/* tok_jdumpd at depth 0. */
 static void tok_jdump(struct tok_out *w, struct tok_out *o, struct tok_v v, long ind, bool ascii)
 {
     tok_jdumpd(w, o, v, ind, ascii, 0);
