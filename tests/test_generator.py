@@ -3091,6 +3091,13 @@ def test_chat_for_if_refused(template, reason):
     "{% set ns = namespace(d=0) %}{% set ns.d = [31, 28, 31][(messages | length) % 3] %}"
     "{{ ns.d }}",
     "{{ ('a', none, 'c')[-(messages | length)] }}{{ ['t'][messages | length > 0] }}",
+    # In a macro per call (an int, then a bool); an int maybe undefined.
+    "{% macro f(i) %}{{ ['a', 'b', 'c'][i + 0] }}{{ ['a', 'b', 'c'][i] }}{% endmacro %}"
+    "{{ f(messages | length) }}{{ f(1) }}",
+    "{% macro f(i) %}{{ ['a', 'b', 'c'][i] }}{% endmacro %}{{ f(messages | length) }}"
+    "{{ f(messages | length > 1) }}",
+    "{% if messages | length > 1 %}{% set x = messages | length %}{% endif %}"
+    "{{ ['a', 'b', 'c'][x - 0 if x is defined else 9] }}",
     # An index that may fail (the length of none): its test evaluated.
     "{% for m in messages %}{{ ['a', 'b', 'c'][m.content | length] }}{% endfor %}",
     # An index of a string that may fail: no index (undefined), evaluated.
