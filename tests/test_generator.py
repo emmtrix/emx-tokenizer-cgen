@@ -4099,6 +4099,11 @@ def test_chat_safe_filter(chat):
     assert render([("u", "", {"tool_calls": [{"function": {"arguments": {"x": "<"}}},
                                              {"function": {"arguments": "s"}}]})]) == \
         '"a": {"x": "<"};"a": s;'
+    render = chat("{% for m in messages %}{% set c = m.content | safe %}"
+                  "{{ ('A' if c else 'B') + '!' }}{% set l = [c] + ['x'] %}{{ l | join(',') }}"
+                  "{% for x in c | list %}{{ x + '.' }}{% endfor %};"
+                  "{% endfor %}")  # (no Markup: of its test, a list's +, its characters)
+    assert render([("u", "<x"), ("a", "")]) == "A!<x,x<.x.;B!,x;"
 
 
 @pytest.mark.parametrize(("template", "reason"), [
@@ -4109,6 +4114,7 @@ def test_chat_safe_filter(chat):
      r"\+ of a safe string"),
     ("{% for m in messages %}{{ (m.content | safe).strip('<') }}{% endfor %}",
      "method strip of a safe string"),
+    ("{% for t in tools %}{{ (t.name | safe) + '<' }}{% endfor %}", r"\+ of a safe string"),
 ])
 def test_chat_safe_refused(template, reason):
     with pytest.raises(UnsupportedError, match=reason):

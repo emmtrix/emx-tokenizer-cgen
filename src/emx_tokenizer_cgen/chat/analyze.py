@@ -75,6 +75,7 @@ class Analysis:
         self.loops: list[_Loop] = []
         self.dead = 0  # analyzing statements that never run
         self.last: dict[ir.Expr, V] = {}  # per expression its value last evaluated
+        self.any_safe = False  # a safe filter evaluated (see _of_safe)
         self.captures: list[list[V]] = []  # per macro call being analyzed: its values
 
     def _field(self, key: str, read: bool = False) -> bool:
@@ -119,7 +120,11 @@ class Analysis:
         path = _path(e, self._field)
         if path in env and not v.fails():  # a test's outcome known here (evaluated: no fail)
             v = replace(v.restrict(env[path]), err=False)
-        if not v.safe and any(self.last.get(x, TOP).safe for x in _children(e)):
+        if isinstance(e, ir.Filter) and e.name == "safe":  # (whatever its operand)
+            self.any_safe = True
+            v = replace(v, safe=True)
+        elif self.any_safe and not v.safe \
+                and any(self.last.get(x, TOP).safe for x in _value_children(e)):
             v = self._of_safe(e, v)
         self.last[e] = v
         if self.captures:
@@ -129,19 +134,24 @@ class Analysis:
         return v
 
     def _of_safe(self, e: ir.Expr, v: V) -> V:
-        """*v*, the value of *e* of an operand that may be a Markup (safe's,
-        autoescape off): Jinja's Markup escapes the other operand of ``+``
-        (``*``, ``%``) and the arguments of most of its methods (refused);
-        a test, a comparison, ``~`` (Python's str) and some filters give no
+        """*v*, the value of *e* of an operand it may be (see
+        _value_children) a Markup (safe's, autoescape off): Jinja's Markup
+        escapes the other operand of ``+`` (``*``, ``%``) and the arguments
+        of most of its methods (refused; a list holding one not); ``~``
+        (Python's str), some filters, of a string its characters give no
         Markup; else it may be one."""
         if isinstance(e, ir.BinOp):
-            raise TemplateUnsupported(f"{_BINOPS.get(e.op, e.op)} of a safe string")
-        if isinstance(e, ir.Method) and self.last.get(e.obj, TOP).safe \
-                and (e.args or e.kwargs) and e.name not in ("startswith", "endswith"):
+            if any(self.last.get(x, TOP).safe and self.last.get(x, TOP).kinds - {"list", "slist"}
+                   for x in (e.left, e.right)):
+                raise TemplateUnsupported(f"{_BINOPS.get(e.op, e.op)} of a safe string")
+            return v
+        if isinstance(e, ir.Method) and (e.args or e.kwargs) \
+                and e.name not in ("startswith", "endswith"):
             raise TemplateUnsupported(f"method {e.name} of a safe string")
-        if isinstance(e, (ir.Compare, ir.Test, ir.Not, ir.MacroCall)) \
-                or isinstance(e, ir.Method) and e.name in ("startswith", "endswith") \
-                or isinstance(e, ir.Filter) and (e.of_concat or e.name in _NO_MARKUP):
+        if isinstance(e, ir.Method) and e.name in ("startswith", "endswith") \
+                or isinstance(e, ir.Filter) and (e.of_concat or e.name in _NO_MARKUP) \
+                or isinstance(e, ir.Filter) and e.name == "list" \
+                and self.last.get(e.operand, TOP).kinds <= {"str", "undefined", "none"}:
             return v
         return replace(v, safe=True)
 
@@ -896,6 +906,22 @@ _BINOPS = {"add": "+", "sub": "-", "mul": "*", "div": "/", "floordiv": "//", "mo
            "pow": "**"}
 # Filters of a Markup that give none (autoescape off)
 _NO_MARKUP = frozenset({"length", "count", "join", "tojson", "int", "float", "replace"})
+
+
+def _value_children(e: ir.Expr) -> list[ir.Expr]:
+    """The expressions *e*'s value may come from (a Markup of: see
+    Analysis._of_safe): not a test's, a key's, an argument's."""
+    if isinstance(e, ir.CondExpr):
+        return [e.then, e.else_]
+    if isinstance(e, (ir.Getitem, ir.Getattr, ir.Method)):
+        return [e.obj]
+    if isinstance(e, ir.Filter):
+        return [e.operand]
+    if isinstance(e, (ir.And, ir.Or, ir.BinOp)):
+        return [e.left, e.right]
+    if isinstance(e, (ir.Compare, ir.Test, ir.Not, ir.MacroCall)):
+        return []
+    return _children(e)
 
 
 def _children(e: ir.Expr) -> list[ir.Expr]:
