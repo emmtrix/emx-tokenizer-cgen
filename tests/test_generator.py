@@ -3954,6 +3954,9 @@ def test_chat_list_filter_of_value(chat):
                    ("a", "", {"tool_calls": []})]) == "212:h.\u00e9:a,b:xu:0;0::a,b:xa:0;"
     render = chat("{% for m in messages %}{{ (m.tool_calls | list) | length }}{% endfor %}")
     assert render([("u", "x", {"tool_calls": 7})]) == -2
+    render = chat("{% for m in messages %}{{ ((m.content + 'x') | list) | join('.') }}"
+                  "{% endfor %}")  # (of a string of parts)
+    assert render([("u", "ab"), ("a", "")]) == "a.b.xx"
     with pytest.raises(UnsupportedError, match="message as a value"):
         generate(_BYTES, chat_template="{{ ((messages + [])[0] | list) | length }}")
 

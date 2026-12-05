@@ -596,11 +596,7 @@ class _Compiler:
         p = self.p
         t = self._as_value(self.jexpr(x))
         if t.kind == "cat":
-            self.helpers.add("join")
-            parts = ", ".join(q.c for q in t.pieces())
-            return (f"{p}_join(&o, (struct {p}_v){{(const char *)(const void *)"
-                    f"(const struct {p}_v[]){{{parts}}}, {len(t.pieces())}, 4}}, "
-                    f"(struct {p}_v){{\"\", 0, 2}})")
+            return self._joined(t)
         if t.kind in ("str", "jv"):
             return t.c
         if t.kind == "int" and re.fullmatch(r"-?\d+L", t.c):
@@ -817,6 +813,16 @@ class _Compiler:
             raise TemplateUnsupported(f"item of a value of the tools by {k.kind}")
         raise TemplateUnsupported("slice of a value of the tools")
 
+    def _joined(self, t: _T) -> str:
+        """The string *t* (kind cat: a + b of strings) as one, in scratch
+        (a join of its parts)."""
+        p = self.p
+        self.helpers.add("join")
+        parts = ", ".join(q.c for q in t.pieces())
+        return (f"{p}_join(&o, (struct {p}_v){{(const char *)(const void *)"
+                f"(const struct {p}_v[]){{{parts}}}, {len(t.pieces())}, 4}}, "
+                f"(struct {p}_v){{\"\", 0, 2}})")
+
     def _narrow(self, t: _T) -> _T:
         """*t* where a string is taken (see :meth:`expr`)."""
         if t.kind == "jv":
@@ -924,6 +930,8 @@ class _Compiler:
         if e.name == "list" and not e.args and not e.kwargs \
                 and not self.values.get(e.operand, TOP).kinds <= {"sel", "msgs"}:
             t = self.jexpr(e.operand)  # (a value: see P_jlist; a string one too)
+            if t.kind == "cat":  # (a string of parts: one)
+                t = _T("str", self._joined(t))
             if t.kind not in ("jv", "str"):
                 raise TemplateUnsupported(f"filter list of {t.kind}")
             self.helpers.add("jlist")
