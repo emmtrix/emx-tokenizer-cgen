@@ -1071,6 +1071,147 @@ static struct P_v P_jdumps(struct P_out *o, struct P_v v, long ind, bool ascii)
 NAMES = frozenset(_C)
 
 
+# Lists of strings built at render time (kind lst, see emit): their items
+# (views of the messages, literals, scratch) in scratch, the arena.
+_helper("lst", (), r"""
+/* A list of strings: n items at p (in scratch). */
+struct P_l {
+    const struct P_v *p;
+    size_t n;
+};
+""")
+
+_helper("valloc", ("lst",), r"""
+/* n items of scratch (aligned); NULL when too small (the render returns
+ * (size_t)-1). */
+static struct P_v *P_valloc(struct P_out *o, size_t n)
+{
+    struct P_al {
+        char c;
+        struct P_v v;
+    };
+    size_t a = offsetof(struct P_al, v);
+    size_t pad = (a - (size_t)((uintptr_t)(o->sp + o->sn) % a)) % a;
+    struct P_v *v;
+    if (pad > o->sc - o->sn || n > (o->sc - o->sn - pad) / sizeof(struct P_v)) {
+        o->n = (size_t)-1;
+        return NULL;
+    }
+    v = (struct P_v *)(void *)(o->sp + o->sn + pad);
+    o->sn += pad + n * sizeof(struct P_v);
+    return v;
+}
+""")
+
+_helper("list", ("valloc",), r"""
+/* The list of the n items at s (copied to scratch: s is a temporary). */
+static struct P_l P_list(struct P_out *o, const struct P_v *s, size_t n)
+{
+    struct P_l l = {0, 0};
+    struct P_v *v = P_valloc(o, n);
+    size_t i;
+    if (v == NULL)
+        return l;
+    for (i = 0; i < n; i++)
+        v[i] = s[i];
+    l.p = v;
+    l.n = n;
+    return l;
+}
+""")
+
+_helper("lcat", ("valloc",), r"""
+/* a + b of lists.  Items in scratch are never written again: one list
+ * empty, the other; b right after a (a literal appended), a view of both;
+ * a ending at the top of scratch, b copied after it; else both copied
+ * (an append in a for: linear in scratch, not quadratic). */
+static struct P_l P_lcat(struct P_out *o, struct P_l a, struct P_l b)
+{
+    struct P_l l = {0, 0};
+    struct P_v *v;
+    size_t i;
+    if (a.n == 0 || b.n == 0)
+        return a.n == 0 ? b : a;
+    if (a.p + a.n == b.p) {
+        a.n += b.n;
+        return a;
+    }
+    if ((const char *)(a.p + a.n) == o->sp + o->sn
+            && b.n <= (o->sc - o->sn) / sizeof(struct P_v)) {
+        v = P_valloc(o, b.n);  /* (no padding: at an item's end) */
+        for (i = 0; i < b.n; i++)
+            v[i] = b.p[i];
+        a.n += b.n;
+        return a;
+    }
+    v = P_valloc(o, a.n + b.n);
+    if (v == NULL)
+        return l;
+    for (i = 0; i < a.n; i++)
+        v[i] = a.p[i];
+    for (i = 0; i < b.n; i++)
+        v[a.n + i] = b.p[i];
+    l.p = v;
+    l.n = a.n + b.n;
+    return l;
+}
+""")
+
+_helper("llen", ("lst",), r"""
+/* The length of a list (beyond 2147483647: the error flag). */
+static long P_llen(struct P_out *o, struct P_l l)
+{
+    if (l.n > 2147483647UL) {
+        o->err = true;
+        return 0;
+    }
+    return (long)l.n;
+}
+""")
+
+_helper("strn", (), r"""
+/* The length of Python's str of a string, none ("None") or undefined (""). */
+static size_t P_strn(struct P_v v)
+{
+    return v.k == 2 ? v.n : v.k == 1 ? 4 : 0;
+}
+""")
+
+_helper("join", ("lst", "alloc", "strn"), r"""
+/* Jinja's join of a list with sep (a string): Python's str of each item
+ * (none "None", undefined ""), in scratch (one string item: itself). */
+static struct P_v P_join(struct P_out *o, struct P_l l, struct P_v sep)
+{
+    struct P_v r = {"", 0, 2}, none = {"None", 4, 2}, empty = {"", 0, 2};
+    size_t i, j, n = 0;
+    char *s;
+    if (l.n == 1 && l.p[0].k == 2)
+        return l.p[0];
+    for (i = 0; i < l.n; i++) {
+        size_t more = P_strn(l.p[i]) + (i ? sep.n : 0);
+        if (more > (size_t)-1 - n) {
+            o->n = (size_t)-1;
+            return r;
+        }
+        n += more;
+    }
+    s = P_alloc(o, n);
+    if (s == NULL)
+        return r;
+    r.p = s;
+    r.n = n;
+    for (i = 0; i < l.n; i++) {
+        struct P_v v = l.p[i].k == 2 ? l.p[i] : l.p[i].k == 1 ? none : empty;
+        for (j = 0; i && j < sep.n; j++)
+            *s++ = sep.p[j];
+        for (j = 0; j < P_strn(v); j++)
+            *s++ = v.p[j];
+    }
+    return r;
+}
+""")
+
+
 def closure(used: set[str]) -> set[str]:
     """*used* and the helpers they call (also of the general ones: put, eq,
     put_v)."""

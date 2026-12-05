@@ -273,6 +273,9 @@ class Lowering:
     def _expr_Name(self, node: nodes.Name) -> ir.Expr:
         return self.name(node.name)
 
+    def _expr_List(self, node: nodes.List) -> ir.Expr:
+        return ir.List([self.expr(x) for x in node.items])
+
     def _expr_Getattr(self, node: nodes.Getattr) -> ir.Expr:
         return ir.Getattr(self.expr(node.node), node.attr)
 

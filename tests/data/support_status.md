@@ -79,7 +79,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 
 | Reason | Models |
 |---|---:|
-| `UnsupportedError: chat template: expression List` | 1 |
+| `UnsupportedError: chat template: expression Dict` | 1 |
 | `renders other prompts` | 1 |
 
 ## Components

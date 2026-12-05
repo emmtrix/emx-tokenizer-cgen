@@ -265,6 +265,8 @@ class Analysis:
             return interval(a.lo - b.hi, a.hi - b.lo, err)
         if e.op == "mod" and a.kinds == b.kinds == {"int"}:
             return _mod(a, b, err)
+        if e.op == "add" and a.kinds == b.kinds == {"slist"}:  # (Python's list +)
+            return of("slist", err=err)
         if e.op == "add" and a.kinds <= {"str", "undefined", "none"} \
                 and b.kinds <= {"str", "undefined", "none"}:
             # Of strings; any other operand fails.
@@ -386,6 +388,14 @@ class Analysis:
                 value = 0 if a.kinds == {"undefined"} else len(str(a.value))
                 return replace(const(value), err=a.err)
             return interval(0, 2**31 - 1, err=True)
+        if e.name == "length" and a.kinds == {"slist"} and not e.args and not e.kwargs:
+            return interval(0, 2**31 - 1, err=True)  # (beyond: the C's error, see emit)
+        if e.name == "join" and a.kinds == {"slist"} and len(e.args) <= 1 and not e.kwargs \
+                and all(x.kinds and x.kinds <= {"str", "undefined", "none", "bool", "int"}
+                        for x in args):
+            # Jinja's join (no attribute): str of the separator ("" of
+            # undefined) between the items.
+            return of("str", err=a.err or any(x.err for x in args))
         if e.name == "length" and _jsonish(a) and not e.args and not e.kwargs:
             return interval(0, 2**31 - 1, err=True)  # (of a number, none: fails)
         if e.name == "tojson" and _jsonish(a) and json_options(e) is not None:
@@ -472,6 +482,14 @@ class Analysis:
         if end is None:
             return FAILS
         return of("str", err=any(v.err for v in args + seen))
+
+    def _expr_List(self, e: ir.List, env: Env) -> V:
+        """A list literal: of strings (none, undefined) kind slist, else
+        not known."""
+        items = [self.expr(x, env) for x in e.items]
+        if all(v.kinds and v.kinds <= {"str", "none", "undefined"} for v in items):
+            return of("slist", err=any(v.err for v in items))
+        return TOP
 
     def _expr_Namespace(self, e: ir.Namespace, env: Env) -> V:
         for _, x in e.attrs:
