@@ -3997,6 +3997,10 @@ def test_chat_list_string_item_index(chat):
                   "{{ m[0] }}{{ m[-1] }}{{ m[1] is defined }}|{% endfor %}"
                   "{{ l[0][-9] is defined }}")
     assert render([("äb€", "x")]) == "ä€True|xxFalse|False"
+    # Of the tools: a JSON string with escapes (decoded, then indexed).
+    render = chat("{% for t in tools %}{{ t.name[0] }}{{ t.name[-1] }}{{ t.name[2] }}|"
+                  "{% endfor %}")
+    assert render([], tools=b'[{"name": "\\u00e4\\nx\\u20ac"}, {"name": ""}]') == "ä€x||"
 
 
 def test_chat_dict_refused():
