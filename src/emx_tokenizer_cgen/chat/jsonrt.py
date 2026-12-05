@@ -660,18 +660,20 @@ static struct P_v P_jattr(struct P_out *o, struct P_v v, const char *k, size_t k
 }
 """)
 
-_helper("jidx", ("jcount", "jval", "vitems"), r"""
+_helper("jidx", ("jcount", "jval", "vitems", "char"), r"""
 /* v[k] (k an int): of an array, a list its element k (from the end if
- * negative), out of range undefined; of an object, a dict (string keys),
- * none, a number undefined (Jinja's getitem); of a string not translated
- * (the error flag); of undefined Jinja's error. */
+ * negative), out of range undefined; of a string its code point k (see
+ * P_char); of an object, a dict (string keys), none, a number undefined
+ * (Jinja's getitem); of undefined Jinja's error. */
 static struct P_v P_jidx(struct P_out *o, struct P_v v, long k)
 {
     struct P_v u = {0, 0, 0};
     const char *s, *e = v.p + v.n;
     size_t n;
-    if (v.k == 0 || v.k == 2)
+    if (v.k == 0)
         o->err = true;
+    if (v.k == 2)
+        return P_char(o, v, k);
     if (v.k == 4) {
         if (k < 0 && (unsigned long)-(k + 1) < v.n)
             return P_vitems(v)[v.n - 1 - (size_t)-(k + 1)];
