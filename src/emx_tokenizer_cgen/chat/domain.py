@@ -15,7 +15,9 @@ Kinds:
   it is set to, whose attributes the analysis tracks);
 * ``strs``: a string's ``split`` (its pieces; exact: a tuple), only indexed;
 * ``slist``: a list of strings (none, undefined) built at render time (a
-  literal, ``+``);
+  literal, ``+``); ``list``: one of any items;
+* ``json``: a value of the tools, or a dict built at render time (its kind
+  known at the render only);
 * ``sel``: a selection of the messages (``selectattr`` / ``rejectattr``,
   ``| list``), its items not tracked; exact ``()``: none (of a string's
   characters that lack the attribute, of none or undefined);
@@ -28,7 +30,7 @@ import math
 from dataclasses import dataclass, replace
 
 KINDS = frozenset({"undefined", "none", "bool", "int", "str", "msgs", "msg", "loop", "ns",
-                   "strs", "slist", "sel", "func", "json", "other"})
+                   "strs", "slist", "list", "sel", "func", "json", "other"})
 SCALARS = frozenset({"undefined", "none", "bool", "int", "str"})
 
 # Most messages a conversation may have (the C API refuses more,
@@ -127,7 +129,7 @@ TESTS = {"defined": lambda k: k != "undefined", "undefined": lambda k: k == "und
          "integer": lambda k: k == "int", "boolean": lambda k: k == "bool",
          # (Jinja's undefined iterates as empty, a loop over itself)
          "iterable": lambda k: k in ("str", "undefined", "msgs", "msg", "loop", "strs", "sel",
-                                     "slist"),
+                                     "slist", "list"),
          "mapping": lambda k: k == "msg"}  # (a namespace, loop: not)
 
 

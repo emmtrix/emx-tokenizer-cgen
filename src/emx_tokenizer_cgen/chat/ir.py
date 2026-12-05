@@ -211,6 +211,14 @@ class List(Expr):
 
 
 @dataclass(eq=False)
+class Dict(Expr):
+    """A dict literal ``{'k': a, ...}`` (its keys string constants, each
+    once)."""
+
+    items: list[tuple[str, Expr]]
+
+
+@dataclass(eq=False)
 class Namespace(Expr):
     """``namespace(a=x, ...)``; *bad*: it has positional or ``*`` / ``**``
     arguments."""
