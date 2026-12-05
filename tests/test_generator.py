@@ -1770,7 +1770,11 @@ def test_chat_int_set_in_branch(chat):
             "{% if messages %}{% if bos_token %}{% set x = 1 %}{% else %}{% set x = 2 %}"
             "{% endif %}{% endif %}{% if x %}y{% endif %}",
             "{% if messages %}{% if messages | length > 1 %}{% set x = 1 %}{% endif %}"
-            "{% else %}{% set x = 2 %}{% endif %}{% if x %}y{% endif %}{{ x }}"):
+            "{% else %}{% set x = 2 %}{% endif %}{% if x %}y{% endif %}{{ x }}",
+            "{% if messages | length > 1 %}{% set x = messages | length %}{% endif %}"
+            "{{ [x] | tojson }}{% set ns = namespace(a=0) %}{% set ns.a = x %}{{ ns.a }}",
+            "{% macro f() %}{% if messages | length > 1 %}{% set y = 2 %}{% endif %}"
+            "{{ y is defined }}{{ y }}{% endmacro %}{{ f() }}"):
         render = chat(template)
         for messages in ([], [("user", "a")], [("user", "a"), ("assistant", "b")]):
             assert render(messages) == _reference(template, messages, False), (template, messages)
