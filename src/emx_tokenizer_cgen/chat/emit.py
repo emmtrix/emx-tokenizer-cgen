@@ -1002,9 +1002,13 @@ class _Compiler:
                 raise TemplateUnsupported("slice of the messages other than [k:]")
             none = arg.start is None or isinstance(arg.start, ir.Const) and arg.start.value is None
             start = "0L" if none else const(arg.start)
-            if start is None:  # an int known at the render
+            if start is None:  # an int known at the render (undefined: Jinja's
+                # error), a bool (Python's int)
                 assert arg.start is not None
-                t = self.expr(arg.start)
+                if self.values.get(arg.start, TOP).kinds == {"bool"}:
+                    t = _T("int", f"({self.truth(arg.start)} ? 1L : 0L)")
+                else:
+                    t = self._int(self.expr(arg.start), arg.start)
                 if t.kind != "int":
                     raise TemplateUnsupported(f"slice of the messages from {t.kind}")
                 start = t.c
