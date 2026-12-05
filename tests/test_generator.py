@@ -1275,6 +1275,36 @@ def test_chat_json_items(chat):
         assert render(msgs) == _reference(template, msgs, False) == -2
 
 
+def test_chat_json_and_or(chat):
+    # a or b / a and b of values of the tools (lists, dicts, strings: also
+    # literals) as a value (an argument, an item, set): Jinja's operand (a
+    # evaluated again for it); outputs: jinja2's.
+    from test_chat_differential import _reference
+    tools = [{"n": "s"}, {"r": ["a", "b"]}, {"r": [], "n": ""}, {"r": {"k": 1}, "n": None}]
+    f = ("{% macro f(s, l, d=0) %}{% if d %}{{ l | length }}/{{ s in l }}{% else %}"
+         "{{ f(s, l, 1) }}{% endif %}{% endmacro %}")
+    for body in ("{{ f('a', t.r or []) }}",
+                 "{{ f('s', t.r and t.n) }},{{ [t.n or 'd', t.r or t.n] | tojson }},"
+                 "{% set x = t.r or ['x'] %}{{ x | length }}"):
+        template = f + "{% for t in tools %}" + body + ";{% endfor %}"
+        assert chat(template)([], tools=tools) == _reference(template, [], False, tools=tools)
+    # in of a value (Jinja's): a substring of a string, an item of a list
+    # equal (none, numbers, bools by value), a key of a dict, undefined in
+    # none; or of a value and a string: a string (set to a string variable).
+    template = ("{% set d = '' %}{% for t in tools %}{{ t.n in t.s }}{{ 'x' in t.s }}"
+                "{{ t.u in t.l }}{{ t.k in t.l }}{{ t.k in t.m }}{{ t.u in t.m }}"
+                "{{ t.u in [t.u] }}{% set d = t.s or 'none' %}{{ d }};{% endfor %}")
+    tools = [{"n": "ab", "s": "xabc", "l": [1, None, "q", True], "k": None, "m": {"q": 1}},
+             {"n": "z", "s": "", "l": [], "k": 1.0, "m": {}},
+             {"n": "", "s": "y", "l": ["a", 2], "k": 2, "m": {"2": 0}},
+             {"n": "q", "s": "q", "l": [False], "k": 0, "m": {"q": None}}]
+    assert chat(template)([], tools=tools) == _reference(template, [], False, tools=tools)
+    render = chat("{% if messages and tools %}x{% endif %}{% if messages[0] or 1 %}y{% endif %}"
+                  "{% if messages[0].content or tools %}z{% endif %}")
+    assert render([("u", "a")], tools=[]) == "yz"
+    assert render([("u", "")], tools=[{"a": 1}]) == "xyz"
+
+
 def test_chat_json_methods(chat):
     # obj.key / obj['key'] of a value of the tools where key names a method
     # of a dict, list or string (Jinja's sandbox: a dict's item first for

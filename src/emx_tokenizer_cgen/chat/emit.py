@@ -1152,6 +1152,9 @@ class _Compiler:
         if cond is not None:  # per branch
             a, b = self.truth(cond.then), self.truth(cond.else_)
             return f"({self.truth(cond.test)} ? {a} : {b})"
+        if isinstance(e, (ir.And, ir.Or)):  # of its operands' (b evaluated where Jinja does)
+            op = "&&" if isinstance(e, ir.And) else "||"
+            return f"({self.truth(e.left)} {op} {self.truth(e.right)})"
         t = self.jexpr(e)
         if t.kind == "jv":
             self.helpers.add("jtrue")
@@ -1198,9 +1201,10 @@ class _Compiler:
 
     def _and_or(self, e: ir.And | ir.Or, op: str) -> _T:
         """``a and b`` (*op* ``&&``) / ``a or b`` (``||``): of two bools
-        C's *op*; of two strings or ints the operand Jinja's gives, ``a``
-        evaluated again for it (an expression's translation is pure but
-        for the error flag, set alike each time)."""
+        C's *op*; of two strings or ints, of values (of the tools, lists,
+        dicts) the operand Jinja's gives, ``a`` evaluated again for it (an
+        expression's translation is pure but for the error flag, set alike
+        each time)."""
         operands: list[ir.Expr] = []  # of a chain ``a or b or c`` (left nested), flat:
         while isinstance(e.left, type(e)):  # each operand once per link in C
             operands.append(e.right)
@@ -1208,6 +1212,12 @@ class _Compiler:
         operands += [e.right, e.left]
         operands.reverse()
         truths = [self.truth(o) for o in operands]
+        jvalues = [self.jexpr(o) for o in operands]
+        if {v.kind for v in jvalues} == {"jv"}:  # values: one of them
+            c = jvalues[-1].c
+            for t, v in zip(reversed(truths[:-1]), reversed(jvalues[:-1])):
+                c = f"({t} ? {c} : {v.c})" if op == "&&" else f"({t} ? {v.c} : {c})"
+            return _T("jv", c)
         values = [self.expr(o) for o in operands]
         kinds = {v.kind for v in values}
         if kinds == {"bool"}:
@@ -1308,6 +1318,10 @@ class _Compiler:
                 data = e.left.value.encode("utf-8")
                 self.helpers.add("jhas")
                 c = f"{self.p}_jhas(&o, {b.c}, {c_string(data)}, {len(data)})"
+                return _T("bool", c if op == "in" else f"!{c}")
+            if op in ("in", "notin") and b.kind == "jv" and a.kind in ("jv", "str"):
+                self.helpers.add("jhasv")
+                c = f"{self.p}_jhasv(&o, {a.c}, {b.c})"
                 return _T("bool", c if op == "in" else f"!{c}")
             const = e.left if b.kind == "jv" else right
             if op in ("eq", "ne") and isinstance(const, ir.Const) \
