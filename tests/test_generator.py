@@ -1361,6 +1361,31 @@ def test_chat_json_add_int(chat):
             == _reference(template, messages, False, tools=tools)
 
 
+def test_chat_value_plus_value(chat):
+    # a + b of values of the tools: Python's + (numbers, bools: their sum;
+    # strings: joined; lists: joined), else Jinja's error; outputs: jinja2's.
+    from test_chat_differential import _reference
+    tools = [{"a": 1, "b": 2}, {"a": "x", "b": "y\\n"}, {"a": True, "b": True},
+             {"a": -2147483647, "b": 5}, {"a": [1], "b": ["s"]}, {"a": 1, "b": "y"},
+             {"a": None, "b": None}, {"a": {"k": 1}, "b": {}}, {"b": 1}]
+    for body in ("{{ t.a + t.b }}", "{{ (t.a + t.b + t.b) | tojson }}",
+                 "{% set x = t.a + t.b %}{{ x | tojson }}{{ x | length if x is string }}",
+                 "{{ [t.a + t.b] | tojson }}", "{% set x = t.a + t.b %}{{ (x + t.b) | tojson }}"):
+        template = "{% for t in tools %}" + body + ";{% endfor %}"
+        for i in range(len(tools)):
+            if body == "{{ t.a + t.b }}" and isinstance(tools[i].get("a"), list):
+                continue  # (str of a list: not translated, see P_jput)
+            one = tools[i:i + 1]
+            assert chat(template)([], tools=one) == _reference(template, [], False, tools=one), \
+                (body, one)
+    template = "{% for t in tools %}{{ (t.a + t.b) | length }};{% endfor %}"
+    assert chat(template)([], tools=tools[1:2] + tools[4:5]) \
+        == _reference(template, [], False, tools=tools[1:2] + tools[4:5])
+    # a decimal (Python's float): not translated, the render fails
+    template = "{% for t in tools %}{{ t.a + t.b }};{% endfor %}"
+    assert chat(template)([], tools=[{"a": 1.5, "b": 1}]) == -2
+
+
 def test_chat_int_value_at_render(chat):
     # an int known only at the render as a value (an argument of a macro
     # function, an item of a list or dict): its JSON text in scratch; of an

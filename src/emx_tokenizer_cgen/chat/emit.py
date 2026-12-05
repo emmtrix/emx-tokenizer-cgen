@@ -517,6 +517,15 @@ class _Compiler:
         """``a + b``: of ints their sum; of strings a "cat" of their parts,
         each checked to be a string (else Jinja's error: the error flag)."""
         operands = _operands(e)
+        values = [self.jexpr(x) for x in operands] if self._values_sum(e) else []
+        if values and all(t.kind == "jv" for t in values):
+            # Values of the tools only: Python's + by their kinds at the
+            # render (see P_jadd).
+            self.helpers.add("jadd")
+            c = values[0].c
+            for t in values[1:]:
+                c = f"{self.p}_jadd(&o, {c}, {t.c})"
+            return _T("jv", c)
         if any(self.values.get(x, TOP).kinds & {"slist", "list"} for x in operands):
             # Lists (Python's +; of a value of the tools: an array, else
             # Python's error, the error flag).
@@ -558,6 +567,13 @@ class _Compiler:
                     else self._seg_list(_T("cat", "", parts=self._string_parts([t])))
             return _T("segs", "", segs=segs)
         return _T("cat", "", parts=self._string_parts(typed))
+
+    def _values_sum(self, e: ir.BinOp) -> bool:
+        """Whether *e* (a ``+``) is of values of the tools only (maybe
+        undefined, a sum of them): Python's ``+`` by their kinds at the
+        render."""
+        return all("json" in (k := self.values.get(x, TOP).kinds)
+                   and k <= {"json", "list", "undefined"} for x in _operands(e))
 
     def _jint(self, t: _T) -> _T:
         """*t* where Python adds an int: a value of the tools its int (see
@@ -1655,7 +1671,8 @@ class _Compiler:
             self.emit(f"(void){name}(&o, st, {a}, {d});")
             return
         v = self.values.get(s.expr)
-        if _is_add(s.expr) and not (v is not None and v.kinds == {"int"}):  # (a sum: below)
+        if _is_add(s.expr) and not (v is not None and v.kinds == {"int"}) \
+                and not self._values_sum(s.expr):  # (a sum, of values: below)
             self._concat(s.expr)
             return
         t = self.jexpr(s.expr)

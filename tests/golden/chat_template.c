@@ -3612,6 +3612,50 @@ static struct tok_v tok_lcat(struct tok_out *o, struct tok_v a, struct tok_v b)
     return l;
 }
 
+/* Python's a + b of values: of lists (an array of the tools too) see
+ * tok_lcat; of strings both joined (b right after a: a view, else in
+ * scratch); of numbers and bools their int sum (see tok_jint: a decimal not
+ * translated; beyond [-2147483647, 2147483647] the render fails), its JSON
+ * text in scratch; else Python's error (the error flag). */
+static struct tok_v tok_jadd(struct tok_out *o, struct tok_v a, struct tok_v b)
+{
+    struct tok_v r = {"", 0, 2};
+    char *s;
+    size_t i;
+    long x, y;
+    if (a.k == 4 || b.k == 4 || (a.k == 3 && a.p[0] == '[') || (b.k == 3 && b.p[0] == '['))
+        return tok_lcat(o, a, b);
+    if (a.k == 2 && b.k == 2) {
+        if (a.n == 0 || b.n == 0)
+            return a.n == 0 ? b : a;
+        if (a.p + a.n == b.p) {
+            a.n += b.n;
+            return a;
+        }
+        s = tok_alloc(o, a.n + b.n);
+        if (s == NULL)
+            return r;
+        for (i = 0; i < a.n; i++)
+            s[i] = a.p[i];
+        for (i = 0; i < b.n; i++)
+            s[a.n + i] = b.p[i];
+        r.p = s;
+        r.n = a.n + b.n;
+        return r;
+    }
+    if (a.k != 3 || b.k != 3 || a.p[0] == '{' || b.p[0] == '{' || a.p[0] == 'n' || b.p[0] == 'n') {
+        o->err = true;
+        return r;
+    }
+    x = tok_jint(o, a);
+    y = tok_jint(o, b);
+    if (o->err || (y > 0 ? x > 2147483647L - y : x < -2147483647L - y)) {
+        o->err = true;
+        return r;
+    }
+    return tok_jlong(o, x + y);
+}
+
 /* Jinja's join of v with sep (a string): Python's str of each item (none
  * "None", undefined "", a number, a bool), in scratch (one string item:
  * itself); of undefined "".  Of a list or dict item (Python's repr), of a
@@ -4078,6 +4122,13 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             tok_put_v(&o, tok_digit(v9, 100UL));
             tok_put_v(&o, tok_digit(v9, 10UL));
             tok_put_v(&o, tok_digit(v9, 1UL));
+        }
+        f0 = tv;
+        s0 = tok_jfor(&o, f0);
+        for (i0 = 0, c0 = s0 ? tok_jfirst(f0) : 0; i0 < s0; i0++, c0 = tok_jnext(f0, c0)) {
+            t0 = tok_jitem(&o, f0, c0);
+            (void)t0;
+            tok_jput(&o, tok_jadd(&o, tok_jget(&o, t0, "type", 4), tok_jget(&o, tok_jget(&o, t0, "function", 8), "name", 4)));
         }
     }
     if ((tok_cmp((long)(st->n - 0), 1L) > 0)) {
