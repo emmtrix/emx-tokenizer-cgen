@@ -921,6 +921,13 @@ class _Compiler:
                                    f"{'true' if e.name == 'rejectattr' else 'false'}")
 
     def _expr_Filter(self, e: ir.Filter) -> _T:
+        if e.name == "list" and not e.args and not e.kwargs \
+                and not self.values.get(e.operand, TOP).kinds <= {"sel", "msgs"}:
+            t = self.jexpr(e.operand)  # (a value: see P_jlist; a string one too)
+            if t.kind not in ("jv", "str"):
+                raise TemplateUnsupported(f"filter list of {t.kind}")
+            self.helpers.add("jlist")
+            return _T("jv", f"{self.p}_jlist(&o, {t.c})")
         if e.name in ("selectattr", "rejectattr", "list"):
             return self._selection(e)
         if e.name == "length" and not e.args and not e.kwargs:

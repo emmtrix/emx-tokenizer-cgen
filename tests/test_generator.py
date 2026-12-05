@@ -3940,6 +3940,24 @@ def test_chat_message_values(chat):
     assert render([("a", "xy")]) == "x.y."
 
 
+def test_chat_list_filter_of_value(chat):
+    # list of a value: a list's, an array's items, a dict's keys, a
+    # string's characters, of undefined none; of a number Jinja's
+    # error (outputs: jinja2's).
+    render = chat("{% for m in messages %}{% set l = m.tool_calls | list %}{{ l | length }}"
+                  "{% for c in l %}{{ c.id }}{% endfor %}:{{ (m.content | list) | join('.') }}:"
+                  "{{ ({'a': 1, 'b': m.role} | list) | join(',') }}:"
+                  "{{ ((['x', m.role] | list) + []) | join('') }}:"
+                  "{{ ({'q': 1}.z | list) | length }};{% endfor %}")
+    assert render([]) == ""
+    assert render([("u", "h\u00e9", {"tool_calls": [{"id": "1"}, {"id": "2"}]}),
+                   ("a", "", {"tool_calls": []})]) == "212:h.\u00e9:a,b:xu:0;0::a,b:xa:0;"
+    render = chat("{% for m in messages %}{{ (m.tool_calls | list) | length }}{% endfor %}")
+    assert render([("u", "x", {"tool_calls": 7})]) == -2
+    with pytest.raises(UnsupportedError, match="message as a value"):
+        generate(_BYTES, chat_template="{{ ((messages + [])[0] | list) | length }}")
+
+
 def test_chat_message_values_whole_refused():
     # A message as a value holds the fields the C API sets only (of the
     # template's): what depends on all of its keys is not translated.
