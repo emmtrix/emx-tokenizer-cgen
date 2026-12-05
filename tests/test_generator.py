@@ -3932,6 +3932,10 @@ def test_chat_int_output_once(chat):
     tools = [{"l": list(range(12))}, {"l": []}, {"l": [0]}, {"l": "abc"}]
     for t in ([tools[1], tools[2]], tools[:1], tools[3:]):
         assert chat(template)([], tools=t) == _reference(template, [], False, tools=t)
+    # In a macro function (its own temporary).
+    template = ("{% macro f(l, d) %}{{ l | length }}{% if d %}[{{ f(l, false) }}]{% endif %}"
+                "{% endmacro %}{% for t in tools %}{{ f(t.l, true) }}{% endfor %}")
+    assert chat(template)([], tools=tools[:3]) == _reference(template, [], False, tools=tools[:3])
 
 
 def test_chat_int_or_undefined_in_range():
