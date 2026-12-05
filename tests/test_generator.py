@@ -1275,6 +1275,21 @@ def test_chat_json_items(chat):
         assert render(msgs) == _reference(template, msgs, False) == -2
 
 
+def test_chat_json_and_or(chat):
+    # a or b / a and b of values of the tools (lists, dicts, strings: also
+    # literals) as a value (an argument, an item, set): Jinja's operand (a
+    # evaluated again for it); outputs: jinja2's.
+    from test_chat_differential import _reference
+    tools = [{"n": "s"}, {"r": ["a", "b"]}, {"r": [], "n": ""}, {"r": {"k": 1}, "n": None}]
+    f = ("{% macro f(s, l, d=0) %}{% if d %}{{ l | length }}/{{ s in l }}{% else %}"
+         "{{ f(s, l, 1) }}{% endif %}{% endmacro %}")
+    for body in ("{{ f('a', t.r or []) }}",
+                 "{{ f('s', t.r and t.n) }},{{ [t.n or 'd', t.r or t.n] | tojson }},"
+                 "{% set x = t.r or ['x'] %}{{ x | length }}"):
+        template = f + "{% for t in tools %}" + body + ";{% endfor %}"
+        assert chat(template)([], tools=tools) == _reference(template, [], False, tools=tools)
+
+
 def test_chat_json_methods(chat):
     # obj.key / obj['key'] of a value of the tools where key names a method
     # of a dict, list or string (Jinja's sandbox: a dict's item first for

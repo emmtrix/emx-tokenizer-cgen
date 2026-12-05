@@ -739,6 +739,19 @@ static bool P_jhas(struct P_out *o, struct P_v v, const char *k, size_t kn)
 }
 """)
 
+_helper("jhasv", ("jhas",), r"""
+/* Python's a in v of a value a: of a string see P_jhas; of v undefined
+ * false; else not translated (the error flag). */
+static bool P_jhasv(struct P_out *o, struct P_v a, struct P_v v)
+{
+    if (a.k == 2)
+        return P_jhas(o, v, a.p, a.n);
+    if (v.k != 0)
+        o->err = true;
+    return false;
+}
+""")
+
 _helper("jtrue", ("jsp",), r"""
 /* Python's truth value of v (a method: true). */
 static bool P_jtrue(struct P_v v)
