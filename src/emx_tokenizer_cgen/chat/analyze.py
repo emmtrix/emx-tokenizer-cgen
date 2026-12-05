@@ -473,6 +473,14 @@ class Analysis:
             # (of the messages, a selection: the same items)
             return of("sel", value=() if a.kinds == {"sel"} and a.value == () else ANY,
                       err=a.err)
+        if e.name == "list" and not e.args and not e.kwargs and a.kinds \
+                and (_jsonish(a) or _chars(a.kinds)):
+            # Python's list of it: a list's, an array's items, a dict's keys
+            # (of a message as a value not translated), a string's
+            # characters; of undefined none, of none, a number fails.
+            if "json" in a.kinds:
+                self._whole(a, "filter list")
+            return replace(of("list", err=a.err or bool(a.kinds & {"json", "none"})), md=a.md)
         if e.name == "trim" and not e.args and not e.kwargs and a.kinds \
                 and a.kinds <= {"str", "undefined", "none"}:
             # Python's str.strip of Jinja's string of it (undefined: "").

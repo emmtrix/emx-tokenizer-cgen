@@ -1256,6 +1256,31 @@ static struct P_v P_msgsv(const struct P_chat *st, struct P_out *o, size_t start
 }
 """)
 
+_helper("jlist", ("valloc", "jfor", "jfirst", "jnext", "jitem"), r"""
+/* Python's list of v: a list itself, an array's elements, an object's, a
+ * dict's keys, a string's characters (in scratch, see P_jitem); of
+ * undefined an empty list; else Python's error (the error flag). */
+static struct P_v P_jlist(struct P_out *o, struct P_v v)
+{
+    struct P_v l = {0, 0, 4}, *items;
+    size_t n, i;
+    const char *c;
+    if (v.k == 4)
+        return v;
+    n = P_jfor(o, v);
+    if (n == 0)
+        return l;
+    items = P_valloc(o, n);
+    if (items == NULL)  /* (scratch full) */
+        return l;
+    for (i = 0, c = P_jfirst(v); i < n; i++, c = P_jnext(v, c))
+        items[i] = P_jitem(o, v, c);
+    l.p = (const char *)(const void *)items;
+    l.n = n;
+    return l;
+}
+""")
+
 _helper("lv", ("valloc", "jcount", "jval", "vitems"), r"""
 /* v as a list (kind 4): a list itself, of an array of the tools its
  * elements (in scratch); else NULL in l.p and false (no list). */

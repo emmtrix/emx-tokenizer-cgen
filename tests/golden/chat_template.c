@@ -3136,6 +3136,29 @@ static struct tok_v tok_msgsv(const struct tok_chat *st, struct tok_out *o, size
     return l;
 }
 
+/* Python's list of v: a list itself, an array's elements, an object's, a
+ * dict's keys, a string's characters (in scratch, see tok_jitem); of
+ * undefined an empty list; else Python's error (the error flag). */
+static struct tok_v tok_jlist(struct tok_out *o, struct tok_v v)
+{
+    struct tok_v l = {0, 0, 4}, *items;
+    size_t n, i;
+    const char *c;
+    if (v.k == 4)
+        return v;
+    n = tok_jfor(o, v);
+    if (n == 0)
+        return l;
+    items = tok_valloc(o, n);
+    if (items == NULL)  /* (scratch full) */
+        return l;
+    for (i = 0, c = tok_jfirst(v); i < n; i++, c = tok_jnext(v, c))
+        items[i] = tok_jitem(o, v, c);
+    l.p = (const char *)(const void *)items;
+    l.n = n;
+    return l;
+}
+
 /* v as a list (kind 4): a list itself, of an array of the tools its
  * elements (in scratch); else NULL in l.p and false (no list). */
 static bool tok_lv(struct tok_out *o, struct tok_v v, struct tok_v *l)
@@ -3831,6 +3854,11 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_digit(tok_jlen(&o, tok_jget(&o, t0, "role", 4)), 10UL));
         tok_put_v(&o, tok_digit(tok_jlen(&o, tok_jget(&o, t0, "role", 4)), 1UL));
         if (tok_jhas(&o, t0, "content", 7)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
+    }
+    s0 = 0;
+    for (i0 = s0; i0 < st->n; i0++) {
+        tok_put_v(&o, tok_join(&o, tok_jlist(&o, tok_field(st, &o, i0, 1)), (struct tok_v){".", 1, 2}));
+        tok_put_v(&o, tok_join(&o, tok_jlist(&o, tok_list(&o, (const struct tok_v[]){(struct tok_v){"k", 1, 2}, tok_field(st, &o, i0, 0)}, 1, 5)), (struct tok_v){"", 0, 2}));
     }
     s0 = 0;
     for (i0 = s0; i0 < st->n; i0++) {
