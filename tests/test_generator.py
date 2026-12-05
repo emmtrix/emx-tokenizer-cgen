@@ -1351,6 +1351,14 @@ def test_chat_json_add_int(chat):
                 "{{ f(1) }};{% endfor %}")  # (a macro's argument a value or an int)
     tools = [{"d": 0}, {"d": True}, {"d": -5}]
     assert chat(template)([], tools=tools) == _reference(template, [], False, tools=tools)
+    template = "{% for t in tools %}{{ t.n + 1 }};{% endfor %}"  # (JSON text: -0)
+    assert chat(template)([], tools='[{"n": -0}, {"n": -1}]') == "1;0;"
+    # an int that may be undefined (iu): undefined Jinja's error
+    template = "{% for t in tools %}{{ t.n + [1, 0][messages | length - 1] }};{% endfor %}"
+    tools = [{"n": 3}]
+    for messages in ([], [("user", "a")], [("user", "a")] * 3):
+        assert chat(template)(messages, tools=tools) \
+            == _reference(template, messages, False, tools=tools)
 
 
 def test_chat_json_and_or(chat):
