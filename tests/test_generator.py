@@ -1275,6 +1275,63 @@ def test_chat_json_items(chat):
         assert render(msgs) == _reference(template, msgs, False) == -2
 
 
+def test_chat_json_methods(chat):
+    # obj.key / obj['key'] of a value of the tools where key names a method
+    # of a dict, list or string (Jinja's sandbox: a dict's item first for
+    # obj['key'], the method first for obj.key; a mutating one undefined):
+    # the method a value of its own (true, defined, no attributes or items;
+    # its output, length, tojson, for, in: the error flag, as Jinja's
+    # repr or Python's error); of a number not translated (the error flag).
+    from test_chat_differential import _reference
+    template = ("{% for k, p in tools[0].function.parameters.properties.items() %}{{ k }}:"
+                "{{ p['items'] is defined }}{{ 'y' if p['items'] else 'n' }}"
+                "{{ p['items']['type'] is defined }}"
+                "{{ p['items'].type if p['items'].type is defined else 'any' }}"
+                "{{ p.items is defined }}{{ p.items.type is defined }}"
+                "{{ p['pop'] is defined }}{{ p.pop is defined }}{{ p['keys'] is none }}"
+                "{{ p['items'] is mapping }}{{ p['items'] is string }}{{ p.get is iterable }}"
+                "{{ p.enum['count'] is defined }}{{ p.enum.append is defined }}"
+                "{{ p.type.upper is defined }}{{ p.type['startswith'] is defined }}"
+                "{{ p.z.upper is defined }}{{ p['items'] == 'x' }}{{ not p.values }};"
+                "{% endfor %}")
+    render = chat(template)
+    props = {"a": {"type": "array", "enum": [1], "z": None},
+             "b": {"type": "array", "items": {"type": "string"}, "enum": [], "pop": 1, "z": 0},
+             "c": {"type": "object", "keys": None, "enum": [2, 3], "z": "s"}}
+    tools = [{"type": "function", "function": {"name": "f", "parameters": {
+        "type": "object", "properties": props}}}]
+    want = _reference(template, [], False, tools=tools)
+    assert want != -2
+    assert render([], tools=tools) == want
+    for expr in ("p['items'] | length", "p['items'] | tojson", "'x' in p.items",
+                 "p.items | list", "p.n.real", "p.n['bit_length'] is defined",
+                 "p['items'] ~ ''", "p['items'] == p['items']"):
+        template = ("{% for k, p in tools[0].function.parameters.properties.items() %}"
+                    f"{{{{ {expr} }}}}{{% endfor %}}")
+        props = {"a": {"type": "array", "n": 1}}
+        tools = [{"type": "function", "function": {"name": "f", "parameters": {
+            "type": "object", "properties": props}}}]
+        # (Jinja's repr of a method, its equal: not translated)
+        assert chat(template)([], tools=tools) == -2, expr
+    # Of a dict built at render time too (d.items: the method).
+    template = ("{% set d = {'items': [tools[0].n]} %}{{ d['items'] | length }}"
+                "{{ d.items is defined }}{{ d.items.x is defined }}")
+    assert chat(template)([], tools=[{"n": 1}]) == "1TrueFalse"
+    assert chat("{% set d = {'items': [tools[0].n]} %}{{ d.items | length }}")(
+        [], tools=[{"n": 1}]) == -2
+    # A dict's member undefined: itself, not the method.
+    template = ("{% set d = {'items': tools[0].n} %}{{ d['items'] is defined }}"
+                "{{ 'y' if d['items'] else 'n' }}{{ d.items is defined }}")
+    assert chat(template)([], tools=[{}]) == _reference(template, [], False, tools=[{}])
+    # Any attribute of a number (a method too: the attributes of int and
+    # float differ between Python versions, is_integer from 3.12).
+    for attr in ("conjugate", "is_integer", "hex"):
+        assert chat(f"{{{{ tools[0].n.{attr} is defined }}}}")([], tools=[{"n": 1}]) == -2
+    template = "{{ tools[0].n.real is defined }}"
+    tools = [{"n": {"real": 1}}]
+    assert chat(template)([], tools=tools) == _reference(template, [], False, tools=tools)
+
+
 @pytest.mark.parametrize("loop", [
     "{% for k, v in c.function.arguments.items() %}{{ k }}{% else %}-{% endfor %}",
     "{% for a, b, d in c.function.arguments.items() %}{{ a }}{% endfor %}",
@@ -3898,12 +3955,10 @@ def test_chat_list_any_items(chat):
 
 def test_chat_dict_refused():
     # A key not a string constant, a key twice, an int known only at the
-    # render, a dict's method as an attribute (Jinja: the method), + of a
-    # list and a selection (named so): not translated.
+    # render, + of a list and a selection (named so): not translated.
     for template, what in (("{% set d = {messages[0].role: 1} %}{{ d | length }}", "key"),
                            ("{% set d = {'a': 1, 'a': 2} %}{{ d | length }}", "twice"),
                            ("{% set d = {'a': messages | length} %}{{ d | length }}", "int"),
-                           ("{% set d = {'items': ['a']} %}{{ d.items | length }}", "items"),
                            ("{% set l = ['a'] %}{{ (l + 'x' + (messages | selectattr('role') "
                             "| list)) | length }}", "list and sel")):
         with pytest.raises(UnsupportedError, match=what):

@@ -300,7 +300,8 @@ CASES: dict[str, tuple[str, dict]] = {
         " not, + of strings (of an undefined field: error), loop.first / last / index0,"
         " is defined, bos_token / eos_token, a if c else b (a part of a + b),"
         " add_generation_prompt, raise_exception, namespace (a flag, a string growing in"
-        " the for), the tools (tojson, a for, an attribute, in, a for over a string),"
+        " the for), the tools (tojson, a for, an attribute, in, a for over a string, a"
+        " method as a value: a dict's items),"
         " int of a bool, of a string, length of a string, a field chat_add does not set"
         " (chat_set's), the reflection macros (the fields, what the render reads),"
         " an int maybe undefined (an item of a list of ints out of range), a list of"
@@ -335,7 +336,9 @@ _CHAT_TEMPLATE = """\
     {%- for t in tools %}[{{ t.function.name }}
         {%- for c in t.function.name %}{% if loop.first %}({{ c }}){% endif %}{% endfor %}
         {%- if 'parameters' in t.function %}{{ t.function.parameters | tojson(indent=2) }}
-        {%- endif %}]{% endfor %}
+        {%- endif %}
+        {%- if t.function['items'] %}{{ t.function['items'].type is defined }}{% endif %}]
+    {%- endfor %}
 {%- endif %}
 {%- macro visible(c, mark='') -%}
     {%- set text = c -%}

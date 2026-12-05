@@ -2726,6 +2726,45 @@ static struct tok_v tok_jget(struct tok_out *o, struct tok_v v, const char *k, s
     return u;
 }
 
+/* v.k (item false) / v[k] (item true; k a string, kn bytes) where k names
+ * an attribute of a dict, a list, a string or a number (Jinja's sandbox: of
+ * a dict its member first for v[k], the attribute first for v.k; else the
+ * attribute): codes, 2 bits each for a dict, a list, a string, a number or
+ * bool (from bit 0), 0 no such attribute (the member or undefined), 1 a
+ * method (a value of its own: kind -1), 2 a mutating one (the sandbox's
+ * undefined), 3 not translated (the error flag).  Of none, undefined, a
+ * method as tok_jget. */
+static struct tok_v tok_jattr(struct tok_out *o, struct tok_v v, const char *k, size_t kn, bool item,
+                          unsigned codes)
+{
+    struct tok_v m = {"", 0, -1}, x;
+    unsigned t;
+    size_t i;
+    if (v.k == 5 || (v.k == 3 && v.p[0] == '{'))
+        t = 0;
+    else if (v.k == 4 || (v.k == 3 && v.p[0] == '['))
+        t = 1;
+    else if (v.k == 2)
+        t = 2;
+    else if (v.k == 3)
+        t = 3;
+    else
+        return tok_jget(o, v, k, kn);
+    codes = codes >> (2 * t) & 3;
+    if (t == 0 && (item || codes == 0)) {
+        x = tok_jget(o, v, k, kn);  /* (a dict's member may be undefined) */
+        if (codes == 0 || x.k != 0 || (v.k == 5 && tok_dkey(v, k, kn, &i)))
+            return x;
+    }
+    if (codes == 3)
+        o->err = true;
+    if (codes == 1)
+        return m;
+    m.p = 0;
+    m.k = 0;
+    return m;
+}
+
 /* Python's k in v (k a string, kn bytes): of an object, a dict a key k, of
  * an array, a list an element k; of undefined false; else not translated
  * or Python's error (the error flag). */
@@ -2773,10 +2812,12 @@ static bool tok_jhas(struct tok_out *o, struct tok_v v, const char *k, size_t kn
     return false;
 }
 
-/* Python's truth value of v. */
+/* Python's truth value of v (a method: true). */
 static bool tok_jtrue(struct tok_v v)
 {
     size_t i;
+    if (v.k < 0)
+        return true;
     if (v.k >= 4)  /* a list, a dict: not empty */
         return v.n != 0;
     if (v.k != 3)
@@ -2903,12 +2944,12 @@ static void tok_jnum(struct tok_out *w, const char *s, size_t n)
 }
 
 /* Jinja's str() of v written: a string, none, undefined, True, False, a
- * number; of an array, an object (Python's repr) not translated (the
- * error flag). */
+ * number; of an array, an object, a method (Python's repr) not translated
+ * (the error flag). */
 static void tok_jput(struct tok_out *o, struct tok_v v)
 {
-    if (v.k >= 4)
-        o->err = true;  /* (a list, a dict: Python's repr) */
+    if (v.k >= 4 || v.k < 0)
+        o->err = true;  /* (a list, a dict, a method: Python's repr) */
     else if (v.k != 3)
         tok_put_v(o, v);
     else if (v.p[0] == 't')
@@ -2980,14 +3021,15 @@ static void tok_jnl(struct tok_out *w, long ind, long d)
 
 /* transformers' tojson of v (json.dumps: indent ind, negative none;
  * ensure_ascii) written to w, at depth d (of a list or dict built at render
- * time its items in turn); of undefined Jinja's error (o's error flag). */
+ * time its items in turn); of undefined Jinja's error, of a method Python's
+ * (o's error flag). */
 static void tok_jdumpd(struct tok_out *w, struct tok_out *o, struct tok_v v, long ind, bool ascii,
                      long d)
 {
     const char *s = v.p, *e = v.p + v.n, *t;
     const struct tok_v *it;
     size_t i;
-    if (v.k == 0) {
+    if (v.k <= 0) {  /* (a method: Python's error) */
         o->err = true;
         return;
     }
@@ -3589,6 +3631,9 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             }
             if (tok_jhas(&o, tok_jget(&o, t0, "function", 8), "parameters", 10)) {
                 tok_jdump(&o, &o, tok_jget(&o, tok_jget(&o, t0, "function", 8), "parameters", 10), 2L, false);
+            }
+            if (tok_jtrue(tok_jattr(&o, tok_jget(&o, t0, "function", 8), "items", 5, true, 1u))) {
+                if ((tok_jget(&o, tok_jattr(&o, tok_jget(&o, t0, "function", 8), "items", 5, true, 1u), "type", 4).k != 0)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
             }
             tok_put(&o, "]", 1);
         }
