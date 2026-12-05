@@ -599,8 +599,9 @@ class _Compiler:
         view of a constant (no buffer: the string may be kept, copied,
         accumulated); the digits before its first empty.  *t* is evaluated
         per part (an int's translation is pure but for the error flag, set
-        alike each time: a temporary is no option, the parts of an
-        initializer are evaluated in no set order)."""
+        alike each time: in a value a temporary is no option, the parts of
+        an initializer are evaluated in no set order; an output passes one,
+        see _stmt_Out)."""
         lo, hi = bounds
         width = len(str(int(min(max(-lo, hi, 0), _LONG_MAX))))
         self.helpers.add("digit")
