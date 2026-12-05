@@ -599,8 +599,9 @@ class _Compiler:
         view of a constant (no buffer: the string may be kept, copied,
         accumulated); the digits before its first empty.  *t* is evaluated
         per part (an int's translation is pure but for the error flag, set
-        alike each time: a temporary is no option, the parts of an
-        initializer are evaluated in no set order)."""
+        alike each time: in a value a temporary is no option, the parts of
+        an initializer are evaluated in no set order; an output passes one,
+        see _stmt_Out)."""
         lo, hi = bounds
         width = len(str(int(min(max(-lo, hi, 0), _LONG_MAX))))
         self.helpers.add("digit")
@@ -1610,6 +1611,12 @@ class _Compiler:
             self.emit(f'if ({t.c}) {self.p}_put(&o, "True", 4); '
                       f'else {self.p}_put(&o, "False", 5);')
         elif t.kind in ("int", "iu"):
+            if not re.fullmatch(r"[A-Za-z_]\w*|-?\d+L|\(-?\d+L\)", t.c):
+                # Evaluated once (_decimal evaluates per digit): a temporary.
+                c = f"v{len(self.decls)}"
+                self.decls.append(f"long {c} = 0L;")
+                self.emit(f"{c} = {t.c};")
+                t = _T(t.kind, c)
             self._put_parts(self._decimal(t, self._bounds(s.expr)).pieces())
         else:
             raise TemplateUnsupported(f"output of {t.kind}")

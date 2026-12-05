@@ -3920,6 +3920,24 @@ def test_chat_int_or_undefined_set(chat):
     assert render([("a", "x")] * 2) == "[]"
 
 
+def test_chat_int_output_once(chat):
+    # An int output: its expression evaluated once (a temporary), its
+    # digits then of it; outputs: jinja2's.
+    from test_chat_differential import _reference
+    template = ("{% for t in tools %}{{ t.l | length }},{{ [1, 2][t.l | length] }},"
+                "{{ -(t.l | length) }};{% endfor %}")
+    src = generate(_BYTES, chat_template="{% for t in tools %}{{ t.l | length }}"
+                                         "{{ -(t.l | length) }}{% endfor %}")
+    assert src.count("_jlen(") == 3  # (the helper's definition and two outputs)
+    tools = [{"l": list(range(12))}, {"l": []}, {"l": [0]}, {"l": "abc"}]
+    for t in ([tools[1], tools[2]], tools[:1], tools[3:]):
+        assert chat(template)([], tools=t) == _reference(template, [], False, tools=t)
+    # In a macro function (its own temporary).
+    template = ("{% macro f(l, d) %}{{ l | length }}{% if d %}[{{ f(l, false) }}]{% endif %}"
+                "{% endmacro %}{% for t in tools %}{{ f(t.l, true) }}{% endfor %}")
+    assert chat(template)([], tools=tools[:3]) == _reference(template, [], False, tools=tools[:3])
+
+
 def test_chat_int_or_undefined_in_range():
     # Undefined in arithmetic: Jinja's error, the value the C goes on with
     # one in the int's interval (the bounds the overflow checks rest on).
