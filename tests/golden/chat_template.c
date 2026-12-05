@@ -3021,6 +3021,20 @@ static bool tok_jtrue(struct tok_v v)
     return false;
 }
 
+/* Jinja's test of v: mapping (what 0: an object, a dict), iterable or
+ * sequence (1, 2: an array, an object, a list, a dict, a string,
+ * undefined), number (3: a number, a bool). */
+static bool tok_jtest(struct tok_v v, int what)
+{
+    if (what == 3)
+        return v.k == 3 && v.p[0] != '{' && v.p[0] != '[' && v.p[0] != 'n';
+    if (v.k >= 4)
+        return v.k == 5 || what != 0;
+    if (v.k == 3)
+        return v.p[0] == '{' || (what != 0 && v.p[0] == '[');
+    return what != 0 && (v.k == 0 || v.k == 2);
+}
+
 /* Jinja's length of v: an array's, an object's, a list's, a dict's items,
  * a string's code points (beyond 2147483647 the error flag); of undefined
  * 0; else Python's error (the error flag). */
@@ -4140,11 +4154,13 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             } else {
                 tok_jput(&o, tok_jadd(&o, v10, v11));
             }
+            if (tok_jtest(tok_jget(&o, tok_jget(&o, t0, "function", 8), "n", 1), 3)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
         }
     }
     if ((tok_cmp((long)(st->n - 0), 1L) > 0)) {
         v12 = (long)(st->n - 0);
     }
+    if (tok_iu_def(v12)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     if (tok_iu_def(v12)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     tok_put(&o, "u=", 2);
     tok_put_v(&o, tok_ldec(&o, (long)tok_sel_len(st, 0, 0, 1, 2, "user", 4, false)));

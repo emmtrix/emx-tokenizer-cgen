@@ -1391,6 +1391,22 @@ def test_chat_value_plus_value(chat):
     assert chat(template)([], tools=[{"a": 1.5, "b": 1}]) == -2
 
 
+def test_chat_test_number(chat):
+    # is number (Jinja's: an int, a float, a bool): of an int, a bool, a
+    # string, none, an int maybe undefined, a value of the tools, a message;
+    # outputs: jinja2's.
+    from test_chat_differential import _reference
+    template = ("{% if messages | length > 1 %}{% set x = messages | length %}{% endif %}"
+                "{{ x is number }}{{ 3 is number }}{{ true is number }}{{ 'a' is number }}"
+                "{{ none is number }}{{ messages[0] is number }}{{ (messages | length) is number }}"
+                "{{ messages[0].content is number }}{{ x is not number }}"
+                "{% for t in tools %}{{ t is number }}{{ t.a is number }};{% endfor %}")
+    tools = [1, -2.5, True, None, "3", [1], {"a": 0}, {"a": "x"}, {"a": False}]
+    for messages in ([("user", "a")], [("user", "a")] * 3):
+        assert chat(template)(messages, tools=tools) \
+            == _reference(template, messages, False, tools=tools)
+
+
 def test_chat_int_value_at_render(chat):
     # an int known only at the render as a value (an argument of a macro
     # function, an item of a list or dict): its JSON text in scratch; of an

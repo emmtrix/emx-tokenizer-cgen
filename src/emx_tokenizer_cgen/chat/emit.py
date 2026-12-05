@@ -1552,10 +1552,11 @@ class _Compiler:
             return self._iu_test(e.name, t)
         if e.name == "iterable":
             return self._iterable(t)
-        if e.name in ("integer", "boolean") and t.kind != "cond":
-            # Known by the kind (Jinja's: a bool no integer), still evaluated
-            # (the operand may fail).
-            value = t.kind == {"integer": "int", "boolean": "bool"}[e.name]
+        if e.name in ("integer", "boolean", "number") and t.kind != "cond":
+            # Known by the kind (Jinja's: a bool no integer, but a number),
+            # still evaluated (the operand may fail).
+            value = t.kind in {"integer": ("int",), "boolean": ("bool",),
+                               "number": ("int", "bool")}[e.name]
             if t.kind in ("str", "cat"):
                 c = self._literal_array(t) if t.kind == "cat" else t.c
                 return _T("bool", f"((void)({c}), {'true' if value else 'false'})")
@@ -1590,12 +1591,13 @@ class _Compiler:
         raise TemplateUnsupported(f"test {e.name} of {t.kind}")
 
     def _iu_test(self, name: str, t: _T) -> _T:
-        """``is <name>`` of an int or undefined: defined, an integer (not
-        undefined); undefined, iterable (undefined); no other test passes."""
-        if name in ("defined", "integer", "undefined", "iterable"):
+        """``is <name>`` of an int or undefined: defined, an integer, a
+        number (not undefined); undefined, iterable (undefined); no other
+        test passes."""
+        if name in ("defined", "integer", "number", "undefined", "iterable"):
             self.helpers.add("iu_def")
             c = f"{self.p}_iu_def({t.c})"
-            return _T("bool", c if name in ("defined", "integer") else f"!{c}")
+            return _T("bool", c if name in ("defined", "integer", "number") else f"!{c}")
         if name in ("none", "string", "boolean", "mapping"):
             return self._known(t, False)
         raise TemplateUnsupported(f"test {name} of {t.kind}")
@@ -1605,7 +1607,7 @@ class _Compiler:
         kinds = {"defined": "!= 0", "undefined": "== 0", "none": "== 1", "string": "== 2"}
         if name in kinds:  # (a string decoded: kind 2)
             return _T("bool", f"({t.c}.k {kinds[name]})")
-        tests = {"mapping": 0, "iterable": 1, "sequence": 2}
+        tests = {"mapping": 0, "iterable": 1, "sequence": 2, "number": 3}
         if name not in tests:
             raise TemplateUnsupported(f"test {name} of a value of the tools")
         self.helpers.add("jtest")
