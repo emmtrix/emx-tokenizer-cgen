@@ -226,6 +226,11 @@ _LONG_MAX = 2**31 - 1
 _UNDEF_INT = "(-2147483647L - 1)"  # kind iu: undefined (beyond every int)
 
 
+# The kinds of operands of different kinds a conditional, ``and`` / ``or``
+# translates as a value (see _as_jv).
+_VALUE_KINDS = frozenset({"str", "cat", "int", "iu", "bool", "jv"})
+
+
 class _Rope(Exception):
     """A variable set to a "cat" its translation took for a string (no
     ``+`` at the top of its value: a filter, a macro's output, ...): it is
@@ -745,8 +750,12 @@ class _Compiler:
         a dict as is; a + b of strings one string in scratch (a join of its
         parts); an int, a bool its JSON text (kind 3; of an int known only
         at the render in scratch)."""
+        return self._as_jv(self._as_value(self.jexpr(x)), what)
+
+    def _as_jv(self, t: _T, what: str) -> str:
+        """*t* as a value (see _item_value; *what* names its use where it
+        has none)."""
         p = self.p
-        t = self._as_value(self.jexpr(x))
         if t.kind == "cat":
             return self._joined(t)
         if t.kind in ("str", "jv"):
@@ -1284,11 +1293,18 @@ class _Compiler:
         kinds = {v.kind for v in values}
         if kinds == {"bool"}:
             return _T("bool", f"({f' {op} '.join(truths)})")
-        if len(kinds) == 1 and kinds <= {"str", "int"}:
+        if len(kinds) == 1 and kinds <= {"str", "int"} or kinds == {"int", "iu"}:
             c = values[-1].c  # the last operand if all others pass on
             for t, v in zip(reversed(truths[:-1]), reversed(values[:-1])):
                 c = f"({t} ? {c} : {v.c})" if op == "&&" else f"({t} ? {v.c} : {c})"
-            return _T(values[0].kind, c)
+            return _T("iu" if "iu" in kinds else values[0].kind, c)
+        if len(kinds) > 1 and kinds <= _VALUE_KINDS:
+            # Of different kinds: the operand Jinja gives as a value.
+            c = self._as_jv(values[-1], "operand")
+            for t, v in zip(reversed(truths[:-1]), reversed(values[:-1])):
+                c = f"({t} ? {c} : {self._as_jv(v, 'operand')})" if op == "&&" \
+                    else f"({t} ? {self._as_jv(v, 'operand')} : {c})"
+            return _T("jv", c)
         return _T("cond", f"({f' {op} '.join(truths)})")
 
     def _expr_Let(self, e: ir.Let) -> _T:
@@ -1346,6 +1362,9 @@ class _Compiler:
                 return _T("int", f"({c} ? {a.c} : {b.c})")
             ca, cb = (_UNDEF_INT if x.kind == "str" else x.c for x in (a, b))
             return _T("iu", f"({c} ? {ca} : {cb})")
+        if a.kind != b.kind and {a.kind, b.kind} <= _VALUE_KINDS:
+            # Of different kinds: the branch taken as a value.
+            return _T("jv", f"({c} ? {self._as_jv(a, 'branch')} : {self._as_jv(b, 'branch')})")
         if a.kind != b.kind or a.kind not in ("str", "int", "bool"):
             raise TemplateUnsupported(f"conditional of {_kind(a)} and {_kind(b)}")
         return _T(a.kind, f"({c} ? {a.c} : {b.c})")

@@ -1407,6 +1407,28 @@ def test_chat_test_number(chat):
             == _reference(template, messages, False, tools=tools)
 
 
+def test_chat_mixed_kinds_as_value(chat):
+    # a if c else b, a or b, a and b of operands of different kinds (strings,
+    # ints, an int maybe undefined, bools): a value (an int's JSON text, see
+    # _as_jv); of ints and ints maybe undefined such an int; outputs: jinja2's.
+    from test_chat_differential import _reference
+    pre = "{% if messages | length > 1 %}{% set x = messages | length %}{% endif %}"
+    for body in ("{{ x or 'n' }}", "{{ x or 7 }}", "{{ (x or 7) + 1 }}", "{{ x and 'y' }}",
+                 "{{ x if x is defined else 'u' }}", "{{ 'a' if x else x }}",
+                 "{% set y = x or 0 %}{{ y + 1 }}",
+                 "{{ [x or 'n', true or 1, 0 or false] | tojson }}",
+                 "{{ (messages | length) if x else 'none' }}", "{{ (x or 'n') == 'n' }}",
+                 "{{ messages[0].content or (messages | length) }}",
+                 "{{ (messages[1].content if x else none) or 0 }}",
+                 "{{ (true if x else 'f') }}", "{{ (x or false) is number }}",
+                 "{% for m in messages %}{{ m.content or 1 }}{% endfor %}",
+                 "{% for m in messages %}{% if (m.content or 1) == 1 %}y{% endif %}{% endfor %}",
+                 "{{ (messages[0].role and 1) is mapping }}"):
+        template = pre + body
+        for messages in ([("user", "")], [("user", "a"), ("user", "")] * 2):
+            assert chat(template)(messages) == _reference(template, messages, False), body
+
+
 def test_chat_int_value_at_render(chat):
     # an int known only at the render as a value (an argument of a macro
     # function, an item of a list or dict): its JSON text in scratch; of an
@@ -2341,7 +2363,7 @@ def test_chat_str_slice(chat):
                              ("{{ messages[0].role[messages[0].role:] }}",
                               "slice of a string by str"),
                              ("{% for m in messages %}{{ m.role[(1 if m.content else none):] }}"
-                              "{% endfor %}", "conditional of int and none"),
+                              "{% endfor %}", "slice of a string by str"),  # (a value)
                              ("{% for m in messages %}{{ (m.content if m.role else none)[1:] }}"
                               "{% endfor %}", "slice of none")]:
         with pytest.raises(UnsupportedError, match=reason):
@@ -3289,7 +3311,6 @@ def test_chat_and_or_chain(chat):
     ("{{ strftime_now }}", "function strftime_now as a value"),
     ("{% if range is defined %}{{ range }}{% endif %}", "variable range"),
     ("{% if self is defined %}A{% endif %}", "variable self"),
-    ("{{ (messages[0].role and 1) is mapping }}", "test mapping of cond"),
     ("{% set x, y = 1, 2 %}", "set of Tuple"),
     ("{% for m in messages %}{% set ns = namespace(s='') %}{% for c in m.content %}"
      "{% set ns.s = ns.s + c %}{% endfor %}{{ ns.s }}{% endfor %}",
@@ -3365,10 +3386,6 @@ def test_chat_and_or_chain(chat):
     ("{% for m in messages %}{{ m.values }}{% endfor %}", "attribute values of a message"),
     ("{{ messages[0]['get'] is defined }}", "attribute get of a message"),
     ("{% if %}", "syntax error"),
-    # `or` gives an operand (here the content or an int), not True / False.
-    ("{% for m in messages %}{{ m.content or 1 }}{% endfor %}", "output of cond"),
-    ("{% for m in messages %}{% if (m.content or 1) == 1 %}{% endif %}{% endfor %}",
-     "comparison eq of cond"),
     ("{% for m in messages %}{{ loop.index + 4294967296 }}{% endfor %}",
      "integer 4294967296"),
 ])
