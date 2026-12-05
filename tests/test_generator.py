@@ -1741,7 +1741,10 @@ def test_chat_messages_index_bool_iu(chat):
                      "{% set k = messages | length > 1 %}{{ messages[k].content }}",
                      "{{ messages[[1, 0][messages | length - 1]] is defined }}",
                      "{{ messages[[2, 1][messages | length - 1]].role }}",
-                     "{{ messages[[1, 0][messages | length - 2]].content }}"):
+                     "{{ messages[[1, 0][messages | length - 2]].content }}",
+                     "{{ messages[messages | length > 0] is defined }}",  # (past the end)
+                     "{{ messages[messages | length > 0].role }}",
+                     "{{ messages[[0, 5][messages | length - 1]] is defined }}"):
         render = chat(template)
         for messages in ([], [("user", "a")], [("user", "a"), ("assistant", "b")],
                          [("user", "a"), ("assistant", "b"), ("system", "c")]):
