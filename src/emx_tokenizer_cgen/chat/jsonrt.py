@@ -975,6 +975,38 @@ static void P_jput(struct P_out *o, struct P_v v)
 }
 """)
 
+_helper("jsv", (), r"""
+/* Jinja's str() of v as a string (as P_jput writes it, no copy: a view of
+ * v's text or a constant): of an array, an object, a list, a dict, a
+ * method (Python's repr) not translated (the error flag, undefined). */
+static struct P_v P_jsv(struct P_out *o, struct P_v v)
+{
+    static const struct P_v none = {"None", 4, 2}, yes = {"True", 4, 2}, no = {"False", 5, 2},
+                            zero = {"0", 1, 2}, empty = {"", 0, 2};
+    size_t dot, end;
+    if (v.k == 2)
+        return v;
+    if (v.k == 1)
+        return none;
+    if (v.k != 3 || v.p[0] == '[' || v.p[0] == '{') {
+        if (v.k != 0)
+            o->err = true;
+        return empty;
+    }
+    if (v.p[0] == 't' || v.p[0] == 'f')
+        return v.p[0] == 't' ? yes : no;
+    if (v.n == 2 && v.p[0] == '-' && v.p[1] == '0')
+        return zero;
+    for (dot = 0; dot < v.n && v.p[dot] != '.'; dot++)
+        ;
+    for (end = v.n; dot < v.n && end > dot + 2 && v.p[end - 1] == '0'; end--)
+        ;
+    v.n = end;
+    v.k = 2;
+    return v;
+}
+""")
+
 _helper("js", (), r"""
 /* v where the template takes a string: of an array, an object, a list, a
  * dict, a number, a bool, a method not translated, or Python's error (the

@@ -3180,6 +3180,36 @@ static void tok_jput(struct tok_out *o, struct tok_v v)
         tok_jnum(o, v.p, v.n);
 }
 
+/* Jinja's str() of v as a string (as tok_jput writes it, no copy: a view of
+ * v's text or a constant): of an array, an object, a list, a dict, a
+ * method (Python's repr) not translated (the error flag, undefined). */
+static struct tok_v tok_jsv(struct tok_out *o, struct tok_v v)
+{
+    static const struct tok_v none = {"None", 4, 2}, yes = {"True", 4, 2}, no = {"False", 5, 2},
+                            zero = {"0", 1, 2}, empty = {"", 0, 2};
+    size_t dot, end;
+    if (v.k == 2)
+        return v;
+    if (v.k == 1)
+        return none;
+    if (v.k != 3 || v.p[0] == '[' || v.p[0] == '{') {
+        if (v.k != 0)
+            o->err = true;
+        return empty;
+    }
+    if (v.p[0] == 't' || v.p[0] == 'f')
+        return v.p[0] == 't' ? yes : no;
+    if (v.n == 2 && v.p[0] == '-' && v.p[1] == '0')
+        return zero;
+    for (dot = 0; dot < v.n && v.p[dot] != '.'; dot++)
+        ;
+    for (end = v.n; dot < v.n && end > dot + 2 && v.p[end - 1] == '0'; end--)
+        ;
+    v.n = end;
+    v.k = 2;
+    return v;
+}
+
 /* An int known at the render as a value: its JSON text (decimal) at the top
  * end of scratch (taken off its capacity: the items below stay contiguous,
  * see tok_lcat); -2147483648 (an int maybe undefined: see emit) undefined.
@@ -4172,6 +4202,8 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
                 tok_jput(&o, tok_jadd(&o, v10, v11));
             }
             if (tok_jtest(tok_jget(&o, tok_jget(&o, t0, "function", 8), "n", 1), 3)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
+            tok_put_v(&o, tok_jsv(&o, tok_jget(&o, tok_jget(&o, t0, "function", 8), "n", 1)));
+            tok_put(&o, "|", 1);
         }
     }
     if ((tok_cmp((long)(st->n - 0), 1L) > 0)) {

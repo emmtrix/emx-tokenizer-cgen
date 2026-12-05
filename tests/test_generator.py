@@ -1431,6 +1431,26 @@ def test_chat_mixed_kinds_as_value(chat):
             assert chat(template)(messages) == _reference(template, messages, False), body
 
 
+def test_chat_string_of_value(chat):
+    # ~ and | string of a value of the tools or a value of mixed kinds:
+    # Python's str (a number as Python prints it, True, False, None, "");
+    # of an array or an object Python's repr, not translated (the error flag).
+    from test_chat_differential import _reference
+    tools = [{"a": 1}, {"a": -7}, {"a": True}, {"a": False}, {"a": None}, {"a": "s"},
+             {"a": 0}, {"a": 2.50}, {"a": -0.0}, {"a": 12345678901234567890}, {}]
+    for template in ("{% for t in tools %}{{ t.a ~ '|' }}{{ t.a | string }};{% endfor %}",
+                     "{% for t in tools %}{% set s = t.a | string %}{{ s | length }}"
+                     "{{ s + '.' }}{{ (s ~ t.a) | trim }};{% endfor %}",
+                     "{% for t in tools %}{{ ((t.a or 'n') | string) ~ (t.a if t.a else 0) }}"
+                     "{{ (t.a or 0) | string }};"
+                     "{% endfor %}",
+                     "{% for t in tools %}{{ (messages[3].role or t.a) | string }}{% endfor %}"):
+        assert chat(template)([], tools=tools) == _reference(template, [], False, tools=tools)
+    template = "{% for t in tools %}{{ t.a ~ '|' }}{% endfor %}"
+    for tools in ([{"a": [1]}], [{"a": {"b": 1}}]):
+        assert chat(template)([], tools=tools) == -2
+
+
 def test_chat_int_value_at_render(chat):
     # an int known only at the render as a value (an argument of a macro
     # function, an item of a list or dict): its JSON text in scratch; of an
