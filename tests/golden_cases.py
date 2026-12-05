@@ -308,6 +308,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " over it, an item, in), the messages as a list of dicts; a namespace per message"
         " (in the for); a variable of the messages and of a list;"
         " list of a value (a string's characters, a dict's keys); a macro with a for;"
+        " safe (a Markup: ~ of it);"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
         _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<|im_start|>", {}),
                                   ("<|im_end|>", {})]),
@@ -376,6 +377,7 @@ _CHAT_TEMPLATE = """\
     {%- endfor %}{% endfor %}
     {%- if 'tool_calls' in message %}(calls){% endif %}
     {{- names(message.tool_calls) }}
+    {%- if loop.first %}{{ (message.role | safe) ~ '!' }}{% endif %}
     {%- if message.role not in ['system', 'tool'] %}(talk){% endif %}
     {%- if message == messages[-1] %}(last msg){% endif %}
     {%- for n in messages if n.role == message.role %}

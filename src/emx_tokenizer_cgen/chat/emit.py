@@ -1017,8 +1017,8 @@ class _Compiler:
                 self.helpers.add("s")
                 return _T("str", f"{self.p}_s(&o, {t.c})")
             raise TemplateUnsupported(f"filter tojson of {t.kind}")
-        if e.name == "string" and not e.args and not e.kwargs:
-            return self._str_of(self.expr(e.operand), "filter string", e.operand)
+        if e.name in ("string", "safe") and not e.args and not e.kwargs:  # (safe: see analyze)
+            return self._str_of(self.expr(e.operand), f"filter {e.name}", e.operand)
         if e.name == "join" and len(e.args) <= 1 and not e.kwargs:
             t = self.jexpr(e.operand)
             if t.kind != "jv":

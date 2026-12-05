@@ -4080,3 +4080,36 @@ def test_chat_macro_call_with_for(chat):
                   "{% set y = [1, 2][m.role | length] %}{{ y is defined }};{% endfor %}"
                   "{% endmacro %}{{ f('!') }}")  # (a set in its for: a + b, maybe undefined)
     assert render([("ab", "x"), ("c", "y")]) == "ab!;False;c!;True;"
+
+
+def test_chat_safe_filter(chat):
+    # safe: Jinja's Markup of the string of it (autoescape off: written,
+    # joined, compared as the string; outputs: jinja2's, tojson
+    # transformers').
+    render = chat("{% for m in messages %}{% set a = m.content | safe %}{{ a ~ '&' }}|{{ a }}|"
+                  "{{ a | length }}|{{ a is string }}|{{ [a, 'y'] | join(',') }}|"
+                  "{{ (a ~ '') + '&' }}|{{ a[0] if a else 'e' }};{% endfor %}"
+                  "{{ (none | safe) ~ (3 | safe) ~ (true | safe) ~ (x | safe) }}")
+    assert render([("u", "<x>"), ("a", None)]) == \
+        "<x>&|<x>|3|True|<x>,y|<x>&|<;&||0|True|,y|&|e;None3True"  # (None: no content)
+    render = chat("{% for m in messages %}{% for c in m.tool_calls %}"
+                  "{% set g = c.function.arguments %}{% if g is not string %}"
+                  "{% set g = g | tojson | safe %}{% endif %}{{ '\"a\": ' ~ g ~ ';' }}"
+                  "{% endfor %}{% endfor %}")
+    assert render([("u", "", {"tool_calls": [{"function": {"arguments": {"x": "<"}}},
+                                             {"function": {"arguments": "s"}}]})]) == \
+        '"a": {"x": "<"};"a": s;'
+
+
+@pytest.mark.parametrize(("template", "reason"), [
+    # Markup escapes the other operand of +, the arguments of its methods
+    ("{% for m in messages %}{{ (m.content | safe) + '<' }}{% endfor %}",
+     r"\+ of a safe string"),
+    ("{% for m in messages %}{% set a = m.content | safe %}{{ a[0] + '<' }}{% endfor %}",
+     r"\+ of a safe string"),
+    ("{% for m in messages %}{{ (m.content | safe).strip('<') }}{% endfor %}",
+     "method strip of a safe string"),
+])
+def test_chat_safe_refused(template, reason):
+    with pytest.raises(UnsupportedError, match=reason):
+        generate(_BYTES, chat_template=template)

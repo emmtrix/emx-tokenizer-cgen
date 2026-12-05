@@ -369,7 +369,7 @@ class Lowering:
         """``a ~ b ~ ...``: Jinja's ``"".join(str(x) ...)``, as
         ``(a | string) + (b | string) + ...`` (the fold drops a ``string``
         of a string)."""
-        parts = [ir.Filter("string", self.expr(n)) for n in node.nodes]
+        parts = [ir.Filter("string", self.expr(n), of_concat=True) for n in node.nodes]
         e: ir.Expr = parts[0]
         for p in parts[1:]:
             e = ir.BinOp("add", e, p)

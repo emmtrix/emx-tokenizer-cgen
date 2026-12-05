@@ -3690,6 +3690,12 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             tok_jput(&o, ((tok_jget(&o, t1, "function", 8).k != 0) ? tok_jget(&o, tok_jget(&o, t1, "function", 8), "name", 4) : (struct tok_v){0, 0, 0}));
             tok_put(&o, "/", 1);
         }
+        if ((i0 - s0 == 0)) {
+            if (tok_string(tok_field(st, &o, i0, 0)).k != 2)
+                return TOK_CHAT_ERROR;
+            tok_put_v(&o, tok_string(tok_field(st, &o, i0, 0)));
+            tok_put(&o, "!", 1);
+        }
         if (!(tok_eq(tok_field(st, &o, i0, 0), (struct tok_v){"system", 6, 2}) || tok_eq(tok_field(st, &o, i0, 0), (struct tok_v){"tool", 4, 2}))) {
             tok_put(&o, "(talk)", 6);
         }

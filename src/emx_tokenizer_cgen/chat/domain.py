@@ -59,6 +59,7 @@ class V:
     # A message as a value (a dict of the fields the C API sets, not all the
     # caller's): 1 it may be one or a list of them, 2 hold one deeper.
     md: int = 0
+    safe: bool = False  # it may be a Markup (safe's: see Analysis.expr)
 
     def exact(self) -> bool:
         """One known scalar value (undefined counts as one)."""
@@ -76,7 +77,8 @@ class V:
         a, b = self.truth(), other.truth()
         lo, hi = _hull(self, other)
         return V(self.kinds | other.kinds, value, self.err or other.err,
-                 a if a == b else None, lo, hi, max(self.md, other.md))
+                 a if a == b else None, lo, hi, max(self.md, other.md),
+                 self.safe or other.safe)
 
     def widen(self, new: V) -> V:
         """The join with *new*, a bound that moved unbounded (a loop's
