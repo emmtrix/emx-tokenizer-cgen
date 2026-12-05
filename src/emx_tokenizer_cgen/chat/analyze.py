@@ -57,10 +57,13 @@ class _Loop:
 
 
 class Analysis:
-    def __init__(self, fields: tuple[str, ...] | None):
+    def __init__(self, fields: tuple[str, ...] | None, as_values: frozenset[str] = frozenset()):
         # The fields of a message the C API sets (None: any, those read
         # collected in fields_read, see message_fields).
         self.fields = fields
+        # Variables set to a message (the messages) as a value (see
+        # mixed_names).
+        self.as_values = as_values
         self.fields_read: set[str] = set()
         # A message as a value (an item of a list or dict, ...: see
         # _escape), the keys read of a value (constant): fields it may have.
@@ -604,7 +607,14 @@ class Analysis:
                 env[(s.sym, key)] = self.expr(x, env)
             self.values[s.expr] = env[s.sym] = of("ns", value=s.sym)
         else:
-            env[s.sym] = self.expr(s.expr, env)
+            v = self.expr(s.expr, env)
+            if s.sym.name in self.as_values and v.kinds & {"msg", "msgs"}:
+                # (a dict of its fields, a list of theirs)
+                self._escape(v)
+                kinds = (v.kinds - {"msg", "msgs"}) | {"json" if k == "msg" else "list"
+                                                       for k in v.kinds & {"msg", "msgs"}}
+                v = replace(v, kinds=frozenset(kinds), value=ANY, md=max(v.md, 1))
+            env[s.sym] = v
             if env[s.sym].fails():
                 return None
         return env
@@ -1046,13 +1056,37 @@ def _py(v: V) -> object:
 _UNDEF = object()
 
 
+def mixed_names(stmts: list[ir.Stmt], values: Values) -> frozenset[str]:
+    """The variables of *stmts* set to a message (the messages) and to a
+    list, a dict, a value of the tools (by their reached values): the
+    message there a value (a dict, a list of them; see _escape)."""
+    kinds: dict[str, frozenset[str]] = {}
+    for s in ir.walk(stmts):
+        if isinstance(s, ir.Set) and not isinstance(s.expr, ir.Namespace) and s.expr in values:
+            kinds[s.sym.name] = kinds.get(s.sym.name, frozenset()) | values[s.expr].kinds
+    return frozenset(n for n, k in kinds.items()
+                     if k & {"msg", "msgs"} and k & _DYNAMIC and k != TOP.kinds)
+
+
+def _analysis(stmts: list[ir.Stmt], fields: tuple[str, ...] | None) -> Analysis:
+    """The analysis of *stmts*, its mixed_names (as values) a fixpoint."""
+    names: frozenset[str] = frozenset()
+    for _ in range(len(list(ir.walk(stmts))) + 2):
+        analysis = Analysis(fields, names)
+        analysis.run(stmts)
+        mixed = mixed_names(stmts, analysis.values)
+        if mixed == names:
+            return analysis
+        names = names | mixed
+    raise TemplateUnsupported("variables of the messages and values: no fixpoint")
+
+
 def message_fields(stmts: list[ir.Stmt]) -> tuple[str, ...]:
     """The fields of a message the C API sets for the template *stmts*:
     those chat_add sets, then the fields it reads of a message (sorted;
     those of JSON_FIELDS JSON values, the others strings); of a message as
     a value (a dict) also the keys it reads of a value (a constant)."""
-    analysis = Analysis(None)
-    analysis.run(stmts)
+    analysis = _analysis(stmts, None)
     read = analysis.fields_read
     if analysis.msg_values:
         read = read | {k for k in analysis.value_keys if "\0" not in k and not hasattr(dict, k)}
@@ -1062,7 +1096,7 @@ def message_fields(stmts: list[ir.Stmt]) -> tuple[str, ...]:
 def analyze(stmts: list[ir.Stmt], fields: tuple[str, ...]) -> Values:
     """The value of every reached expression of *stmts* (*fields*: of a
     message, those the C API sets)."""
-    return Analysis(fields).run(stmts)
+    return _analysis(stmts, fields).values
 
 
 def _interval_compare(op: str, a: V, b: V) -> bool | None:

@@ -3453,6 +3453,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     struct tok_v v13 = {0, 0, 0};
     struct tok_v v14 = {0, 0, 0};
     long v15 = 0;
+    struct tok_v v16 = {0, 0, 0};
     for (j = 0; j < st->n; j++) {
         st->msgs[j].r[0] = (struct tok_v){0, 0, 0};
         st->msgs[j].r[1] = (struct tok_v){0, 0, 0};
@@ -3491,6 +3492,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     (void)v13;
     (void)v14;
     (void)v15;
+    (void)v16;
     tok_put(&o, "26 Jul", 6);
     tok_put_v(&o, tok_digit(((tok_cmp((long)(st->n - 0), 2L) > 0) ? 1L : 0L), 1UL));
     if ((st->n > 0)) {
@@ -3879,6 +3881,17 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_digit(v15, 100UL));
         tok_put_v(&o, tok_digit(v15, 10UL));
         tok_put_v(&o, tok_digit(v15, 1UL));
+    }
+    v16 = tok_msgsv(st, &o, 0, (const struct tok_v[]){{"role", 4, 2}, {"content", 7, 2}, {"reasoning_content", 17, 2}, {"name", 4, 2}, {"tool_calls", 10, 2}}, 5);
+    if ((tok_cmp((long)(st->n - 0), 2L) > 0)) {
+        v16 = tok_list(&o, (const struct tok_v[]){tok_list(&o, (const struct tok_v[]){(struct tok_v){"role", 4, 2}, (struct tok_v){"n", 1, 2}}, 1, 5)}, 1, 4);
+    }
+    f0 = v16;
+    s0 = tok_jfor(&o, f0);
+    for (i0 = 0, c0 = s0 ? tok_jfirst(f0) : 0; i0 < s0; i0++, c0 = tok_jnext(f0, c0)) {
+        t0 = tok_jitem(&o, f0, c0);
+        (void)t0;
+        tok_jput(&o, tok_jget(&o, t0, "role", 4));
     }
     if ((add_generation_prompt && !tok_eq(tok_field(st, &o, tok_at(st, 0, -1L), 0), (struct tok_v){"assistant", 9, 2}))) {
         if ((tok_cmp((long)(st->n - 0), 2L) > 0)) {

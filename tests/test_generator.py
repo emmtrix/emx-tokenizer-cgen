@@ -3984,6 +3984,28 @@ def test_chat_list_filter_of_value(chat):
         generate(_BYTES, chat_template="{{ ((messages + [])[0] | list) | length }}")
 
 
+def test_chat_variable_messages_and_value(chat):
+    # A variable set to the messages (a message) and to a list (a dict):
+    # the messages as a value there (a list of dicts; outputs: jinja2's).
+    render = chat("{% set l = messages %}{% if messages | length > 1 %}"
+                  "{% set l = [{'role': 'z'}] %}{% endif %}"
+                  "{% for m in l %}{{ m.role }}{{ m.content }};{% endfor %}{{ l | length }}")
+    assert render([("a", "x")]) == "ax;1"
+    assert render([("a", "x"), ("b", "y")]) == "z;1"
+    render = chat("{% set l = messages %}{% set ns = namespace(g=[]) %}"
+                  "{% for m in l + [{'role': 'end'}] %}{% if m.role != 'end' %}"
+                  "{% set ns.g = ns.g + [{'role': m.role + '!', 'content': m.content}] %}"
+                  "{% endif %}{% endfor %}{% set l = ns.g %}"
+                  "{% for m in l %}{{ m['role'] }}{{ m['content'] }}{% endfor %}"
+                  "{{ l[0]['role'] if l }}")
+    assert render([]) == ""
+    assert render([("a", "x"), ("b", "y")]) == "a!xb!ya!"
+    render = chat("{% set x = messages[0] %}{% if messages | length > 1 %}"
+                  "{% set x = {'role': 'q'} %}{% endif %}{{ x.role }}{{ x.content is defined }}")
+    assert render([("a", "x")]) == "aTrue"
+    assert render([("a", "x"), ("b", "y")]) == "qFalse"
+
+
 def test_chat_message_values_whole_refused():
     # A message as a value holds the fields the C API sets only (of the
     # template's): what depends on all of its keys is not translated.

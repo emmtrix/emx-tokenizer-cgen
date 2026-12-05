@@ -79,7 +79,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 
 | Reason | Models |
 |---|---:|
-| `UnsupportedError: chat template: variable loop_messages set to msgs and jv` | 1 |
+| `UnsupportedError: chat template: macro render_content with a for left after folding` | 1 |
 | `renders other prompts` | 1 |
 
 ## Components
