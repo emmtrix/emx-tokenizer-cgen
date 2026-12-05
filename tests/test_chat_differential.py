@@ -225,7 +225,7 @@ class _Gen:
                 x = self.pick(self.integer(d + 1), "messages", "messages[1]",
                               "loop" if self.loop else "none",
                               "(messages | selectattr('role', 'equalto', 'u') | list)")
-                return f"{x} is {self.pick('iterable', 'not iterable', 'mapping')}"
+                return f"{x} is {self.pick('iterable', 'not iterable', 'mapping', 'number')}"
             return f"{self.string(d + 1)} is {test}"
         if kind == "in":  # a key in a message, a substring, (not) in
             op = self.pick("in", "not in")

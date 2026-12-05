@@ -132,6 +132,7 @@ class V:
 TESTS = {"defined": lambda k: k != "undefined", "undefined": lambda k: k == "undefined",
          "none": lambda k: k == "none", "string": lambda k: k == "str",
          "integer": lambda k: k == "int", "boolean": lambda k: k == "bool",
+         "number": lambda k: k in ("int", "bool"),  # (Python's: a bool an int)
          # (Jinja's undefined iterates as empty, a loop over itself)
          "iterable": lambda k: k in ("str", "undefined", "msgs", "msg", "loop", "strs", "sel",
                                      "slist", "list"),
