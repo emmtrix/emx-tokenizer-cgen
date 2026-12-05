@@ -29,6 +29,8 @@ _C: dict[str, tuple[str, tuple[str, ...]]] = {}
 
 
 def _helper(name: str, deps: tuple[str, ...], text: str) -> None:
+    if name in _C:  # (a second one would replace the first's C)
+        raise ValueError(f"JSON helper {name} defined twice")
     _C[name] = (text, deps)
 
 

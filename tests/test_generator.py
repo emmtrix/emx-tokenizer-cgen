@@ -1384,6 +1384,15 @@ def test_chat_int_value_at_render(chat):
     assert render([("u", "")] * 200, max_msgs=256, text_cap=8192) == "200"
 
 
+def test_json_helper_name_once():
+    # A JSON helper's name names one helper: a second one is an error (it
+    # would replace the first's C silently).
+    from emx_tokenizer_cgen.chat import jsonrt
+    with pytest.raises(ValueError, match="jsp"):
+        jsonrt._helper("jsp", (), "")
+    assert "static const char *P_jsp(" in jsonrt._C["jsp"][0]
+
+
 def test_chat_json_and_or(chat):
     # a or b / a and b of values of the tools (lists, dicts, strings: also
     # literals) as a value (an argument, an item, set): Jinja's operand (a
