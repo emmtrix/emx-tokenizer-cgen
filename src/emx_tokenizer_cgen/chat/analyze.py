@@ -1180,6 +1180,9 @@ def _with_macros(stmts: list[ir.Stmt]) -> list[ir.Stmt]:
         if isinstance(x, (list, tuple)):
             for y in x:
                 calls(y)
+        elif isinstance(x, dict):  # (kwargs)
+            for y in x.values():
+                calls(y)
         elif isinstance(x, ir.Expr):
             if isinstance(x, ir.MacroCall):
                 walk(x.body)
