@@ -384,7 +384,8 @@ static bool P_jvalid(const char *s, size_t n)
 """)
 
 _helper("alloc", (), r"""
-/* n bytes of scratch (the rest of the conversation's text buffer); NULL
+/* n bytes of scratch (the rest of the conversation's text buffer): at its
+ * bottom, at its top while a literal's items are built (see P_list); NULL
  * when too small (the render returns (size_t)-1). */
 static char *P_alloc(struct P_out *o, size_t n)
 {
@@ -392,6 +393,10 @@ static char *P_alloc(struct P_out *o, size_t n)
     if (n > o->sc - o->sn) {
         o->n = (size_t)-1;
         return NULL;
+    }
+    if (o->lit) {
+        o->sc -= n;
+        return o->sp + o->sc;
     }
     s = o->sp + o->sn;
     o->sn += n;
@@ -1366,7 +1371,7 @@ _helper("jdumps", ("jdump", "alloc"), r"""
 /* transformers' tojson of v as a string (in scratch). */
 static struct P_v P_jdumps(struct P_out *o, struct P_v v, long ind, bool ascii)
 {
-    struct P_out w = {0, 0, 0, false, 0, 0, 0};
+    struct P_out w = {0, 0, 0, false, 0, 0, 0, 0};
     struct P_v r = {0, 0, 2};
     P_jdump(&w, o, v, ind, ascii);
     r.p = P_alloc(o, w.n);
@@ -1389,11 +1394,12 @@ static struct P_v P_fstr(struct P_out *o, struct P_chat *st,
                          int (*f)(struct P_out *, struct P_chat *, const struct P_v *, int),
                          const struct P_v *a, int d)
 {
-    struct P_out w = {0, 0, 0, false, 0, 0, 0};
+    struct P_out w = {0, 0, 0, false, 0, 0, 0, 0};
     struct P_v r = {0, 0, 2};
     w.sp = o->sp;
     w.sc = o->sc;
     w.sn = o->sn;
+    w.lit = o->lit;
     (void)f(&w, st, a, d);
     o->err = o->err || w.err;
     if (w.n == (size_t)-1) {  /* (scratch full) */
@@ -1409,6 +1415,7 @@ static struct P_v P_fstr(struct P_out *o, struct P_chat *st,
     w.n = 0;
     w.sn = o->sn;
     w.sc = o->sc;  /* (both ends of scratch: see P_jlong) */
+    w.lit = o->lit;
     (void)f(&w, st, a, d);
     o->sn = w.sn;
     o->sc = w.sc;
@@ -1433,8 +1440,8 @@ static const struct P_v *P_vitems(struct P_v v)
 """)
 
 _helper("valloc", (), r"""
-/* n items of scratch (aligned); NULL when too small (the render returns
- * (size_t)-1). */
+/* n items of scratch (aligned; at the top as P_alloc); NULL when too small
+ * (the render returns (size_t)-1). */
 static struct P_v *P_valloc(struct P_out *o, size_t n)
 {
     struct P_al {
@@ -1442,8 +1449,22 @@ static struct P_v *P_valloc(struct P_out *o, size_t n)
         struct P_v v;
     };
     size_t a = offsetof(struct P_al, v);
-    size_t pad = (a - (size_t)((uintptr_t)(o->sp + o->sn) % a)) % a;
+    size_t pad = (a - (size_t)((uintptr_t)(o->sp + o->sn) % a)) % a, top;
     struct P_v *v;
+    if (o->lit) {
+        if (n > (o->sc - o->sn) / sizeof(struct P_v)) {
+            o->n = (size_t)-1;
+            return NULL;
+        }
+        top = o->sc - n * sizeof(struct P_v);
+        top -= (size_t)((uintptr_t)(o->sp + top) % a);
+        if (top < o->sn || top > o->sc) {  /* (the padding: wrapped below 0) */
+            o->n = (size_t)-1;
+            return NULL;
+        }
+        o->sc = top;
+        return (struct P_v *)(void *)(o->sp + top);
+    }
     if (pad > o->sc - o->sn || n > (o->sc - o->sn - pad) / sizeof(struct P_v)) {
         o->n = (size_t)-1;
         return NULL;
@@ -1454,14 +1475,29 @@ static struct P_v *P_valloc(struct P_out *o, size_t n)
 }
 """)
 
-_helper("list", ("valloc",), r"""
+_helper("lit", (), r"""
+/* A literal's items about to be built: see P_list (a call, so sequenced
+ * where two are arguments of one call). */
+static void P_lit(struct P_out *o)
+{
+    o->lit++;
+}
+""")
+
+_helper("list", ("valloc", "lit"), r"""
 /* The list (k 4) of the n items at s, the dict (k 5) of the n key, value
- * pairs at s (2n items): copied to scratch (s is a temporary). */
+ * pairs at s (2n items): copied to scratch (s is a temporary).  Its items
+ * are built with o->lit one more (P_lit before them): what they allocate (a
+ * dict, a list, a string) at the top of scratch, the literal's items
+ * themselves where o->lit was (an append in a for: the list's items stay
+ * together, see P_lcat). */
 static struct P_v P_list(struct P_out *o, const struct P_v *s, size_t n, int k)
 {
     struct P_v l = {0, 0, 0};
     size_t m = k == 5 ? 2 * n : n, i;
-    struct P_v *v = P_valloc(o, m);
+    struct P_v *v;
+    o->lit--;
+    v = P_valloc(o, m);
     l.k = k;  /* (scratch full: empty) */
     if (v == NULL)
         return l;
@@ -1588,9 +1624,10 @@ static bool P_lv(struct P_out *o, struct P_v v, struct P_v *l)
 _helper("lcat", ("lv",), r"""
 /* Python's a + b of lists (of the tools' arrays too); of another value
  * Python's error (the error flag).  Items in scratch are never written
- * again: one list empty, the other; b right after a (a literal appended), a
- * view of both; a ending at the top of scratch, b copied after it; else
- * both copied (an append in a for: linear in scratch, not quadratic). */
+ * again: one list empty, the other; b right after a (a literal appended:
+ * what its items allocate at the top, see P_list), a view of both; a ending
+ * at the bottom of scratch's end, b copied after it; else both copied (an
+ * append in a for: linear in scratch, not quadratic). */
 static struct P_v P_lcat(struct P_out *o, struct P_v a, struct P_v b)
 {
     struct P_v l = {0, 0, 4};
@@ -1606,7 +1643,7 @@ static struct P_v P_lcat(struct P_out *o, struct P_v a, struct P_v b)
         a.n += b.n;
         return a;
     }
-    if ((const char *)(P_vitems(a) + a.n) == o->sp + o->sn
+    if (!o->lit && (const char *)(P_vitems(a) + a.n) == o->sp + o->sn
             && b.n <= (o->sc - o->sn) / sizeof(struct P_v)) {
         v = P_valloc(o, b.n);  /* (no padding: at an item's end) */
         for (i = 0; i < b.n; i++)
@@ -1636,7 +1673,7 @@ _helper("join", ("lv", "jput", "alloc"), r"""
 static struct P_v P_join(struct P_out *o, struct P_v v, struct P_v sep)
 {
     struct P_v r = {"", 0, 2}, l;
-    struct P_out w = {0, 0, 0, false, 0, 0, 0};
+    struct P_out w = {0, 0, 0, false, 0, 0, 0, 0};
     size_t i;
     int pass;
     if (v.k == 0)
