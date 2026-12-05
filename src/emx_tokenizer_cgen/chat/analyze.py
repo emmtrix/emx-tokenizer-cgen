@@ -61,6 +61,10 @@ class Analysis:
         # collected in fields_read, see message_fields).
         self.fields = fields
         self.fields_read: set[str] = set()
+        # A message as a value (an item of a list or dict, ...: see
+        # _escape), the keys read of a value (constant): fields it may have.
+        self.msg_values = False
+        self.value_keys: set[str] = set()
         # Per reached expression its value; per reached SetAttr the value of
         # its target (a namespace, or what else the name may be).
         self.values: Values = {}
@@ -80,6 +84,12 @@ class Analysis:
                 self.fields_read.add(key)
             return True
         return key in self.fields
+
+    def _escape(self, *values: V) -> None:
+        """A message (the messages) of *values* becomes a value (a dict:
+        its fields, see message_fields)."""
+        if any(v.kinds & {"msg", "msgs"} for v in values):
+            self.msg_values = True
 
     def run(self, stmts: list[ir.Stmt]) -> Values:
         self.block(stmts, {})
@@ -165,6 +175,8 @@ class Analysis:
         if _jsonish(obj) and key is not None and key.kinds <= {"int", "str"} and key.kinds:
             # An item of a value of the tools: maybe undefined; of undefined
             # fails.
+            if isinstance(key.value, str):
+                self.value_keys.add(key.value)
             return of("json", "undefined", err=obj.err or key.err or "undefined" in obj.kinds)
         if obj.kinds == {"msgs"}:
             if isinstance(e.key, ir.Slice):
@@ -226,6 +238,7 @@ class Analysis:
     def _item(self, obj: V, key: str, item: bool, env: Env, attr: bool) -> V:
         """``obj.key`` / ``obj[key]``; *item*: obj is a for's message."""
         if _jsonish(obj):  # of a value of the tools (see _expr_Getitem)
+            self.value_keys.add(key)
             return of("json", "undefined", err=obj.err or "undefined" in obj.kinds)
         if obj.kinds == {"msg"} or obj.kinds == {"msg", "undefined"}:
             # A message out of range (undefined): its fields fail.
@@ -267,9 +280,11 @@ class Analysis:
             return _mod(a, b, err)
         if e.op == "add" and a.kinds == b.kinds == {"slist"}:  # (Python's list +)
             return of("slist", err=err)
-        if e.op == "add" and a.kinds and b.kinds and (a.kinds | b.kinds) <= _DYNAMIC \
+        if e.op == "add" and a.kinds and b.kinds and (a.kinds | b.kinds) <= _DYNAMIC | {"msgs"} \
                 and (a.kinds | b.kinds) & {"slist", "list"}:
-            # Of lists (of a value of the tools: an array, else fails).
+            # Of lists (of a value of the tools: an array, else fails; the
+            # messages: a list of dicts).
+            self._escape(a, b)
             return of("list", err=err or "json" in a.kinds | b.kinds)
         if e.op == "add" and a.kinds <= {"str", "undefined", "none"} \
                 and b.kinds <= {"str", "undefined", "none"}:
@@ -313,6 +328,8 @@ class Analysis:
         items), of strings (a substring)."""
         if b.kinds == {"undefined"}:
             return False
+        if _jsonish(b) and isinstance(a.value, str):  # (a key of a value: see message_fields)
+            self.value_keys.add(a.value)
         if b.kinds <= {"msg", "undefined"}:
             if a.kinds <= {"int", "bool", "none", "undefined"}:  # no key of it
                 return False
@@ -366,7 +383,13 @@ class Analysis:
         t = test.truth()
         if t is not None and not test.err:  # one branch evaluated
             return self.expr(e.then if t else e.else_, env)
-        return self.expr(e.then, env).join(self.expr(e.else_, env)).failing(test.err)
+        a, b = self.expr(e.then, env), self.expr(e.else_, env)
+        if a.kinds & {"msg"} and b.kinds & _DYNAMIC or b.kinds & {"msg"} and a.kinds & _DYNAMIC:
+            # Of a message and a value: a value (see emit)
+            self._escape(a, b)
+            return of("json", *((a.kinds | b.kinds) & {"none", "undefined"}),
+                      err=a.err or b.err or test.err)
+        return a.join(b).failing(test.err)
 
     def _expr_Test(self, e: ir.Test, env: Env) -> V:
         a = self.expr(e.operand, env)
@@ -493,11 +516,13 @@ class Analysis:
         items = [self.expr(x, env) for x in e.items]
         if all(v.kinds and v.kinds <= {"str", "none", "undefined"} for v in items):
             return of("slist", err=any(v.err for v in items))
+        self._escape(*items)
         return of("list", err=any(v.err for v in items))
 
     def _expr_Dict(self, e: ir.Dict, env: Env) -> V:
         """A dict literal: a value as of the tools (json)."""
         items = [self.expr(x, env) for _, x in e.items]
+        self._escape(*items)
         return of("json", err=any(v.err for v in items))
 
     def _expr_Namespace(self, e: ir.Namespace, env: Env) -> V:
@@ -984,10 +1009,14 @@ _UNDEF = object()
 def message_fields(stmts: list[ir.Stmt]) -> tuple[str, ...]:
     """The fields of a message the C API sets for the template *stmts*:
     those chat_add sets, then the fields it reads of a message (sorted;
-    those of JSON_FIELDS JSON values, the others strings)."""
+    those of JSON_FIELDS JSON values, the others strings); of a message as
+    a value (a dict) also the keys it reads of a value (a constant)."""
     analysis = Analysis(None)
     analysis.run(stmts)
-    return FIELDS + tuple(sorted(analysis.fields_read - set(FIELDS)))
+    read = analysis.fields_read
+    if analysis.msg_values:
+        read = read | {k for k in analysis.value_keys if "\0" not in k and not hasattr(dict, k)}
+    return FIELDS + tuple(sorted(read - set(FIELDS)))
 
 
 def analyze(stmts: list[ir.Stmt], fields: tuple[str, ...]) -> Values:

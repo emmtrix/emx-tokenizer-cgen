@@ -454,7 +454,7 @@ class _Compiler:
         if any(self.values.get(x, TOP).kinds & {"slist", "list"} for x in operands):
             # Lists (Python's +; of a value of the tools: an array, else
             # Python's error, the error flag).
-            typed = [self.jexpr(x) for x in operands]
+            typed = [self._as_value(self.jexpr(x)) for x in operands]
             if any(t.kind not in ("jv", "str") for t in typed):
                 raise TemplateUnsupported("+ of a list and " + next(
                     _kind(t) for t in typed if t.kind not in ("jv", "str")))
@@ -565,6 +565,19 @@ class _Compiler:
             items += [self._literal(key).c, self._item_value(x, "dict")]
         return self._container(items, 5)
 
+    def _as_value(self, t: _T) -> _T:
+        """*t* a message (the messages) as a value: a dict of its fields
+        set (a list of theirs: see P_msgv), else itself."""
+        if t.kind not in ("msg", "msgs"):
+            return t
+        p = self.p
+        call = "msgv" if t.kind == "msg" else "msgsv"
+        self.helpers.add(call)
+        names = ", ".join(f"{{{c_string(f.encode())}, {len(f.encode())}, 2}}"
+                          for f in self.fields)
+        return _T("jv", f"{p}_{call}(st, &o, {t.c}, (const struct {p}_v[]){{{names}}}, "
+                        f"{len(self.fields)})")
+
     def _container(self, items: list[str], k: int) -> _T:
         """The list (*k* 4) or dict (5: its keys and values in turn) of
         *items* (C values) in scratch."""
@@ -581,7 +594,7 @@ class _Compiler:
         a dict as is; a + b of strings one string in scratch (a join of its
         parts); an int constant, a bool its JSON text (kind 3)."""
         p = self.p
-        t = self.jexpr(x)
+        t = self._as_value(self.jexpr(x))
         if t.kind == "cat":
             self.helpers.add("join")
             parts = ", ".join(q.c for q in t.pieces())
@@ -1054,6 +1067,8 @@ class _Compiler:
         evaluated, as in Jinja), of two strings, ints or bools."""
         c = self.truth(e.test)
         a, b = self.jexpr(e.then), self.jexpr(e.else_)
+        if "jv" in (a.kind, b.kind) and "msg" in (a.kind, b.kind):  # a message as a value
+            a, b = self._as_value(a), self._as_value(b)
         if "jv" in (a.kind, b.kind) and {a.kind, b.kind} <= {"jv", "str"}:
             # A value (a string one too; where a string is taken: see expr)
             return _T("jv", f"({c} ? {a.c} : {b.c})")
