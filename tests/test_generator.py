@@ -1659,7 +1659,7 @@ def test_chat_messages_slice(chat):
     template = ("{% for m in messages[[1, 0][messages | length - 1]:] %}{{ m.role }}"
                 "{% endfor %}|"
                 "{% for m in messages[messages | length > 2:] %}{{ m.role }}{% endfor %}")
-    for msgs in ([("a", "")], [("a", ""), ("b", "")], [("a", ""), ("b", ""), ("c", "")]):
+    for msgs in ([], [("a", "")], [("a", ""), ("b", "")], [("a", ""), ("b", ""), ("c", "")]):
         assert chat(template)(msgs) == _reference(template, msgs, False)
 
 
