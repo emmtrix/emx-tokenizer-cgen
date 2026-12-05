@@ -2184,10 +2184,14 @@ static size_t tok_sel_len(const struct tok_chat *st, size_t start, int f, int t,
     return c;
 }
 
-/* messages[k:] of the messages from start on (k >= 0): its start. */
+/* messages[k:] of the messages from start on (k < 0: from the end, as
+ * Python): its start. */
 static size_t tok_from(const struct tok_chat *st, size_t start, long k)
 {
-    return (size_t)k < st->n - start ? start + (size_t)k : st->n;
+    size_t len = st->n - start;
+    if (k < 0)
+        return (size_t)-(k + 1) < len ? st->n - (size_t)-(k + 1) - 1 : start;
+    return (size_t)k < len ? start + (size_t)k : st->n;
 }
 
 /* s past JSON white space (up to e). */
@@ -3813,6 +3817,17 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             }
             tok_put(&o, "]", 1);
         }
+    }
+    s0 = tok_from(st, 0, -1L);
+    for (i0 = s0; i0 < st->n; i0++) {
+        tok_put(&o, "(", 1);
+        tok_put_v(&o, tok_field(st, &o, i0, 0));
+        tok_put_v(&o, tok_digit((long)(st->n - tok_from(st, 0, ((long)(st->n - 0) - 2L))), 10000UL));
+        tok_put_v(&o, tok_digit((long)(st->n - tok_from(st, 0, ((long)(st->n - 0) - 2L))), 1000UL));
+        tok_put_v(&o, tok_digit((long)(st->n - tok_from(st, 0, ((long)(st->n - 0) - 2L))), 100UL));
+        tok_put_v(&o, tok_digit((long)(st->n - tok_from(st, 0, ((long)(st->n - 0) - 2L))), 10UL));
+        tok_put_v(&o, tok_digit((long)(st->n - tok_from(st, 0, ((long)(st->n - 0) - 2L))), 1UL));
+        tok_put(&o, ")", 1);
     }
     v4 = false;
     v5 = 0L;

@@ -1621,6 +1621,14 @@ def test_chat_messages_slice(chat):
     assert chat("{% for m in messages[-0:] %}{{ m.role }}{% endfor %}")([("a", "")]) == "a"
     assert chat("{% for m in messages[1:] %}{% if loop.last %}^{% endif %}{{ m.role }}"
                 "{% endfor %}")([("a", "")]) == ""
+    # [k:] of an int known at the render, k < 0 from the end (Python's).
+    render = chat("{% set lm = messages[1:] %}{% for m in lm %}{% for f in lm[loop.index:] %}"
+                  "{{ f.role }}{% endfor %};{% endfor %}|{% for m in messages[-2:] %}{{ m.role }}"
+                  "{% endfor %}|{% for m in messages[-9:] %}{{ m.role }}{% endfor %}|"
+                  "{% for m in lm[-1:] %}{{ m.role }}{% endfor %}|{% for m in messages %}"
+                  "{{ messages[loop.index0 - 2:] | length }}{% endfor %}")
+    assert render([("a", ""), ("b", ""), ("c", ""), ("d", "")]) == "cd;d;;|cd|abcd|d|2143"
+    assert render([]) == "||||"
 
 
 def test_chat_set_concat(chat):
@@ -3017,7 +3025,6 @@ def test_chat_and_or_chain(chat):
     ("{% if messages %}{% if bos_token %}{% set x = 1 %}{% endif %}{% else %}{% set x = 2 %}"
      "{% endif %}{% if x %}{% endif %}", "variable x maybe not set"),
     ("{{ messages[:1] }}", "slice of the messages other than"),
-    ("{{ messages[-1:] }}", "slice of the messages other than"),
     ("{% set x = 'a' %}{% macro f() %}{{ x }}{% endmacro %}{{ f() }}",
      "macro f reading variable x"),
     ("{% macro f() %}{{ caller() }}{% endmacro %}{{ f() }}", "macro f reading caller"),

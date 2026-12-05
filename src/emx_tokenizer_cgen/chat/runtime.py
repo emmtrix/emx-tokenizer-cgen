@@ -1324,10 +1324,14 @@ static size_t {p}_sel_len(const struct {p}_chat *st, size_t start, int f, int t,
 """)
     if "from" in used:
         helpers.append(f"""
-/* messages[k:] of the messages from start on (k >= 0): its start. */
+/* messages[k:] of the messages from start on (k < 0: from the end, as
+ * Python): its start. */
 static size_t {p}_from(const struct {p}_chat *st, size_t start, long k)
 {{
-    return (size_t)k < st->n - start ? start + (size_t)k : st->n;
+    size_t len = st->n - start;
+    if (k < 0)
+        return (size_t)-(k + 1) < len ? st->n - (size_t)-(k + 1) - 1 : start;
+    return (size_t)k < len ? start + (size_t)k : st->n;
 }}
 """)
     return helpers + jsonrt.helpers(p, used)

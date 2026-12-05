@@ -989,7 +989,7 @@ class _Compiler:
 
     def _msgs_item(self, obj: _T, arg: ir.Expr) -> _T:
         """``messages[k]`` (a message: its index, st->n when out of range,
-        undefined in Jinja) and ``messages[k:]``."""
+        undefined in Jinja) and ``messages[k:]`` (k < 0: from the end)."""
         def const(e):  # an int constant (-k: Neg(k))
             sign = ""
             if isinstance(e, ir.Neg):
@@ -998,10 +998,15 @@ class _Compiler:
                 return sign + self._expr_Const(e).c if e.value else "0L"
             return None
         if isinstance(arg, ir.Slice):
+            if arg.stop is not None or arg.step is not None:
+                raise TemplateUnsupported("slice of the messages other than [k:]")
             start = const(arg.start) if arg.start is not None else "0L"
-            if (start is None or start.startswith("-") or arg.stop is not None
-                    or arg.step is not None):
-                raise TemplateUnsupported("slice of the messages other than [k:], k >= 0")
+            if start is None:  # an int known at the render
+                assert arg.start is not None
+                t = self.expr(arg.start)
+                if t.kind != "int":
+                    raise TemplateUnsupported(f"slice of the messages from {t.kind}")
+                start = t.c
             self.helpers.add("from")
             return _T("msgs", f"{self.p}_from(st, {obj.c}, {start})")
         k = const(arg)
