@@ -223,6 +223,7 @@ class _Compiler:
         self.ns: dict[str, dict[str, _T]] = {}
         self.accs: set[tuple[str, str]] = set()  # (namespace, attribute) of kind acc
         self.ius: set[tuple[str, str]] = set()  # (namespace, attribute) set to undefined
+        self.mixed: frozenset[str] = frozenset()  # variables: see analyze.mixed_names
         self.jv_attrs: set[tuple[str, str]] = set()  # (namespace, attribute) of kind jv
         self.iu_names: set[str] = set()  # the names of variables set to undefined
         # Per acc: its value after its initial string, in program order:
@@ -1613,6 +1614,8 @@ class _Compiler:
             self._namespace(sym, s.expr)
             return
         t = self.jexpr(s.expr)
+        if sym.name in self.mixed:  # (the messages as a value: see mixed_names)
+            t = self._as_value(t)
         if sym.name in self.ropes:
             self._assign_cat(sym, self._narrow(t))
             return
@@ -2129,7 +2132,7 @@ class _Compiler:
 
 def emit(prefix: str, stmts: list[ir.Stmt], values: Values, fields: tuple[str, ...],
          no_tools: str | None = None, refused: tuple[str, ...] = (),
-         why: str | None = None) -> str:
+         why: str | None = None, mixed: frozenset[str] = frozenset()) -> str:
     """The C chat API of prefix *prefix* rendering the template *stmts*
     (*values*: of its expressions, from the analysis; *fields*: of a
     message, those the C API sets, as analyzed; *refused*: the JSON fields
@@ -2145,6 +2148,7 @@ def emit(prefix: str, stmts: list[ir.Stmt], values: Values, fields: tuple[str, .
             c = _Compiler(prefix, values, ropes, fields)
             c.no_tools = no_tools
             c.refused, c.why = refused, why
+            c.mixed = mixed  # (the analysis's: see mixed_names)
             return c.translate(stmts)
         except _Rope as r:
             if r.name in ropes:  # not a fixpoint: a defect, refused all the same
