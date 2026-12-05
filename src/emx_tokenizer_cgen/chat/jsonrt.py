@@ -1095,6 +1095,39 @@ static bool P_jeqc(struct P_v v, const char *k, size_t n)
 }
 """)
 
+_helper("jlong", (), r"""
+/* An int known at the render as a value: its JSON text (decimal) at the top
+ * end of scratch (taken off its capacity: the items below stay contiguous,
+ * see P_lcat); -2147483648 (an int maybe undefined: see emit) undefined.
+ * Scratch full: the render returns (size_t)-1 (the value 0). */
+static struct P_v P_jlong(struct P_out *o, long x)
+{
+    char buf[12], *s;
+    size_t n = 0;
+    unsigned long m = x < 0 ? 0UL - (unsigned long)x : (unsigned long)x;
+    struct P_v v = {"0", 1, 3};
+    if (x == -2147483647L - 1)
+        return (struct P_v){0, 0, 0};
+    do {
+        buf[sizeof buf - 1 - n++] = (char)('0' + m % 10);
+        m /= 10;
+    } while (m > 0);
+    if (x < 0)
+        buf[sizeof buf - 1 - n++] = '-';
+    if (n > o->sc - o->sn) {
+        o->n = (size_t)-1;
+        return v;
+    }
+    o->sc -= n;
+    s = o->sp + o->sc;
+    for (m = 0; m < n; m++)
+        s[m] = buf[sizeof buf - n + m];
+    v.p = s;
+    v.n = n;
+    return v;
+}
+""")
+
 _helper("jint", (), r"""
 /* v (a template value of the tools) where Python adds an int: an int (a
  * bool 1 or 0) its value; a decimal (Python's float) or an int beyond
@@ -1359,8 +1392,10 @@ static struct P_v P_fstr(struct P_out *o, struct P_chat *st,
     w.cap = w.n;
     w.n = 0;
     w.sn = o->sn;
+    w.sc = o->sc;  /* (both ends of scratch: see P_jlong) */
     (void)f(&w, st, a, d);
     o->sn = w.sn;
+    o->sc = w.sc;
     o->err = o->err || w.err;
     if (w.n == (size_t)-1)
         o->n = (size_t)-1;
