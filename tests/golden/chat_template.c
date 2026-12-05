@@ -2778,6 +2778,27 @@ static bool tok_jtrue(struct tok_v v)
     return false;
 }
 
+/* Jinja's length of v: an array's, an object's, a list's, a dict's items,
+ * a string's code points (beyond 2147483647 the error flag); of undefined
+ * 0; else Python's error (the error flag). */
+static long tok_jlen(struct tok_out *o, struct tok_v v)
+{
+    size_t i, n = 0;
+    if (v.k >= 4 && v.n <= 2147483647UL)
+        return (long)v.n;
+    if (v.k == 3 && (v.p[0] == '[' || v.p[0] == '{'))
+        return (long)tok_jcount(v);
+    if (v.k == 2) {
+        for (i = 0; i < v.n; i++)
+            n += ((unsigned char)v.p[i] & 0xC0) != 0x80;
+        if (n <= 2147483647UL)
+            return (long)n;
+    }
+    if (v.k != 0)
+        o->err = true;
+    return 0;
+}
+
 /* The items of a for over v: an array's, a list's elements, an object's,
  * a dict's keys, a string's characters (code points: its lead bytes; valid UTF-8, see
  * tok_jvalid; beyond 2^31 - 1 the error flag); of undefined none, else
@@ -3044,6 +3065,61 @@ static struct tok_v tok_list(struct tok_out *o, const struct tok_v *s, size_t n,
     l.p = (const char *)(const void *)v;
     l.n = n;
     l.k = k;
+    return l;
+}
+
+/* Message m as a value: the dict of its fields set (names[f], nf fields;
+ * a JSON one read as the tools), in scratch; out of range undefined. */
+static struct tok_v tok_msgv(const struct tok_chat *st, struct tok_out *o, size_t m,
+                         const struct tok_v *names, int nf)
+{
+    struct tok_v d = {0, 0, 0}, *v;
+    const char *s;
+    size_t n = 0;
+    int f;
+    if (m >= st->n)
+        return d;
+    for (f = 0; f < nf; f++)
+        n += st->msgs[m].kind[f] != 0;
+    d.k = 5;
+    v = tok_valloc(o, 2 * n);
+    if (v == NULL)
+        return d;
+    d.p = (const char *)(const void *)v;
+    d.n = n;
+    for (f = 0; f < nf; f++) {
+        if (st->msgs[m].kind[f] == 0)
+            continue;
+        s = st->text + st->msgs[m].off[f];
+        *v++ = names[f];
+        if (st->msgs[m].kind[f] == 3) {
+            *v++ = tok_jval(o, s, s + st->msgs[m].len[f]);
+            continue;
+        }
+        v->p = s;
+        v->n = st->msgs[m].len[f];
+        v->k = st->msgs[m].kind[f];
+        v++;
+    }
+    return d;
+}
+
+/* The messages from start on as a value: the list of their dicts. */
+static struct tok_v tok_msgsv(const struct tok_chat *st, struct tok_out *o, size_t start,
+                          const struct tok_v *names, int nf)
+{
+    struct tok_v l = {0, 0, 4};
+    struct tok_v *v;
+    size_t i;
+    if (start >= st->n)
+        return l;
+    v = tok_valloc(o, st->n - start);
+    if (v == NULL)
+        return l;
+    l.p = (const char *)(const void *)v;
+    l.n = st->n - start;
+    for (i = 0; i < l.n; i++)
+        v[i] = tok_msgv(st, o, start + i, names, nf);
     return l;
 }
 
@@ -3723,6 +3799,23 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_jput(&o, tok_jget(&o, t0, "n", 1));
         if (tok_jhas(&o, t0, "r", 1)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
         tok_put(&o, ">", 1);
+    }
+    f0 = tok_lcat(&o, tok_msgsv(st, &o, 0, (const struct tok_v[]){{"role", 4, 2}, {"content", 7, 2}, {"reasoning_content", 17, 2}, {"name", 4, 2}, {"tool_calls", 10, 2}}, 5), tok_list(&o, (const struct tok_v[]){tok_list(&o, (const struct tok_v[]){(struct tok_v){"role", 4, 2}, (struct tok_v){"x", 1, 2}}, 1, 5)}, 1, 4));
+    s0 = tok_jfor(&o, f0);
+    for (i0 = 0, c0 = s0 ? tok_jfirst(f0) : 0; i0 < s0; i0++, c0 = tok_jnext(f0, c0)) {
+        t0 = tok_jitem(&o, f0, c0);
+        (void)t0;
+        tok_put_v(&o, tok_digit(tok_jlen(&o, tok_jget(&o, t0, "role", 4)), 1000000000UL));
+        tok_put_v(&o, tok_digit(tok_jlen(&o, tok_jget(&o, t0, "role", 4)), 100000000UL));
+        tok_put_v(&o, tok_digit(tok_jlen(&o, tok_jget(&o, t0, "role", 4)), 10000000UL));
+        tok_put_v(&o, tok_digit(tok_jlen(&o, tok_jget(&o, t0, "role", 4)), 1000000UL));
+        tok_put_v(&o, tok_digit(tok_jlen(&o, tok_jget(&o, t0, "role", 4)), 100000UL));
+        tok_put_v(&o, tok_digit(tok_jlen(&o, tok_jget(&o, t0, "role", 4)), 10000UL));
+        tok_put_v(&o, tok_digit(tok_jlen(&o, tok_jget(&o, t0, "role", 4)), 1000UL));
+        tok_put_v(&o, tok_digit(tok_jlen(&o, tok_jget(&o, t0, "role", 4)), 100UL));
+        tok_put_v(&o, tok_digit(tok_jlen(&o, tok_jget(&o, t0, "role", 4)), 10UL));
+        tok_put_v(&o, tok_digit(tok_jlen(&o, tok_jget(&o, t0, "role", 4)), 1UL));
+        if (tok_jhas(&o, t0, "content", 7)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     }
     if ((add_generation_prompt && !tok_eq(tok_field(st, &o, tok_at(st, 0, -1L), 0), (struct tok_v){"assistant", 9, 2}))) {
         if ((tok_cmp((long)(st->n - 0), 2L) > 0)) {

@@ -3822,15 +3822,10 @@ def test_chat_str_list_items(chat):
 
 
 def test_chat_list_of_other_refused():
-    # A list of messages: not translated, named as a list.
-    with pytest.raises(UnsupportedError, match="list of"):
+    # A list of a namespace: not translated, named as a list.
+    with pytest.raises(UnsupportedError, match="list of ns"):
         generate(_BYTES, chat_template="{% set ns = namespace(l=[]) %}{% for m in messages %}"
-                                       "{% set ns.l = ns.l + [m] %}{% endfor %}{{ ns.l | length }}")
-    # (of an attribute starting as a list, also + of another attribute)
-    with pytest.raises(UnsupportedError, match="list of"):
-        generate(_BYTES, chat_template="{% set ns = namespace(l=[], g=[]) %}"
-                                       "{% for m in messages %}{% set ns.g = [m] %}"
-                                       "{% set ns.l = ns.l + ns.g %}{% endfor %}"
+                                       "{% set ns.l = ns.l + [ns] %}{% endfor %}"
                                        "{{ ns.l | length }}")
 
 
@@ -3875,13 +3870,13 @@ def test_chat_list_any_items(chat):
 def test_chat_dict_refused():
     # A key not a string constant, a key twice, an int known only at the
     # render, a dict's method as an attribute (Jinja: the method), + of a
-    # list and messages (named so): not translated.
+    # list and a selection (named so): not translated.
     for template, what in (("{% set d = {messages[0].role: 1} %}{{ d | length }}", "key"),
                            ("{% set d = {'a': 1, 'a': 2} %}{{ d | length }}", "twice"),
                            ("{% set d = {'a': messages | length} %}{{ d | length }}", "int"),
                            ("{% set d = {'items': ['a']} %}{{ d.items | length }}", "items"),
-                           ("{% set l = ['a'] %}{{ (l + 'x' + messages) | length }}",
-                            "list and msgs")):
+                           ("{% set l = ['a'] %}{{ (l + 'x' + (messages | selectattr('role') "
+                            "| list)) | length }}", "list and sel")):
         with pytest.raises(UnsupportedError, match=what):
             generate(_BYTES, chat_template=template)
 
@@ -3911,3 +3906,66 @@ def test_chat_dict_tojson_fails(chat):
     assert render([("a", "x")]) == -2
     render = chat("{% set d = {'a': messages[0].role} %}{{ (d | tojson) ~ '' }}")
     assert render([("a", "x")]) == -2
+
+
+def test_chat_message_values(chat):
+    # A message as a value: a dict of its fields set (left out: no key),
+    # in a list, + of the messages and a list, a conditional with a dict
+    # (outputs: jinja2's).
+    render = chat("{% set ns = namespace(l=[]) %}{% for m in messages %}"
+                  "{% set ns.l = ns.l + [m] %}{% endfor %}{% for d in ns.l %}{{ d.role }}:"
+                  "{{ d['content'] }}:{{ d.content is defined }}{{ 'content' in d }};{% endfor %}")
+    assert render([]) == ""
+    assert render([("a", "x"), ("b", None)]) == "a:x:TrueTrue;b::FalseFalse;"
+    render = chat("{% for m in messages + [{'role': 'end'}] %}{{ m.role }},{% endfor %}"
+                  "{{ (messages + []) | length }}")
+    assert render([]) == "end,0"
+    assert render([("a", "x"), ("b", "y")]) == "a,b,end,2"
+    render = chat("{% for m in messages %}{% set x = {'role': 'S'} if m.role == 'b' else m %}"
+                  "{{ x.role }}{{ x.content }};{% endfor %}")
+    assert render([("a", "x"), ("b", "y")]) == "ax;S;"
+    # Of a part of the messages, a message out of range (undefined).
+    render = chat("{% for d in messages[1:] + [] %}{{ d.role }},{% endfor %}"
+                  "{% for d in [messages[2]] %}{{ d is defined }}{% endfor %}")
+    assert render([("a", "x")]) == "False"
+    assert render([("a", "x"), ("b", "y"), ("c", "z")]) == "b,c,True"
+    # Through a namespace attribute set to a list of them.
+    render = chat("{% set ns = namespace(g=[], l=[]) %}{% for m in messages %}"
+                  "{% set ns.g = [m] %}{% set ns.l = ns.l + ns.g %}{% endfor %}"
+                  "{% for d in ns.l %}{{ d.role }}{% endfor %}")
+    assert render([("a", "x"), ("b", "y")]) == "ab"
+    # A field of an item of a list of them: no message (a for over it).
+    render = chat("{% for m in messages + [] %}{% for d in [m] %}{% for c in d.content %}{{ c }}."
+                  "{% endfor %}{% endfor %}{% endfor %}")
+    assert render([("a", "xy")]) == "x.y."
+
+
+def test_chat_message_values_whole_refused():
+    # A message as a value holds the fields the C API sets only (of the
+    # template's): what depends on all of its keys is not translated.
+    for template in ("{% for d in messages + [] %}{{ d | length }}{% endfor %}",
+                     "{% for d in messages + [] %}{{ d | tojson }}{% endfor %}",
+                     "{{ (messages + []) | tojson }}",
+                     "{% for d in messages + [] %}{% for k, v in d.items() %}{{ k }}"
+                     "{% endfor %}{% endfor %}",
+                     "{% for d in messages + [] %}{% for k in d %}{{ k }}{% endfor %}{% endfor %}",
+                     "{% for d in messages + [] %}{{ d[messages[0].role ~ ''] }}{% endfor %}",
+                     "{% for d in messages + [] %}{{ messages[0].role ~ '' in d }}{% endfor %}",
+                     "{% set x = {'m': messages[0]} %}{{ x['m'] | length }}"):
+        with pytest.raises(UnsupportedError, match="message as a value"):
+            generate(_BYTES, chat_template=template)
+
+
+def test_chat_message_values_fields(chat):
+    # Of a message as a value, the fields read of a value (a constant key)
+    # are fields the C API sets (a JSON one: chat_set_json's).
+    render = chat("{% set l = messages + [] %}{% for d in l %}{{ d.name }}|"
+                  "{{ d['tool_calls'][0].id if d.tool_calls }}{% endfor %}")
+    assert render([("a", "x", {"name": "N"}), ("b", "y", {"tool_calls": [{"id": "q"}]})]) \
+        == "N||q"
+    # Keys read of other values (the tools, a dict) are not fields.
+    code = generate(_BYTES, chat_template="{% set l = messages + [] %}{% for t in tools %}"
+                    "{{ t.function.parameters }}{{ {'n': 1}['n'] }}{% endfor %}"
+                    "{% for d in l %}{{ d['name'] }}{% endfor %}")
+    assert re.findall(r"#define \w+_CHAT_FIELD_(\w+) ", code) \
+        == ["role", "content", "reasoning_content", "name"]

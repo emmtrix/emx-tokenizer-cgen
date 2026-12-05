@@ -1197,6 +1197,65 @@ static struct P_v P_list(struct P_out *o, const struct P_v *s, size_t n, int k)
 }
 """)
 
+_helper("msgv", ("valloc", "jval"), r"""
+/* Message m as a value: the dict of its fields set (names[f], nf fields;
+ * a JSON one read as the tools), in scratch; out of range undefined. */
+static struct P_v P_msgv(const struct P_chat *st, struct P_out *o, size_t m,
+                         const struct P_v *names, int nf)
+{
+    struct P_v d = {0, 0, 0}, *v;
+    const char *s;
+    size_t n = 0;
+    int f;
+    if (m >= st->n)
+        return d;
+    for (f = 0; f < nf; f++)
+        n += st->msgs[m].kind[f] != 0;
+    d.k = 5;
+    v = P_valloc(o, 2 * n);
+    if (v == NULL)
+        return d;
+    d.p = (const char *)(const void *)v;
+    d.n = n;
+    for (f = 0; f < nf; f++) {
+        if (st->msgs[m].kind[f] == 0)
+            continue;
+        s = st->text + st->msgs[m].off[f];
+        *v++ = names[f];
+        if (st->msgs[m].kind[f] == 3) {
+            *v++ = P_jval(o, s, s + st->msgs[m].len[f]);
+            continue;
+        }
+        v->p = s;
+        v->n = st->msgs[m].len[f];
+        v->k = st->msgs[m].kind[f];
+        v++;
+    }
+    return d;
+}
+""")
+
+_helper("msgsv", ("msgv",), r"""
+/* The messages from start on as a value: the list of their dicts. */
+static struct P_v P_msgsv(const struct P_chat *st, struct P_out *o, size_t start,
+                          const struct P_v *names, int nf)
+{
+    struct P_v l = {0, 0, 4};
+    struct P_v *v;
+    size_t i;
+    if (start >= st->n)
+        return l;
+    v = P_valloc(o, st->n - start);
+    if (v == NULL)
+        return l;
+    l.p = (const char *)(const void *)v;
+    l.n = st->n - start;
+    for (i = 0; i < l.n; i++)
+        v[i] = P_msgv(st, o, start + i, names, nf);
+    return l;
+}
+""")
+
 _helper("lv", ("valloc", "jcount", "jval", "vitems"), r"""
 /* v as a list (kind 4): a list itself, of an array of the tools its
  * elements (in scratch); else NULL in l.p and false (no list). */
