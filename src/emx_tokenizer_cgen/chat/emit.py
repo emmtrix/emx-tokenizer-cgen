@@ -713,7 +713,8 @@ class _Compiler:
 
     def _container(self, items: list[str], k: int) -> _T:
         """The list (*k* 4) or dict (5: its keys and values in turn) of
-        *items* (C values) in scratch."""
+        *items* (C values) in scratch; what the items allocate at its top
+        (P_lit before them, see P_list: an append in a for stays linear)."""
         p = self.p
         if not items:
             return _T("jv", f"(struct {p}_v){{0, 0, {k}}}")
