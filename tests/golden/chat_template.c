@@ -1062,7 +1062,7 @@ size_t tok_decode_step(struct tok_stream *st, uint32_t id, char *text, size_t ca
 
 /* The chat template.  The caller owns the state and its buffers: msgs, an
  * array of max_msgs messages, and text, cap bytes the strings are copied
- * to.  A message has the fields (0 "role", 1 "content", 2 "reasoning_content", 3 "function", 4 "n", 5 "name", 6 "parameters", 7 "r", 8 "tool_calls"), each with a kind
+ * to.  A message has the fields (0 "role", 1 "content", 2 "reasoning_content", 3 "name", 4 "tool_calls"), each with a kind
  * (0 undefined: left out, 2 string, 3 JSON text) and its bytes
  * text[off, off + len). */
 #define TOK_CHAT_ERROR ((size_t)-2)
@@ -1077,28 +1077,20 @@ size_t tok_decode_step(struct tok_stream *st, uint32_t id, char *text, size_t ca
  * translated); whether a JSON field set is (likewise, chat_set_json's
  * fields of the HF message schema the template reads). */
 #define TOK_CHAT_MAX_MESSAGES 65536UL
-#define TOK_CHAT_NFIELDS 9
+#define TOK_CHAT_NFIELDS 5
 #define TOK_CHAT_FIELDS(X) \
     X(0, "role") \
     X(1, "content") \
     X(2, "reasoning_content") \
-    X(3, "function") \
-    X(4, "n") \
-    X(5, "name") \
-    X(6, "parameters") \
-    X(7, "r") \
-    X(8, "tool_calls")
+    X(3, "name") \
+    X(4, "tool_calls")
 #define TOK_CHAT_JSON_FIELDS(X) \
-    X(8, "tool_calls")
+    X(4, "tool_calls")
 #define TOK_CHAT_FIELD_role 0
 #define TOK_CHAT_FIELD_content 1
 #define TOK_CHAT_FIELD_reasoning_content 2
-#define TOK_CHAT_FIELD_function 3
-#define TOK_CHAT_FIELD_n 4
-#define TOK_CHAT_FIELD_name 5
-#define TOK_CHAT_FIELD_parameters 6
-#define TOK_CHAT_FIELD_r 7
-#define TOK_CHAT_FIELD_tool_calls 8
+#define TOK_CHAT_FIELD_name 3
+#define TOK_CHAT_FIELD_tool_calls 4
 #define TOK_CHAT_USES_TOOLS 1
 #define TOK_CHAT_USES_DATE 1
 #define TOK_CHAT_USES_GENERATION_PROMPT 1
@@ -1117,8 +1109,8 @@ struct tok_date {
 };
 
 struct tok_chat_msg {
-    size_t off[9], len[9];  /* (from 9 on: the JSON fields not translated) */
-    unsigned char kind[9];
+    size_t off[5], len[5];  /* (from 5 on: the JSON fields not translated) */
+    unsigned char kind[5];
     struct tok_v r[3]; /* tok_chat_render's: the strings a loop appends */
 };
 
@@ -3288,7 +3280,7 @@ bool tok_chat_add(struct tok_chat *st, const char *role, size_t role_len,
         || more > st->cap - st->used - need || last > st->cap - st->used - need - more)
         return false;
     m = &st->msgs[st->n];
-    for (f = 0; f < 9; f++) {
+    for (f = 0; f < 5; f++) {
         m->off[f] = m->len[f] = 0;
         m->kind[f] = 0;
     }
@@ -3299,14 +3291,14 @@ bool tok_chat_add(struct tok_chat *st, const char *role, size_t role_len,
     return true;
 }
 
-/* The index of the field *field* (its name, NUL-terminated); from 9 on
- * a JSON field whose reads are not translated; 9: not one the template
+/* The index of the field *field* (its name, NUL-terminated); from 5 on
+ * a JSON field whose reads are not translated; 5: not one the template
  * reads. */
 static int tok_chat_field(const char *field)
 {
-    static const char *const names[9 + 1] = {"role", "content", "reasoning_content", "function", "n", "name", "parameters", "r", "tool_calls", ""};
+    static const char *const names[5 + 1] = {"role", "content", "reasoning_content", "name", "tool_calls", ""};
     int f;
-    for (f = 0; f < 9; f++) {
+    for (f = 0; f < 5; f++) {
         const char *a = names[f], *b = field;
         while (*a && *a == *b) {
             a++;
@@ -3318,13 +3310,13 @@ static int tok_chat_field(const char *field)
     return f;
 }
 
-static const unsigned char tok_chat_json[9] = {0, 0, 0, 0, 0, 0, 0, 0, 1};
+static const unsigned char tok_chat_json[5] = {0, 0, 0, 0, 1};
 
 /* Set the string field *field* (its name, NUL-terminated) of the message
  * chat_add appended last (after a rejected chat_add: the one before) to s
  * (UTF-8, len bytes; NULL: left out, undefined in the template), as
  * transformers passes a message's keys.  The template reads the fields
- * ("role", "content", "reasoning_content", "function", "n", "name", "parameters", "r", "tool_calls"); another one is ignored (true).  Returns false, the state
+ * ("role", "content", "reasoning_content", "name", "tool_calls"); another one is ignored (true).  Returns false, the state
  * unchanged, when there is no message, field is NULL, s of a JSON field
  * (chat_set_json's; NULL: left out) or text is full. */
 bool tok_chat_set(struct tok_chat *st, const char *field, const char *s, size_t len)
@@ -3333,11 +3325,11 @@ bool tok_chat_set(struct tok_chat *st, const char *field, const char *s, size_t 
     if (!field || st->n == 0)
         return false;
     f = tok_chat_field(field);
-    if (f == 9)  /* not read */
+    if (f == 5)  /* not read */
         return true;
     if (tok_chat_json[f] && s)  /* a JSON field: chat_set_json's */
         return false;
-    if (f >= 9)  /* left out, of a JSON field whose reads are not translated */
+    if (f >= 5)  /* left out, of a JSON field whose reads are not translated */
         return true;
     if (s && len > st->cap - st->used)
         return false;
@@ -3360,11 +3352,11 @@ bool tok_chat_set_json(struct tok_chat *st, const char *field, const char *json,
     if (!field || st->n == 0)
         return false;
     f = tok_chat_field(field);
-    if (f == 9)  /* not read */
+    if (f == 5)  /* not read */
         return true;
     if (!tok_chat_json[f])
         return false;
-    if (f >= 9) {  /* read where not translated: set, the render fails (no text) */
+    if (f >= 5) {  /* read where not translated: set, the render fails (no text) */
         tok_chat_put(st, &st->msgs[st->n - 1], f, json, 0, 3);
         return true;
     }
@@ -3443,7 +3435,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     if (o.err)
         return TOK_CHAT_ERROR;
     (void)tv;
-    tok_jmsgs(st, &o, (const int[]){8}, 1);
+    tok_jmsgs(st, &o, (const int[]){4}, 1);
     if (o.err)
         return TOK_CHAT_ERROR;
     (void)v0;
@@ -3625,14 +3617,14 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         if (!(tok_field(st, &o, i0, 1).k == 2)) {
             tok_put(&o, "(parts)", 7);
         }
-        f1 = tok_jfield(st, &o, i0, 8);
+        f1 = tok_jfield(st, &o, i0, 4);
         s1 = tok_jfor(&o, f1);
         for (i1 = 0, c1 = s1 ? tok_jfirst(f1) : 0; i1 < s1; i1++, c1 = tok_jnext(f1, c1)) {
             t1 = tok_jitem(&o, f1, c1);
             (void)t1;
             tok_jdump(&o, &o, t1, -1L, false);
         }
-        f1 = tok_jfield(st, &o, i0, 8);
+        f1 = tok_jfield(st, &o, i0, 4);
         s1 = tok_jfor(&o, f1);
         for (i1 = 0, c1 = s1 ? tok_jfirst(f1) : 0; i1 < s1; i1++, c1 = tok_jnext(f1, c1)) {
             t1 = tok_jitem(&o, f1, c1);
@@ -3647,7 +3639,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
                 tok_jdump(&o, &o, tok_jmember(&o, f2, c2), -1L, false);
             }
         }
-        if (tok_has(st, i0, 8)) {
+        if (tok_has(st, i0, 4)) {
             tok_put(&o, "(calls)", 7);
         }
         if (!(tok_eq(tok_field(st, &o, i0, 0), (struct tok_v){"system", 6, 2}) || tok_eq(tok_field(st, &o, i0, 0), (struct tok_v){"tool", 4, 2}))) {
@@ -3774,9 +3766,9 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_field(st, &o, tok_at(st, 0, 1L), 2));
         tok_put(&o, "</think>", 8);
     }
-    if (((st->n > 0) && (tok_field(st, &o, tok_at(st, 0, 0L), 5).k != 0))) {
+    if (((st->n > 0) && (tok_field(st, &o, tok_at(st, 0, 0L), 3).k != 0))) {
         tok_put(&o, "[name ", 6);
-        tok_put_v(&o, tok_field(st, &o, tok_at(st, 0, 0L), 5));
+        tok_put_v(&o, tok_field(st, &o, tok_at(st, 0, 0L), 3));
         tok_put(&o, "]", 1);
     }
     v12 = ((tok_cmp((long)(st->n - 0), 3L) < 0) ? ((tok_cmp((long)(st->n - 0), 0L) == 0) ? 7L : ((tok_cmp((long)(st->n - 0), 1L) == 0) ? 3L : 9L)) : (-2147483647L - 1));
@@ -3808,7 +3800,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         if (tok_jhas(&o, t0, "r", 1)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
         tok_put(&o, ">", 1);
     }
-    f0 = tok_lcat(&o, tok_msgsv(st, &o, 0, (const struct tok_v[]){{"role", 4, 2}, {"content", 7, 2}, {"reasoning_content", 17, 2}, {"function", 8, 2}, {"n", 1, 2}, {"name", 4, 2}, {"parameters", 10, 2}, {"r", 1, 2}, {"tool_calls", 10, 2}}, 9), tok_list(&o, (const struct tok_v[]){tok_list(&o, (const struct tok_v[]){(struct tok_v){"role", 4, 2}, (struct tok_v){"x", 1, 2}}, 1, 5)}, 1, 4));
+    f0 = tok_lcat(&o, tok_msgsv(st, &o, 0, (const struct tok_v[]){{"role", 4, 2}, {"content", 7, 2}, {"reasoning_content", 17, 2}, {"name", 4, 2}, {"tool_calls", 10, 2}}, 5), tok_list(&o, (const struct tok_v[]){tok_list(&o, (const struct tok_v[]){(struct tok_v){"role", 4, 2}, (struct tok_v){"x", 1, 2}}, 1, 5)}, 1, 4));
     s0 = tok_jfor(&o, f0);
     for (i0 = 0, c0 = s0 ? tok_jfirst(f0) : 0; i0 < s0; i0++, c0 = tok_jnext(f0, c0)) {
         t0 = tok_jitem(&o, f0, c0);

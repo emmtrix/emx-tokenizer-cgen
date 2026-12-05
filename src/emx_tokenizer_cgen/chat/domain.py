@@ -56,6 +56,9 @@ class V:
     truthy: bool | None = None  # its truth value, if known otherwise
     lo: float = -math.inf  # an int: the least value it may have
     hi: float = math.inf  # the greatest
+    # A message as a value (a dict of the fields the C API sets, not all the
+    # caller's): 1 it may be one or a list of them, 2 hold one deeper.
+    md: int = 0
 
     def exact(self) -> bool:
         """One known scalar value (undefined counts as one)."""
@@ -73,7 +76,7 @@ class V:
         a, b = self.truth(), other.truth()
         lo, hi = _hull(self, other)
         return V(self.kinds | other.kinds, value, self.err or other.err,
-                 a if a == b else None, lo, hi)
+                 a if a == b else None, lo, hi, max(self.md, other.md))
 
     def widen(self, new: V) -> V:
         """The join with *new*, a bound that moved unbounded (a loop's
