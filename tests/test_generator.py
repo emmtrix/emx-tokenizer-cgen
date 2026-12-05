@@ -3832,3 +3832,51 @@ def test_chat_list_of_other_refused():
                                        "{% for m in messages %}{% set ns.g = [m] %}"
                                        "{% set ns.l = ns.l + ns.g %}{% endfor %}"
                                        "{{ ns.l | length }}")
+
+
+def test_chat_dict_list(chat):
+    # Lists of dicts built at render time (the arena): items, members,
+    # tests, length, truth, a for over them (outputs: jinja2's).
+    render = chat("{% set ns = namespace(l=[]) %}{% for m in messages %}"
+                  "{% set ns.l = ns.l + [{'role': m.role, 'content': m.content}] %}{% endfor %}"
+                  "{% for d in ns.l %}{{ d['role'] }}:{{ d.content }}|{{ d is mapping }}"
+                  "{{ 'content' in d }}{{ d | length }};{% endfor %}{{ ns.l | length }}"
+                  "{{ ns.l[-1].role if ns.l else 'E' }}")
+    assert render([]) == "0E"
+    assert render([("a", "x")]) == "a:x|TrueTrue2;1a"
+    assert render([("a", "x"), ("b", None)]) == "a:x|TrueTrue2;b:|TrueTrue2;2b"
+
+
+def test_chat_dict_literal(chat):
+    # A dict literal: str, none, int and bool constants, lists and dicts as
+    # members; its keys in a for, items().
+    render = chat("{% set d = {'a': 'x', 'b': none, 'n': 3, 't': true, 'l': ['p', 'q'], "
+                  "'d': {'z': 'w'}} %}{{ d.a }}{{ d.b }}{{ d.n }}{{ d.t }}{{ d.l | join('-') }}"
+                  "{{ d.d.z }}{{ d | length }}{{ d.l[1] }}{{ 'l' in d }}{{ 'y' in d }}"
+                  "{{ d.y is defined }}{{ d is mapping }}{{ d.l is mapping }}"
+                  "{% for k in d %}{{ k }},{% endfor %}"
+                  "{% for k, v in d.items() %}{{ k }}={{ v is string }}/{% endfor %}"
+                  "{% if d %}T{% endif %}{% if {} %}F{% endif %}{{ {} | length }}")
+    assert render([]) == ("xNone3Truep-qw6qTrueFalseFalseTrueFalsea,b,n,t,l,d,"
+                          "a=True/b=False/n=False/t=False/l=False/d=False/T0")
+
+
+def test_chat_list_any_items(chat):
+    # A list of any items: ints, none, lists; join of ints and bools
+    # (Python's str); of a list item not translated (the error flag).
+    render = chat("{% set l = [1, 'a', none, [2], messages[0].role] %}{{ l | length }}"
+                  "{{ l[0] }}{{ l[2] }}{{ l[3] | length }}{{ l[-2][0] }}{{ l[9] is defined }}"
+                  "{{ l[4] }}{{ 'a' in l }}{{ 'b' in l }}{{ [15, false] | join(',') }}")
+    assert render([("a", "x")]) == "51None12FalseaTrueFalse15,False"
+    render = chat("{{ [[1]] | join(',') }}")  # (jinja2: "[1]")
+    assert render([]) == -2
+
+
+def test_chat_dict_refused():
+    # A key not a string constant, a key twice, an int known only at the
+    # render: not translated.
+    for template, what in (("{% set d = {messages[0].role: 1} %}{{ d | length }}", "key"),
+                           ("{% set d = {'a': 1, 'a': 2} %}{{ d | length }}", "twice"),
+                           ("{% set d = {'a': messages | length} %}{{ d | length }}", "int")):
+        with pytest.raises(UnsupportedError, match=what):
+            generate(_BYTES, chat_template=template)

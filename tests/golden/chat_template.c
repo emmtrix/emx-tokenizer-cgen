@@ -2641,10 +2641,13 @@ static bool tok_jkeyis(const char *s, const char *k, size_t kn)
 
 /* In the array or object v: the item after the one at s (an element, a
  * key); at the last, the closing bracket.  In the string v (kind 2): the
- * character after the one at s. */
+ * character after the one at s; in a list, a dict (4, 5): the item, the
+ * pair after it. */
 static const char *tok_jnext(struct tok_v v, const char *s)
 {
     const char *e = v.p + v.n;
+    if (v.k >= 4)  /* of a list: the next item; of a dict: the next pair */
+        return s + (v.k == 5 ? 2 : 1) * sizeof(struct tok_v);
     if (v.k == 2) {  /* of a string (see tok_jfor): the next character */
         for (s++; s < e && ((unsigned char)*s & 0xC0) == 0x80; s++)
             ;
@@ -2666,14 +2669,40 @@ static size_t tok_jcount(struct tok_v v)
     return n;
 }
 
-/* v.k / v[k] (k a string, kn bytes): of an object its member k, else
- * undefined (no such attribute or item); of undefined Jinja's error. */
+/* The items of a list (kind 4), the key, value pairs of a dict (5). */
+static const struct tok_v *tok_vitems(struct tok_v v)
+{
+    return (const struct tok_v *)(const void *)v.p;
+}
+
+/* Dict v has the key k (kn bytes): its pair *i. */
+static bool tok_dkey(struct tok_v v, const char *k, size_t kn, size_t *i)
+{
+    size_t j;
+    const struct tok_v *key;
+    for (*i = 0; *i < v.n; (*i)++) {
+        key = &tok_vitems(v)[2 * *i];
+        if (key->n != kn)
+            continue;
+        for (j = 0; j < kn && key->p[j] == k[j]; j++)
+            ;
+        if (j == kn)
+            return true;
+    }
+    return false;
+}
+
+/* v.k / v[k] (k a string, kn bytes): of an object, a dict its member k,
+ * else undefined (no such attribute or item); of undefined Jinja's error. */
 static struct tok_v tok_jget(struct tok_out *o, struct tok_v v, const char *k, size_t kn)
 {
     struct tok_v u = {0, 0, 0};
     const char *s, *e = v.p + v.n, *x;
+    size_t i;
     if (v.k == 0)
         o->err = true;
+    if (v.k == 5)
+        return tok_dkey(v, k, kn, &i) ? tok_vitems(v)[2 * i + 1] : u;
     if (v.k != 3 || v.p[0] != '{')
         return u;
     for (s = tok_jsp(v.p + 1, e); *s == '"'; s = tok_jnext(v, s))
@@ -2684,16 +2713,30 @@ static struct tok_v tok_jget(struct tok_out *o, struct tok_v v, const char *k, s
     return u;
 }
 
-/* Python's k in v (k a string, kn bytes): of an object a key k, of an
- * array an element k; of undefined false; else not translated or Python's
- * error (the error flag). */
+/* Python's k in v (k a string, kn bytes): of an object, a dict a key k, of
+ * an array, a list an element k; of undefined false; else not translated
+ * or Python's error (the error flag). */
 static bool tok_jhas(struct tok_out *o, struct tok_v v, const char *k, size_t kn)
 {
     const char *s, *e = v.p + v.n;
     struct tok_v x;
-    size_t i;
+    size_t i, j;
     if (v.k == 0)
         return false;
+    if (v.k == 5)
+        return tok_dkey(v, k, kn, &i);
+    if (v.k == 4) {
+        for (i = 0; i < v.n; i++) {
+            x = tok_vitems(v)[i];
+            if (x.k != 2 || x.n != kn)
+                continue;
+            for (j = 0; j < kn && x.p[j] == k[j]; j++)
+                ;
+            if (j == kn)
+                return true;
+        }
+        return false;
+    }
     if (v.k != 3 || (v.p[0] != '{' && v.p[0] != '[')) {
         o->err = true;
         return false;
@@ -2721,6 +2764,8 @@ static bool tok_jhas(struct tok_out *o, struct tok_v v, const char *k, size_t kn
 static bool tok_jtrue(struct tok_v v)
 {
     size_t i;
+    if (v.k >= 4)  /* a list, a dict: not empty */
+        return v.n != 0;
     if (v.k != 3)
         return v.k == 2 && v.n != 0;
     if (v.p[0] == '[' || v.p[0] == '{')
@@ -2733,13 +2778,15 @@ static bool tok_jtrue(struct tok_v v)
     return false;
 }
 
-/* The items of a for over v: an array's elements, an object's keys, a
- * string's characters (code points: its lead bytes; valid UTF-8, see
+/* The items of a for over v: an array's, a list's elements, an object's,
+ * a dict's keys, a string's characters (code points: its lead bytes; valid UTF-8, see
  * tok_jvalid; beyond 2^31 - 1 the error flag); of undefined none, else
  * Python's error (the error flag). */
 static size_t tok_jfor(struct tok_out *o, struct tok_v v)
 {
     size_t i, n = 0;
+    if (v.k >= 4)  /* a list's items, a dict's keys */
+        return v.n;
     if (v.k == 3 && (v.p[0] == '[' || v.p[0] == '{'))
         return tok_jcount(v);
     if (v.k == 2) {
@@ -2755,27 +2802,32 @@ static size_t tok_jfor(struct tok_out *o, struct tok_v v)
     return 0;
 }
 
-/* The members of v.items() in a for: of an object their count, else
+/* The members of v.items() in a for: of an object, a dict their count, else
  * Python's error (no items(); of undefined Jinja's: the error flag). */
 static size_t tok_jitems(struct tok_out *o, struct tok_v v)
 {
+    if (v.k == 5)
+        return v.n;
     if (v.k == 3 && v.p[0] == '{')
         return tok_jcount(v);
     o->err = true;
     return 0;
 }
 
-/* The value of the member of object v whose key is at s. */
+/* The value of the member of object (dict) v whose key is at s. */
 static struct tok_v tok_jmember(struct tok_out *o, struct tok_v v, const char *s)
 {
-    const char *e = v.p + v.n, *x = tok_jsp(tok_jsp(tok_jend(s, e), e) + 1, e);
+    const char *e = v.p + v.n, *x;
+    if (v.k == 5)  /* the item after the key */
+        return ((const struct tok_v *)(const void *)s)[1];
+    x = tok_jsp(tok_jsp(tok_jend(s, e), e) + 1, e);
     return tok_jval(o, x, tok_jend(x, e));
 }
 
 /* The first item of a for over v (see tok_jfor; it has one). */
 static const char *tok_jfirst(struct tok_v v)
 {
-    return v.k == 2 ? v.p : tok_jsp(v.p + 1, v.p + v.n);
+    return v.k == 2 || v.k >= 4 ? v.p : tok_jsp(v.p + 1, v.p + v.n);
 }
 
 /* The item at s of a for over v: an array's element, an object's key, a
@@ -2783,6 +2835,8 @@ static const char *tok_jfirst(struct tok_v v)
 static struct tok_v tok_jitem(struct tok_out *o, struct tok_v v, const char *s)
 {
     struct tok_v u;
+    if (v.k >= 4)  /* a list's item, a dict's key */
+        return *(const struct tok_v *)(const void *)s;
     if (v.k == 2) {
         u.p = s;
         u.n = (size_t)(tok_jnext(v, s) - s);
@@ -2819,7 +2873,9 @@ static void tok_jnum(struct tok_out *w, const char *s, size_t n)
  * error flag). */
 static void tok_jput(struct tok_out *o, struct tok_v v)
 {
-    if (v.k != 3)
+    if (v.k >= 4)
+        o->err = true;  /* (a list, a dict: Python's repr) */
+    else if (v.k != 3)
         tok_put_v(o, v);
     else if (v.p[0] == 't')
         tok_put(o, "True", 4);
@@ -2953,12 +3009,6 @@ static void tok_jdump(struct tok_out *w, struct tok_out *o, struct tok_v v, long
         }
 }
 
-/* A list of strings: n items at p (in scratch). */
-struct tok_l {
-    const struct tok_v *p;
-    size_t n;
-};
-
 /* n items of scratch (aligned); NULL when too small (the render returns
  * (size_t)-1). */
 static struct tok_v *tok_valloc(struct tok_out *o, size_t n)
@@ -2979,41 +3029,74 @@ static struct tok_v *tok_valloc(struct tok_out *o, size_t n)
     return v;
 }
 
-/* The list of the n items at s (copied to scratch: s is a temporary). */
-static struct tok_l tok_list(struct tok_out *o, const struct tok_v *s, size_t n)
+/* The list (k 4) of the n items at s, the dict (k 5) of the n key, value
+ * pairs at s (2n items): copied to scratch (s is a temporary). */
+static struct tok_v tok_list(struct tok_out *o, const struct tok_v *s, size_t n, int k)
 {
-    struct tok_l l = {0, 0};
-    struct tok_v *v = tok_valloc(o, n);
-    size_t i;
+    struct tok_v l = {0, 0, 0};
+    size_t m = k == 5 ? 2 * n : n, i;
+    struct tok_v *v = tok_valloc(o, m);
+    l.k = k;  /* (scratch full: empty) */
     if (v == NULL)
         return l;
-    for (i = 0; i < n; i++)
+    for (i = 0; i < m; i++)
         v[i] = s[i];
-    l.p = v;
+    l.p = (const char *)(const void *)v;
     l.n = n;
+    l.k = k;
     return l;
 }
 
-/* a + b of lists.  Items in scratch are never written again: one list
- * empty, the other; b right after a (a literal appended), a view of both;
- * a ending at the top of scratch, b copied after it; else both copied
- * (an append in a for: linear in scratch, not quadratic). */
-static struct tok_l tok_lcat(struct tok_out *o, struct tok_l a, struct tok_l b)
+/* v as a list (kind 4): a list itself, of an array of the tools its
+ * elements (in scratch); else NULL in l.p and false (no list). */
+static bool tok_lv(struct tok_out *o, struct tok_v v, struct tok_v *l)
 {
-    struct tok_l l = {0, 0};
+    const char *s, *e = v.p + v.n;
+    struct tok_v *items;
+    size_t i;
+    *l = v;
+    if (v.k == 4)
+        return true;
+    if (v.k != 3 || v.p[0] != '[')
+        return false;
+    l->n = tok_jcount(v);
+    l->k = 4;
+    items = tok_valloc(o, l->n);
+    l->p = (const char *)(const void *)items;
+    if (items == NULL) {
+        l->n = 0;
+        return true;
+    }
+    for (i = 0, s = tok_jsp(v.p + 1, e); i < l->n; i++, s = tok_jnext(v, s))
+        items[i] = tok_jval(o, s, tok_jend(s, e));
+    return true;
+}
+
+/* Python's a + b of lists (of the tools' arrays too); of another value
+ * Python's error (the error flag).  Items in scratch are never written
+ * again: one list empty, the other; b right after a (a literal appended), a
+ * view of both; a ending at the top of scratch, b copied after it; else
+ * both copied (an append in a for: linear in scratch, not quadratic). */
+static struct tok_v tok_lcat(struct tok_out *o, struct tok_v a, struct tok_v b)
+{
+    struct tok_v l = {0, 0, 4};
     struct tok_v *v;
     size_t i;
+    if (!tok_lv(o, a, &a) || !tok_lv(o, b, &b)) {
+        o->err = true;
+        return l;
+    }
     if (a.n == 0 || b.n == 0)
         return a.n == 0 ? b : a;
-    if (a.p + a.n == b.p) {
+    if (tok_vitems(a) + a.n == tok_vitems(b)) {
         a.n += b.n;
         return a;
     }
-    if ((const char *)(a.p + a.n) == o->sp + o->sn
+    if ((const char *)(tok_vitems(a) + a.n) == o->sp + o->sn
             && b.n <= (o->sc - o->sn) / sizeof(struct tok_v)) {
         v = tok_valloc(o, b.n);  /* (no padding: at an item's end) */
         for (i = 0; i < b.n; i++)
-            v[i] = b.p[i];
+            v[i] = tok_vitems(b)[i];
         a.n += b.n;
         return a;
     }
@@ -3021,48 +3104,58 @@ static struct tok_l tok_lcat(struct tok_out *o, struct tok_l a, struct tok_l b)
     if (v == NULL)
         return l;
     for (i = 0; i < a.n; i++)
-        v[i] = a.p[i];
+        v[i] = tok_vitems(a)[i];
     for (i = 0; i < b.n; i++)
-        v[a.n + i] = b.p[i];
-    l.p = v;
+        v[a.n + i] = tok_vitems(b)[i];
+    l.p = (const char *)(const void *)v;
     l.n = a.n + b.n;
     return l;
 }
 
-/* The length of Python's str of a string, none ("None") or undefined (""). */
-static size_t tok_strn(struct tok_v v)
+/* Jinja's join of v with sep (a string): Python's str of each item (none
+ * "None", undefined "", a number, a bool), in scratch (one string item:
+ * itself); of undefined "".  Of a list or dict item (Python's repr), of a
+ * string or an object of the tools (their characters, keys) not
+ * translated, of none Python's error: the error flag. */
+static struct tok_v tok_join(struct tok_out *o, struct tok_v v, struct tok_v sep)
 {
-    return v.k == 2 ? v.n : v.k == 1 ? 4 : 0;
-}
-
-/* Jinja's join of a list with sep (a string): Python's str of each item
- * (none "None", undefined ""), in scratch (one string item: itself). */
-static struct tok_v tok_join(struct tok_out *o, struct tok_l l, struct tok_v sep)
-{
-    struct tok_v r = {"", 0, 2}, none = {"None", 4, 2}, empty = {"", 0, 2};
-    size_t i, j, n = 0;
-    char *s;
-    if (l.n == 1 && l.p[0].k == 2)
-        return l.p[0];
-    for (i = 0; i < l.n; i++) {
-        size_t more = tok_strn(l.p[i]) + (i ? sep.n : 0);
-        if (more > (size_t)-1 - n) {
+    struct tok_v r = {"", 0, 2}, l;
+    struct tok_out w = {0, 0, 0, false, 0, 0, 0};
+    size_t i;
+    int pass;
+    if (v.k == 0)
+        return r;
+    if (!tok_lv(o, v, &l)) {
+        o->err = true;
+        return r;
+    }
+    if (l.n == 1 && tok_vitems(l)[0].k == 2)
+        return tok_vitems(l)[0];
+    for (pass = 0; pass < 2; pass++) {
+        for (i = 0; i < l.n; i++) {
+            if (i)
+                tok_put(&w, sep.p, sep.n);
+            tok_jput(&w, tok_vitems(l)[i]);
+        }
+        if (w.err) {
+            o->err = true;
+            return r;
+        }
+        if (pass == 1)
+            break;
+        if (w.n == (size_t)-1) {
             o->n = (size_t)-1;
             return r;
         }
-        n += more;
-    }
-    s = tok_alloc(o, n);
-    if (s == NULL)
-        return r;
-    r.p = s;
-    r.n = n;
-    for (i = 0; i < l.n; i++) {
-        struct tok_v v = l.p[i].k == 2 ? l.p[i] : l.p[i].k == 1 ? none : empty;
-        for (j = 0; i && j < sep.n; j++)
-            *s++ = sep.p[j];
-        for (j = 0; j < tok_strn(v); j++)
-            *s++ = v.p[j];
+        r.p = tok_alloc(o, w.n);
+        if (r.p == NULL) {
+            r.p = "";
+            return r;
+        }
+        r.n = w.n;
+        w.p = (char *)r.p;
+        w.cap = w.n;
+        w.n = 0;
     }
     return r;
 }
@@ -3245,7 +3338,8 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     struct tok_v v10 = {0, 0, 0};
     struct tok_v v11[2] = {{0, 0, 0}};
     long v12 = (-2147483647L - 1);
-    struct tok_l v13 = {0, 0};
+    struct tok_v v13 = {0, 0, 0};
+    struct tok_v v14 = {0, 0, 0};
     for (j = 0; j < st->n; j++) {
         st->msgs[j].r[0] = (struct tok_v){0, 0, 0};
         st->msgs[j].r[1] = (struct tok_v){0, 0, 0};
@@ -3282,6 +3376,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     (void)v11;
     (void)v12;
     (void)v13;
+    (void)v14;
     tok_put(&o, "26 Jul", 6);
     tok_put_v(&o, tok_digit(((tok_cmp((long)(st->n - 0), 2L) > 0) ? 1L : 0L), 1UL));
     if ((st->n > 0)) {
@@ -3607,12 +3702,28 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_digit((tok_iu(&o, v12, 3L) + 1L), 1UL));
         tok_put(&o, ")", 1);
     }
-    v13 = (struct tok_l){0, 0};
+    v13 = (struct tok_v){0, 0, 4};
     s0 = 0;
     for (i0 = s0; i0 < st->n; i0++) {
-        v13 = tok_lcat(&o, v13, tok_list(&o, (const struct tok_v[]){tok_field(st, &o, i0, 0)}, 1));
+        v13 = tok_lcat(&o, v13, tok_list(&o, (const struct tok_v[]){tok_field(st, &o, i0, 0)}, 1, 4));
     }
-    tok_put_v(&o, tok_join(&o, tok_lcat(&o, v13, tok_list(&o, (const struct tok_v[]){(struct tok_v){"end", 3, 2}}, 1)), (struct tok_v){"/", 1, 2}));
+    tok_put_v(&o, tok_join(&o, tok_lcat(&o, v13, tok_list(&o, (const struct tok_v[]){(struct tok_v){"end", 3, 2}}, 1, 4)), (struct tok_v){"/", 1, 2}));
+    v14 = (struct tok_v){0, 0, 4};
+    s0 = 0;
+    for (i0 = s0; i0 < st->n; i0++) {
+        v14 = tok_lcat(&o, v14, tok_list(&o, (const struct tok_v[]){tok_list(&o, (const struct tok_v[]){(struct tok_v){"r", 1, 2}, tok_field(st, &o, i0, 0), (struct tok_v){"n", 1, 2}, (struct tok_v){"1", 1, 3}}, 2, 5)}, 1, 4));
+    }
+    f0 = v14;
+    s0 = tok_jfor(&o, f0);
+    for (i0 = 0, c0 = s0 ? tok_jfirst(f0) : 0; i0 < s0; i0++, c0 = tok_jnext(f0, c0)) {
+        t0 = tok_jitem(&o, f0, c0);
+        (void)t0;
+        tok_put(&o, "<", 1);
+        tok_jput(&o, tok_jget(&o, t0, "r", 1));
+        tok_jput(&o, tok_jget(&o, t0, "n", 1));
+        if (tok_jhas(&o, t0, "r", 1)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
+        tok_put(&o, ">", 1);
+    }
     if ((add_generation_prompt && !tok_eq(tok_field(st, &o, tok_at(st, 0, -1L), 0), (struct tok_v){"assistant", 9, 2}))) {
         if ((tok_cmp((long)(st->n - 0), 2L) > 0)) {
             tok_put(&o, "(long) ", 7);

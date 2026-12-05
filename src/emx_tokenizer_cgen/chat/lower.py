@@ -276,6 +276,17 @@ class Lowering:
     def _expr_List(self, node: nodes.List) -> ir.Expr:
         return ir.List([self.expr(x) for x in node.items])
 
+    def _expr_Dict(self, node: nodes.Dict) -> ir.Expr:
+        items: list[tuple[str, ir.Expr]] = []
+        for pair in node.items:
+            key = pair.key
+            if not isinstance(key, nodes.Const) or type(key.value) is not str:
+                return ir.Unsupported("dict with a key not a string constant")
+            if key.value in (k for k, _ in items):  # (Python's: the last value, first place)
+                return ir.Unsupported(f"dict with key {key.value!r} twice")
+            items.append((key.value, self.expr(pair.value)))
+        return ir.Dict(items)
+
     def _expr_Getattr(self, node: nodes.Getattr) -> ir.Expr:
         return ir.Getattr(self.expr(node.node), node.attr)
 

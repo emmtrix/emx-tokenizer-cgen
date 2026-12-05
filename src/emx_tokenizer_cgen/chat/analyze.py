@@ -137,7 +137,7 @@ class Analysis:
 
     def _expr_Item(self, e: ir.Item, env: Env) -> V:
         kinds = self.values.get(e.loop.iter, TOP).kinds
-        if "json" in kinds:  # of the tools
+        if kinds & _DYNAMIC:  # of the tools, a list, a dict
             return of("json")  # (an element, a key)
         if _chars(kinds):
             return of("str")  # a character of the string
@@ -149,7 +149,7 @@ class Analysis:
         # value's kind is known at the render only): its ints checked as of a
         # string, at most 2147483647 iterations instead of 65536)
         kinds = self.values.get(e.loop.iter, TOP).kinds
-        return of("loop", value="chars" if _chars(kinds) or "json" in kinds else ANY)
+        return of("loop", value="chars" if _chars(kinds) or kinds & _DYNAMIC else ANY)
 
     def _expr_Getattr(self, e: ir.Getattr, env: Env) -> V:
         obj = self.expr(e.obj, env)
@@ -267,6 +267,10 @@ class Analysis:
             return _mod(a, b, err)
         if e.op == "add" and a.kinds == b.kinds == {"slist"}:  # (Python's list +)
             return of("slist", err=err)
+        if e.op == "add" and a.kinds and b.kinds and (a.kinds | b.kinds) <= _DYNAMIC \
+                and (a.kinds | b.kinds) & {"slist", "list"}:
+            # Of lists (of a value of the tools: an array, else fails).
+            return of("list", err=err or "json" in a.kinds | b.kinds)
         if e.op == "add" and a.kinds <= {"str", "undefined", "none"} \
                 and b.kinds <= {"str", "undefined", "none"}:
             # Of strings; any other operand fails.
@@ -390,12 +394,12 @@ class Analysis:
             return interval(0, 2**31 - 1, err=True)
         if e.name == "length" and a.kinds == {"slist"} and not e.args and not e.kwargs:
             return interval(0, 2**31 - 1, err=True)  # (beyond: the C's error, see emit)
-        if e.name == "join" and a.kinds == {"slist"} and len(e.args) <= 1 and not e.kwargs \
+        if e.name == "join" and _jsonish(a) and len(e.args) <= 1 and not e.kwargs \
                 and all(x.kinds and x.kinds <= {"str", "undefined", "none", "bool", "int"}
                         for x in args):
             # Jinja's join (no attribute): str of the separator ("" of
-            # undefined) between the items.
-            return of("str", err=a.err or any(x.err for x in args))
+            # undefined) between the items (of a list of strings).
+            return of("str", err=a.err or a.kinds != {"slist"} or any(x.err for x in args))
         if e.name == "length" and _jsonish(a) and not e.args and not e.kwargs:
             return interval(0, 2**31 - 1, err=True)  # (of a number, none: fails)
         if e.name == "tojson" and _jsonish(a) and json_options(e) is not None:
@@ -485,11 +489,16 @@ class Analysis:
 
     def _expr_List(self, e: ir.List, env: Env) -> V:
         """A list literal: of strings (none, undefined) kind slist, else
-        not known."""
+        list."""
         items = [self.expr(x, env) for x in e.items]
         if all(v.kinds and v.kinds <= {"str", "none", "undefined"} for v in items):
             return of("slist", err=any(v.err for v in items))
-        return TOP
+        return of("list", err=any(v.err for v in items))
+
+    def _expr_Dict(self, e: ir.Dict, env: Env) -> V:
+        """A dict literal: a value as of the tools (json)."""
+        items = [self.expr(x, env) for _, x in e.items]
+        return of("json", err=any(v.err for v in items))
 
     def _expr_Namespace(self, e: ir.Namespace, env: Env) -> V:
         for _, x in e.attrs:
@@ -942,9 +951,14 @@ def _chars(kinds: frozenset[str]) -> bool:
     return "str" in kinds and kinds <= {"str", "none", "undefined"}
 
 
+# The values of kind jv in the C (struct <p>_v: see jsonrt): of the tools,
+# lists and dicts built at render time.
+_DYNAMIC = frozenset({"json", "slist", "list"})
+
+
 def _jsonish(v: V) -> bool:
-    """*v* a value of the tools (or none, undefined)."""
-    return "json" in v.kinds and v.kinds <= {"json", "none", "undefined"}
+    """*v* a value of the tools, a list or dict (or none, undefined)."""
+    return bool(v.kinds & _DYNAMIC) and v.kinds <= _DYNAMIC | {"none", "undefined"}
 
 
 def _stringish(v: V) -> bool:

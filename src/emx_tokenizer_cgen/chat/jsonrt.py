@@ -6,7 +6,9 @@ reads one, a string is decoded (kind 2: in place without escapes, else in
 scratch, the unused rest of the conversation's text buffer), null is none
 (kind 1), any other value is kind 3, its text (no white space around it).
 No tree is built: the helpers walk the text (no dynamic memory, no
-recursion; the nesting a counter).
+recursion; the nesting a counter).  A list the template builds is kind 4
+(p its n items), a dict kind 5 (p its n key, value pairs: 2n items, the
+keys strings), their items in scratch (the arena).
 
 What the render handles (else it fails, :func:`P_jvalid`): JSON as
 Python's ``json.loads`` reads it, without NaN / Infinity, in UTF-8, at
@@ -544,10 +546,13 @@ static bool P_jkeyis(const char *s, const char *k, size_t kn)
 _helper("jnext", ("jsp", "jend"), r"""
 /* In the array or object v: the item after the one at s (an element, a
  * key); at the last, the closing bracket.  In the string v (kind 2): the
- * character after the one at s. */
+ * character after the one at s; in a list, a dict (4, 5): the item, the
+ * pair after it. */
 static const char *P_jnext(struct P_v v, const char *s)
 {
     const char *e = v.p + v.n;
+    if (v.k >= 4)  /* of a list: the next item; of a dict: the next pair */
+        return s + (v.k == 5 ? 2 : 1) * sizeof(struct P_v);
     if (v.k == 2) {  /* of a string (see P_jfor): the next character */
         for (s++; s < e && ((unsigned char)*s & 0xC0) == 0x80; s++)
             ;
@@ -572,15 +577,37 @@ static size_t P_jcount(struct P_v v)
 }
 """)
 
-_helper("jget", ("jkeyis", "jnext", "jval"), r"""
-/* v.k / v[k] (k a string, kn bytes): of an object its member k, else
- * undefined (no such attribute or item); of undefined Jinja's error. */
+_helper("dkey", ("vitems",), r"""
+/* Dict v has the key k (kn bytes): its pair *i. */
+static bool P_dkey(struct P_v v, const char *k, size_t kn, size_t *i)
+{
+    size_t j;
+    const struct P_v *key;
+    for (*i = 0; *i < v.n; (*i)++) {
+        key = &P_vitems(v)[2 * *i];
+        if (key->n != kn)
+            continue;
+        for (j = 0; j < kn && key->p[j] == k[j]; j++)
+            ;
+        if (j == kn)
+            return true;
+    }
+    return false;
+}
+""")
+
+_helper("jget", ("jkeyis", "jnext", "jval", "dkey"), r"""
+/* v.k / v[k] (k a string, kn bytes): of an object, a dict its member k,
+ * else undefined (no such attribute or item); of undefined Jinja's error. */
 static struct P_v P_jget(struct P_out *o, struct P_v v, const char *k, size_t kn)
 {
     struct P_v u = {0, 0, 0};
     const char *s, *e = v.p + v.n, *x;
+    size_t i;
     if (v.k == 0)
         o->err = true;
+    if (v.k == 5)
+        return P_dkey(v, k, kn, &i) ? P_vitems(v)[2 * i + 1] : u;
     if (v.k != 3 || v.p[0] != '{')
         return u;
     for (s = P_jsp(v.p + 1, e); *s == '"'; s = P_jnext(v, s))
@@ -592,11 +619,11 @@ static struct P_v P_jget(struct P_out *o, struct P_v v, const char *k, size_t kn
 }
 """)
 
-_helper("jidx", ("jcount", "jval"), r"""
-/* v[k] (k an int): of an array its element k (from the end if negative),
- * out of range undefined; of an object, none, a number undefined (Jinja's
- * getitem); of a string not translated (the error flag); of undefined
- * Jinja's error. */
+_helper("jidx", ("jcount", "jval", "vitems"), r"""
+/* v[k] (k an int): of an array, a list its element k (from the end if
+ * negative), out of range undefined; of an object, a dict (string keys),
+ * none, a number undefined (Jinja's getitem); of a string not translated
+ * (the error flag); of undefined Jinja's error. */
 static struct P_v P_jidx(struct P_out *o, struct P_v v, long k)
 {
     struct P_v u = {0, 0, 0};
@@ -604,6 +631,11 @@ static struct P_v P_jidx(struct P_out *o, struct P_v v, long k)
     size_t n;
     if (v.k == 0 || v.k == 2)
         o->err = true;
+    if (v.k == 4) {
+        if (k < 0 && (unsigned long)-(k + 1) < v.n)
+            return P_vitems(v)[v.n - 1 - (size_t)-(k + 1)];
+        return k >= 0 && (unsigned long)k < v.n ? P_vitems(v)[k] : u;
+    }
     if (v.k != 3 || v.p[0] != '[')
         return u;
     n = P_jcount(v);  /* (at most 65536) */
@@ -617,17 +649,31 @@ static struct P_v P_jidx(struct P_out *o, struct P_v v, long k)
 }
 """)
 
-_helper("jhas", ("jkeyis", "jnext", "jval"), r"""
-/* Python's k in v (k a string, kn bytes): of an object a key k, of an
- * array an element k; of undefined false; else not translated or Python's
- * error (the error flag). */
+_helper("jhas", ("jkeyis", "jnext", "jval", "dkey"), r"""
+/* Python's k in v (k a string, kn bytes): of an object, a dict a key k, of
+ * an array, a list an element k; of undefined false; else not translated
+ * or Python's error (the error flag). */
 static bool P_jhas(struct P_out *o, struct P_v v, const char *k, size_t kn)
 {
     const char *s, *e = v.p + v.n;
     struct P_v x;
-    size_t i;
+    size_t i, j;
     if (v.k == 0)
         return false;
+    if (v.k == 5)
+        return P_dkey(v, k, kn, &i);
+    if (v.k == 4) {
+        for (i = 0; i < v.n; i++) {
+            x = P_vitems(v)[i];
+            if (x.k != 2 || x.n != kn)
+                continue;
+            for (j = 0; j < kn && x.p[j] == k[j]; j++)
+                ;
+            if (j == kn)
+                return true;
+        }
+        return false;
+    }
     if (v.k != 3 || (v.p[0] != '{' && v.p[0] != '[')) {
         o->err = true;
         return false;
@@ -657,6 +703,8 @@ _helper("jtrue", ("jsp",), r"""
 static bool P_jtrue(struct P_v v)
 {
     size_t i;
+    if (v.k >= 4)  /* a list, a dict: not empty */
+        return v.n != 0;
     if (v.k != 3)
         return v.k == 2 && v.n != 0;
     if (v.p[0] == '[' || v.p[0] == '{')
@@ -671,10 +719,13 @@ static bool P_jtrue(struct P_v v)
 """)
 
 _helper("jtest", (), r"""
-/* Jinja's test of v: mapping (what 0: an object), iterable or sequence
- * (1, 2: an array, an object, a string, undefined). */
+/* Jinja's test of v: mapping (what 0: an object, a dict), iterable or
+ * sequence (1, 2: an array, an object, a list, a dict, a string,
+ * undefined). */
 static bool P_jtest(struct P_v v, int what)
 {
+    if (v.k >= 4)
+        return v.k == 5 || what != 0;
     if (v.k == 3)
         return v.p[0] == '{' || (what != 0 && v.p[0] == '[');
     return what != 0 && (v.k == 0 || v.k == 2);
@@ -682,11 +733,14 @@ static bool P_jtest(struct P_v v, int what)
 """)
 
 _helper("jlen", ("jcount",), r"""
-/* Jinja's length of v: an array's, an object's items, a string's code
- * points; of undefined 0; else Python's error (the error flag). */
+/* Jinja's length of v: an array's, an object's, a list's, a dict's items,
+ * a string's code points (beyond 2147483647 the error flag); of undefined
+ * 0; else Python's error (the error flag). */
 static long P_jlen(struct P_out *o, struct P_v v)
 {
     size_t i, n = 0;
+    if (v.k >= 4 && v.n <= 2147483647UL)
+        return (long)v.n;
     if (v.k == 3 && (v.p[0] == '[' || v.p[0] == '{'))
         return (long)P_jcount(v);
     if (v.k == 2) {
@@ -702,13 +756,15 @@ static long P_jlen(struct P_out *o, struct P_v v)
 """)
 
 _helper("jfor", ("jcount",), r"""
-/* The items of a for over v: an array's elements, an object's keys, a
- * string's characters (code points: its lead bytes; valid UTF-8, see
+/* The items of a for over v: an array's, a list's elements, an object's,
+ * a dict's keys, a string's characters (code points: its lead bytes; valid UTF-8, see
  * P_jvalid; beyond 2^31 - 1 the error flag); of undefined none, else
  * Python's error (the error flag). */
 static size_t P_jfor(struct P_out *o, struct P_v v)
 {
     size_t i, n = 0;
+    if (v.k >= 4)  /* a list's items, a dict's keys */
+        return v.n;
     if (v.k == 3 && (v.p[0] == '[' || v.p[0] == '{'))
         return P_jcount(v);
     if (v.k == 2) {
@@ -726,10 +782,12 @@ static size_t P_jfor(struct P_out *o, struct P_v v)
 """)
 
 _helper("jitems", ("jcount",), r"""
-/* The members of v.items() in a for: of an object their count, else
+/* The members of v.items() in a for: of an object, a dict their count, else
  * Python's error (no items(); of undefined Jinja's: the error flag). */
 static size_t P_jitems(struct P_out *o, struct P_v v)
 {
+    if (v.k == 5)
+        return v.n;
     if (v.k == 3 && v.p[0] == '{')
         return P_jcount(v);
     o->err = true;
@@ -738,10 +796,13 @@ static size_t P_jitems(struct P_out *o, struct P_v v)
 """)
 
 _helper("jmember", ("jsp", "jend", "jval"), r"""
-/* The value of the member of object v whose key is at s. */
+/* The value of the member of object (dict) v whose key is at s. */
 static struct P_v P_jmember(struct P_out *o, struct P_v v, const char *s)
 {
-    const char *e = v.p + v.n, *x = P_jsp(P_jsp(P_jend(s, e), e) + 1, e);
+    const char *e = v.p + v.n, *x;
+    if (v.k == 5)  /* the item after the key */
+        return ((const struct P_v *)(const void *)s)[1];
+    x = P_jsp(P_jsp(P_jend(s, e), e) + 1, e);
     return P_jval(o, x, P_jend(x, e));
 }
 """)
@@ -750,7 +811,7 @@ _helper("jfirst", ("jsp",), r"""
 /* The first item of a for over v (see P_jfor; it has one). */
 static const char *P_jfirst(struct P_v v)
 {
-    return v.k == 2 ? v.p : P_jsp(v.p + 1, v.p + v.n);
+    return v.k == 2 || v.k >= 4 ? v.p : P_jsp(v.p + 1, v.p + v.n);
 }
 """)
 
@@ -760,6 +821,8 @@ _helper("jitem", ("jval", "jstr", "jend", "jnext"), r"""
 static struct P_v P_jitem(struct P_out *o, struct P_v v, const char *s)
 {
     struct P_v u;
+    if (v.k >= 4)  /* a list's item, a dict's key */
+        return *(const struct P_v *)(const void *)s;
     if (v.k == 2) {
         u.p = s;
         u.n = (size_t)(P_jnext(v, s) - s);
@@ -800,7 +863,9 @@ _helper("jput", ("put_v", "jnum"), r"""
  * error flag). */
 static void P_jput(struct P_out *o, struct P_v v)
 {
-    if (v.k != 3)
+    if (v.k >= 4)
+        o->err = true;  /* (a list, a dict: Python's repr) */
+    else if (v.k != 3)
         P_put_v(o, v);
     else if (v.p[0] == 't')
         P_put(o, "True", 4);
@@ -814,11 +879,11 @@ static void P_jput(struct P_out *o, struct P_v v)
 """)
 
 _helper("js", (), r"""
-/* v where the template takes a string: of an array, an object, a number,
- * a bool not translated, or Python's error (the error flag). */
+/* v where the template takes a string: of an array, an object, a list, a
+ * dict, a number, a bool not translated, or Python's error (the error flag). */
 static struct P_v P_js(struct P_out *o, struct P_v v)
 {
-    if (v.k == 3) {
+    if (v.k >= 3) {
         o->err = true;
         v.k = 0;
         v.n = 0;
@@ -890,11 +955,20 @@ _helper("jeq", ("eq", "jdec"), r"""
 /* Python's v == w (one a template value of the tools): a number, a bool,
  * an array, an object never equals a string, none, undefined; two numbers
  * or bools by their value (1 == 1.0, True == 1); a container never equals
- * a scalar; two containers of the same text equal, else not translated
- * (the error flag). */
+ * a scalar; two containers of the same text (a list, a dict: itself)
+ * equal, else not translated (the error flag). */
 static bool P_jeq(struct P_out *o, struct P_v v, struct P_v w)
 {
     bool num, eq, vc, wc;
+    if (v.k >= 4 || w.k >= 4) {  /* a list, a dict: itself; never a scalar */
+        if (v.k == w.k && v.p == w.p && v.n == w.n)
+            return true;
+        vc = v.k >= 4 || (v.k == 3 && (v.p[0] == '[' || v.p[0] == '{'));
+        wc = w.k >= 4 || (w.k == 3 && (w.p[0] == '[' || w.p[0] == '{'));
+        if (vc && wc)
+            o->err = true;
+        return false;
+    }
     if (v.k == 3 && w.k == 3) {
         if (P_eq(v, w))
             return true;
@@ -1071,17 +1145,17 @@ static struct P_v P_jdumps(struct P_out *o, struct P_v v, long ind, bool ascii)
 NAMES = frozenset(_C)
 
 
-# Lists of strings built at render time (kind lst, see emit): their items
-# (views of the messages, literals, scratch) in scratch, the arena.
-_helper("lst", (), r"""
-/* A list of strings: n items at p (in scratch). */
-struct P_l {
-    const struct P_v *p;
-    size_t n;
-};
+# Lists and dicts built at render time (kinds 4, 5 of a value: see the
+# module): their items (values) in scratch, the arena.
+_helper("vitems", (), r"""
+/* The items of a list (kind 4), the key, value pairs of a dict (5). */
+static const struct P_v *P_vitems(struct P_v v)
+{
+    return (const struct P_v *)(const void *)v.p;
+}
 """)
 
-_helper("valloc", ("lst",), r"""
+_helper("valloc", (), r"""
 /* n items of scratch (aligned); NULL when too small (the render returns
  * (size_t)-1). */
 static struct P_v *P_valloc(struct P_out *o, size_t n)
@@ -1104,43 +1178,78 @@ static struct P_v *P_valloc(struct P_out *o, size_t n)
 """)
 
 _helper("list", ("valloc",), r"""
-/* The list of the n items at s (copied to scratch: s is a temporary). */
-static struct P_l P_list(struct P_out *o, const struct P_v *s, size_t n)
+/* The list (k 4) of the n items at s, the dict (k 5) of the n key, value
+ * pairs at s (2n items): copied to scratch (s is a temporary). */
+static struct P_v P_list(struct P_out *o, const struct P_v *s, size_t n, int k)
 {
-    struct P_l l = {0, 0};
-    struct P_v *v = P_valloc(o, n);
-    size_t i;
+    struct P_v l = {0, 0, 0};
+    size_t m = k == 5 ? 2 * n : n, i;
+    struct P_v *v = P_valloc(o, m);
+    l.k = k;  /* (scratch full: empty) */
     if (v == NULL)
         return l;
-    for (i = 0; i < n; i++)
+    for (i = 0; i < m; i++)
         v[i] = s[i];
-    l.p = v;
+    l.p = (const char *)(const void *)v;
     l.n = n;
+    l.k = k;
     return l;
 }
 """)
 
-_helper("lcat", ("valloc",), r"""
-/* a + b of lists.  Items in scratch are never written again: one list
- * empty, the other; b right after a (a literal appended), a view of both;
- * a ending at the top of scratch, b copied after it; else both copied
- * (an append in a for: linear in scratch, not quadratic). */
-static struct P_l P_lcat(struct P_out *o, struct P_l a, struct P_l b)
+_helper("lv", ("valloc", "jcount", "jval", "vitems"), r"""
+/* v as a list (kind 4): a list itself, of an array of the tools its
+ * elements (in scratch); else NULL in l.p and false (no list). */
+static bool P_lv(struct P_out *o, struct P_v v, struct P_v *l)
 {
-    struct P_l l = {0, 0};
+    const char *s, *e = v.p + v.n;
+    struct P_v *items;
+    size_t i;
+    *l = v;
+    if (v.k == 4)
+        return true;
+    if (v.k != 3 || v.p[0] != '[')
+        return false;
+    l->n = P_jcount(v);
+    l->k = 4;
+    items = P_valloc(o, l->n);
+    l->p = (const char *)(const void *)items;
+    if (items == NULL) {
+        l->n = 0;
+        return true;
+    }
+    for (i = 0, s = P_jsp(v.p + 1, e); i < l->n; i++, s = P_jnext(v, s))
+        items[i] = P_jval(o, s, P_jend(s, e));
+    return true;
+}
+""")
+
+_helper("lcat", ("lv",), r"""
+/* Python's a + b of lists (of the tools' arrays too); of another value
+ * Python's error (the error flag).  Items in scratch are never written
+ * again: one list empty, the other; b right after a (a literal appended), a
+ * view of both; a ending at the top of scratch, b copied after it; else
+ * both copied (an append in a for: linear in scratch, not quadratic). */
+static struct P_v P_lcat(struct P_out *o, struct P_v a, struct P_v b)
+{
+    struct P_v l = {0, 0, 4};
     struct P_v *v;
     size_t i;
+    if (!P_lv(o, a, &a) || !P_lv(o, b, &b)) {
+        o->err = true;
+        return l;
+    }
     if (a.n == 0 || b.n == 0)
         return a.n == 0 ? b : a;
-    if (a.p + a.n == b.p) {
+    if (P_vitems(a) + a.n == P_vitems(b)) {
         a.n += b.n;
         return a;
     }
-    if ((const char *)(a.p + a.n) == o->sp + o->sn
+    if ((const char *)(P_vitems(a) + a.n) == o->sp + o->sn
             && b.n <= (o->sc - o->sn) / sizeof(struct P_v)) {
         v = P_valloc(o, b.n);  /* (no padding: at an item's end) */
         for (i = 0; i < b.n; i++)
-            v[i] = b.p[i];
+            v[i] = P_vitems(b)[i];
         a.n += b.n;
         return a;
     }
@@ -1148,64 +1257,60 @@ static struct P_l P_lcat(struct P_out *o, struct P_l a, struct P_l b)
     if (v == NULL)
         return l;
     for (i = 0; i < a.n; i++)
-        v[i] = a.p[i];
+        v[i] = P_vitems(a)[i];
     for (i = 0; i < b.n; i++)
-        v[a.n + i] = b.p[i];
-    l.p = v;
+        v[a.n + i] = P_vitems(b)[i];
+    l.p = (const char *)(const void *)v;
     l.n = a.n + b.n;
     return l;
 }
 """)
 
-_helper("llen", ("lst",), r"""
-/* The length of a list (beyond 2147483647: the error flag). */
-static long P_llen(struct P_out *o, struct P_l l)
+_helper("join", ("lv", "jput", "alloc"), r"""
+/* Jinja's join of v with sep (a string): Python's str of each item (none
+ * "None", undefined "", a number, a bool), in scratch (one string item:
+ * itself); of undefined "".  Of a list or dict item (Python's repr), of a
+ * string or an object of the tools (their characters, keys) not
+ * translated, of none Python's error: the error flag. */
+static struct P_v P_join(struct P_out *o, struct P_v v, struct P_v sep)
 {
-    if (l.n > 2147483647UL) {
+    struct P_v r = {"", 0, 2}, l;
+    struct P_out w = {0, 0, 0, false, 0, 0, 0};
+    size_t i;
+    int pass;
+    if (v.k == 0)
+        return r;
+    if (!P_lv(o, v, &l)) {
         o->err = true;
-        return 0;
+        return r;
     }
-    return (long)l.n;
-}
-""")
-
-_helper("strn", (), r"""
-/* The length of Python's str of a string, none ("None") or undefined (""). */
-static size_t P_strn(struct P_v v)
-{
-    return v.k == 2 ? v.n : v.k == 1 ? 4 : 0;
-}
-""")
-
-_helper("join", ("lst", "alloc", "strn"), r"""
-/* Jinja's join of a list with sep (a string): Python's str of each item
- * (none "None", undefined ""), in scratch (one string item: itself). */
-static struct P_v P_join(struct P_out *o, struct P_l l, struct P_v sep)
-{
-    struct P_v r = {"", 0, 2}, none = {"None", 4, 2}, empty = {"", 0, 2};
-    size_t i, j, n = 0;
-    char *s;
-    if (l.n == 1 && l.p[0].k == 2)
-        return l.p[0];
-    for (i = 0; i < l.n; i++) {
-        size_t more = P_strn(l.p[i]) + (i ? sep.n : 0);
-        if (more > (size_t)-1 - n) {
+    if (l.n == 1 && P_vitems(l)[0].k == 2)
+        return P_vitems(l)[0];
+    for (pass = 0; pass < 2; pass++) {
+        for (i = 0; i < l.n; i++) {
+            if (i)
+                P_put(&w, sep.p, sep.n);
+            P_jput(&w, P_vitems(l)[i]);
+        }
+        if (w.err) {
+            o->err = true;
+            return r;
+        }
+        if (pass == 1)
+            break;
+        if (w.n == (size_t)-1) {
             o->n = (size_t)-1;
             return r;
         }
-        n += more;
-    }
-    s = P_alloc(o, n);
-    if (s == NULL)
-        return r;
-    r.p = s;
-    r.n = n;
-    for (i = 0; i < l.n; i++) {
-        struct P_v v = l.p[i].k == 2 ? l.p[i] : l.p[i].k == 1 ? none : empty;
-        for (j = 0; i && j < sep.n; j++)
-            *s++ = sep.p[j];
-        for (j = 0; j < P_strn(v); j++)
-            *s++ = v.p[j];
+        r.p = P_alloc(o, w.n);
+        if (r.p == NULL) {
+            r.p = "";
+            return r;
+        }
+        r.n = w.n;
+        w.p = (char *)r.p;
+        w.cap = w.n;
+        w.n = 0;
     }
     return r;
 }
