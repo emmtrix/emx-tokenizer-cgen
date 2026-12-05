@@ -314,7 +314,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " value + int, value - int; an int known at the render as a value (d + 1);"
         " messages[k:] of k < 0, of an int known at the render, of a bool; messages[k] of a bool,"
         " of an int maybe undefined; an int set in a branch (maybe undefined);"
-        " safe (a Markup: ~ of it);"
+        " safe (a Markup: ~ of it); a constant list's index evaluated once;"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
         _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<|im_start|>", {}),
                                   ("<|im_end|>", {})]),

@@ -78,6 +78,14 @@ class Folding:
             new = ir.CondExpr(self.cond(e.test), self.expr(e.then), self.expr(e.else_))
             self.values[new] = v
             return new
+        if isinstance(e, ir.Let):  # without the temporary where no read of it is left
+            value, body = self.expr(e.value), self.expr(e.body)
+            if not any(isinstance(x, ir.Name) and x.sym is e.sym for x in _exprs(body)) \
+                    and (w := self.values.get(e.value)) is not None and not w.err:
+                return body
+            new = ir.Let(e.sym, value, body)
+            self.values[new] = v
+            return new
         if isinstance(e, (ir.And, ir.Or)):
             t = self._decided(e.left)
             if t is not None:  # the left operand decides, or the right is the value

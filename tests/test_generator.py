@@ -3091,6 +3091,13 @@ def test_chat_for_if_refused(template, reason):
     "{% set ns = namespace(d=0) %}{% set ns.d = [31, 28, 31][(messages | length) % 3] %}"
     "{{ ns.d }}",
     "{{ ('a', none, 'c')[-(messages | length)] }}{{ ['t'][messages | length > 0] }}",
+    # In a macro per call (an int, then a bool); an int maybe undefined.
+    "{% macro f(i) %}{{ ['a', 'b', 'c'][i + 0] }}{{ ['a', 'b', 'c'][i] }}{% endmacro %}"
+    "{{ f(messages | length) }}{{ f(1) }}",
+    "{% macro f(i) %}{{ ['a', 'b', 'c'][i] }}{% endmacro %}{{ f(messages | length) }}"
+    "{{ f(messages | length > 1) }}",
+    "{% if messages | length > 1 %}{% set x = messages | length %}{% endif %}"
+    "{{ ['a', 'b', 'c'][x - 0 if x is defined else 9] }}",
     # An index that may fail (the length of none): its test evaluated.
     "{% for m in messages %}{{ ['a', 'b', 'c'][m.content | length] }}{% endfor %}",
     # An index of a string that may fail: no index (undefined), evaluated.
@@ -3104,6 +3111,18 @@ def test_chat_const_list_index(chat, template):
     render = chat(template)
     for msgs in ([], [("system", "s")], [("user", "a"), ("assistant", "b")],
                  [("system", "s"), ("user", "a"), ("assistant", "b"), ("user", "c")]):
+        assert render(msgs) == _reference(template, msgs, False), msgs
+
+
+def test_chat_const_list_index_once(chat):
+    # The index evaluated once (a temporary), not per comparison.
+    from test_chat_differential import _reference
+    template = ("{{ ['a', 'b', 'c'][messages | selectattr('role', 'equalto', 'user')"
+                " | list | length] }}")
+    src = generate(_BYTES, chat_template=template)
+    assert src.count("_sel_len(st,") == 1
+    render = chat(template)
+    for msgs in ([], [("user", "a")], [("user", "a")] * 3):
         assert render(msgs) == _reference(template, msgs, False), msgs
 
 

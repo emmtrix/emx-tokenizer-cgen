@@ -98,6 +98,7 @@ class _Scope:
 class Lowering:
     def __init__(self, config: dict | None, tools: bool = True):
         """*tools*: ``tools`` the caller's (:class:`~.ir.Tools`), else none."""
+        self.temps = 0  # the temporaries made (see ir.Let)
         self.globals: dict[str, ir.Expr] = {
             "messages": ir.Messages(), "add_generation_prompt": ir.AddGenerationPrompt(),
             "raise_exception": ir.RaiseException(),
@@ -301,23 +302,32 @@ class Lowering:
                         for x in items):
             # [c, ...][i] (constants): Python's index of an int (negative:
             # from the end) or a bool (0 / 1), out of range or another
-            # index: undefined (Jinja's getitem); i lowered per use.
+            # index: undefined (Jinja's getitem); i evaluated once (a
+            # temporary unless a constant or a variable).
             values = [cast(nodes.Const, x).value for x in items]  # (all, by the guard)
             n = len(values)
+            arg = self.expr(node.arg)
+            let = None
+            if not isinstance(arg, (ir.Const, ir.Name)):
+                self.temps += 1
+                let = ir.Sym(f"%index{self.temps}", initial=ir.Undefined())
+                value, arg = arg, ir.Name(let)
+
+            def k() -> ir.Expr:
+                return ir.Name(let) if let is not None else self.expr(node.arg)
             ints: ir.Expr = ir.Const(values[-1])
             for j in reversed(range(n - 1)):
-                at = ir.Or(ir.Compare(self.expr(node.arg), [("eq", ir.Const(j))]),
-                           ir.Compare(self.expr(node.arg), [("eq", ir.Const(j - n))]))
+                at = ir.Or(ir.Compare(k(), [("eq", ir.Const(j))]),
+                           ir.Compare(k(), [("eq", ir.Const(j - n))]))
                 ints = ir.CondExpr(at, ir.Const(values[j]), ints)
-            in_range = ir.And(ir.Compare(self.expr(node.arg), [("gteq", ir.Const(-n))]),
-                              ir.Compare(self.expr(node.arg), [("lt", ir.Const(n))]))
+            in_range = ir.And(ir.Compare(k(), [("gteq", ir.Const(-n))]),
+                              ir.Compare(k(), [("lt", ir.Const(n))]))
             ints = ir.CondExpr(in_range, ints, ir.Undefined())
-            bools = ir.CondExpr(self.expr(node.arg),
-                                ir.Const(values[1]) if n > 1 else ir.Undefined(),
+            bools = ir.CondExpr(k(), ir.Const(values[1]) if n > 1 else ir.Undefined(),
                                 ir.Const(values[0]))
-            return ir.CondExpr(ir.Test("integer", self.expr(node.arg)), ints,
-                               ir.CondExpr(ir.Test("boolean", self.expr(node.arg)), bools,
-                                           ir.Undefined()))
+            body = ir.CondExpr(ir.Test("integer", arg), ints,
+                               ir.CondExpr(ir.Test("boolean", k()), bools, ir.Undefined()))
+            return body if let is None else ir.Let(let, value, body)
         return ir.Getitem(self.expr(node.node), self.expr(node.arg))
 
     def _expr_Slice(self, node: nodes.Slice) -> ir.Expr:
