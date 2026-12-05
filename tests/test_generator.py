@@ -1731,6 +1731,26 @@ def test_chat_messages_index(chat):
     assert chat("{% if messages[0] %}y{% endif %}")([]) == ""
 
 
+def test_chat_messages_index_bool_iu(chat):
+    # messages[k] of a bool (Python's int: 0 / 1) and of an int maybe
+    # undefined (undefined: an undefined message, as Jinja's getitem; its
+    # field Jinja's error); outputs: jinja2's.
+    from test_chat_differential import _reference
+    for template in ("{{ messages[messages | length > 1].role }}",
+                     "{{ messages[messages | length > 2] is defined }}",
+                     "{% set k = messages | length > 1 %}{{ messages[k].content }}",
+                     "{{ messages[[1, 0][messages | length - 1]] is defined }}",
+                     "{{ messages[[2, 1][messages | length - 1]].role }}",
+                     "{{ messages[[1, 0][messages | length - 2]].content }}",
+                     "{{ messages[messages | length > 0] is defined }}",  # (past the end)
+                     "{{ messages[messages | length > 0].role }}",
+                     "{{ messages[[0, 5][messages | length - 1]] is defined }}"):
+        render = chat(template)
+        for messages in ([], [("user", "a")], [("user", "a"), ("assistant", "b")],
+                         [("user", "a"), ("assistant", "b"), ("system", "c")]):
+            assert render(messages) == _reference(template, messages, False), (template, messages)
+
+
 def test_chat_messages_slice(chat):
     render = chat("{% set rest = messages[1:] %}{% for m in rest %}{% if loop.first %}^"
                   "{% endif %}{{ m.role }}{% endfor %}|{{ rest[0].role }}|{{ rest[-1].role }}|"
