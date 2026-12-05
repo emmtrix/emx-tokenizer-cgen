@@ -692,8 +692,8 @@ static struct P_v P_jidx(struct P_out *o, struct P_v v, long k)
 
 _helper("jhas", ("jkeyis", "jnext", "jval", "dkey"), r"""
 /* Python's k in v (k a string, kn bytes): of an object, a dict a key k, of
- * an array, a list an element k; of undefined false; else not translated
- * or Python's error (the error flag). */
+ * an array, a list an element k, of a string a substring; of undefined
+ * false; else not translated or Python's error (the error flag). */
 static bool P_jhas(struct P_out *o, struct P_v v, const char *k, size_t kn)
 {
     const char *s, *e = v.p + v.n;
@@ -701,6 +701,15 @@ static bool P_jhas(struct P_out *o, struct P_v v, const char *k, size_t kn)
     size_t i, j;
     if (v.k == 0)
         return false;
+    if (v.k == 2) {
+        for (i = 0; kn <= v.n && i <= v.n - kn; i++) {
+            for (j = 0; j < kn && v.p[i + j] == k[j]; j++)
+                ;
+            if (j == kn)
+                return true;
+        }
+        return false;
+    }
     if (v.k == 5)
         return P_dkey(v, k, kn, &i);
     if (v.k == 4) {
@@ -739,15 +748,36 @@ static bool P_jhas(struct P_out *o, struct P_v v, const char *k, size_t kn)
 }
 """)
 
-_helper("jhasv", ("jhas",), r"""
-/* Python's a in v of a value a: of a string see P_jhas; of v undefined
- * false; else not translated (the error flag). */
+_helper("jhasv", ("jhas", "jeq", "jval", "jnext", "vitems"), r"""
+/* Python's a in v of a value a (Jinja's): of a string a see P_jhas; of v
+ * undefined false; of a list, an array an item equal to a (see P_jeq; a
+ * undefined: none); of a dict, an object (string keys) none (a list, a
+ * dict: unhashable, Python's error); else Python's error (the error
+ * flag). */
 static bool P_jhasv(struct P_out *o, struct P_v a, struct P_v v)
 {
-    if (a.k == 2)
+    const char *s, *e = v.p + v.n;
+    size_t i;
+    if (a.k == 2 || v.k == 0)
         return P_jhas(o, v, a.p, a.n);
-    if (v.k != 0)
-        o->err = true;
+    if (v.k == 5 || (v.k == 3 && v.p[0] == '{')) {
+        if (a.k == 4 || a.k == 5 || (a.k == 3 && (a.p[0] == '[' || a.p[0] == '{')))
+            o->err = true;
+        return false;
+    }
+    if (v.k == 4) {
+        for (i = 0; i < v.n && a.k != 0; i++)
+            if (P_jeq(o, P_vitems(v)[i], a))
+                return true;
+        return false;
+    }
+    if (v.k == 3 && v.p[0] == '[') {
+        for (s = P_jsp(v.p + 1, e); *s != ']' && a.k != 0; s = P_jnext(v, s))
+            if (P_jeq(o, P_jval(o, s, P_jend(s, e)), a))
+                return true;
+        return false;
+    }
+    o->err = true;  /* (in of a string, a number, none: Python's error) */
     return false;
 }
 """)

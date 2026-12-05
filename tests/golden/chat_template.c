@@ -2766,8 +2766,8 @@ static struct tok_v tok_jattr(struct tok_out *o, struct tok_v v, const char *k, 
 }
 
 /* Python's k in v (k a string, kn bytes): of an object, a dict a key k, of
- * an array, a list an element k; of undefined false; else not translated
- * or Python's error (the error flag). */
+ * an array, a list an element k, of a string a substring; of undefined
+ * false; else not translated or Python's error (the error flag). */
 static bool tok_jhas(struct tok_out *o, struct tok_v v, const char *k, size_t kn)
 {
     const char *s, *e = v.p + v.n;
@@ -2775,6 +2775,15 @@ static bool tok_jhas(struct tok_out *o, struct tok_v v, const char *k, size_t kn
     size_t i, j;
     if (v.k == 0)
         return false;
+    if (v.k == 2) {
+        for (i = 0; kn <= v.n && i <= v.n - kn; i++) {
+            for (j = 0; j < kn && v.p[i + j] == k[j]; j++)
+                ;
+            if (j == kn)
+                return true;
+        }
+        return false;
+    }
     if (v.k == 5)
         return tok_dkey(v, k, kn, &i);
     if (v.k == 4) {
@@ -2812,14 +2821,130 @@ static bool tok_jhas(struct tok_out *o, struct tok_v v, const char *k, size_t kn
     return false;
 }
 
-/* Python's a in v of a value a: of a string see tok_jhas; of v undefined
- * false; else not translated (the error flag). */
+/* A JSON number or bool (n bytes; validated: no leading zeros, no
+ * exponent, at most 15 significant digits) as its decimal value: the sign,
+ * the integer digits (d, dn), the fraction digits but trailing zeros (f,
+ * fn); a bool 1 or 0; -0 not negative.  Else (a string, none, an array, an
+ * object) false. */
+static bool tok_jdec(const char *s, size_t n, const char **d, size_t *dn, const char **f,
+                   size_t *fn, bool *neg)
+{
+    size_t i;
+    *neg = false;
+    *f = s;
+    *fn = 0;
+    if (s[0] == 't' || s[0] == 'f') {
+        *d = s[0] == 't' ? "1" : "0";
+        *dn = 1;
+        return true;
+    }
+    if (s[0] != '-' && (s[0] < '0' || s[0] > '9'))
+        return false;
+    if (s[0] == '-') {
+        *neg = true;
+        s++;
+        n--;
+    }
+    for (i = 0; i < n && s[i] != '.'; i++)
+        ;
+    *d = s;
+    *dn = i;
+    if (i < n) {
+        *f = s + i + 1;
+        *fn = n - i - 1;
+        while (*fn > 0 && (*f)[*fn - 1] == '0')
+            (*fn)--;
+    }
+    if (*dn == 1 && s[0] == '0' && *fn == 0)
+        *neg = false;  /* -0 */
+    return true;
+}
+
+/* Two JSON numbers or bools: Python's == of their values. */
+static bool tok_jdec_eq(const char *s, size_t n, const char *t, size_t m, bool *num)
+{
+    const char *a, *af, *b, *bf;
+    size_t an, afn, bn, bfn, i;
+    bool aneg, bneg;
+    *num = tok_jdec(s, n, &a, &an, &af, &afn, &aneg) && tok_jdec(t, m, &b, &bn, &bf, &bfn, &bneg);
+    if (!*num || aneg != bneg || an != bn || afn != bfn)
+        return false;
+    for (i = 0; i < an && a[i] == b[i]; i++)
+        ;
+    if (i < an)
+        return false;
+    for (i = 0; i < afn && af[i] == bf[i]; i++)
+        ;
+    return i == afn;
+}
+
+/* Python's v == w (one a template value of the tools): a number, a bool,
+ * an array, an object never equals a string, none, undefined; two numbers
+ * or bools by their value (1 == 1.0, True == 1); a container never equals
+ * a scalar; two containers of the same text (a list, a dict: itself)
+ * equal, else not translated (the error flag); a method never equals
+ * another value, two not translated (the error flag). */
+static bool tok_jeq(struct tok_out *o, struct tok_v v, struct tok_v w)
+{
+    bool num, eq, vc, wc;
+    if (v.k < 0 || w.k < 0) {
+        if (v.k < 0 && w.k < 0)
+            o->err = true;
+        return false;
+    }
+    if (v.k >= 4 || w.k >= 4) {  /* a list, a dict: itself; never a scalar */
+        if (v.k == w.k && v.p == w.p && v.n == w.n)
+            return true;
+        vc = v.k >= 4 || (v.k == 3 && (v.p[0] == '[' || v.p[0] == '{'));
+        wc = w.k >= 4 || (w.k == 3 && (w.p[0] == '[' || w.p[0] == '{'));
+        if (vc && wc)
+            o->err = true;
+        return false;
+    }
+    if (v.k == 3 && w.k == 3) {
+        if (tok_eq(v, w))
+            return true;
+        eq = tok_jdec_eq(v.p, v.n, w.p, w.n, &num);
+        if (num)
+            return eq;
+        vc = v.p[0] == '[' || v.p[0] == '{';
+        wc = w.p[0] == '[' || w.p[0] == '{';
+        if (vc && wc)
+            o->err = true;
+        return false;
+    }
+    return tok_eq(v, w);
+}
+
+/* Python's a in v of a value a (Jinja's): of a string a see tok_jhas; of v
+ * undefined false; of a list, an array an item equal to a (see tok_jeq; a
+ * undefined: none); of a dict, an object (string keys) none (a list, a
+ * dict: unhashable, Python's error); else Python's error (the error
+ * flag). */
 static bool tok_jhasv(struct tok_out *o, struct tok_v a, struct tok_v v)
 {
-    if (a.k == 2)
+    const char *s, *e = v.p + v.n;
+    size_t i;
+    if (a.k == 2 || v.k == 0)
         return tok_jhas(o, v, a.p, a.n);
-    if (v.k != 0)
-        o->err = true;
+    if (v.k == 5 || (v.k == 3 && v.p[0] == '{')) {
+        if (a.k == 4 || a.k == 5 || (a.k == 3 && (a.p[0] == '[' || a.p[0] == '{')))
+            o->err = true;
+        return false;
+    }
+    if (v.k == 4) {
+        for (i = 0; i < v.n && a.k != 0; i++)
+            if (tok_jeq(o, tok_vitems(v)[i], a))
+                return true;
+        return false;
+    }
+    if (v.k == 3 && v.p[0] == '[') {
+        for (s = tok_jsp(v.p + 1, e); *s != ']' && a.k != 0; s = tok_jnext(v, s))
+            if (tok_jeq(o, tok_jval(o, s, tok_jend(s, e)), a))
+                return true;
+        return false;
+    }
+    o->err = true;  /* (in of a string, a number, none: Python's error) */
     return false;
 }
 
