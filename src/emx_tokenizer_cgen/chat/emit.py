@@ -2252,6 +2252,11 @@ class _Compiler:
                         self.iu_names.add(s.sym.name)
                     else:
                         self.ius.add((s.name, s.attr))
+            for x in _stmt_exprs(s):  # an int read where it may be unset (undefined): iu
+                for a in _exprs(x):
+                    kinds = self.values.get(a, TOP).kinds
+                    if isinstance(a, ir.Name) and kinds == {"int", "undefined"}:
+                        self.iu_names.add(a.sym.name)
         for s in stmts:
             self.stmt(s)
         return self._source()
