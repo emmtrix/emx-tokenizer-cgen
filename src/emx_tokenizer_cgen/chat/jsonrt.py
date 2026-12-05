@@ -1047,8 +1047,8 @@ static void P_jesc(struct P_out *w, const char *s, size_t n, bool ascii, bool ra
 
 _helper("jdump", ("jesc", "jnum", "jsp", "jend"), r"""
 /* transformers' tojson of v (json.dumps: indent ind, negative none;
- * ensure_ascii) written to w; of undefined Jinja's error, of a list or dict
- * built at render time not translated (o's error flag). */
+ * ensure_ascii) written to w, at depth d (of a list or dict built at render
+ * time its items in turn); of undefined Jinja's error (o's error flag). */
 static void P_jnl(struct P_out *w, long ind, long d)
 {
     long i;
@@ -1059,12 +1059,33 @@ static void P_jnl(struct P_out *w, long ind, long d)
         P_put(w, " ", 1);
 }
 
-static void P_jdump(struct P_out *w, struct P_out *o, struct P_v v, long ind, bool ascii)
+static void P_jdumpd(struct P_out *w, struct P_out *o, struct P_v v, long ind, bool ascii,
+                     long d)
 {
     const char *s = v.p, *e = v.p + v.n, *t;
-    long d = 0;
-    if (v.k == 0 || v.k >= 4) {
+    const struct P_v *it;
+    size_t i;
+    if (v.k == 0) {
         o->err = true;
+        return;
+    }
+    if (v.k >= 4) {  /* a list (its items), a dict (its keys, strings, and values) */
+        it = (const struct P_v *)(const void *)v.p;
+        P_put(w, v.k == 5 ? "{" : "[", 1);
+        for (i = 0; i < v.n; i++) {
+            if (i > 0)
+                P_put(w, ", ", ind < 0 ? 2 : 1);
+            P_jnl(w, ind, d + 1);
+            if (v.k == 5) {
+                P_jesc(w, it->p, it->n, ascii, false);
+                P_put(w, ": ", 2);
+                it++;
+            }
+            P_jdumpd(w, o, *it++, ind, ascii, d + 1);
+        }
+        if (v.n > 0)
+            P_jnl(w, ind, d);
+        P_put(w, v.k == 5 ? "}" : "]", 1);
         return;
     }
     if (v.k == 1) {
@@ -1120,6 +1141,11 @@ static void P_jdump(struct P_out *w, struct P_out *o, struct P_v v, long ind, bo
                 P_put(w, s, (size_t)(t - s));
             s = P_jsp(t, e);
         }
+}
+
+static void P_jdump(struct P_out *w, struct P_out *o, struct P_v v, long ind, bool ascii)
+{
+    P_jdumpd(w, o, v, ind, ascii, 0);
 }
 """)
 

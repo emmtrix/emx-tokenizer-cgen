@@ -304,7 +304,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " int of a bool, of a string, length of a string, a field chat_add does not set"
         " (chat_set's), the reflection macros (the fields, what the render reads),"
         " an int maybe undefined (an item of a list of ints out of range), a list of"
-        " strings built in the for (+, join; in scratch), a list of dicts (literals, a for"
+        " strings built in the for (+, join; in scratch), a list of dicts (literals, tojson, a for"
         " over it, an item, in), the messages as a list of dicts; a namespace per message"
         " (in the for); a variable of the messages and of a list;"
         " list of a value (a string's characters, a dict's keys); a macro with a for;"
@@ -417,7 +417,7 @@ _CHAT_TEMPLATE = """\
 {{- (lp.l + ['end']) | join('/') }}
 {%- set dl = namespace(l=[]) %}{% for m in messages %}
     {%- set dl.l = dl.l + [{'r': m.role, 'n': 1}] %}{% endfor %}
-{%- for d in dl.l %}<{{ d.r }}{{ d['n'] }}{{ 'r' in d }}>{% endfor %}
+{%- for d in dl.l %}<{{ d.r }}{{ d['n'] }}{{ 'r' in d }}>{% endfor %}{{ dl.l | tojson }}
 {%- for d in messages + [{'role': 'x'}] %}{{ d['role'] | length }}{{ 'content' in d }}{% endfor %}
 {%- for m in messages %}{{ (m.content | list) | join('.') }}
     {{- ({'k': m.role} | list) | join }}{% endfor %}

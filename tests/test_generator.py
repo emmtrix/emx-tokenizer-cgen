@@ -3928,12 +3928,30 @@ def test_chat_list_maybe(chat):
     assert render([("a", "x")]) == "1"
 
 
-def test_chat_dict_tojson_fails(chat):
-    # tojson of a list or dict built at render time: not translated yet
-    # (the render fails; jinja2: {"a": "a"}).
-    render = chat("{% set d = {'a': messages[0].role} %}{{ d | tojson }}")
-    assert render([("a", "x")]) == -2
-    render = chat("{% set d = {'a': messages[0].role} %}{{ (d | tojson) ~ '' }}")
+def test_chat_list_dict_tojson(chat):
+    # tojson of a list or dict built at render time: transformers' (its
+    # items: strings, none, numbers, bools, lists, dicts, values of the
+    # tools; indent, ensure_ascii; of undefined Jinja's error; outputs:
+    # transformers' json.dumps).
+    render = chat("{% set d = {'a': messages[0].role, 'n': none, 'i': 3, 'b': true, "
+                  "'l': [messages[0].content, []], 'e': {}} %}{{ d | tojson }}|"
+                  "{{ (d | tojson(ensure_ascii=true)) ~ '' }}|{{ d | tojson(indent=2) }}")
+    assert render([("a", "x\u00e9\"")]) == (
+        '{"a": "a", "n": null, "i": 3, "b": true, "l": ["x\u00e9\\"", []], "e": {}}|'
+        '{"a": "a", "n": null, "i": 3, "b": true, "l": ["x\\u00e9\\"", []], "e": {}}|'
+        '{\n  "a": "a",\n  "n": null,\n  "i": 3,\n  "b": true,\n  "l": [\n    "x\u00e9\\"",\n'
+        '    []\n  ],\n  "e": {}\n}')
+    render = chat("{% set l = [tools[0], {'x': tools[0].function.name}] %}{{ l | tojson }}|"
+                  "{{ l | tojson(indent=2) }}")
+    tools = [{"type": "function",
+              "function": {"name": "f\u00e9", "parameters": {"a": [1, {}], "b": []}}}]
+    assert render([], tools=tools) == (
+        '[{"type": "function", "function": {"name": "f\u00e9", "parameters": '
+        '{"a": [1, {}], "b": []}}}, {"x": "f\u00e9"}]|'
+        '[\n  {\n    "type": "function",\n    "function": {\n      "name": "f\u00e9",\n'
+        '      "parameters": {\n        "a": [\n          1,\n          {}\n        ],\n'
+        '        "b": []\n      }\n    }\n  },\n  {\n    "x": "f\u00e9"\n  }\n]')
+    render = chat("{{ [messages[0].role, x] | tojson }}")  # (undefined: Jinja's error)
     assert render([("a", "x")]) == -2
 
 
