@@ -613,7 +613,8 @@ class _Compiler:
         """Jinja's ``str`` of *t* (the translation of *e*): a string itself,
         none "None", undefined "", a bool "True" / "False", an int its
         decimal (see _decimal)."""
-        if t.kind == "acc" or t.data is not None:  # (an acc starts with a string)
+        if t.kind == "acc" or t.data is not None or t.kind == "str" and t.string:
+            # (an acc starts with a string)
             return t
         if t.kind in ("int", "iu") and e is not None and re.search(r"\w\(", t.c):
             # A call in it (a count, a checked operation, ...): evaluated
@@ -1178,7 +1179,11 @@ class _Compiler:
                 return _T("str", f"{self.p}_s(&o, {t.c})")
             raise TemplateUnsupported(f"filter tojson of {t.kind}")
         if e.name in ("string", "safe") and not e.args and not e.kwargs:  # (safe: see analyze)
-            return self._str_of(self.expr(e.operand), f"filter {e.name}", e.operand)
+            t = self.jexpr(e.operand)
+            if t.kind == "jv":  # (a value of the tools, of mixed kinds: Python's str)
+                self.helpers.add("jsv")
+                return _T("str", f"{self.p}_jsv(&o, {t.c})", string=True)
+            return self._str_of(self._narrow(t), f"filter {e.name}", e.operand)
         if e.name == "join" and len(e.args) <= 1 and not e.kwargs:
             t = self.jexpr(e.operand)
             if t.kind != "jv":
@@ -1290,6 +1295,8 @@ class _Compiler:
                 c = f"({t} ? {c} : {v.c})" if op == "&&" else f"({t} ? {v.c} : {c})"
             return _T("jv", c)
         values = [self.expr(o) for o in operands]
+        if "jv" in jkinds and jkinds <= _VALUE_KINDS:  # with an int, a bool, ...: a value
+            values = jvalues
         kinds = {v.kind for v in values}
         if kinds == {"bool"}:
             return _T("bool", f"({f' {op} '.join(truths)})")
@@ -1342,6 +1349,10 @@ class _Compiler:
         if "jv" in (a.kind, b.kind) and {a.kind, b.kind} <= {"jv", "str"}:
             # A value (a string one too; where a string is taken: see expr)
             return _T("jv", f"({c} ? {a.c} : {b.c})")
+        if "jv" in (a.kind, b.kind) and {a.kind, b.kind} <= _VALUE_KINDS:
+            # A value of the tools and an int, a bool, ...: a value (not one
+            # where a string is taken).
+            return _T("jv", f"({c} ? {self._as_jv(a, 'branch')} : {self._as_jv(b, 'branch')})")
         a, b = self._narrow(a), self._narrow(b)
         if {a.kind, b.kind} & {"acc", "segs"}:
             if self._split(e):  # (its users split it: see _split)

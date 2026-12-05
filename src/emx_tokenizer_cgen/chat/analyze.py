@@ -552,6 +552,10 @@ class Analysis:
             if a.exact():
                 value = "" if a.kinds == {"undefined"} else str(a.value)
             return replace(of("str", value=value, err=a.err), safe=e.name == "safe")
+        if e.name in ("string", "safe") and not e.args and not e.kwargs and a.kinds:
+            # of any other value a string too (of a value of the tools
+            # Python's str, see P_jsv; its repr not translated: an error).
+            return replace(of("str", err=True), safe=e.name == "safe")
         ascii_ = json_options(e)
         if e.name == "tojson" and ascii_ is not None and a.kinds \
                 and a.kinds <= {"str", "none", "int", "bool", "undefined"} \
