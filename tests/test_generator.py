@@ -4115,6 +4115,8 @@ def test_chat_safe_filter(chat):
     ("{% for m in messages %}{{ (m.content | safe).strip('<') }}{% endfor %}",
      "method strip of a safe string"),
     ("{% for t in tools %}{{ (t.name | safe) + '<' }}{% endfor %}", r"\+ of a safe string"),
+    ("{% for m in messages %}{% set l = [m.content | safe] + ['x'] %}{{ l[0] + '<' }}"
+     "{% endfor %}", r"\+ of a safe string"),  # (an item of a list's +)
 ])
 def test_chat_safe_refused(template, reason):
     with pytest.raises(UnsupportedError, match=reason):

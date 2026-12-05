@@ -144,7 +144,7 @@ class Analysis:
             if any(self.last.get(x, TOP).safe and self.last.get(x, TOP).kinds - {"list", "slist"}
                    for x in (e.left, e.right)):
                 raise TemplateUnsupported(f"{_BINOPS.get(e.op, e.op)} of a safe string")
-            return v
+            return replace(v, safe=True)  # (a list's +: its items)
         if isinstance(e, ir.Method) and (e.args or e.kwargs) \
                 and e.name not in ("startswith", "endswith"):
             raise TemplateUnsupported(f"method {e.name} of a safe string")
