@@ -315,6 +315,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " messages[k:] of k < 0, of an int known at the render, of a bool; messages[k] of a bool,"
         " of an int maybe undefined; an int set in a branch (maybe undefined);"
         " safe (a Markup: ~ of it); a constant list's index evaluated once;"
+        " an int with a call in a string (its decimal in scratch);"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
         _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<|im_start|>", {}),
                                   ("<|im_end|>", {})]),
@@ -349,6 +350,7 @@ _CHAT_TEMPLATE = """\
     {%- endfor %}
 {%- endif %}
 {%- if messages | length > 1 %}{% set n2 = messages | length %}{% endif %}{{ n2 is defined }}
+{{- 'u=' ~ (messages | selectattr('role', 'equalto', 'user') | list | length) }}
 {%- for m in messages[-1:] %}({{ m.role }}{{ messages[(messages | length) - 2:] | length }})
 {{- messages[messages | length > 1:] | length }}{%- endfor %}
 {{- messages[messages | length > 1] is defined }}

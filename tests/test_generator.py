@@ -3126,6 +3126,24 @@ def test_chat_const_list_index_once(chat):
         assert render(msgs) == _reference(template, msgs, False), msgs
 
 
+def test_chat_int_string_once(chat):
+    # An int with a call in it in a string evaluated once (its decimal in
+    # scratch), not per digit; others per digit (views of constants).
+    from test_chat_differential import _reference
+    count = "(messages | selectattr('role', 'equalto', 'user') | list | length)"
+    for template in ("{{ 'n=' ~ " + count + " }}",
+                     "{% set s = 'n=' ~ " + count + " %}{{ s }}",
+                     "{{ (" + count + " - 1) | string }}",
+                     "{% set s = 'n=' ~ " + count + " %}{{ s == 'n=1' }}"):
+        src = generate(_BYTES, chat_template=template)
+        assert src.count("_sel_len(st,") == 1, template
+        render = chat(template)
+        for msgs in ([], [("user", "a")], [("user", "a")] * 12):
+            assert render(msgs) == _reference(template, msgs, False), (template, msgs)
+    src = generate(_BYTES, chat_template="{{ 'n=' ~ (messages | length + 1) }}")
+    assert "_ldec(" not in src
+
+
 def test_chat_const_list_index_refused():
     # An index of the tools (a JSON number: 1.0 no index): not translated.
     src = generate(_BYTES, chat_template="{% if tools %}{{ ['a', 'b'][tools[0].x] }}{% endif %}")
