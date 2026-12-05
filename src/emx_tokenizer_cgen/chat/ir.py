@@ -243,6 +243,37 @@ class MacroCall(Expr):
 
 
 @dataclass(eq=False)
+class Macro:
+    """A macro calling itself (directly or through another), translated as
+    a function: its body lowered once, in a scope of its own (its
+    parameters, each a symbol whose initial is its :class:`Param`, and the
+    names it sets)."""
+
+    name: str
+    params: list[Sym] = field(default_factory=list)
+    body: list[Stmt] = field(default_factory=list)
+
+
+@dataclass(eq=False)
+class Param(Expr):
+    """Parameter *index* of macro function *macro*: the argument of the
+    call."""
+
+    macro: Macro
+    index: int
+
+
+@dataclass(eq=False)
+class FnCall(Expr):
+    """A call of macro function *macro*: its value the output of its body
+    (a string); *args*: one per parameter (a default: its constant; none
+    given: undefined)."""
+
+    macro: Macro
+    args: list[Expr]
+
+
+@dataclass(eq=False)
 class Unsupported(Expr):
     """A construct the translation does not know (yet): *reason*; *jinja*:
     the jinja2 node type it was lowered from (for messages)."""

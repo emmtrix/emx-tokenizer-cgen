@@ -3342,6 +3342,35 @@ static struct tok_v tok_join(struct tok_out *o, struct tok_v v, struct tok_v sep
     return r;
 }
 
+static int tok_m0_flat(struct tok_out *po, struct tok_chat *st, const struct tok_v *a, int d);
+static int tok_m0_flat(struct tok_out *po, struct tok_chat *st, const struct tok_v *a, int d)
+{
+    struct tok_out o = *po;
+    size_t i0, s0;
+    const char *c0;
+    struct tok_v f0, t0;
+    (void)st;
+    (void)a;
+    if (d >= 64)
+        return (po->err = true);
+    f0 = a[0];
+    s0 = tok_jfor(&o, f0);
+    for (i0 = 0, c0 = s0 ? tok_jfirst(f0) : 0; i0 < s0; i0++, c0 = tok_jnext(f0, c0)) {
+        t0 = tok_jitem(&o, f0, c0);
+        (void)t0;
+        if ((t0.k == 2)) {
+            tok_jput(&o, t0);
+        } else {
+            tok_put(&o, "(", 1);
+            (void)tok_m0_flat(&o, st, (const struct tok_v[]){t0, (struct tok_v){"1", 1, 3}}, d + 1);
+            tok_put(&o, ")", 1);
+        }
+    }
+    tok_jput(&o, a[1]);
+    *po = o;
+    return 0;
+}
+
 /* An empty conversation in the caller's buffers. */
 void tok_chat_init(struct tok_chat *st, struct tok_chat_msg *msgs, size_t max_msgs,
                    char *text, size_t cap)
@@ -3980,6 +4009,9 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         t0 = tok_jitem(&o, f0, c0);
         (void)t0;
         tok_jput(&o, tok_jget(&o, t0, "role", 4));
+    }
+    if ((st->n > 0)) {
+        (void)tok_m0_flat(&o, st, (const struct tok_v[]){tok_list(&o, (const struct tok_v[]){(struct tok_v){"f", 1, 2}, tok_list(&o, (const struct tok_v[]){tok_field(st, &o, tok_at(st, 0, 0L), 0), tok_list(&o, (const struct tok_v[]){(struct tok_v){"g", 1, 2}}, 1, 4)}, 2, 4)}, 2, 4), (struct tok_v){"0", 1, 3}}, 0);
     }
     if ((add_generation_prompt && !tok_eq(tok_field(st, &o, tok_at(st, 0, -1L), 0), (struct tok_v){"assistant", 9, 2}))) {
         if ((tok_cmp((long)(st->n - 0), 2L) > 0)) {

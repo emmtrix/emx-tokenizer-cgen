@@ -77,6 +77,12 @@ class Analysis:
         self.last: dict[ir.Expr, V] = {}  # per expression its value last evaluated
         self.any_safe = False  # a safe filter evaluated (see _of_safe)
         self.captures: list[list[V]] = []  # per macro call being analyzed: its values
+        # Per macro function: its parameters' values (the join of the
+        # arguments of its calls so far); those being analyzed, those whose
+        # parameters changed meanwhile (analyzed again).
+        self.params: dict[ir.Macro, list[V]] = {}
+        self.running: set[ir.Macro] = set()
+        self.changed: set[ir.Macro] = set()
 
     def _field(self, key: str, read: bool = False) -> bool:
         """Whether the C API sets the field *key* of a message (*read*: of
@@ -581,6 +587,35 @@ class Analysis:
             return FAILS
         return of("str", err=any(v.err for v in args + seen))
 
+    def _expr_FnCall(self, e: ir.FnCall, env: Env) -> V:
+        """Its output: a string, maybe failing.  The function's body is
+        analyzed (to a fixpoint) with each parameter the join of the
+        arguments of its calls: a value as of the tools (a list, a dict,
+        a message as a value: see _escape), maybe undefined."""
+        fn = e.macro
+        args = [self.expr(x, env) for x in e.args]
+        new = [replace(of("json", *(("undefined",) if "undefined" in v.kinds else ())),
+                       md=max(self._escape(v), v.md), safe=v.safe) for v in args]
+        old = self.params.get(fn)
+        if old is not None:
+            new = [a.join(b) for a, b in zip(old, new)]
+        if new != old:
+            self.params[fn] = new
+            self.changed.add(fn)
+        if fn not in self.running:
+            self.running.add(fn)
+            saved = self.loops, self.captures
+            self.loops, self.captures = [], []
+            while fn in self.changed:
+                self.changed.discard(fn)
+                self.block(fn.body, {})
+            self.loops, self.captures = saved
+            self.running.discard(fn)
+        return of("str", err=True)
+
+    def _expr_Param(self, e: ir.Param, env: Env) -> V:
+        return self.params[e.macro][e.index]
+
     def _expr_List(self, e: ir.List, env: Env) -> V:
         """A list literal: of strings (none, undefined) kind slist, else
         list."""
@@ -919,7 +954,7 @@ def _value_children(e: ir.Expr) -> list[ir.Expr]:
         return [e.operand]
     if isinstance(e, (ir.And, ir.Or, ir.BinOp)):
         return [e.left, e.right]
-    if isinstance(e, (ir.Compare, ir.Test, ir.Not, ir.MacroCall)):
+    if isinstance(e, (ir.Compare, ir.Test, ir.Not, ir.MacroCall, ir.FnCall)):
         return []
     return _children(e)
 
@@ -962,7 +997,7 @@ def _operands(e: ir.Expr) -> list[ir.Expr]:
         return [e.operand, *e.args, *e.kwargs.values()]
     if isinstance(e, ir.Method):
         return [e.obj, *e.args, *e.kwargs.values()]
-    if isinstance(e, ir.MacroCall):
+    if isinstance(e, (ir.MacroCall, ir.FnCall)):
         return list(e.args)
     return []
 

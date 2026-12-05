@@ -2988,7 +2988,6 @@ def test_chat_and_or_chain(chat):
      "{% endif %}{% if x %}{% endif %}", "variable x maybe not set"),
     ("{{ messages[:1] }}", "slice of the messages other than"),
     ("{{ messages[-1:] }}", "slice of the messages other than"),
-    ("{% macro f(n) %}{{ f(n) }}{% endmacro %}{{ f(1) }}", "recursive macro f"),
     ("{% set x = 'a' %}{% macro f() %}{{ x }}{% endmacro %}{{ f() }}",
      "macro f reading variable x"),
     ("{% macro f() %}{{ caller() }}{% endmacro %}{{ f() }}", "macro f reading caller"),
@@ -4153,6 +4152,70 @@ def test_chat_macro_call_with_for(chat):
                   "{% set y = [1, 2][m.role | length] %}{{ y is defined }};{% endfor %}"
                   "{% endmacro %}{{ f('!') }}")  # (a set in its for: a + b, maybe undefined)
     assert render([("ab", "x"), ("c", "y")]) == "ab!;False;c!;True;"
+
+
+_TYPE_MACRO = (
+    "{%- macro ts(s, nullable=false) -%}"
+    "{%- if s.type == 'array' -%}"
+    "{%- if s['items'] and s['items'].type == 'string' -%}string[]"
+    "{%- elif s['items'] -%}{%- set inner = ts(s['items']) -%}"
+    "{{- 'any[]' if inner | length > 12 else inner + '[]' -}}"
+    "{%- else -%}any[]{%- endif -%}"
+    "{%- elif s.type == 'object' and s.properties -%}{{ '{' }}"
+    "{%- for k, v in s.properties.items() -%}{{ k }}: {{ ts(v, true) }}"
+    "{{- ', ' if not loop.last }}{%- endfor -%}}"
+    "{%- else -%}{{ s.type }}{%- endif -%}{{ '?' if nullable }}"
+    "{%- endmacro -%}")
+
+
+def test_chat_recursive_macro(chat):
+    # A macro calling itself: a C function (its parameters values as of the
+    # tools: strings, ints, bools, lists, dicts; a default a constant), its
+    # output written in place, as a value in scratch; 64 calls deep the
+    # error flag (Jinja: Python's recursion limit; outputs: jinja2's).
+    from test_chat_differential import _reference
+    template = _TYPE_MACRO + "{%- for t in tools %}{{ ts(t) }};{% endfor %}"
+    render = chat(template)
+    for tools in ([{"type": "string"}],
+                  [{"type": "array"}, {"type": "array", "items": {"type": "string"}}],
+                  [{"type": "array", "items": {"type": "array", "items": {"type": "number"}}}],
+                  [{"type": "array", "items": {"type": "array", "items": {
+                      "type": "array", "items": {"type": "array", "items": {}}}}}],
+                  [{"type": "object", "properties": {
+                      "a": {"type": "integer"},
+                      "b": {"type": "object", "properties": {"c": {"type": "array"}}}}}],
+                  [{"type": "object"}, 3, "s"]):
+        want = _reference(template, [], False, tools=tools)
+        assert render([], tools=tools) == want, tools
+    render = chat("{% macro f(x, n=0) %}{{ x[0] }}{{ n }}{% if x | length > 1 %},"
+                  "{{ f(x[1], true) }}{% endif %}{% endmacro %}{{ f(['a', ['b', [none]]]) }}|"
+                  "{{ f([messages[0].role], 'n') ~ '!' }}|{{ f(['e', ['f']]) | length }}")
+    assert render([("u", "x")]) == "a0,bTrue,NoneTrue|un!|8"
+    render = chat("{% macro f(n) %}{{ f(n) }}{% endmacro %}{{ f(1) }}")  # (Jinja's error)
+    assert render([]) == -2
+    render = chat("{% macro a(l) %}{% for x in l %}{{ b(x) }}{% endfor %}{% endmacro %}"
+                  "{% macro b(x) %}{% if x is string %}{{ x }}{% else %}({{ a(x) }}){% endif %}"
+                  "{% endmacro %}{{ a(['p', ['q', [messages[0].role]], 'r']) }}")
+    assert render([("u", "x")]) == "p(q(u))r"
+    # A call as a value renders twice (see P_fstr): it counts 8 calls, so a
+    # render's time at most 2**8 times Jinja's (the depth of the tools free).
+    render = chat("{% macro w(x) %}{% if x is string %}{{ x }}{% else %}{% set i = w(x[0]) %}"
+                  "[{{ i }}]{% endif %}{% endmacro %}{% for t in tools %}{{ w(t) }};{% endfor %}")
+    assert render([], tools=[[[[[[[["s"]]]]]]], "t"]) == "[[[[[[[s]]]]]]];t;"
+    assert render([], tools=[[[[[[[[["s"]]]]]]]]]) == -2
+
+
+@pytest.mark.parametrize("template, what", [
+    ("{% macro f(n) %}{{ add_generation_prompt }}{% if n %}{{ f(none) }}{% endif %}"
+     "{% endmacro %}{{ f(1) }}", "macro f reading add_generation_prompt"),
+    ("{% macro f(n, m=n) %}{% if n %}{{ f(none) }}{% endif %}{% endmacro %}{{ f(1) }}",
+     "macro f with a default not a constant"),
+    ("{% set ns = namespace(a=1) %}{% macro f(n) %}{% if n %}{{ f(none) }}{% endif %}"
+     "{% endmacro %}{{ f(ns) }}", "argument of macro f of"),
+])
+def test_chat_recursive_macro_refused(template, what):
+    with pytest.raises(UnsupportedError, match=what):
+        generate(_BYTES, chat_template=template)
 
 
 def test_chat_safe_filter(chat):

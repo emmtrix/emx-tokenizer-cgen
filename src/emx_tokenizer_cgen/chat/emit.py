@@ -298,6 +298,11 @@ class _Compiler:
         self.no_tools: str | None = None  # why the tools were not translated
         self.refused: tuple[str, ...] = ()  # the JSON fields not translated
         self.why: str | None = None  # why (those or the tools)
+        # The macro function translated (None: the render), the C functions
+        # of all (shared: per macro its C name and text, "" while translated).
+        self.fn: ir.Macro | None = None
+        self.functions: dict[ir.Macro, tuple[str, str]] = {}
+        self.fn_names: list[str] = []  # of the functions, all translated so far
 
     # --- symbols -------------------------------------------------------
 
@@ -611,6 +616,54 @@ class _Compiler:
         """A list literal: its items (values: see _item_value) copied to
         scratch (kind 4)."""
         return self._container([self._item_value(x, "list") for x in e.items], 4)
+
+    def _fail(self) -> str:
+        """The statement of Jinja's error: the render returns it (a macro
+        function sets the error flag and returns)."""
+        if self.fn is None:
+            return f"return {self.p.upper()}_CHAT_ERROR;"
+        return "return (po->err = true);"
+
+    def _expr_Param(self, e: ir.Param) -> _T:
+        return _T("jv", f"a[{e.index}]")
+
+    def _expr_FnCall(self, e: ir.FnCall) -> _T:
+        """The output of a macro function as a string in scratch (see
+        P_fstr: rendered twice, so the call counts 8 calls deep, nested
+        calls as values at most 2**8 times Jinja's time)."""
+        self.helpers.add("fstr")
+        name, args, depth = self._fn_call(e)
+        depth = "d + 8" if self.fn is not None else "0"
+        return _T("str", f"{self.p}_fstr(&o, st, {name}, {args}, {depth})")
+
+    def _fn_call(self, e: ir.FnCall) -> tuple[str, str, str]:
+        """The C function of the call *e* (translated at its first call), its
+        arguments (values, see _item_value) and depth (64 calls deep: the
+        error flag, where Python's recursion limit stops Jinja)."""
+        p = self.p
+        fn = e.macro
+        if fn not in self.functions:
+            name = f"{p}_m{len(self.fn_names)}"  # (names never reused)
+            if re.fullmatch(r"[A-Za-z0-9_]+", fn.name):
+                name += f"_{fn.name}"
+            self.fn_names.append(name)
+            before = dict(self.functions)
+            self.functions[fn] = (name, "")
+            sub = _Compiler(p, self.values, self.ropes, self.fields)
+            sub.fn, sub.functions, sub.mixed = fn, self.functions, self.mixed
+            sub.fn_names = self.fn_names
+            try:
+                text = sub.translate(fn.body)
+            except TemplateUnsupported:  # (where caught: those translated since dropped,
+                self.functions.clear()  # never called untranslated)
+                self.functions.update(before)
+                raise
+            self.helpers |= sub.helpers
+            self.functions[fn] = (name, text)
+        args = [self._item_value(a, f"argument of macro {fn.name}") for a in e.args]
+        a = f"(const struct {p}_v[]){{{', '.join(args)}}}" if args \
+            else f"(const struct {p}_v *)0"
+        return self.functions[fn][0], a, "d + 1" if self.fn is not None else "0"
 
     def _expr_Dict(self, e: ir.Dict) -> _T:
         """A dict literal: its keys and values (see _item_value) copied to
@@ -1470,7 +1523,7 @@ class _Compiler:
         self._put(s.data)
 
     def _stmt_Raise(self, s: ir.Raise) -> None:
-        self.emit(f"return {self.p.upper()}_CHAT_ERROR;")
+        self.emit(self._fail())
 
     def _put(self, data: bytes) -> None:
         if not data:
@@ -1503,6 +1556,10 @@ class _Compiler:
                 return
         if isinstance(s.expr, ir.MacroCall) and not _as_parts(s.expr.body):
             self._macro_out(s.expr)
+            return
+        if isinstance(s.expr, ir.FnCall):  # written in place
+            name, a, d = self._fn_call(s.expr)
+            self.emit(f"(void){name}(&o, st, {a}, {d});")
             return
         v = self.values.get(s.expr)
         if _is_add(s.expr) and not (v is not None and v.kinds == {"int"}):  # (a sum: below)
@@ -1553,7 +1610,7 @@ class _Compiler:
         if checks:
             cond = " || ".join(f"{c}.k != 2" for c in checks)
             self.emit(f"if ({cond})")
-            self.emit(f"    return {self.p.upper()}_CHAT_ERROR;")
+            self.emit(f"    {self._fail()}")
         for t in typed:
             if t.kind == "acc":
                 self._put_acc(t)
@@ -1942,7 +1999,7 @@ class _Compiler:
         if it.kind == "str" and it.known == 0:  # undefined: no items, not translated
             return
         if it.kind == "str" and it.known == 1:  # none: not iterable, Jinja's error
-            self.emit(f"return {self.p.upper()}_CHAT_ERROR;")
+            self.emit(self._fail())
             return
         if s.filtered:
             raise TemplateUnsupported("for with recursive")
@@ -2147,7 +2204,8 @@ class _Compiler:
         v = self.values.get(e)
         return v is not None and bool(v.kinds & {"slist", "list", "json"})
 
-    def _source(self) -> str:
+    def _decls(self) -> list[str]:
+        """The C declarations of the render's (a function's) variables."""
         p = self.p
         decls = [f"    size_t {', '.join(f'i{d}, s{d}' for d in range(self.loops))};"
                  ] if self.loops else []
@@ -2163,6 +2221,13 @@ class _Compiler:
             decls.append(f"    struct {p}_v tv;")
         decls += [f"    struct {p}_v {d}[{self.parts[d]}] = {{{{0, 0, 0}}}};" if d in self.parts
                   else f"    {d}" for d in self.decls]
+        return decls
+
+    def _lines(self) -> list[str]:
+        """The render's (a function's) statements, its reads of segments
+        in place."""
+        p = self.p
+
         def seg_cols(m: re.Match) -> str:  # a segment's columns: their count, the array
             c = self.markers[int(m.group(1))][2]
             return f"{len(c)}, (const int[]){{{', '.join(map(str, c or [0]))}}}"
@@ -2179,6 +2244,13 @@ class _Compiler:
                 head = "for (j = st->n; j-- > 0;) {" if rev else "for (j = 0; j < st->n; j++) {"
                 lines += [pad + head] + [
                     f"{pad}    {p}_put_v(&o, st->msgs[j].r[{c}]);" for c in cols] + [pad + "}"]
+        return lines
+
+    def _source(self) -> str:
+        if self.fn is not None:
+            return self._fn_source()
+        p = self.p
+        decls, lines = self._decls(), self._lines()
         # The columns are cleared first: a loop that appends runs at most
         # once (at the top level), maybe not at all.
         clear = ["    for (j = 0; j < st->n; j++) {"] + [
@@ -2217,7 +2289,45 @@ class _Compiler:
                          + lines)
         uses = self.uses | ({"tools"} if self.tools else set()) \
             | ({"tools_refused"} if not self.tools and self.no_tools is not None else set())
-        return runtime.api(p, self.helpers, self.slots, body, self.fields, uses, self.refused)
+        return runtime.api(p, self.helpers, self.slots, body, self.fields, uses, self.refused,
+                           self._functions(body))
+
+    def _functions(self, body: str) -> str:
+        """The C of the macro functions the render (*body*) calls, directly
+        or through one another (one translated, then dropped: not), their
+        prototypes first."""
+        kept: list[tuple[str, str]] = []
+        text = body
+        while True:
+            more = [f for f in self.functions.values()
+                    if f not in kept and re.search(rf"\b{f[0]}\b", text)]
+            if not more:
+                break
+            kept += more
+            text += "".join(t for _, t in more)
+        p = self.p
+        protos = "".join(f"static int {name}(struct {p}_out *po, struct {p}_chat *st, "
+                         f"const struct {p}_v *a, int d);\n" for name, _ in kept)
+        return "\n" + protos + "".join(t for _, t in kept) if kept else ""
+
+    def _fn_source(self) -> str:
+        """The C function of the macro self.fn: its output written to *po
+        (at depth d: 64 the error flag), its parameters a[], a value as of
+        the tools.  Of the render it reads the messages only (st)."""
+        assert self.fn is not None
+        p, name = self.p, self.fn.name
+        if self.tools or self.uses or self.slots:
+            what = ("the tools" if self.tools else "the date" if "date" in self.uses
+                    else "add_generation_prompt" if self.uses else "a growing string")
+            raise TemplateUnsupported(f"macro {name} reading {what}")
+        lines = ([f"static int {self.functions[self.fn][0]}(struct {p}_out *po, "
+                  f"struct {p}_chat *st, const struct {p}_v *a, int d)", "{",
+                  f"    struct {p}_out o = *po;"] + self._decls()
+                 + ["    (void)st;", "    (void)a;", "    if (d >= 64)",
+                    "        return (po->err = true);"]
+                 + [f"    (void)v{i};" for i in range(len(self.decls))]
+                 + self._lines() + ["    *po = o;", "    return 0;", "}", ""])
+        return "\n".join(lines)
 
 
 def emit(prefix: str, stmts: list[ir.Stmt], values: Values, fields: tuple[str, ...],

@@ -44,6 +44,7 @@ class Folding:
     def __init__(self, values: Values):
         self.values = values
         self.keep: set[ir.Expr] = set()  # not to be folded (see block)
+        self.functions: set[ir.Macro] = set()  # macro functions folded (once)
 
     def _decided(self, e: ir.Expr) -> bool | None:
         """*e*'s truth value, if known and *e* cannot fail."""
@@ -90,6 +91,9 @@ class Folding:
                                self.block(e.body))
             self.values[new] = v
             return new
+        if isinstance(e, ir.FnCall) and e.macro not in self.functions:  # its body once
+            self.functions.add(e.macro)
+            e.macro.body = self.block(e.macro.body)
         return self._children(e)
 
     def cond(self, e: ir.Expr) -> ir.Expr:

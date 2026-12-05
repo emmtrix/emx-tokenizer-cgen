@@ -15,7 +15,10 @@ A macro (defined at the top level) is expanded inline at each call after
 its definition: a :class:`~.ir.MacroCall`, its body lowered per call in a
 scope of its own (its parameters and the names it sets; else the
 globals).  It reads no template variable (its value would be the one at
-the call), calls no macro being expanded (recursion) and no ``caller``.
+the call) and no ``caller``.  One calling itself (directly or through
+other macros) is a function instead: an :class:`~.ir.FnCall` of its
+:class:`~.ir.Macro`, its body lowered once (a default of a parameter a
+constant).
 
 The lowering never refuses a template: a construct it does not know
 becomes an :class:`~.ir.Unsupported` node, refused only where it is
@@ -115,6 +118,7 @@ class Lowering:
         self.scopes: list[_Scope] = []
         self.macros: dict[str, nodes.Macro | str] = {}  # defined so far (a str: refused, why)
         self.expanding: list[str] = []  # the macros being expanded (innermost last)
+        self.functions: dict[str, ir.Macro] = {}  # the macros calling themselves
         self.template_names: set[str] = set()  # the names the template sets
         self.ifs = 0  # in an if
 
@@ -406,14 +410,14 @@ class Lowering:
         macro = self.macros[name]
         if isinstance(macro, str):
             return ir.Unsupported(macro)
-        if name in self.expanding:
-            return ir.Unsupported(f"recursive macro {name}")
         names = [a.name for a in macro.args]
         if node.dyn_args is not None or node.dyn_kwargs is not None or len(node.args) > len(names) \
                 or any(k.key not in names[len(node.args):] for k in node.kwargs):
             return ir.Unsupported(f"macro {name} called with other arguments than its parameters")
         given = dict(zip(names, (self.expr(a) for a in node.args)))
         given.update((k.key, self.expr(k.value)) for k in node.kwargs)
+        if name in self.functions or self._recursive(name):
+            return self._fn_call(name, macro, given)
         scope = _Scope({})
         saved, self.scopes = self.scopes, [scope]
         self.expanding.append(name)
@@ -433,3 +437,53 @@ class Lowering:
         self.expanding.pop()
         self.scopes = saved
         return ir.MacroCall(name, params, args, body)
+
+    def _recursive(self, name: str) -> bool:
+        """Whether macro *name* calls itself: its body or a macro it calls
+        (defined so far) a call of it."""
+        seen, todo = {name}, [name]
+        while todo:
+            macro = self.macros.get(todo.pop())
+            if not isinstance(macro, nodes.Macro):
+                continue
+            for call in macro.find_all(nodes.Call):
+                callee = call.node.name if isinstance(call.node, nodes.Name) else None
+                if callee == name:
+                    return True
+                if callee in self.macros and callee not in seen:
+                    seen.add(callee)
+                    todo.append(callee)
+        return False
+
+    def _fn_call(self, name: str, macro: nodes.Macro, given: dict[str, ir.Expr]) -> ir.Expr:
+        """A call of macro *name* calling itself (*given*: its arguments by
+        parameter): its function, lowered at the first call."""
+        names = [a.name for a in macro.args]
+        defaults = dict(zip(names[len(names) - len(macro.defaults):], macro.defaults))
+        args: list[ir.Expr] = []
+        for n in names:
+            default = defaults.get(n)
+            if n in given:
+                args.append(given[n])
+            elif default is None:
+                args.append(ir.Undefined())
+            elif isinstance(default, nodes.Const):
+                args.append(ir.Const(default.value))
+            else:
+                return ir.Unsupported(f"macro {name} with a default not a constant")
+        fn = self.functions.get(name)
+        if fn is None:
+            fn = self.functions[name] = ir.Macro(name)
+            scope = _Scope({})
+            saved, self.scopes = self.scopes, [scope]
+            self.expanding.append(name)
+            for i, n in enumerate(names):
+                fn.params.append(ir.Sym(n, initial=ir.Param(fn, i)))
+                scope.syms[n] = fn.params[-1]
+            for n in _sets(macro.body):
+                if n not in scope.syms:
+                    scope.syms[n] = self._local(n, scope)
+            fn.body = self.block(macro.body)
+            self.expanding.pop()
+            self.scopes = saved
+        return ir.FnCall(fn, args)
