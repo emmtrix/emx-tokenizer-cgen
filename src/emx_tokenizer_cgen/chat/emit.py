@@ -482,8 +482,8 @@ class _Compiler:
         return _T("int", f"{self.p}_iu(&o, {t.c}, {int(min(max(0, lo), hi))}L)")
 
     def _sub(self, e: ir.BinOp) -> _T:
-        """``a - b`` of ints."""
-        a, b = (self._int(self.expr(x), x) for x in (e.left, e.right))
+        """``a - b`` of ints (an int and a value of the tools: see P_jint)."""
+        a, b = (self._int(self._jint(self.jexpr(x)), x) for x in (e.left, e.right))
         if a.kind != "int" or b.kind != "int":
             raise TemplateUnsupported(f"- of {a.kind} and {b.kind}")
         if self._fits(self._bounds(e)):
@@ -524,6 +524,10 @@ class _Compiler:
                 c = f"{self.p}_lcat(&o, {c}, {t.c})"
             return _T("jv", c)
         typed = [self._operand(x) for x in operands]
+        kinds = {t.kind for t in typed}
+        if "jv" in kinds and kinds & {"int", "iu"} and kinds <= {"jv", "int", "iu"}:
+            typed = [self._jint(t) for t in typed]  # Python's + of ints
+        typed = [self._narrow(t) for t in typed]  # (else: where a string is taken)
         if all(t.kind in ("int", "iu") for t in typed):
             typed = [self._int(t, x) for t, x in zip(typed, operands)]
             # C adds left to right: each partial sum must fit.
@@ -549,11 +553,20 @@ class _Compiler:
             return _T("segs", "", segs=segs)
         return _T("cat", "", parts=self._string_parts(typed))
 
+    def _jint(self, t: _T) -> _T:
+        """*t* where Python adds an int: a value of the tools its int (see
+        P_jint), else itself."""
+        if t.kind != "jv":
+            return t
+        self.helpers.add("jint")
+        return _T("int", f"{self.p}_jint(&o, {t.c})")
+
     def _operand(self, e: ir.Expr) -> _T:
-        """An operand of ``+``: a conditional split (see _split) its
-        segments, a branch not a string Jinja's error."""
+        """An operand of ``+`` (a value of the tools kept): a conditional
+        split (see _split) its segments, a branch not a string Jinja's
+        error."""
         cond = self._split(e)
-        return self.expr(e) if cond is None else self._cond_segs(cond, checked=True)
+        return self.jexpr(e) if cond is None else self._cond_segs(cond, checked=True)
 
     def _string_parts(self, typed: list[_T]) -> list[_T]:
         """The parts of the operands of a ``+`` of strings, the first part
@@ -1637,7 +1650,7 @@ class _Compiler:
         typed = []
         for x in _operands(e):
             json = self._json_operand(x)
-            typed.append(json if json is not None else self._operand(x))
+            typed.append(json if json is not None else self._narrow(self._operand(x)))
         for t in typed:
             if t.kind not in ("str", "cat", "acc", "segs", "json"):  # (a growing string: a string)
                 raise TemplateUnsupported(f"+ of {t.kind}")

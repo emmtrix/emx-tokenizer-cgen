@@ -29,6 +29,7 @@ it leave such an expression to the C translation (which may refuse it).
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Callable
 from dataclasses import dataclass, field, fields, replace
 
@@ -336,6 +337,11 @@ class Analysis:
             if e.op == "add":
                 return interval(a.lo + b.lo, a.hi + b.hi, err)
             return interval(a.lo - b.hi, a.hi - b.lo, err)
+        if e.op in ("add", "sub") and {"int"} in (a.kinds, b.kinds) \
+                and "json" in a.kinds | b.kinds and a.kinds | b.kinds <= {"json", "int"}:
+            # An int and a value of the tools: Python's int (of a number, a
+            # bool), else it fails.
+            return interval(-math.inf, math.inf, True)
         if e.op == "mod" and a.kinds == b.kinds == {"int"}:
             return _mod(a, b, err)
         if e.op == "add" and a.kinds == b.kinds == {"slist"}:  # (Python's list +)

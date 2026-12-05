@@ -311,6 +311,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " list of a value (a string's characters, a dict's keys); a macro with a for;"
         " a recursive macro (a function); a variable of the messages and a list in a macro;"
         " a code point of a string in a value (v[k]); default (d, boolean); value < int;"
+        " value + int, value - int;"
         " messages[k:] of k < 0, of an int known at the render, of a bool;"
         " safe (a Markup: ~ of it);"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
@@ -342,7 +343,8 @@ _CHAT_TEMPLATE = """\
             {%- set req = t.function.parameters.required or [] %}
             {%- for k in t.function.parameters.properties %}{{ k in req }}{% endfor %}
         {%- endif %}
-        {%- if t.function['items'] %}{{ t.function['items'].type is defined }}{% endif %}]
+        {%- if t.function['items'] %}{{ t.function['items'].type is defined }}{% endif %}
+        {%- if t.function.n is defined %}{{ t.function.n + 1 }}{{ 1 - t.function.n }}{% endif %}]
     {%- endfor %}
 {%- endif %}
 {%- for m in messages[-1:] %}({{ m.role }}{{ messages[(messages | length) - 2:] | length }})
@@ -493,7 +495,7 @@ CHATS: list[dict] = [
          "name": "weather", "description": "In \"°C\".\n",
          "parameters": {"type": "object", "properties": {"city": {"type": "string"}},
                         "required": ["city"]}}},
-               {"type": "function", "function": {"name": "now"}}]},
+               {"type": "function", "function": {"name": "now", "n": 2}}]},
     {"messages": [{"role": "user", "content": "a"}], "add_generation_prompt": False,
      "tools": []},
 ]
