@@ -344,6 +344,11 @@ class Analysis:
             return interval(-math.inf, math.inf, True)
         if e.op == "mod" and a.kinds == b.kinds == {"int"}:
             return _mod(a, b, err)
+        if e.op == "add" and "json" in a.kinds and "json" in b.kinds \
+                and a.kinds | b.kinds <= {"json", "list", "undefined"}:
+            # Of values of the tools (or such a sum): Python's + by their
+            # kinds at the render (lists, strings, numbers), else it fails.
+            return of("json", "list", err=True)
         if e.op == "add" and a.kinds == b.kinds == {"slist"}:  # (Python's list +)
             return of("slist", err=err)
         if e.op == "add" and a.kinds and b.kinds and (a.kinds | b.kinds) <= _DYNAMIC | {"msgs"} \

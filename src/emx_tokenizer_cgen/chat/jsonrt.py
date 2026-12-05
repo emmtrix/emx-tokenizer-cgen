@@ -1664,6 +1664,52 @@ static struct P_v P_lcat(struct P_out *o, struct P_v a, struct P_v b)
 }
 """)
 
+_helper("jadd", ("lcat", "jint", "jlong", "alloc", "vitems"), r"""
+/* Python's a + b of values: of lists (an array of the tools too) see
+ * P_lcat; of strings both joined (b right after a: a view, else in
+ * scratch); of numbers and bools their int sum (see P_jint: a decimal not
+ * translated; beyond [-2147483647, 2147483647] the render fails), its JSON
+ * text in scratch; else Python's error (the error flag). */
+static struct P_v P_jadd(struct P_out *o, struct P_v a, struct P_v b)
+{
+    struct P_v r = {"", 0, 2};
+    char *s;
+    size_t i;
+    long x, y;
+    if (a.k == 4 || b.k == 4 || (a.k == 3 && a.p[0] == '[') || (b.k == 3 && b.p[0] == '['))
+        return P_lcat(o, a, b);
+    if (a.k == 2 && b.k == 2) {
+        if (a.n == 0 || b.n == 0)
+            return a.n == 0 ? b : a;
+        if (a.p + a.n == b.p) {
+            a.n += b.n;
+            return a;
+        }
+        s = P_alloc(o, a.n + b.n);
+        if (s == NULL)
+            return r;
+        for (i = 0; i < a.n; i++)
+            s[i] = a.p[i];
+        for (i = 0; i < b.n; i++)
+            s[a.n + i] = b.p[i];
+        r.p = s;
+        r.n = a.n + b.n;
+        return r;
+    }
+    if (a.k != 3 || b.k != 3 || a.p[0] == '{' || b.p[0] == '{' || a.p[0] == 'n' || b.p[0] == 'n') {
+        o->err = true;
+        return r;
+    }
+    x = P_jint(o, a);
+    y = P_jint(o, b);
+    if (o->err || (y > 0 ? x > 2147483647L - y : x < -2147483647L - y)) {
+        o->err = true;
+        return r;
+    }
+    return P_jlong(o, x + y);
+}
+""")
+
 _helper("join", ("lv", "jput", "alloc"), r"""
 /* Jinja's join of v with sep (a string): Python's str of each item (none
  * "None", undefined "", a number, a bool), in scratch (one string item:
