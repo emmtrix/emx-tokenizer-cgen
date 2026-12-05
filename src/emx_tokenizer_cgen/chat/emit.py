@@ -61,6 +61,11 @@ _METHODS = (
                "splitlines", "startswith", "strip", "swapcase", "title", "translate", "upper",
                "zfill"}),
 )
+# The attributes of an int, a float, a bool (Python 3.10 to 3.13: is_integer
+# of an int from 3.12).
+_NUMBER_ATTRS = frozenset({"as_integer_ratio", "bit_count", "bit_length", "conjugate",
+                           "denominator", "from_bytes", "fromhex", "hex", "imag",
+                           "is_integer", "numerator", "real", "to_bytes"})
 
 
 def _method_codes(key: str) -> int:
@@ -75,7 +80,7 @@ def _method_codes(key: str) -> int:
             codes |= (2 if modifies_known_mutable(obj, key) else 1) << 2 * i
         elif hasattr(obj, key):
             codes |= 3 << 2 * i
-    if any(hasattr(x, key) for x in (0, 0.0, False)):
+    if key in _NUMBER_ATTRS or any(hasattr(x, key) for x in (0, 0.0, False)):
         codes |= 3 << 6
     return codes
 
