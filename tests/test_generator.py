@@ -1629,6 +1629,7 @@ def test_chat_messages_slice(chat):
                   "{{ messages[loop.index0 - 2:] | length }}{% endfor %}")
     assert render([("a", ""), ("b", ""), ("c", ""), ("d", "")]) == "cd;d;;|cd|abcd|d|2143"
     assert render([]) == "||||"
+    assert chat("{% for m in messages[none:] %}{{ m.role }}{% endfor %}")([("a", "")]) == "a"
 
 
 def test_chat_set_concat(chat):

@@ -1000,7 +1000,8 @@ class _Compiler:
         if isinstance(arg, ir.Slice):
             if arg.stop is not None or arg.step is not None:
                 raise TemplateUnsupported("slice of the messages other than [k:]")
-            start = const(arg.start) if arg.start is not None else "0L"
+            none = arg.start is None or isinstance(arg.start, ir.Const) and arg.start.value is None
+            start = "0L" if none else const(arg.start)
             if start is None:  # an int known at the render
                 assert arg.start is not None
                 t = self.expr(arg.start)
