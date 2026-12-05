@@ -307,7 +307,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " strings built in the for (+, join; in scratch), a list of dicts (literals, a for"
         " over it, an item, in), the messages as a list of dicts; a namespace per message"
         " (in the for); a variable of the messages and of a list;"
-        " list of a value (a string's characters, a dict's keys);"
+        " list of a value (a string's characters, a dict's keys); a macro with a for;"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
         _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<|im_start|>", {}),
                                   ("<|im_end|>", {})]),
@@ -339,6 +339,9 @@ _CHAT_TEMPLATE = """\
 {%- macro visible(c, mark='') -%}
     {%- set text = c -%}
     {%- if c is string -%}{{ mark }}{{ text }}{%- else -%}(no text){%- endif -%}
+{%- endmacro -%}
+{%- macro names(l) -%}
+    {%- for c in l %}{{ c.function.name if c.function is defined }}/{% endfor -%}
 {%- endmacro -%}
 {%- set ns = namespace(roles='') %}
 {%- set ns.user = false %}
@@ -372,6 +375,7 @@ _CHAT_TEMPLATE = """\
     {%- for call in message.tool_calls %}{% for k, v in call.items() %}{{ k }}={{ v | tojson }}
     {%- endfor %}{% endfor %}
     {%- if 'tool_calls' in message %}(calls){% endif %}
+    {{- names(message.tool_calls) }}
     {%- if message.role not in ['system', 'tool'] %}(talk){% endif %}
     {%- if message == messages[-1] %}(last msg){% endif %}
     {%- for n in messages if n.role == message.role %}

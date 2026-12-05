@@ -193,6 +193,22 @@ class _Rope(Exception):
         self.name = name
 
 
+def _as_parts(stmts: list[ir.Stmt], top: bool = True) -> bool:
+    """Whether a macro body *stmts* is one expression (see
+    :meth:`_Compiler._body_parts`: texts, outputs, ifs, at its top sets)."""
+    for s in stmts:
+        if isinstance(s, ir.If):
+            if not all(_as_parts(b, False) for _, b in s.branches) \
+                    or not _as_parts(s.orelse, False):
+                return False
+        elif isinstance(s, ir.Set):
+            if not top or isinstance(s.expr, ir.Namespace):
+                return False
+        elif not isinstance(s, (ir.Text, ir.Out, ir.UnsupportedStmt)):
+            return False
+    return True
+
+
 class _Compiler:
     def __init__(self, prefix: str, values: Values,
                  ropes: AbstractSet[str], fields: tuple[str, ...]):
@@ -640,6 +656,37 @@ class _Compiler:
                     raise TemplateUnsupported(f"macro {e.name} of an argument maybe failing")
                 parts[0] = _T("str", f"((void)({t.c}), {parts[0].c})")
         return parts[0] if len(parts) == 1 else _T("cat", "", parts=parts)
+
+    def _macro_out(self, e: ir.MacroCall) -> None:
+        """An output of a macro call alone (its body not one expression, see
+        :meth:`_body_parts`): its body in place, as statements (Jinja
+        writes the call's output where the body would; an error fails the
+        render all the same).  An argument that may fail is evaluated
+        first (Jinja evaluates them at the call).  A namespace attribute
+        set in it is refused (the analysis keeps the caller's values)."""
+        if any(isinstance(s, ir.SetAttr) for s in ir.walk(e.body)):
+            raise TemplateUnsupported(f"macro {e.name} setting a namespace attribute")
+        for a in e.args:
+            if self.values.get(a, TOP).err:
+                t = self.expr(a)
+                if t.kind not in ("str", "cat", "int", "bool"):
+                    raise TemplateUnsupported(f"macro {e.name} of an argument maybe failing")
+                for x in (t.pieces() if t.kind == "cat" else [t]):
+                    self.emit(f"(void)({x.c});")
+        sets = [s.sym for s in ir.walk(e.body) if isinstance(s, ir.Set)]
+        saved = [(sym, self.vars.get(sym), self.sure.get(sym)) for sym in sets]
+        try:
+            self.indent -= 1  # (block: one level in)
+            self.block(e.body)
+        finally:
+            self.indent += 1
+            for sym, var, sure in reversed(saved):
+                if var is None:
+                    self.vars.pop(sym, None)
+                    self.sure.pop(sym, None)
+                else:
+                    self.vars[sym] = var
+                    self.sure[sym] = bool(sure)
 
     def _body_parts(self, name: str, stmts: list[ir.Stmt], top: bool = True) -> list[_T]:
         """The parts (kind str) of the output of *stmts* of macro *name*
@@ -1414,6 +1461,9 @@ class _Compiler:
             if t.kind == "bool":
                 self._put_json(t)
                 return
+        if isinstance(s.expr, ir.MacroCall) and not _as_parts(s.expr.body):
+            self._macro_out(s.expr)
+            return
         v = self.values.get(s.expr)
         if _is_add(s.expr) and not (v is not None and v.kinds == {"int"}):  # (a sum: below)
             self._concat(s.expr)

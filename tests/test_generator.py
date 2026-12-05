@@ -2945,10 +2945,16 @@ def test_chat_and_or_chain(chat):
      "macro f called with other arguments than its parameters"),
     ("{% macro f(a) %}{{ a }}{% endmacro %}{{ f(b=2) }}",
      "macro f called with other arguments than its parameters"),
-    ("{% macro f() %}{% for m in messages %}{{ m.role }}{% endfor %}{% endmacro %}{{ f() }}",
-     "macro f with a for left after folding"),
+    ("{% macro f() %}{% for m in messages %}{{ m.role }}{% endfor %}{% endmacro %}"
+     "{{ f() ~ '.' }}", "macro f with a for left after folding"),
     ("{% macro f(a) %}{% if a == 'a' %}{% set c = 1 %}{% endif %}{{ c }}{% endmacro %}"
-     "{% for m in messages %}{{ f(m.role) }}{% endfor %}", "macro f with a set left after folding"),
+     "{% for m in messages %}{{ f(m.role) ~ '.' }}{% endfor %}",
+     "macro f with a set left after folding"),
+    ("{% set ns = namespace(n=0) %}{% macro f(ns) %}{% set ns.n = 5 %}{% endmacro %}"
+     "{{ f(ns) }}[{{ ns.n }}]", "macro f setting a namespace attribute"),
+    ("{% set ns = namespace(s='') %}{% macro f(ns) %}{% for m in messages %}"
+     "{% set ns.s = ns.s ~ m.role %}{% endfor %}{% endmacro %}{{ f(ns) }}{{ ns.s }}",
+     "macro f setting a namespace attribute"),
     ("{{ messages | first }}", "filter first"),
     # A dict's attribute (its method in Jinja), not a field.
     ("{% for m in messages %}{{ m.values }}{% endfor %}", "attribute values of a message"),
@@ -4046,3 +4052,31 @@ def test_chat_message_values_fields(chat):
                     "{% for d in l %}{{ d['name'] }}{% endfor %}")
     assert re.findall(r"#define \w+_CHAT_FIELD_(\w+) ", code) \
         == ["role", "content", "reasoning_content", "name"]
+
+
+def test_chat_macro_call_with_for(chat):
+    # A macro whose body has a for, called as an output of its own: its
+    # body rendered in place (outputs: jinja2's).
+    render = chat("{% macro rc(c, what) %}{% if c is string %}{{ c }}{% elif c %}"
+                  "{% for b in c %}{% if b.type == 'text' %}{{ b.text }}{% else %}"
+                  "{{ raise_exception('only text in ' ~ what) }}{% endif %}{% endfor %}"
+                  "{% else %}{{ raise_exception(what ~ ' empty') }}{% endif %}{% endmacro %}"
+                  "{% for m in messages %}[{{- rc(m.tool_calls, 'b' ~ loop.index) -}}]"
+                  "{{ rc(m.role, 'r') }};{% endfor %}")
+    assert render([]) == ""
+    assert render([("u", "", {"tool_calls": [{"type": "text", "text": "x"},
+                                         {"type": "text", "text": "y"}]}),
+                   ("a", "", {"tool_calls": b'"s"'})]) == "[xy]u;[s]a;"
+    assert render([("u", "", {"tool_calls": [{"type": "image"}]})]) == -2
+    assert render([("u", "", {"tool_calls": []})]) == -2
+    render = chat("{% macro m(n) %}{% for i in n %}{{ i.k }}{{ loop.index }}{% endfor %}"
+                  "{% endmacro %}{{ m([{'k': 'a'}, {'k': 'b'}]) }}|{{ m([]) }}")
+    assert render([]) == "a1b2|"
+    render = chat("{% macro f(a) %}{% if a == 'a' %}{% set c = 1 %}{% else %}"
+                  "{% set c = 2 %}{% endif %}"
+                  "{{ c }}{% endmacro %}{% for m in messages %}{{ f(m.role) }};{% endfor %}")
+    assert render([("a", "x"), ("b", "y")]) == "1;2;"
+    render = chat("{% macro f(a) %}{% for m in messages %}{% set x = m.role + a %}{{ x }};"
+                  "{% set y = [1, 2][m.role | length] %}{{ y is defined }};{% endfor %}"
+                  "{% endmacro %}{{ f('!') }}")  # (a set in its for: a + b, maybe undefined)
+    assert render([("ab", "x"), ("c", "y")]) == "ab!;False;c!;True;"
