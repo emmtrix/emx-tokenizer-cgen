@@ -714,7 +714,8 @@ class _Compiler:
         """The value (a C ``struct <p>_v``) of item *x* of a list or dict
         (*what*): a string (none, undefined), a value of the tools, a list,
         a dict as is; a + b of strings one string in scratch (a join of its
-        parts); an int constant, a bool its JSON text (kind 3)."""
+        parts); an int, a bool its JSON text (kind 3; of an int known only
+        at the render in scratch)."""
         p = self.p
         t = self._as_value(self.jexpr(x))
         if t.kind == "cat":
@@ -727,8 +728,9 @@ class _Compiler:
         if t.kind == "bool":
             yes, no = (f"(struct {p}_v){{\"{w}\", {len(w)}, 3}}" for w in ("true", "false"))
             return f"(({t.c}) ? {yes} : {no})"
-        if t.kind == "int":
-            raise TemplateUnsupported(f"{what} of an int known only at the render")
+        if t.kind in ("int", "iu"):  # (iu: undefined, see _UNDEF_INT)
+            self.helpers.add("jlong")
+            return f"{p}_jlong(&o, {t.c})"
         raise TemplateUnsupported(f"{what} of {_kind(t)}")
 
     def _expr_MacroCall(self, e: ir.MacroCall) -> _T:

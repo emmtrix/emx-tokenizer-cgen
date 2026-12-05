@@ -1361,6 +1361,25 @@ def test_chat_json_add_int(chat):
             == _reference(template, messages, False, tools=tools)
 
 
+def test_chat_int_value_at_render(chat):
+    # an int known only at the render as a value (an argument of a macro
+    # function, an item of a list or dict): its JSON text in scratch; of an
+    # int maybe undefined (iu) undefined; outputs: jinja2's.
+    from test_chat_differential import _reference
+    template = ("{% macro f(l, d) %}{{ d }}{% if d < 2 %}[{{ f(l, d + 1) }}]{% endif %}"
+                "{% endmacro %}{% for t in tools %}{{ f(t.l, t.d) }};{% endfor %}")
+    tools = [{"l": [1], "d": 0}, {"l": [], "d": True}, {"l": 1, "d": 5}, {"l": 1, "d": -7}]
+    assert chat(template)([], tools=tools) == _reference(template, [], False, tools=tools)
+    template = ("{% for t in tools %}{{ [t.d + 1, t.d - 2147483647] | tojson }}"
+                "{{ {'k': messages | length - 3} | tojson }};{% endfor %}")
+    for messages in ([], [("user", "a")] * 5):  # (-2147483647 the least int: see _LONG_MAX)
+        assert chat(template)(messages, tools=tools[:3]) \
+            == _reference(template, messages, False, tools=tools[:3])
+    template = "{% set l = [[1, 0][messages | length - 1]] %}{{ l | tojson }}{{ l[0] is defined }}"
+    for messages in ([], [("user", "a")], [("user", "a")] * 3):
+        assert chat(template)(messages) == _reference(template, messages, False)
+
+
 def test_chat_json_and_or(chat):
     # a or b / a and b of values of the tools (lists, dicts, strings: also
     # literals) as a value (an argument, an item, set): Jinja's operand (a
@@ -4115,11 +4134,10 @@ def test_chat_list_string_item_index(chat):
 
 
 def test_chat_dict_refused():
-    # A key not a string constant, a key twice, an int known only at the
-    # render, + of a list and a selection (named so): not translated.
+    # A key not a string constant, a key twice, + of a list and a selection
+    # (named so): not translated.
     for template, what in (("{% set d = {messages[0].role: 1} %}{{ d | length }}", "key"),
                            ("{% set d = {'a': 1, 'a': 2} %}{{ d | length }}", "twice"),
-                           ("{% set d = {'a': messages | length} %}{{ d | length }}", "int"),
                            ("{% set l = ['a'] %}{{ (l + 'x' + (messages | selectattr('role') "
                             "| list)) | length }}", "list and sel")):
         with pytest.raises(UnsupportedError, match=what):

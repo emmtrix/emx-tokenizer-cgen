@@ -3144,6 +3144,33 @@ static void tok_jput(struct tok_out *o, struct tok_v v)
         tok_jnum(o, v.p, v.n);
 }
 
+/* An int known at the render as a value: its JSON text (decimal) in
+ * scratch; -2147483648 (an int maybe undefined: see emit) undefined.  Scratch
+ * full: the render returns (size_t)-1 (the value 0). */
+static struct tok_v tok_jlong(struct tok_out *o, long x)
+{
+    char buf[12], *s;
+    size_t n = 0;
+    unsigned long m = x < 0 ? 0UL - (unsigned long)x : (unsigned long)x;
+    struct tok_v v = {"0", 1, 3};
+    if (x == -2147483647L - 1)
+        return (struct tok_v){0, 0, 0};
+    do {
+        buf[sizeof buf - 1 - n++] = (char)('0' + m % 10);
+        m /= 10;
+    } while (m > 0);
+    if (x < 0)
+        buf[sizeof buf - 1 - n++] = '-';
+    s = tok_alloc(o, n);
+    if (s == NULL)
+        return v;
+    for (m = 0; m < n; m++)
+        s[m] = buf[sizeof buf - n + m];
+    v.p = s;
+    v.n = n;
+    return v;
+}
+
 /* v (a template value of the tools) where Python adds an int: an int (a
  * bool 1 or 0) its value; a decimal (Python's float) or an int beyond
  * [-2147483647, 2147483647] not translated, another value Python's error:
@@ -3603,7 +3630,7 @@ static int tok_m0_flat(struct tok_out *po, struct tok_chat *st, const struct tok
             tok_jput(&o, t0);
         } else {
             tok_put(&o, "(", 1);
-            (void)tok_m0_flat(&o, st, (const struct tok_v[]){t0, (struct tok_v){"1", 1, 3}}, d + 1);
+            (void)tok_m0_flat(&o, st, (const struct tok_v[]){t0, tok_jlong(&o, tok_add(&o, tok_jint(&o, a[1]), 1L))}, d + 1);
             tok_put(&o, ")", 1);
         }
     }
