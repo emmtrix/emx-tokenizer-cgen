@@ -1381,6 +1381,11 @@ def test_chat_value_plus_value(chat):
     template = "{% for t in tools %}{{ (t.a + t.b) | length }};{% endfor %}"
     assert chat(template)([], tools=tools[1:2] + tools[4:5]) \
         == _reference(template, [], False, tools=tools[1:2] + tools[4:5])
+    # written: of strings each (no copy in scratch), else the sum
+    template = "{% for t in tools %}{{ t.a + t.b }};{% endfor %}"
+    one = [{"a": "x" * 2000, "b": "y" * 2000}]
+    assert chat(template)([], cap=8192, text_cap=256, tools=one) \
+        == _reference(template, [], False, tools=one)
     # a decimal (Python's float): not translated, the render fails
     template = "{% for t in tools %}{{ t.a + t.b }};{% endfor %}"
     assert chat(template)([], tools=[{"a": 1.5, "b": 1}]) == -2

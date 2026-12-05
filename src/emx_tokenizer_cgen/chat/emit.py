@@ -1675,6 +1675,8 @@ class _Compiler:
                 and not self._values_sum(s.expr):  # (a sum, of values: below)
             self._concat(s.expr)
             return
+        if _is_add(s.expr) and self._values_sum(s.expr) and self._put_values_sum(s.expr):
+            return
         t = self.jexpr(s.expr)
         if t.kind == "jv":  # Jinja's str of it
             self.helpers.add("jput")
@@ -1705,6 +1707,36 @@ class _Compiler:
             self._put_parts(self._decimal(t, self._bounds(s.expr)).pieces())
         else:
             raise TemplateUnsupported(f"output of {t.kind}")
+
+    def _put_values_sum(self, e: ir.BinOp) -> bool:
+        """An output of ``a + b + ...`` of values of the tools: of strings
+        each written (not joined in scratch), else Jinja's str of their sum
+        (see P_jadd); the operands evaluated once.  False: not all of them
+        values (written as another sum)."""
+        p = self.p
+        values = [self.jexpr(x) for x in _operands(e)]
+        if not all(t.kind == "jv" for t in values):
+            return False
+        names = []
+        for t in values:
+            if _simple(t.c):
+                names.append(t.c)
+                continue
+            c = f"v{len(self.decls)}"
+            self.decls.append(f"struct {p}_v {c} = {{0, 0, 0}};")
+            self.emit(f"{c} = {t.c};")
+            names.append(c)
+        self.helpers |= {"put_v", "jput", "jadd"}
+        self.emit(f"if ({' && '.join(f'{c}.k == 2' for c in names)}) {{")
+        for c in names:
+            self.emit(f"    {p}_put_v(&o, {c});")
+        self.emit("} else {")
+        total = names[0]
+        for c in names[1:]:
+            total = f"{p}_jadd(&o, {total}, {c})"
+        self.emit(f"    {p}_jput(&o, {total});")
+        self.emit("}")
+        return True
 
     def _concat(self, e: ir.BinOp) -> None:
         """``a + b`` of strings: Python's ``+``; any other operand (none,
