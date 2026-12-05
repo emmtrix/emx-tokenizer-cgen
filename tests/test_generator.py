@@ -1384,6 +1384,21 @@ def test_chat_int_value_at_render(chat):
     assert render([("u", "")] * 200, max_msgs=256, text_cap=8192) == "200"
 
 
+def test_chat_list_append_containers_linear(chat):
+    # a list appended in a for with items built at the render (dicts, lists:
+    # their items in scratch too): scratch linear in the items, not
+    # quadratic (the list copied at each append); outputs: jinja2's.
+    from test_chat_differential import _reference
+    messages = [("user", "a"), ("assistant", "b")] * 100
+    for item in ("{'c': m.content}", "[m.role, m.content]", "{'l': [m.role]}",
+                 "f(m.content)", "[{'r': m.role}][0]", "{'s': [m.role] + [m.content]}"):
+        template = ("{% macro f(s) %}<{{ s }}>{% endmacro %}{% set ns = namespace(l=[]) %}"
+                    "{% for m in messages %}{% set ns.l = ns.l + [" + item + "] %}{% endfor %}"
+                    "{{ ns.l | tojson }}")
+        assert chat(template)(messages, cap=16384, max_msgs=256, text_cap=65536) \
+            == _reference(template, messages, False)
+
+
 def test_json_helper_name_once():
     # A JSON helper's name names one helper: a second one is an error (it
     # would replace the first's C silently).

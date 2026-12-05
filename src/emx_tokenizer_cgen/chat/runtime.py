@@ -1440,13 +1440,15 @@ struct {p}_chat {{
 
 /* The render's output (p, cap bytes; n written, (size_t)-1 when a buffer
  * is too small) and scratch (sp, sc bytes; sn used: decoded strings of the
- * tools and their tojson). */
+ * tools and their tojson; lit literals whose items are being built, see
+ * {p}_list). */
 struct {p}_out {{
     char *p;
     size_t cap, n;
     bool err;
     char *sp;
     size_t sc, sn;
+    int lit;
 }};
 {"".join(helpers(p, used, slots))}{functions}
 /* An empty conversation in the caller's buffers. */

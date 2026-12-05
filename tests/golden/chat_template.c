@@ -1123,13 +1123,15 @@ struct tok_chat {
 
 /* The render's output (p, cap bytes; n written, (size_t)-1 when a buffer
  * is too small) and scratch (sp, sc bytes; sn used: decoded strings of the
- * tools and their tojson). */
+ * tools and their tojson; lit literals whose items are being built, see
+ * tok_list). */
 struct tok_out {
     char *p;
     size_t cap, n;
     bool err;
     char *sp;
     size_t sc, sn;
+    int lit;
 };
 
 static void tok_put(struct tok_out *o, const char *s, size_t n)
@@ -2534,7 +2536,8 @@ static bool tok_jvalid(const char *s, size_t n)
     }
 }
 
-/* n bytes of scratch (the rest of the conversation's text buffer); NULL
+/* n bytes of scratch (the rest of the conversation's text buffer): at its
+ * bottom, at its top while a literal's items are built (see tok_list); NULL
  * when too small (the render returns (size_t)-1). */
 static char *tok_alloc(struct tok_out *o, size_t n)
 {
@@ -2542,6 +2545,10 @@ static char *tok_alloc(struct tok_out *o, size_t n)
     if (n > o->sc - o->sn) {
         o->n = (size_t)-1;
         return NULL;
+    }
+    if (o->lit) {
+        o->sc -= n;
+        return o->sp + o->sc;
     }
     s = o->sp + o->sn;
     o->sn += n;
@@ -3396,8 +3403,8 @@ static void tok_jdump(struct tok_out *w, struct tok_out *o, struct tok_v v, long
     tok_jdumpd(w, o, v, ind, ascii, 0);
 }
 
-/* n items of scratch (aligned); NULL when too small (the render returns
- * (size_t)-1). */
+/* n items of scratch (aligned; at the top as tok_alloc); NULL when too small
+ * (the render returns (size_t)-1). */
 static struct tok_v *tok_valloc(struct tok_out *o, size_t n)
 {
     struct tok_al {
@@ -3405,8 +3412,22 @@ static struct tok_v *tok_valloc(struct tok_out *o, size_t n)
         struct tok_v v;
     };
     size_t a = offsetof(struct tok_al, v);
-    size_t pad = (a - (size_t)((uintptr_t)(o->sp + o->sn) % a)) % a;
+    size_t pad = (a - (size_t)((uintptr_t)(o->sp + o->sn) % a)) % a, top;
     struct tok_v *v;
+    if (o->lit) {
+        if (n > (o->sc - o->sn) / sizeof(struct tok_v)) {
+            o->n = (size_t)-1;
+            return NULL;
+        }
+        top = o->sc - n * sizeof(struct tok_v);
+        top -= (size_t)((uintptr_t)(o->sp + top) % a);
+        if (top < o->sn || top > o->sc) {  /* (the padding: wrapped below 0) */
+            o->n = (size_t)-1;
+            return NULL;
+        }
+        o->sc = top;
+        return (struct tok_v *)(void *)(o->sp + top);
+    }
     if (pad > o->sc - o->sn || n > (o->sc - o->sn - pad) / sizeof(struct tok_v)) {
         o->n = (size_t)-1;
         return NULL;
@@ -3416,13 +3437,26 @@ static struct tok_v *tok_valloc(struct tok_out *o, size_t n)
     return v;
 }
 
+/* A literal's items about to be built: see tok_list (a call, so sequenced
+ * where two are arguments of one call). */
+static void tok_lit(struct tok_out *o)
+{
+    o->lit++;
+}
+
 /* The list (k 4) of the n items at s, the dict (k 5) of the n key, value
- * pairs at s (2n items): copied to scratch (s is a temporary). */
+ * pairs at s (2n items): copied to scratch (s is a temporary).  Its items
+ * are built with o->lit one more (tok_lit before them): what they allocate (a
+ * dict, a list, a string) at the top of scratch, the literal's items
+ * themselves where o->lit was (an append in a for: the list's items stay
+ * together, see tok_lcat). */
 static struct tok_v tok_list(struct tok_out *o, const struct tok_v *s, size_t n, int k)
 {
     struct tok_v l = {0, 0, 0};
     size_t m = k == 5 ? 2 * n : n, i;
-    struct tok_v *v = tok_valloc(o, m);
+    struct tok_v *v;
+    o->lit--;
+    v = tok_valloc(o, m);
     l.k = k;  /* (scratch full: empty) */
     if (v == NULL)
         return l;
@@ -3539,9 +3573,10 @@ static bool tok_lv(struct tok_out *o, struct tok_v v, struct tok_v *l)
 
 /* Python's a + b of lists (of the tools' arrays too); of another value
  * Python's error (the error flag).  Items in scratch are never written
- * again: one list empty, the other; b right after a (a literal appended), a
- * view of both; a ending at the top of scratch, b copied after it; else
- * both copied (an append in a for: linear in scratch, not quadratic). */
+ * again: one list empty, the other; b right after a (a literal appended:
+ * what its items allocate at the top, see tok_list), a view of both; a ending
+ * at the bottom of scratch's end, b copied after it; else both copied (an
+ * append in a for: linear in scratch, not quadratic). */
 static struct tok_v tok_lcat(struct tok_out *o, struct tok_v a, struct tok_v b)
 {
     struct tok_v l = {0, 0, 4};
@@ -3557,7 +3592,7 @@ static struct tok_v tok_lcat(struct tok_out *o, struct tok_v a, struct tok_v b)
         a.n += b.n;
         return a;
     }
-    if ((const char *)(tok_vitems(a) + a.n) == o->sp + o->sn
+    if (!o->lit && (const char *)(tok_vitems(a) + a.n) == o->sp + o->sn
             && b.n <= (o->sc - o->sn) / sizeof(struct tok_v)) {
         v = tok_valloc(o, b.n);  /* (no padding: at an item's end) */
         for (i = 0; i < b.n; i++)
@@ -3585,7 +3620,7 @@ static struct tok_v tok_lcat(struct tok_out *o, struct tok_v a, struct tok_v b)
 static struct tok_v tok_join(struct tok_out *o, struct tok_v v, struct tok_v sep)
 {
     struct tok_v r = {"", 0, 2}, l;
-    struct tok_out w = {0, 0, 0, false, 0, 0, 0};
+    struct tok_out w = {0, 0, 0, false, 0, 0, 0, 0};
     size_t i;
     int pass;
     if (v.k == 0)
@@ -3870,6 +3905,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     o.sp = st->text + st->used;
     o.sc = st->cap - st->used;
     o.sn = 0;
+    o.lit = 0;
     (void)st;
     (void)add_generation_prompt;
     (void)date;
@@ -4072,7 +4108,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     if ((tok_at(st, 0, (v13 = ((long)(st->n - 0) - 1L), ((tok_cmp(v13, 2L) < 0) ? ((tok_cmp(v13, 0L) == 0) ? 1L : 0L) : (-2147483647L - 1)))) < st->n)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     v14 = tok_msgsv(st, &o, 0, (const struct tok_v[]){{"role", 4, 2}, {"content", 7, 2}, {"reasoning_content", 17, 2}, {"name", 4, 2}, {"tool_calls", 10, 2}}, 5);
     if ((tok_cmp((long)(st->n - 0), 2L) > 0)) {
-        v14 = tok_list(&o, (const struct tok_v[]){tok_list(&o, (const struct tok_v[]){(struct tok_v){"role", 4, 2}, (struct tok_v){"*", 1, 2}}, 1, 5)}, 1, 4);
+        v14 = tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"role", 4, 2}, (struct tok_v){"*", 1, 2}}), 1, 5)}), 1, 4);
     }
     f0 = v14;
     s0 = tok_jfor(&o, f0);
@@ -4359,13 +4395,13 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     v31 = (struct tok_v){0, 0, 4};
     s0 = 0;
     for (i0 = s0; i0 < st->n; i0++) {
-        v31 = tok_lcat(&o, v31, tok_list(&o, (const struct tok_v[]){tok_field(st, &o, i0, 0)}, 1, 4));
+        v31 = tok_lcat(&o, v31, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_field(st, &o, i0, 0)}), 1, 4));
     }
-    tok_put_v(&o, tok_join(&o, tok_lcat(&o, v31, tok_list(&o, (const struct tok_v[]){(struct tok_v){"end", 3, 2}}, 1, 4)), (struct tok_v){"/", 1, 2}));
+    tok_put_v(&o, tok_join(&o, tok_lcat(&o, v31, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"end", 3, 2}}), 1, 4)), (struct tok_v){"/", 1, 2}));
     v32 = (struct tok_v){0, 0, 4};
     s0 = 0;
     for (i0 = s0; i0 < st->n; i0++) {
-        v32 = tok_lcat(&o, v32, tok_list(&o, (const struct tok_v[]){tok_list(&o, (const struct tok_v[]){(struct tok_v){"r", 1, 2}, tok_field(st, &o, i0, 0), (struct tok_v){"n", 1, 2}, (struct tok_v){"1", 1, 3}}, 2, 5)}, 1, 4));
+        v32 = tok_lcat(&o, v32, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"r", 1, 2}, tok_field(st, &o, i0, 0), (struct tok_v){"n", 1, 2}, (struct tok_v){"1", 1, 3}}), 2, 5)}), 1, 4));
     }
     f0 = v32;
     s0 = tok_jfor(&o, f0);
@@ -4379,7 +4415,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put(&o, ">", 1);
     }
     tok_jdump(&o, &o, v32, -1L, false);
-    f0 = tok_lcat(&o, tok_msgsv(st, &o, 0, (const struct tok_v[]){{"role", 4, 2}, {"content", 7, 2}, {"reasoning_content", 17, 2}, {"name", 4, 2}, {"tool_calls", 10, 2}}, 5), tok_list(&o, (const struct tok_v[]){tok_list(&o, (const struct tok_v[]){(struct tok_v){"role", 4, 2}, (struct tok_v){"x", 1, 2}}, 1, 5)}, 1, 4));
+    f0 = tok_lcat(&o, tok_msgsv(st, &o, 0, (const struct tok_v[]){{"role", 4, 2}, {"content", 7, 2}, {"reasoning_content", 17, 2}, {"name", 4, 2}, {"tool_calls", 10, 2}}, 5), tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"role", 4, 2}, (struct tok_v){"x", 1, 2}}), 1, 5)}), 1, 4));
     s0 = tok_jfor(&o, f0);
     for (i0 = 0, c0 = s0 ? tok_jfirst(f0) : 0; i0 < s0; i0++, c0 = tok_jnext(f0, c0)) {
         t0 = tok_jitem(&o, f0, c0);
@@ -4400,7 +4436,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     s0 = 0;
     for (i0 = s0; i0 < st->n; i0++) {
         tok_put_v(&o, tok_join(&o, tok_jlist(&o, tok_field(st, &o, i0, 1)), (struct tok_v){".", 1, 2}));
-        tok_put_v(&o, tok_join(&o, tok_jlist(&o, tok_list(&o, (const struct tok_v[]){(struct tok_v){"k", 1, 2}, tok_field(st, &o, i0, 0)}, 1, 5)), (struct tok_v){"", 0, 2}));
+        tok_put_v(&o, tok_join(&o, tok_jlist(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"k", 1, 2}, tok_field(st, &o, i0, 0)}), 1, 5)), (struct tok_v){"", 0, 2}));
     }
     s0 = 0;
     for (i0 = s0; i0 < st->n; i0++) {
@@ -4424,7 +4460,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     }
     v35 = tok_msgsv(st, &o, 0, (const struct tok_v[]){{"role", 4, 2}, {"content", 7, 2}, {"reasoning_content", 17, 2}, {"name", 4, 2}, {"tool_calls", 10, 2}}, 5);
     if ((tok_cmp((long)(st->n - 0), 2L) > 0)) {
-        v35 = tok_list(&o, (const struct tok_v[]){tok_list(&o, (const struct tok_v[]){(struct tok_v){"role", 4, 2}, (struct tok_v){"n", 1, 2}}, 1, 5)}, 1, 4);
+        v35 = tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"role", 4, 2}, (struct tok_v){"n", 1, 2}}), 1, 5)}), 1, 4);
     }
     f0 = v35;
     s0 = tok_jfor(&o, f0);
@@ -4434,7 +4470,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_jput(&o, tok_jget(&o, t0, "role", 4));
     }
     if ((st->n > 0)) {
-        (void)tok_m0_flat(&o, st, (const struct tok_v[]){tok_list(&o, (const struct tok_v[]){(struct tok_v){"f", 1, 2}, tok_list(&o, (const struct tok_v[]){tok_field(st, &o, tok_at(st, 0, 0L), 0), tok_list(&o, (const struct tok_v[]){(struct tok_v){"g", 1, 2}}, 1, 4)}, 2, 4)}, 2, 4), (struct tok_v){"0", 1, 3}}, 0);
+        (void)tok_m0_flat(&o, st, (const struct tok_v[]){tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"f", 1, 2}, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_field(st, &o, tok_at(st, 0, 0L), 0), tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"g", 1, 2}}), 1, 4)}), 2, 4)}), 2, 4), (struct tok_v){"0", 1, 3}}, 0);
     }
     if ((add_generation_prompt && !tok_eq(tok_field(st, &o, tok_at(st, 0, -1L), 0), (struct tok_v){"assistant", 9, 2}))) {
         if ((tok_cmp((long)(st->n - 0), 2L) > 0)) {

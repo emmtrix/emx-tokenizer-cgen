@@ -713,13 +713,15 @@ class _Compiler:
 
     def _container(self, items: list[str], k: int) -> _T:
         """The list (*k* 4) or dict (5: its keys and values in turn) of
-        *items* (C values) in scratch."""
+        *items* (C values) in scratch; what the items allocate at its top
+        (P_lit before them, see P_list: an append in a for stays linear)."""
         p = self.p
         if not items:
             return _T("jv", f"(struct {p}_v){{0, 0, {k}}}")
         self.helpers.add("list")
         n = len(items) // (2 if k == 5 else 1)
-        return _T("jv", f"{p}_list(&o, (const struct {p}_v[]){{{', '.join(items)}}}, {n}, {k})")
+        values = f"(const struct {p}_v[]){{{', '.join(items)}}}"
+        return _T("jv", f"{p}_list(&o, ({p}_lit(&o), {values}), {n}, {k})")
 
     def _item_value(self, x: ir.Expr, what: str) -> str:
         """The value (a C ``struct <p>_v``) of item *x* of a list or dict
@@ -2360,8 +2362,8 @@ class _Compiler:
             for c in range(self.slots)] + ["    }"] if self.slots else []
         start = ["    o.p = out;", "    o.cap = cap;", "    o.n = 0;", "    o.err = false;",
                  "    o.sp = st->text + st->used;", "    o.sc = st->cap - st->used;",
-                 "    o.sn = 0;", "    (void)st;", "    (void)add_generation_prompt;",
-                 "    (void)date;"]
+                 "    o.sn = 0;", "    o.lit = 0;", "    (void)st;",
+                 "    (void)add_generation_prompt;", "    (void)date;"]
         if self.tools:  # (invalid JSON: a render error)
             self.helpers.add("jtools")
             start += [f"    tv = {p}_jtools(&o, tools, tools_len);",
