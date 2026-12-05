@@ -1323,8 +1323,40 @@ def test_chat_json_order_int(chat):
     # an int that may be undefined (iu): undefined Jinja's error
     template = "{% for t in tools %}{{ t.n < [1, 0][messages | length - 1] }};{% endfor %}"
     tools = [{"n": 0}, {"n": -1}]
-    for messages in ([], [{"role": "user", "content": "a"}],
-                     [{"role": "user", "content": "a"}] * 3):
+    for messages in ([], [("user", "a")], [("user", "a")] * 3):
+        assert chat(template)(messages, tools=tools) \
+            == _reference(template, messages, False, tools=tools)
+
+
+def test_chat_json_add_int(chat):
+    # + / - of a value of the tools and an int (also an argument of a macro
+    # function): of an int or a bool the int (Python's); of a decimal or an
+    # int beyond a long not translated (the error flag); another value
+    # Python's error; outputs: jinja2's.
+    from test_chat_differential import _reference
+    template = ("{% for t in tools %}{{ t.n + 1 }},{{ -2 + t.n }},{{ t.n + 1 - 3 }},"
+                "{{ t.n - 1 }},{{ 5 - t.n }};{% endfor %}")
+    for n in (2, -3, 0, -0, 123456789, True, False):
+        tools = [{"n": n}]
+        assert chat(template)([], tools=tools) == _reference(template, [], False, tools=tools)
+    for n in (1.5, 2.0, 10**25, -10**25):  # (Python: a float, an int)
+        assert chat(template)([], tools=[{"n": n}]) == -2
+    for n in ("1", None, [1], {"a": 1}):
+        tools = [{"n": n}]
+        assert chat(template)([], tools=tools) == _reference(template, [], False, tools=tools) \
+            == -2
+    tools = [{}]  # (undefined)
+    assert chat(template)([], tools=tools) == _reference(template, [], False, tools=tools) == -2
+    template = ("{% macro f(d) %}{{ d + 1 }}{% endmacro %}{% for t in tools %}{{ f(t.d) }}"
+                "{{ f(1) }};{% endfor %}")  # (a macro's argument a value or an int)
+    tools = [{"d": 0}, {"d": True}, {"d": -5}]
+    assert chat(template)([], tools=tools) == _reference(template, [], False, tools=tools)
+    template = "{% for t in tools %}{{ t.n + 1 }};{% endfor %}"  # (JSON text: -0)
+    assert chat(template)([], tools='[{"n": -0}, {"n": -1}]') == "1;0;"
+    # an int that may be undefined (iu): undefined Jinja's error
+    template = "{% for t in tools %}{{ t.n + [1, 0][messages | length - 1] }};{% endfor %}"
+    tools = [{"n": 3}]
+    for messages in ([], [("user", "a")], [("user", "a")] * 3):
         assert chat(template)(messages, tools=tools) \
             == _reference(template, messages, False, tools=tools)
 

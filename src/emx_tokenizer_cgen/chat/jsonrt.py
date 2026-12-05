@@ -1095,6 +1095,34 @@ static bool P_jeqc(struct P_v v, const char *k, size_t n)
 }
 """)
 
+_helper("jint", (), r"""
+/* v (a template value of the tools) where Python adds an int: an int (a
+ * bool 1 or 0) its value; a decimal (Python's float) or an int beyond
+ * [-2147483647, 2147483647] not translated, another value Python's error:
+ * the error flag and 0. */
+static long P_jint(struct P_out *o, struct P_v v)
+{
+    size_t i = 0;
+    long x = 0;
+    bool neg;
+    if (v.k == 3 && v.n > 0 && (v.p[0] == 't' || v.p[0] == 'f'))
+        return v.p[0] == 't';
+    neg = v.k == 3 && v.n > 0 && v.p[0] == '-';
+    i = neg;
+    if (v.k != 3 || i == v.n)
+        goto fail;
+    for (; i < v.n; i++) {
+        if (v.p[i] < '0' || v.p[i] > '9' || x > (2147483647L - (v.p[i] - '0')) / 10)
+            goto fail;
+        x = x * 10 + (v.p[i] - '0');
+    }
+    return neg ? -x : x;
+fail:
+    o->err = true;
+    return 0;
+}
+""")
+
 _helper("jcmpi", ("jdec",), r"""
 /* Python's ordering of v (a template value of the tools) and x: of a
  * number or a bool the sign of v - x (by value), else Python's error (the
