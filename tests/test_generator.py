@@ -1412,8 +1412,10 @@ def test_chat_mixed_kinds_as_value(chat):
     # ints, an int maybe undefined, bools): a value (an int's JSON text, see
     # _as_jv); of ints and ints maybe undefined such an int; outputs: jinja2's.
     from test_chat_differential import _reference
-    pre = "{% if messages | length > 1 %}{% set x = messages | length %}{% endif %}"
-    for body in ("{{ x or 'n' }}", "{{ x or 7 }}", "{{ (x or 7) + 1 }}", "{{ x and 'y' }}",
+    pre = ("{% if messages | length > 1 %}{% set x = messages | length %}"
+           "{% set z = messages | length - 2 %}{% endif %}")
+    for body in ("{{ x or 'n' }}", "{{ z or x }}", "{{ (x and z) + 1 }}",
+                 "{{ x or 7 }}", "{{ (x or 7) + 1 }}", "{{ x and 'y' }}",
                  "{{ x if x is defined else 'u' }}", "{{ 'a' if x else x }}",
                  "{% set y = x or 0 %}{{ y + 1 }}",
                  "{{ [x or 'n', true or 1, 0 or false] | tojson }}",

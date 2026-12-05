@@ -1293,7 +1293,7 @@ class _Compiler:
         kinds = {v.kind for v in values}
         if kinds == {"bool"}:
             return _T("bool", f"({f' {op} '.join(truths)})")
-        if len(kinds) == 1 and kinds <= {"str", "int"} or kinds == {"int", "iu"}:
+        if len(kinds) == 1 and kinds <= {"str", "int"} or kinds <= {"int", "iu"}:
             c = values[-1].c  # the last operand if all others pass on
             for t, v in zip(reversed(truths[:-1]), reversed(values[:-1])):
                 c = f"({t} ? {c} : {v.c})" if op == "&&" else f"({t} ? {v.c} : {c})"
