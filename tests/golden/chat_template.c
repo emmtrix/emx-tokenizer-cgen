@@ -2769,6 +2769,36 @@ static struct tok_v tok_jattr(struct tok_out *o, struct tok_v v, const char *k, 
     return m;
 }
 
+/* v[k] (k an int): of an array, a list its element k (from the end if
+ * negative), out of range undefined; of a string its code point k (see
+ * tok_char); of an object, a dict (string keys), none, a number undefined
+ * (Jinja's getitem); of undefined Jinja's error. */
+static struct tok_v tok_jidx(struct tok_out *o, struct tok_v v, long k)
+{
+    struct tok_v u = {0, 0, 0};
+    const char *s, *e = v.p + v.n;
+    size_t n;
+    if (v.k == 0)
+        o->err = true;
+    if (v.k == 2)
+        return tok_char(o, v, k);
+    if (v.k == 4) {
+        if (k < 0 && (unsigned long)-(k + 1) < v.n)
+            return tok_vitems(v)[v.n - 1 - (size_t)-(k + 1)];
+        return k >= 0 && (unsigned long)k < v.n ? tok_vitems(v)[k] : u;
+    }
+    if (v.k != 3 || v.p[0] != '[')
+        return u;
+    n = tok_jcount(v);  /* (at most 65536) */
+    if (k < 0)
+        k += (long)n;
+    if (k < 0 || (unsigned long)k >= n)
+        return u;
+    for (s = tok_jsp(v.p + 1, e); k > 0; k--)
+        s = tok_jnext(v, s);
+    return tok_jval(o, s, tok_jend(s, e));
+}
+
 /* Python's k in v (k a string, kn bytes): of an object, a dict a key k, of
  * an array, a list an element k, of a string a substring; of undefined
  * false; else not translated or Python's error (the error flag). */
@@ -3840,7 +3870,8 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     for (i0 = 0, c0 = s0 ? tok_jfirst(f0) : 0; i0 < s0; i0++, c0 = tok_jnext(f0, c0)) {
         t0 = tok_jitem(&o, f0, c0);
         (void)t0;
-        tok_jput(&o, tok_jget(&o, t0, "role", 4));
+        tok_jput(&o, tok_jidx(&o, tok_jget(&o, t0, "role", 4), 0L));
+        tok_jput(&o, tok_jidx(&o, tok_jget(&o, t0, "role", 4), -1L));
         tok_put(&o, ",", 1);
     }
     v5 = false;

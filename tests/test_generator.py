@@ -3990,6 +3990,15 @@ def test_chat_list_any_items(chat):
     assert render([]) == -2
 
 
+def test_chat_list_string_item_index(chat):
+    # A string in a list (a value): its code point k (UTF-8, from the end
+    # if negative), out of range undefined (outputs: jinja2's).
+    render = chat("{% set l = [messages[0].role, 'x'] %}{% for m in l %}"
+                  "{{ m[0] }}{{ m[-1] }}{{ m[1] is defined }}|{% endfor %}"
+                  "{{ l[0][-9] is defined }}")
+    assert render([("äb€", "x")]) == "ä€True|xxFalse|False"
+
+
 def test_chat_dict_refused():
     # A key not a string constant, a key twice, an int known only at the
     # render, + of a list and a selection (named so): not translated.
