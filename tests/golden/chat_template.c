@@ -3706,25 +3706,35 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     const char *c2;
     struct tok_v f2, t2;
     struct tok_v tv;
-    char v0[36];
-    struct tok_v v1 = {0, 0, 0};
-    size_t v2 = 0;
-    struct tok_v v3 = {0, 0, 0};
+    long v0 = 0L;
+    long v1 = 0L;
+    long v2 = 0L;
+    char v3[36];
     struct tok_v v4 = {0, 0, 0};
-    bool v5 = false;
-    long v6 = 0;
-    long v7 = 0;
-    size_t v8 = 0;
+    size_t v5 = 0;
+    struct tok_v v6 = {0, 0, 0};
+    long v7 = 0L;
+    long v8 = 0L;
     struct tok_v v9 = {0, 0, 0};
-    struct tok_v v10[4] = {{0, 0, 0}};
-    bool v11 = false;
-    struct tok_v v12 = {0, 0, 0};
-    struct tok_v v13[2] = {{0, 0, 0}};
-    long v14 = (-2147483647L - 1);
+    bool v10 = false;
+    long v11 = 0;
+    long v12 = 0;
+    size_t v13 = 0;
+    long v14 = 0L;
     struct tok_v v15 = {0, 0, 0};
-    struct tok_v v16 = {0, 0, 0};
-    long v17 = 0;
-    struct tok_v v18 = {0, 0, 0};
+    struct tok_v v16[4] = {{0, 0, 0}};
+    long v17 = 0L;
+    bool v18 = false;
+    struct tok_v v19 = {0, 0, 0};
+    long v20 = 0L;
+    struct tok_v v21[2] = {{0, 0, 0}};
+    long v22 = (-2147483647L - 1);
+    long v23 = 0L;
+    struct tok_v v24 = {0, 0, 0};
+    struct tok_v v25 = {0, 0, 0};
+    long v26 = 0L;
+    long v27 = 0;
+    struct tok_v v28 = {0, 0, 0};
     for (j = 0; j < st->n; j++) {
         st->msgs[j].r[0] = (struct tok_v){0, 0, 0};
         st->msgs[j].r[1] = (struct tok_v){0, 0, 0};
@@ -3766,48 +3776,61 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     (void)v16;
     (void)v17;
     (void)v18;
+    (void)v19;
+    (void)v20;
+    (void)v21;
+    (void)v22;
+    (void)v23;
+    (void)v24;
+    (void)v25;
+    (void)v26;
+    (void)v27;
+    (void)v28;
     tok_put(&o, "26 Jul", 6);
-    tok_put_v(&o, tok_digit(((tok_cmp((long)(st->n - 0), 2L) > 0) ? 1L : 0L), 1UL));
+    v0 = ((tok_cmp((long)(st->n - 0), 2L) > 0) ? 1L : 0L);
+    tok_put_v(&o, tok_digit(v0, 1UL));
     if ((st->n > 0)) {
-        tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 1000000000UL));
-        tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 100000000UL));
-        tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 10000000UL));
-        tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 1000000UL));
-        tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 100000UL));
-        tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 10000UL));
-        tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 1000UL));
-        tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 100UL));
-        tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 10UL));
-        tok_put_v(&o, tok_digit((long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 1UL));
-        tok_put_v(&o, tok_digit(tok_toint(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 0UL));
-        tok_put_v(&o, tok_digit(tok_toint(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 1000000000UL));
-        tok_put_v(&o, tok_digit(tok_toint(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 100000000UL));
-        tok_put_v(&o, tok_digit(tok_toint(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 10000000UL));
-        tok_put_v(&o, tok_digit(tok_toint(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 1000000UL));
-        tok_put_v(&o, tok_digit(tok_toint(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 100000UL));
-        tok_put_v(&o, tok_digit(tok_toint(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 10000UL));
-        tok_put_v(&o, tok_digit(tok_toint(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 1000UL));
-        tok_put_v(&o, tok_digit(tok_toint(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 100UL));
-        tok_put_v(&o, tok_digit(tok_toint(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 10UL));
-        tok_put_v(&o, tok_digit(tok_toint(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), 1UL));
+        v1 = (long)tok_chars(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0));
+        tok_put_v(&o, tok_digit(v1, 1000000000UL));
+        tok_put_v(&o, tok_digit(v1, 100000000UL));
+        tok_put_v(&o, tok_digit(v1, 10000000UL));
+        tok_put_v(&o, tok_digit(v1, 1000000UL));
+        tok_put_v(&o, tok_digit(v1, 100000UL));
+        tok_put_v(&o, tok_digit(v1, 10000UL));
+        tok_put_v(&o, tok_digit(v1, 1000UL));
+        tok_put_v(&o, tok_digit(v1, 100UL));
+        tok_put_v(&o, tok_digit(v1, 10UL));
+        tok_put_v(&o, tok_digit(v1, 1UL));
+        v2 = tok_toint(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0));
+        tok_put_v(&o, tok_digit(v2, 0UL));
+        tok_put_v(&o, tok_digit(v2, 1000000000UL));
+        tok_put_v(&o, tok_digit(v2, 100000000UL));
+        tok_put_v(&o, tok_digit(v2, 10000000UL));
+        tok_put_v(&o, tok_digit(v2, 1000000UL));
+        tok_put_v(&o, tok_digit(v2, 100000UL));
+        tok_put_v(&o, tok_digit(v2, 10000UL));
+        tok_put_v(&o, tok_digit(v2, 1000UL));
+        tok_put_v(&o, tok_digit(v2, 100UL));
+        tok_put_v(&o, tok_digit(v2, 10UL));
+        tok_put_v(&o, tok_digit(v2, 1UL));
     }
     tok_put(&o, " (", 2);
-    tok_put_v(&o, tok_date(&o, date, "%A %d %B %Y, day %j", v0));
+    tok_put_v(&o, tok_date(&o, date, "%A %d %B %Y, day %j", v3));
     tok_put(&o, ")", 1);
     if (tok_eq(tok_field(st, &o, tok_at(st, 0, 0L), 0), (struct tok_v){"system", 6, 2})) {
         if ((tok_field(st, &o, tok_at(st, 0, 0L), 1).k == 2)) {
-            v1 = tok_field(st, &o, tok_at(st, 0, 0L), 1);
+            v4 = tok_field(st, &o, tok_at(st, 0, 0L), 1);
         } else {
             return TOK_CHAT_ERROR;
         }
-        v2 = tok_from(st, 0, 1L);
+        v5 = tok_from(st, 0, 1L);
     } else {
-        v2 = 0;
+        v5 = 0;
     }
-    if ((v1.k != 0)) {
+    if ((v4.k != 0)) {
         tok_put(&o, "<|im_start|>system", 18);
         tok_put(&o, ": ", 2);
-        tok_put_v(&o, v1);
+        tok_put_v(&o, v4);
         tok_put(&o, "<|im_end|>\012", 11);
     }
     if (tok_jtrue(tv)) {
@@ -3819,7 +3842,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         for (i0 = 0, c0 = s0 ? tok_jfirst(f0) : 0; i0 < s0; i0++, c0 = tok_jnext(f0, c0)) {
             t0 = tok_jitem(&o, f0, c0);
             (void)t0;
-            v3 = (struct tok_v){0, 0, 0};
+            v6 = (struct tok_v){0, 0, 0};
             tok_put(&o, "[", 1);
             tok_jput(&o, tok_jget(&o, tok_jget(&o, t0, "function", 8), "name", 4));
             f1 = tok_jget(&o, tok_jget(&o, t0, "function", 8), "name", 4);
@@ -3835,13 +3858,13 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             }
             if (tok_jhas(&o, tok_jget(&o, t0, "function", 8), "parameters", 10)) {
                 tok_jdump(&o, &o, tok_jget(&o, tok_jget(&o, t0, "function", 8), "parameters", 10), 2L, false);
-                v3 = (tok_jtrue(tok_jget(&o, tok_jget(&o, tok_jget(&o, t0, "function", 8), "parameters", 10), "required", 8)) ? tok_jget(&o, tok_jget(&o, tok_jget(&o, t0, "function", 8), "parameters", 10), "required", 8) : (struct tok_v){0, 0, 4});
+                v6 = (tok_jtrue(tok_jget(&o, tok_jget(&o, tok_jget(&o, t0, "function", 8), "parameters", 10), "required", 8)) ? tok_jget(&o, tok_jget(&o, tok_jget(&o, t0, "function", 8), "parameters", 10), "required", 8) : (struct tok_v){0, 0, 4});
                 f1 = tok_jget(&o, tok_jget(&o, tok_jget(&o, t0, "function", 8), "parameters", 10), "properties", 10);
                 s1 = tok_jfor(&o, f1);
                 for (i1 = 0, c1 = s1 ? tok_jfirst(f1) : 0; i1 < s1; i1++, c1 = tok_jnext(f1, c1)) {
                     t1 = tok_jitem(&o, f1, c1);
                     (void)t1;
-                    if (tok_jhasv(&o, t1, v3)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
+                    if (tok_jhasv(&o, t1, v6)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
                 }
             }
             if (tok_jtrue(tok_jattr(&o, tok_jget(&o, t0, "function", 8), "items", 5, true, 1u))) {
@@ -3854,23 +3877,25 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     for (i0 = s0; i0 < st->n; i0++) {
         tok_put(&o, "(", 1);
         tok_put_v(&o, tok_field(st, &o, i0, 0));
-        tok_put_v(&o, tok_digit((long)(st->n - tok_from(st, 0, ((long)(st->n - 0) - 2L))), 10000UL));
-        tok_put_v(&o, tok_digit((long)(st->n - tok_from(st, 0, ((long)(st->n - 0) - 2L))), 1000UL));
-        tok_put_v(&o, tok_digit((long)(st->n - tok_from(st, 0, ((long)(st->n - 0) - 2L))), 100UL));
-        tok_put_v(&o, tok_digit((long)(st->n - tok_from(st, 0, ((long)(st->n - 0) - 2L))), 10UL));
-        tok_put_v(&o, tok_digit((long)(st->n - tok_from(st, 0, ((long)(st->n - 0) - 2L))), 1UL));
+        v7 = (long)(st->n - tok_from(st, 0, ((long)(st->n - 0) - 2L)));
+        tok_put_v(&o, tok_digit(v7, 10000UL));
+        tok_put_v(&o, tok_digit(v7, 1000UL));
+        tok_put_v(&o, tok_digit(v7, 100UL));
+        tok_put_v(&o, tok_digit(v7, 10UL));
+        tok_put_v(&o, tok_digit(v7, 1UL));
         tok_put(&o, ")", 1);
-        tok_put_v(&o, tok_digit((long)(st->n - tok_from(st, 0, ((tok_cmp((long)(st->n - 0), 1L) > 0) ? 1L : 0L))), 10000UL));
-        tok_put_v(&o, tok_digit((long)(st->n - tok_from(st, 0, ((tok_cmp((long)(st->n - 0), 1L) > 0) ? 1L : 0L))), 1000UL));
-        tok_put_v(&o, tok_digit((long)(st->n - tok_from(st, 0, ((tok_cmp((long)(st->n - 0), 1L) > 0) ? 1L : 0L))), 100UL));
-        tok_put_v(&o, tok_digit((long)(st->n - tok_from(st, 0, ((tok_cmp((long)(st->n - 0), 1L) > 0) ? 1L : 0L))), 10UL));
-        tok_put_v(&o, tok_digit((long)(st->n - tok_from(st, 0, ((tok_cmp((long)(st->n - 0), 1L) > 0) ? 1L : 0L))), 1UL));
+        v8 = (long)(st->n - tok_from(st, 0, ((tok_cmp((long)(st->n - 0), 1L) > 0) ? 1L : 0L)));
+        tok_put_v(&o, tok_digit(v8, 10000UL));
+        tok_put_v(&o, tok_digit(v8, 1000UL));
+        tok_put_v(&o, tok_digit(v8, 100UL));
+        tok_put_v(&o, tok_digit(v8, 10UL));
+        tok_put_v(&o, tok_digit(v8, 1UL));
     }
-    v4 = tok_msgsv(st, &o, 0, (const struct tok_v[]){{"role", 4, 2}, {"content", 7, 2}, {"reasoning_content", 17, 2}, {"name", 4, 2}, {"tool_calls", 10, 2}}, 5);
+    v9 = tok_msgsv(st, &o, 0, (const struct tok_v[]){{"role", 4, 2}, {"content", 7, 2}, {"reasoning_content", 17, 2}, {"name", 4, 2}, {"tool_calls", 10, 2}}, 5);
     if ((tok_cmp((long)(st->n - 0), 2L) > 0)) {
-        v4 = tok_list(&o, (const struct tok_v[]){tok_list(&o, (const struct tok_v[]){(struct tok_v){"role", 4, 2}, (struct tok_v){"*", 1, 2}}, 1, 5)}, 1, 4);
+        v9 = tok_list(&o, (const struct tok_v[]){tok_list(&o, (const struct tok_v[]){(struct tok_v){"role", 4, 2}, (struct tok_v){"*", 1, 2}}, 1, 5)}, 1, 4);
     }
-    f0 = v4;
+    f0 = v9;
     s0 = tok_jfor(&o, f0);
     for (i0 = 0, c0 = s0 ? tok_jfirst(f0) : 0; i0 < s0; i0++, c0 = tok_jnext(f0, c0)) {
         t0 = tok_jitem(&o, f0, c0);
@@ -3881,9 +3906,9 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     }
     tok_put_v(&o, ((tok_field(st, &o, tok_at(st, 0, -1L), 2).k != 0) ? tok_field(st, &o, tok_at(st, 0, -1L), 2) : (struct tok_v){"~", 1, 2}));
     tok_put_v(&o, (tok_true(tok_field(st, &o, tok_at(st, 0, 0L), 1)) ? tok_field(st, &o, tok_at(st, 0, 0L), 1) : (struct tok_v){"_", 1, 2}));
-    v5 = false;
-    v6 = 0L;
-    v7 = 0L;
+    v10 = false;
+    v11 = 0L;
+    v12 = 0L;
     s0 = 0;
     for (i0 = st->n - 1; i0 + 1 > s0; i0--) {
         if ((st->n - 1 - i0 == 0)) {
@@ -3897,77 +3922,78 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, st->msgs[j].r[0]);
     }
     tok_put_v(&o, ((tok_cmp((long)(st->n - 0), 3L) < 0) ? ((tok_cmp((long)(st->n - 0), 0L) == 0) ? (struct tok_v){"", 0, 2} : ((tok_cmp((long)(st->n - 0), 1L) == 0) ? (struct tok_v){"one", 3, 2} : (struct tok_v){"two", 3, 2})) : (struct tok_v){0, 0, 0}));
-    v8 = tok_from(st, 0, 1L);
-    if ((tok_sel_len(st, v8, 0, 1, 2, "user", 4, true) > 0)) {
+    v13 = tok_from(st, 0, 1L);
+    if ((tok_sel_len(st, v13, 0, 1, 2, "user", 4, true) > 0)) {
         tok_put(&o, "[", 1);
-        tok_put_v(&o, tok_digit((long)tok_sel_len(st, v8, 0, 1, 2, "user", 4, true), 10000UL));
-        tok_put_v(&o, tok_digit((long)tok_sel_len(st, v8, 0, 1, 2, "user", 4, true), 1000UL));
-        tok_put_v(&o, tok_digit((long)tok_sel_len(st, v8, 0, 1, 2, "user", 4, true), 100UL));
-        tok_put_v(&o, tok_digit((long)tok_sel_len(st, v8, 0, 1, 2, "user", 4, true), 10UL));
-        tok_put_v(&o, tok_digit((long)tok_sel_len(st, v8, 0, 1, 2, "user", 4, true), 1UL));
+        v14 = (long)tok_sel_len(st, v13, 0, 1, 2, "user", 4, true);
+        tok_put_v(&o, tok_digit(v14, 10000UL));
+        tok_put_v(&o, tok_digit(v14, 1000UL));
+        tok_put_v(&o, tok_digit(v14, 100UL));
+        tok_put_v(&o, tok_digit(v14, 10UL));
+        tok_put_v(&o, tok_digit(v14, 1UL));
         tok_put(&o, " others, last ", 14);
-        tok_put_v(&o, tok_field(st, &o, tok_sel_at(st, v8, -1L, 0, 1, 2, "user", 4, true), 0));
+        tok_put_v(&o, tok_field(st, &o, tok_sel_at(st, v13, -1L, 0, 1, 2, "user", 4, true), 0));
         tok_put(&o, "]", 1);
     }
-    s0 = v2;
+    s0 = v5;
     for (i0 = s0; i0 < st->n; i0++) {
-        v9 = (struct tok_v){0, 0, 0};
-        tok_cat(v10, sizeof v10 / sizeof v10[0], (const struct tok_v[]){(struct tok_v){0, 0, 0}}, 1);
-        v12 = (struct tok_v){0, 0, 0};
-        tok_cat(v13, sizeof v13 / sizeof v13[0], (const struct tok_v[]){(struct tok_v){0, 0, 0}}, 1);
-        if (((i0 - s0 == 0) && !(v1.k != 0))) {
+        v15 = (struct tok_v){0, 0, 0};
+        tok_cat(v16, sizeof v16 / sizeof v16[0], (const struct tok_v[]){(struct tok_v){0, 0, 0}}, 1);
+        v19 = (struct tok_v){0, 0, 0};
+        tok_cat(v21, sizeof v21 / sizeof v21[0], (const struct tok_v[]){(struct tok_v){0, 0, 0}}, 1);
+        if (((i0 - s0 == 0) && !(v4.k != 0))) {
             tok_put(&o, "<s>", 3);
         }
-        v9 = tok_field(st, &o, i0, 0);
+        v15 = tok_field(st, &o, i0, 0);
         if ((i0 - s0 == 0)) {
             tok_put(&o, "[", 1);
-            tok_put_json(&o, (const struct tok_v[]){v9}, 1);
+            tok_put_json(&o, (const struct tok_v[]){v15}, 1);
             tok_put(&o, "]", 1);
         }
         if ((i0 - s0 == 0)) {
-            tok_put_v(&o, ((tok_eq(v9, (struct tok_v){"user", 4, 2})) ? (struct tok_v){"True", 4, 2} : (struct tok_v){"False", 5, 2}));
+            tok_put_v(&o, ((tok_eq(v15, (struct tok_v){"user", 4, 2})) ? (struct tok_v){"True", 4, 2} : (struct tok_v){"False", 5, 2}));
         }
         if ((st->n - 1 - i0 == 0)) {
             tok_put(&o, "(", 1);
-            tok_put_v(&o, tok_slice(&o, v9, 1L, 1, -1L, 1));
-            tok_put_v(&o, tok_slice(&o, v9, 0L, 0, 2L, 1));
+            tok_put_v(&o, tok_slice(&o, v15, 1L, 1, -1L, 1));
+            tok_put_v(&o, tok_slice(&o, v15, 0L, 0, 2L, 1));
             tok_put(&o, ")", 1);
         }
         if ((i0 - s0 == 0)) {
             tok_put(&o, "[", 1);
-            tok_put_v(&o, tok_trimpart((const struct tok_v[]){(struct tok_v){" ", 1, 2}, tok_s(&o, v9), (struct tok_v){" \012", 2, 2}}, 3, 0));
-            tok_put_v(&o, tok_trimpart((const struct tok_v[]){(struct tok_v){" ", 1, 2}, tok_s(&o, v9), (struct tok_v){" \012", 2, 2}}, 3, 1));
-            tok_put_v(&o, tok_trimpart((const struct tok_v[]){(struct tok_v){" ", 1, 2}, tok_s(&o, v9), (struct tok_v){" \012", 2, 2}}, 3, 2));
+            tok_put_v(&o, tok_trimpart((const struct tok_v[]){(struct tok_v){" ", 1, 2}, tok_s(&o, v15), (struct tok_v){" \012", 2, 2}}, 3, 0));
+            tok_put_v(&o, tok_trimpart((const struct tok_v[]){(struct tok_v){" ", 1, 2}, tok_s(&o, v15), (struct tok_v){" \012", 2, 2}}, 3, 1));
+            tok_put_v(&o, tok_trimpart((const struct tok_v[]){(struct tok_v){" ", 1, 2}, tok_s(&o, v15), (struct tok_v){" \012", 2, 2}}, 3, 2));
             tok_put(&o, "]", 1);
         }
-        tok_cat(v10, sizeof v10 / sizeof v10[0], (const struct tok_v[]){(struct tok_v){"<|im_start|>", 12, 2}, tok_s(&o, v9), (struct tok_v){"\012", 1, 2}, tok_s(&o, ((i0 - s0 == 0) ? (struct tok_v){"(first) ", 8, 2} : (struct tok_v){"", 0, 2}))}, 4);
-        st->msgs[i0].r[1] = tok_s(&o, v9);
+        tok_cat(v16, sizeof v16 / sizeof v16[0], (const struct tok_v[]){(struct tok_v){"<|im_start|>", 12, 2}, tok_s(&o, v15), (struct tok_v){"\012", 1, 2}, tok_s(&o, ((i0 - s0 == 0) ? (struct tok_v){"(first) ", 8, 2} : (struct tok_v){"", 0, 2}))}, 4);
+        st->msgs[i0].r[1] = tok_s(&o, v15);
         st->msgs[i0].r[2] = (struct tok_v){" ", 1, 2};
-        if (tok_eq(v9, (struct tok_v){"user", 4, 2})) {
-            v5 = true;
+        if (tok_eq(v15, (struct tok_v){"user", 4, 2})) {
+            v10 = true;
         }
-        if ((tok_eq(v9, (struct tok_v){"user", 4, 2}) != (tok_cmp(tok_mod(&o, (long)(i0 - s0), 2L), 0L) == 0))) {
+        if ((tok_eq(v15, (struct tok_v){"user", 4, 2}) != (tok_cmp(tok_mod(&o, (long)(i0 - s0), 2L), 0L) == 0))) {
             tok_put(&o, "(turn)", 6);
         }
-        v6 = (v6 + 1L);
-        if ((tok_cmp(tok_mod(&o, v6, 2L), 0L) == 0)) {
+        v11 = (v11 + 1L);
+        if ((tok_cmp(tok_mod(&o, v11, 2L), 0L) == 0)) {
             tok_put(&o, "(even)", 6);
         }
-        v7 = tok_add(&o, v7, (long)(i0 - s0 + 1));
-        if ((tok_cmp(tok_mod(&o, v7, 3L), 0L) == 0)) {
+        v12 = tok_add(&o, v12, (long)(i0 - s0 + 1));
+        if ((tok_cmp(tok_mod(&o, v12, 3L), 0L) == 0)) {
             tok_put(&o, "(3)", 3);
         }
-        if ((tok_cmp(tok_mod(&o, (-v6), 3L), 1L) == 0)) {
+        if ((tok_cmp(tok_mod(&o, (-v11), 3L), 1L) == 0)) {
             tok_put(&o, "(-)", 3);
         }
-        if (((tok_cmp((long)(i0 - s0), 0L) > 0) && tok_eq(tok_field(st, &o, tok_at(st, 0, ((long)(i0 - s0) - 1L)), 0), v9))) {
+        if (((tok_cmp((long)(i0 - s0), 0L) > 0) && tok_eq(tok_field(st, &o, tok_at(st, 0, ((long)(i0 - s0) - 1L)), 0), v15))) {
             tok_put(&o, "(again)", 7);
         }
         if ((st->n - 1 - i0 == 0)) {
             tok_put(&o, "<", 1);
-            tok_put_v(&o, tok_char(&o, v9, 0L));
-            tok_put_v(&o, tok_char(&o, v9, -1L));
-            if ((tok_noattr(&o, v9).k != 0)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
+            tok_put_v(&o, tok_char(&o, v15, 0L));
+            tok_put_v(&o, tok_char(&o, v15, -1L));
+            if ((tok_noattr(&o, v15).k != 0)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
             tok_put(&o, ">", 1);
         }
         if (!(tok_field(st, &o, i0, 1).k == 2)) {
@@ -4031,62 +4057,64 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             p1++;
             if (((m1 - p1) == 0)) {
                 tok_put(&o, "(", 1);
-                tok_put_v(&o, tok_digit((long)(m1), 10000UL));
-                tok_put_v(&o, tok_digit((long)(m1), 1000UL));
-                tok_put_v(&o, tok_digit((long)(m1), 100UL));
-                tok_put_v(&o, tok_digit((long)(m1), 10UL));
-                tok_put_v(&o, tok_digit((long)(m1), 1UL));
+                v17 = (long)(m1);
+                tok_put_v(&o, tok_digit(v17, 10000UL));
+                tok_put_v(&o, tok_digit(v17, 1000UL));
+                tok_put_v(&o, tok_digit(v17, 100UL));
+                tok_put_v(&o, tok_digit(v17, 10UL));
+                tok_put_v(&o, tok_digit(v17, 1UL));
                 tok_put(&o, " same)", 6);
             }
         }
         if ((st->n - 1 - i0 == 0)) {
-            v11 = (tok_cmp((long)(i0 - s0 + 1), 1L) > 0);
-            if (v11) {
+            v18 = (tok_cmp((long)(i0 - s0 + 1), 1L) > 0);
+            if (v18) {
                 tok_put(&o, "(many)", 6);
             }
         }
-        v12 = (tok_true(tok_field(st, &o, i0, 1)) ? tok_field(st, &o, i0, 1) : v9);
-        tok_put_v(&o, v12);
-        tok_put_v(&o, tok_digit((((long)(i0 - s0 + 1) != 0) ? 2L : (long)(i0 - s0 + 1)), 10000UL));
-        tok_put_v(&o, tok_digit((((long)(i0 - s0 + 1) != 0) ? 2L : (long)(i0 - s0 + 1)), 1000UL));
-        tok_put_v(&o, tok_digit((((long)(i0 - s0 + 1) != 0) ? 2L : (long)(i0 - s0 + 1)), 100UL));
-        tok_put_v(&o, tok_digit((((long)(i0 - s0 + 1) != 0) ? 2L : (long)(i0 - s0 + 1)), 10UL));
-        tok_put_v(&o, tok_digit((((long)(i0 - s0 + 1) != 0) ? 2L : (long)(i0 - s0 + 1)), 1UL));
+        v19 = (tok_true(tok_field(st, &o, i0, 1)) ? tok_field(st, &o, i0, 1) : v15);
+        tok_put_v(&o, v19);
+        v20 = (((long)(i0 - s0 + 1) != 0) ? 2L : (long)(i0 - s0 + 1));
+        tok_put_v(&o, tok_digit(v20, 10000UL));
+        tok_put_v(&o, tok_digit(v20, 1000UL));
+        tok_put_v(&o, tok_digit(v20, 100UL));
+        tok_put_v(&o, tok_digit(v20, 10UL));
+        tok_put_v(&o, tok_digit(v20, 1UL));
         if (!tok_has(st, i0, 1)) {
             tok_put(&o, "(no content)", 12);
         }
         tok_put(&o, "(dict)", 6);
-        if ((tok_affix(&o, v9, "u", 1, false) && tok_affix(&o, v9, "r", 1, true))) {
+        if ((tok_affix(&o, v15, "u", 1, false) && tok_affix(&o, v15, "r", 1, true))) {
             tok_put(&o, "(", 1);
-            tok_put_v(&o, tok_strip(&o, v9, "ru", 2, 3));
+            tok_put_v(&o, tok_strip(&o, v15, "ru", 2, 3));
             tok_put(&o, ")", 1);
         }
         if ((st->n - 1 - i0 == 0)) {
             tok_put(&o, "<", 1);
-            tok_put_v(&o, tok_split(&o, v9, "s", 1, 0L));
+            tok_put_v(&o, tok_split(&o, v15, "s", 1, 0L));
             tok_put(&o, "|", 1);
-            tok_put_v(&o, tok_split(&o, v9, "s", 1, -1L));
+            tok_put_v(&o, tok_split(&o, v15, "s", 1, -1L));
             tok_put(&o, ">", 1);
         }
         if ((st->n - 1 - i0 == 0)) {
             tok_put_v(&o, ((tok_field(st, &o, i0, 1).k == 2) ? (struct tok_v){">", 1, 2} : (struct tok_v){"(no text)", 9, 2}));
             tok_put_v(&o, ((tok_field(st, &o, i0, 1).k == 2) ? tok_string(tok_field(st, &o, i0, 1)) : (struct tok_v){"", 0, 2}));
-            tok_cat(v13, sizeof v13 / sizeof v13[0], (const struct tok_v[]){((tok_field(st, &o, i0, 1).k == 2) ? (struct tok_v){"<", 1, 2} : (struct tok_v){"(no text)", 9, 2}), ((tok_field(st, &o, i0, 1).k == 2) ? tok_string(tok_field(st, &o, i0, 1)) : (struct tok_v){"", 0, 2})}, 2);
-            tok_put_v(&o, v13[0]);
-            tok_put_v(&o, v13[1]);
+            tok_cat(v21, sizeof v21 / sizeof v21[0], (const struct tok_v[]){((tok_field(st, &o, i0, 1).k == 2) ? (struct tok_v){"<", 1, 2} : (struct tok_v){"(no text)", 9, 2}), ((tok_field(st, &o, i0, 1).k == 2) ? tok_string(tok_field(st, &o, i0, 1)) : (struct tok_v){"", 0, 2})}, 2);
+            tok_put_v(&o, v21[0]);
+            tok_put_v(&o, v21[1]);
         }
         if ((!(tok_field(st, &o, i0, 1).k != 0) && (tok_cmp((long)(i0 - s0), 0L) > 0))) {
             return TOK_CHAT_ERROR;
-        } else if ((tok_eq(v9, (struct tok_v){"user", 4, 2}) || tok_eq(v9, (struct tok_v){"system", 6, 2}))) {
-            if (v10[0].k != 2 || tok_trim(tok_field(st, &o, i0, 1)).k != 2)
+        } else if ((tok_eq(v15, (struct tok_v){"user", 4, 2}) || tok_eq(v15, (struct tok_v){"system", 6, 2}))) {
+            if (v16[0].k != 2 || tok_trim(tok_field(st, &o, i0, 1)).k != 2)
                 return TOK_CHAT_ERROR;
-            tok_put_v(&o, v10[0]);
-            tok_put_v(&o, v10[1]);
-            tok_put_v(&o, v10[2]);
-            tok_put_v(&o, v10[3]);
+            tok_put_v(&o, v16[0]);
+            tok_put_v(&o, v16[1]);
+            tok_put_v(&o, v16[2]);
+            tok_put_v(&o, v16[3]);
             tok_put_v(&o, tok_trim(tok_field(st, &o, i0, 1)));
             tok_put(&o, "<|im_end|>\012", 11);
-        } else if (!tok_eq(v9, (struct tok_v){"assistant", 9, 2})) {
+        } else if (!tok_eq(v15, (struct tok_v){"assistant", 9, 2})) {
             return TOK_CHAT_ERROR;
         } else {
             tok_put(&o, "<|im_start|>assistant \342\206\222 ", 26);
@@ -4097,7 +4125,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             tok_put(&o, "<|im_end|>\012", 11);
         }
     }
-    if ((v5 && !tok_eq_acc(st, (const struct tok_seg[]){{(const struct tok_v[]){(struct tok_v){"", 0, 2}}, 1, 0, 0}, {0, 2, (const int[]){1, 2}, 0}}, 2, (const struct tok_v[]){(struct tok_v){"user ", 5, 2}}, 1))) {
+    if ((v10 && !tok_eq_acc(st, (const struct tok_seg[]){{(const struct tok_v[]){(struct tok_v){"", 0, 2}}, 1, 0, 0}, {0, 2, (const int[]){1, 2}, 0}}, 2, (const struct tok_v[]){(struct tok_v){"user ", 5, 2}}, 1))) {
         tok_put(&o, "[", 1);
         tok_put(&o, "<", 1);
         for (j = 0; j < st->n; j++) {
@@ -4106,7 +4134,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         }
         tok_put(&o, ">", 1);
         tok_put(&o, "]", 1);
-    } else if (v5) {
+    } else if (v10) {
         tok_put(&o, "[", 1);
         for (j = 0; j < st->n; j++) {
             tok_put_v(&o, st->msgs[j].r[1]);
@@ -4120,7 +4148,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     tok_put(&o, "{", 1);
     tok_put_segs(&o, st, (const struct tok_seg[]){((tok_cmp((long)(st->n - 0), 1L) > 0) ? (struct tok_seg){(const struct tok_v[]){(struct tok_v){"", 0, 2}}, 1, 0, 0} : (struct tok_seg){0, 0, 0, 0}), ((tok_cmp((long)(st->n - 0), 1L) > 0) ? (struct tok_seg){0, 2, (const int[]){1, 2}, 0} : (struct tok_seg){0, 0, 0, 0}), ((tok_cmp((long)(st->n - 0), 1L) > 0) ? (struct tok_seg){0, 0, 0, 0} : (struct tok_seg){(const struct tok_v[]){(struct tok_v){"-", 1, 2}}, 1, 0, 0})}, 3);
     tok_put(&o, "}", 1);
-    if ((v5 ? (tok_field(st, &o, tok_at(st, 0, 0L), 1).k != 0) : true)) {
+    if ((v10 ? (tok_field(st, &o, tok_at(st, 0, 0L), 1).k != 0) : true)) {
         tok_put(&o, "(def)", 5);
     }
     if (tok_in_acc(&o, st, (const struct tok_seg[]){{(const struct tok_v[]){(struct tok_v){"assistant user", 14, 2}}, 1, 0, 0}}, 1, (const struct tok_seg[]){{(const struct tok_v[]){(struct tok_v){"", 0, 2}}, 1, 0, 0}, {0, 2, (const int[]){1, 2}, 0}, {(const struct tok_v[]){(struct tok_v){"x", 1, 2}}, 1, 0, 0}}, 3)) {
@@ -4141,25 +4169,26 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_field(st, &o, tok_at(st, 0, 0L), 3));
         tok_put(&o, "]", 1);
     }
-    v14 = ((tok_cmp((long)(st->n - 0), 3L) < 0) ? ((tok_cmp((long)(st->n - 0), 0L) == 0) ? 7L : ((tok_cmp((long)(st->n - 0), 1L) == 0) ? 3L : 9L)) : (-2147483647L - 1));
-    if (tok_iu_def(v14)) {
+    v22 = ((tok_cmp((long)(st->n - 0), 3L) < 0) ? ((tok_cmp((long)(st->n - 0), 0L) == 0) ? 7L : ((tok_cmp((long)(st->n - 0), 1L) == 0) ? 3L : 9L)) : (-2147483647L - 1));
+    if (tok_iu_def(v22)) {
         tok_put(&o, "(", 1);
-        tok_put_v(&o, tok_digit((tok_iu(&o, v14, 3L) + 1L), 10UL));
-        tok_put_v(&o, tok_digit((tok_iu(&o, v14, 3L) + 1L), 1UL));
+        v23 = (tok_iu(&o, v22, 3L) + 1L);
+        tok_put_v(&o, tok_digit(v23, 10UL));
+        tok_put_v(&o, tok_digit(v23, 1UL));
         tok_put(&o, ")", 1);
     }
-    v15 = (struct tok_v){0, 0, 4};
+    v24 = (struct tok_v){0, 0, 4};
     s0 = 0;
     for (i0 = s0; i0 < st->n; i0++) {
-        v15 = tok_lcat(&o, v15, tok_list(&o, (const struct tok_v[]){tok_field(st, &o, i0, 0)}, 1, 4));
+        v24 = tok_lcat(&o, v24, tok_list(&o, (const struct tok_v[]){tok_field(st, &o, i0, 0)}, 1, 4));
     }
-    tok_put_v(&o, tok_join(&o, tok_lcat(&o, v15, tok_list(&o, (const struct tok_v[]){(struct tok_v){"end", 3, 2}}, 1, 4)), (struct tok_v){"/", 1, 2}));
-    v16 = (struct tok_v){0, 0, 4};
+    tok_put_v(&o, tok_join(&o, tok_lcat(&o, v24, tok_list(&o, (const struct tok_v[]){(struct tok_v){"end", 3, 2}}, 1, 4)), (struct tok_v){"/", 1, 2}));
+    v25 = (struct tok_v){0, 0, 4};
     s0 = 0;
     for (i0 = s0; i0 < st->n; i0++) {
-        v16 = tok_lcat(&o, v16, tok_list(&o, (const struct tok_v[]){tok_list(&o, (const struct tok_v[]){(struct tok_v){"r", 1, 2}, tok_field(st, &o, i0, 0), (struct tok_v){"n", 1, 2}, (struct tok_v){"1", 1, 3}}, 2, 5)}, 1, 4));
+        v25 = tok_lcat(&o, v25, tok_list(&o, (const struct tok_v[]){tok_list(&o, (const struct tok_v[]){(struct tok_v){"r", 1, 2}, tok_field(st, &o, i0, 0), (struct tok_v){"n", 1, 2}, (struct tok_v){"1", 1, 3}}, 2, 5)}, 1, 4));
     }
-    f0 = v16;
+    f0 = v25;
     s0 = tok_jfor(&o, f0);
     for (i0 = 0, c0 = s0 ? tok_jfirst(f0) : 0; i0 < s0; i0++, c0 = tok_jnext(f0, c0)) {
         t0 = tok_jitem(&o, f0, c0);
@@ -4170,22 +4199,23 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         if (tok_jhas(&o, t0, "r", 1)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
         tok_put(&o, ">", 1);
     }
-    tok_jdump(&o, &o, v16, -1L, false);
+    tok_jdump(&o, &o, v25, -1L, false);
     f0 = tok_lcat(&o, tok_msgsv(st, &o, 0, (const struct tok_v[]){{"role", 4, 2}, {"content", 7, 2}, {"reasoning_content", 17, 2}, {"name", 4, 2}, {"tool_calls", 10, 2}}, 5), tok_list(&o, (const struct tok_v[]){tok_list(&o, (const struct tok_v[]){(struct tok_v){"role", 4, 2}, (struct tok_v){"x", 1, 2}}, 1, 5)}, 1, 4));
     s0 = tok_jfor(&o, f0);
     for (i0 = 0, c0 = s0 ? tok_jfirst(f0) : 0; i0 < s0; i0++, c0 = tok_jnext(f0, c0)) {
         t0 = tok_jitem(&o, f0, c0);
         (void)t0;
-        tok_put_v(&o, tok_digit(tok_jlen(&o, tok_jget(&o, t0, "role", 4)), 1000000000UL));
-        tok_put_v(&o, tok_digit(tok_jlen(&o, tok_jget(&o, t0, "role", 4)), 100000000UL));
-        tok_put_v(&o, tok_digit(tok_jlen(&o, tok_jget(&o, t0, "role", 4)), 10000000UL));
-        tok_put_v(&o, tok_digit(tok_jlen(&o, tok_jget(&o, t0, "role", 4)), 1000000UL));
-        tok_put_v(&o, tok_digit(tok_jlen(&o, tok_jget(&o, t0, "role", 4)), 100000UL));
-        tok_put_v(&o, tok_digit(tok_jlen(&o, tok_jget(&o, t0, "role", 4)), 10000UL));
-        tok_put_v(&o, tok_digit(tok_jlen(&o, tok_jget(&o, t0, "role", 4)), 1000UL));
-        tok_put_v(&o, tok_digit(tok_jlen(&o, tok_jget(&o, t0, "role", 4)), 100UL));
-        tok_put_v(&o, tok_digit(tok_jlen(&o, tok_jget(&o, t0, "role", 4)), 10UL));
-        tok_put_v(&o, tok_digit(tok_jlen(&o, tok_jget(&o, t0, "role", 4)), 1UL));
+        v26 = tok_jlen(&o, tok_jget(&o, t0, "role", 4));
+        tok_put_v(&o, tok_digit(v26, 1000000000UL));
+        tok_put_v(&o, tok_digit(v26, 100000000UL));
+        tok_put_v(&o, tok_digit(v26, 10000000UL));
+        tok_put_v(&o, tok_digit(v26, 1000000UL));
+        tok_put_v(&o, tok_digit(v26, 100000UL));
+        tok_put_v(&o, tok_digit(v26, 10000UL));
+        tok_put_v(&o, tok_digit(v26, 1000UL));
+        tok_put_v(&o, tok_digit(v26, 100UL));
+        tok_put_v(&o, tok_digit(v26, 10UL));
+        tok_put_v(&o, tok_digit(v26, 1UL));
         if (tok_jhas(&o, t0, "content", 7)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     }
     s0 = 0;
@@ -4195,29 +4225,29 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     }
     s0 = 0;
     for (i0 = s0; i0 < st->n; i0++) {
-        v17 = 0L;
+        v27 = 0L;
         f1 = tok_field(st, &o, i0, 0);
         s1 = tok_chars(&o, f1);
         for (i1 = 0, c1 = f1.p; i1 < s1; i1++, c1 += t1.n) {
             t1 = tok_char1(c1, f1.p + f1.n);
-            v17 = tok_add(&o, v17, 1L);
+            v27 = tok_add(&o, v27, 1L);
         }
-        tok_put_v(&o, tok_digit(v17, 1000000000UL));
-        tok_put_v(&o, tok_digit(v17, 100000000UL));
-        tok_put_v(&o, tok_digit(v17, 10000000UL));
-        tok_put_v(&o, tok_digit(v17, 1000000UL));
-        tok_put_v(&o, tok_digit(v17, 100000UL));
-        tok_put_v(&o, tok_digit(v17, 10000UL));
-        tok_put_v(&o, tok_digit(v17, 1000UL));
-        tok_put_v(&o, tok_digit(v17, 100UL));
-        tok_put_v(&o, tok_digit(v17, 10UL));
-        tok_put_v(&o, tok_digit(v17, 1UL));
+        tok_put_v(&o, tok_digit(v27, 1000000000UL));
+        tok_put_v(&o, tok_digit(v27, 100000000UL));
+        tok_put_v(&o, tok_digit(v27, 10000000UL));
+        tok_put_v(&o, tok_digit(v27, 1000000UL));
+        tok_put_v(&o, tok_digit(v27, 100000UL));
+        tok_put_v(&o, tok_digit(v27, 10000UL));
+        tok_put_v(&o, tok_digit(v27, 1000UL));
+        tok_put_v(&o, tok_digit(v27, 100UL));
+        tok_put_v(&o, tok_digit(v27, 10UL));
+        tok_put_v(&o, tok_digit(v27, 1UL));
     }
-    v18 = tok_msgsv(st, &o, 0, (const struct tok_v[]){{"role", 4, 2}, {"content", 7, 2}, {"reasoning_content", 17, 2}, {"name", 4, 2}, {"tool_calls", 10, 2}}, 5);
+    v28 = tok_msgsv(st, &o, 0, (const struct tok_v[]){{"role", 4, 2}, {"content", 7, 2}, {"reasoning_content", 17, 2}, {"name", 4, 2}, {"tool_calls", 10, 2}}, 5);
     if ((tok_cmp((long)(st->n - 0), 2L) > 0)) {
-        v18 = tok_list(&o, (const struct tok_v[]){tok_list(&o, (const struct tok_v[]){(struct tok_v){"role", 4, 2}, (struct tok_v){"n", 1, 2}}, 1, 5)}, 1, 4);
+        v28 = tok_list(&o, (const struct tok_v[]){tok_list(&o, (const struct tok_v[]){(struct tok_v){"role", 4, 2}, (struct tok_v){"n", 1, 2}}, 1, 5)}, 1, 4);
     }
-    f0 = v18;
+    f0 = v28;
     s0 = tok_jfor(&o, f0);
     for (i0 = 0, c0 = s0 ? tok_jfirst(f0) : 0; i0 < s0; i0++, c0 = tok_jnext(f0, c0)) {
         t0 = tok_jitem(&o, f0, c0);

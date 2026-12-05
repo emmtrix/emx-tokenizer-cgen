@@ -1610,6 +1610,12 @@ class _Compiler:
             self.emit(f'if ({t.c}) {self.p}_put(&o, "True", 4); '
                       f'else {self.p}_put(&o, "False", 5);')
         elif t.kind in ("int", "iu"):
+            if not re.fullmatch(r"[A-Za-z_]\w*|-?\d+L|\(-?\d+L\)", t.c):
+                # Evaluated once (_decimal evaluates per digit): a temporary.
+                c = f"v{len(self.decls)}"
+                self.decls.append(f"long {c} = 0L;")
+                self.emit(f"{c} = {t.c};")
+                t = _T(t.kind, c)
             self._put_parts(self._decimal(t, self._bounds(s.expr)).pieces())
         else:
             raise TemplateUnsupported(f"output of {t.kind}")
