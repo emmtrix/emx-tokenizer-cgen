@@ -305,7 +305,8 @@ CASES: dict[str, tuple[str, dict]] = {
         " (chat_set's), the reflection macros (the fields, what the render reads),"
         " an int maybe undefined (an item of a list of ints out of range), a list of"
         " strings built in the for (+, join; in scratch), a list of dicts (literals, a for"
-        " over it, an item, in), the messages as a list of dicts;"
+        " over it, an item, in), the messages as a list of dicts; a namespace per message"
+        " (in the for);"
         " list of a value (a string's characters, a dict's keys);"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
         _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<|im_start|>", {}),
@@ -414,6 +415,8 @@ _CHAT_TEMPLATE = """\
 {%- for d in messages + [{'role': 'x'}] %}{{ d['role'] | length }}{{ 'content' in d }}{% endfor %}
 {%- for m in messages %}{{ (m.content | list) | join('.') }}
     {{- ({'k': m.role} | list) | join }}{% endfor %}
+{%- for m in messages %}{% set nsm = namespace(k=0) %}
+    {%- for c in m.role %}{% set nsm.k = nsm.k + 1 %}{% endfor %}{{ nsm.k }}{% endfor %}
 {%- if add_generation_prompt and messages[-1].role != 'assistant' %}
     {%- if messages | length > 2 %}(long) {% endif %}<|im_start|>assistant "??="
 {% endif %}

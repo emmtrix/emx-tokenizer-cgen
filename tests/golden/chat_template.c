@@ -1734,6 +1734,19 @@ static size_t tok_chars(struct tok_out *o, struct tok_v v)
     return n;
 }
 
+/* The character at c (before end): its lead byte and continuation bytes. */
+static struct tok_v tok_char1(const char *c, const char *end)
+{
+    struct tok_v u;
+    const char *e = c + 1;
+    while (e < end && ((unsigned char)*e & 0xC0) == 0x80)
+        e++;
+    u.p = c;
+    u.n = (size_t)(e - c);
+    u.k = 2;
+    return u;
+}
+
 /* Jinja's v[k] of a string: its code point k (UTF-8; from the end if k is
  * negative); out of range, of none undefined; of undefined the error
  * flag.  Serial (rule 9): counts the lead bytes up to it. */
@@ -3439,6 +3452,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     long v12 = (-2147483647L - 1);
     struct tok_v v13 = {0, 0, 0};
     struct tok_v v14 = {0, 0, 0};
+    long v15 = 0;
     for (j = 0; j < st->n; j++) {
         st->msgs[j].r[0] = (struct tok_v){0, 0, 0};
         st->msgs[j].r[1] = (struct tok_v){0, 0, 0};
@@ -3476,6 +3490,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     (void)v12;
     (void)v13;
     (void)v14;
+    (void)v15;
     tok_put(&o, "26 Jul", 6);
     tok_put_v(&o, tok_digit(((tok_cmp((long)(st->n - 0), 2L) > 0) ? 1L : 0L), 1UL));
     if ((st->n > 0)) {
@@ -3844,6 +3859,26 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     for (i0 = s0; i0 < st->n; i0++) {
         tok_put_v(&o, tok_join(&o, tok_jlist(&o, tok_field(st, &o, i0, 1)), (struct tok_v){".", 1, 2}));
         tok_put_v(&o, tok_join(&o, tok_jlist(&o, tok_list(&o, (const struct tok_v[]){(struct tok_v){"k", 1, 2}, tok_field(st, &o, i0, 0)}, 1, 5)), (struct tok_v){"", 0, 2}));
+    }
+    s0 = 0;
+    for (i0 = s0; i0 < st->n; i0++) {
+        v15 = 0L;
+        f1 = tok_field(st, &o, i0, 0);
+        s1 = tok_chars(&o, f1);
+        for (i1 = 0, c1 = f1.p; i1 < s1; i1++, c1 += t1.n) {
+            t1 = tok_char1(c1, f1.p + f1.n);
+            v15 = tok_add(&o, v15, 1L);
+        }
+        tok_put_v(&o, tok_digit(v15, 1000000000UL));
+        tok_put_v(&o, tok_digit(v15, 100000000UL));
+        tok_put_v(&o, tok_digit(v15, 10000000UL));
+        tok_put_v(&o, tok_digit(v15, 1000000UL));
+        tok_put_v(&o, tok_digit(v15, 100000UL));
+        tok_put_v(&o, tok_digit(v15, 10000UL));
+        tok_put_v(&o, tok_digit(v15, 1000UL));
+        tok_put_v(&o, tok_digit(v15, 100UL));
+        tok_put_v(&o, tok_digit(v15, 10UL));
+        tok_put_v(&o, tok_digit(v15, 1UL));
     }
     if ((add_generation_prompt && !tok_eq(tok_field(st, &o, tok_at(st, 0, -1L), 0), (struct tok_v){"assistant", 9, 2}))) {
         if ((tok_cmp((long)(st->n - 0), 2L) > 0)) {
