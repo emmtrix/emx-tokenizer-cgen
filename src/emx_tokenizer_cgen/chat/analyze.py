@@ -1164,12 +1164,46 @@ def _py(v: V) -> object:
 _UNDEF = object()
 
 
+def _with_macros(stmts: list[ir.Stmt]) -> list[ir.Stmt]:
+    """Every statement of *stmts* (see ir.walk) and of the bodies of the
+    macros their expressions call (expanded inline, functions: once)."""
+    seen: set[ir.Macro] = set()
+    out: list[ir.Stmt] = []
+
+    def walk(body: list[ir.Stmt]) -> None:
+        for s in ir.walk(body):
+            out.append(s)
+            for f in fields(s):  # its expressions (nested statements: walked)
+                calls(getattr(s, f.name))
+
+    def calls(x: object) -> None:
+        if isinstance(x, (list, tuple)):
+            for y in x:
+                calls(y)
+        elif isinstance(x, dict):  # (kwargs)
+            for y in x.values():
+                calls(y)
+        elif isinstance(x, ir.Expr):
+            if isinstance(x, ir.MacroCall):
+                walk(x.body)
+            elif isinstance(x, ir.FnCall) and x.macro not in seen:
+                seen.add(x.macro)
+                walk(x.macro.body)
+            for f in fields(x):
+                if f.name != "body":  # (a MacroCall's: walked)
+                    calls(getattr(x, f.name))
+
+    walk(stmts)
+    return out
+
+
 def mixed_names(stmts: list[ir.Stmt], values: Values) -> frozenset[str]:
-    """The variables of *stmts* set to a message (the messages) and to a
-    list, a dict, a value of the tools (by their reached values): the
-    message there a value (a dict, a list of them; see _escape)."""
+    """The variables of *stmts* (of the macros they call too) set to a
+    message (the messages) and to a list, a dict, a value of the tools (by
+    their reached values): the message there a value (a dict, a list of
+    them; see _escape)."""
     kinds: dict[str, frozenset[str]] = {}
-    for s in ir.walk(stmts):
+    for s in _with_macros(stmts):
         if isinstance(s, ir.Set) and not isinstance(s.expr, ir.Namespace) and s.expr in values:
             kinds[s.sym.name] = kinds.get(s.sym.name, frozenset()) | values[s.expr].kinds
     return frozenset(n for n, k in kinds.items()
@@ -1179,7 +1213,7 @@ def mixed_names(stmts: list[ir.Stmt], values: Values) -> frozenset[str]:
 def _analysis(stmts: list[ir.Stmt], fields: tuple[str, ...] | None) -> Analysis:
     """The analysis of *stmts*, its mixed_names (as values) a fixpoint."""
     names: frozenset[str] = frozenset()
-    for _ in range(len(list(ir.walk(stmts))) + 2):
+    for _ in range(len(_with_macros(stmts)) + 2):  # (each round one name more)
         analysis = Analysis(fields, names)
         analysis.run(stmts)
         mixed = mixed_names(stmts, analysis.values)
