@@ -546,8 +546,14 @@ class _Compiler:
         items = []
         for x in e.items:
             t = self.expr(x)
+            if t.kind == "cat":  # a + b: one string in scratch (a join of its parts)
+                self.helpers.add("join")
+                parts = ", ".join(p.c for p in t.pieces())
+                t = _T("str", f"{self.p}_join(&o, (struct {self.p}_l){{(const struct {self.p}_v[])"
+                              f"{{{parts}}}, {len(t.pieces())}}}, "
+                              f"(struct {self.p}_v){{\"\", 0, 2}})")
             if t.kind != "str":
-                raise TemplateUnsupported(f"list of {t.kind}")
+                raise TemplateUnsupported(f"list of {_kind(t)}")
             items.append(t.c)
         self.helpers.add("lst")
         if not items:
@@ -1931,9 +1937,13 @@ class _Compiler:
             if more <= self.ropes:
                 break
             self.ropes |= more
+        lists = {(s.sym.name, key) for s in sets if isinstance(s.expr, ir.Namespace)
+                 for key, value in s.expr.attrs if isinstance(value, ir.List)}
         for s in ir.walk(stmts):
             if isinstance(s, ir.SetAttr) and self._appends(s.name, s.attr, s.expr) \
-                    and self.values.get(s.expr, TOP).kinds not in ({"int"}, {"slist"}):  # a string
+                    and self.values.get(s.expr, TOP).kinds not in ({"int"}, {"slist"}) \
+                    and (s.name, s.attr) not in lists \
+                    and not any(isinstance(x, ir.List) for x in _operands(s.expr)):  # a string
                 self.accs.add((s.name, s.attr))
             if isinstance(s, (ir.Set, ir.SetAttr)):  # maybe set to undefined (an int's: iu)
                 kinds = self.values.get(s.expr, TOP).kinds

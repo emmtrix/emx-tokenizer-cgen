@@ -1182,7 +1182,7 @@ _helper("join", ("lst", "alloc", "strn"), r"""
  * (none "None", undefined ""), in scratch (one string item: itself). */
 static struct P_v P_join(struct P_out *o, struct P_l l, struct P_v sep)
 {
-    struct P_v r = {"", 0, 2}, none = {"None", 4, 2};
+    struct P_v r = {"", 0, 2}, none = {"None", 4, 2}, empty = {"", 0, 2};
     size_t i, j, n = 0;
     char *s;
     if (l.n == 1 && l.p[0].k == 2)
@@ -1201,7 +1201,7 @@ static struct P_v P_join(struct P_out *o, struct P_l l, struct P_v sep)
     r.p = s;
     r.n = n;
     for (i = 0; i < l.n; i++) {
-        struct P_v v = l.p[i].k == 2 ? l.p[i] : l.p[i].k == 1 ? none : r;
+        struct P_v v = l.p[i].k == 2 ? l.p[i] : l.p[i].k == 1 ? none : empty;
         for (j = 0; i && j < sep.n; j++)
             *s++ = sep.p[j];
         for (j = 0; j < P_strn(v); j++)

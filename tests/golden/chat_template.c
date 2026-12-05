@@ -3039,7 +3039,7 @@ static size_t tok_strn(struct tok_v v)
  * (none "None", undefined ""), in scratch (one string item: itself). */
 static struct tok_v tok_join(struct tok_out *o, struct tok_l l, struct tok_v sep)
 {
-    struct tok_v r = {"", 0, 2}, none = {"None", 4, 2};
+    struct tok_v r = {"", 0, 2}, none = {"None", 4, 2}, empty = {"", 0, 2};
     size_t i, j, n = 0;
     char *s;
     if (l.n == 1 && l.p[0].k == 2)
@@ -3058,7 +3058,7 @@ static struct tok_v tok_join(struct tok_out *o, struct tok_l l, struct tok_v sep
     r.p = s;
     r.n = n;
     for (i = 0; i < l.n; i++) {
-        struct tok_v v = l.p[i].k == 2 ? l.p[i] : l.p[i].k == 1 ? none : r;
+        struct tok_v v = l.p[i].k == 2 ? l.p[i] : l.p[i].k == 1 ? none : empty;
         for (j = 0; i && j < sep.n; j++)
             *s++ = sep.p[j];
         for (j = 0; j < tok_strn(v); j++)

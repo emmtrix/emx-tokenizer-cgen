@@ -3804,3 +3804,30 @@ def test_chat_str_list_arena_full(chat):
     msgs = [("a", "xy")] * 20
     assert render(msgs) == ",".join(["xy"] * 20)
     assert render(msgs, text_cap=70) == -1  # (the messages: 60 bytes)
+
+
+def test_chat_str_list_items(chat):
+    # Items undefined (a field left out: "" in join) and a + b (one string
+    # in scratch; a part undefined: Jinja's error).
+    render = chat("{% set ns = namespace(l=[]) %}{% for m in messages %}"
+                  "{% set ns.l = ns.l + [m.content] %}{% endfor %}{{ ns.l | join(',') }}")
+    assert render([("a", "xy"), ("b", None)]) == "xy,"
+    assert render([("a", None), ("b", None), ("c", "z")]) == ",,z"
+    render = chat("{% set ns = namespace(l=[]) %}{% for m in messages %}"
+                  "{% set ns.l = ns.l + ['<' + m.role + '>'] %}{% endfor %}{{ ns.l | join }}")
+    assert render([("a", "x"), ("b", "y")]) == "<a><b>"
+    render = chat("{% set l = ['(' + messages[0].content + ')'] %}{{ l | join }}")
+    assert render([("a", "x")]) == "(x)"
+    assert render([("a", None)]) == -2
+
+
+def test_chat_list_of_other_refused():
+    # A list of messages: not translated, named as a list.
+    with pytest.raises(UnsupportedError, match="list of"):
+        generate(_BYTES, chat_template="{% set ns = namespace(l=[]) %}{% for m in messages %}"
+                                       "{% set ns.l = ns.l + [m] %}{% endfor %}{{ ns.l | length }}")
+    # (of an attribute starting as a list, also + of another attribute)
+    with pytest.raises(UnsupportedError, match="list of"):
+        generate(_BYTES, chat_template="{% set ns = namespace(l=[], g=[]) %}"
+                                       "{% for m in messages %}{% set ns.g = [m] %}"
+                                       "{% set ns.l = ns.l + ns.g %}{% endfor %}{{ ns.l | length }}")
