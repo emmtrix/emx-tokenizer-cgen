@@ -3874,9 +3874,40 @@ def test_chat_list_any_items(chat):
 
 def test_chat_dict_refused():
     # A key not a string constant, a key twice, an int known only at the
-    # render: not translated.
+    # render, a dict's method as an attribute (Jinja: the method), + of a
+    # list and messages (named so): not translated.
     for template, what in (("{% set d = {messages[0].role: 1} %}{{ d | length }}", "key"),
                            ("{% set d = {'a': 1, 'a': 2} %}{{ d | length }}", "twice"),
-                           ("{% set d = {'a': messages | length} %}{{ d | length }}", "int")):
+                           ("{% set d = {'a': messages | length} %}{{ d | length }}", "int"),
+                           ("{% set d = {'items': ['a']} %}{{ d.items | length }}", "items"),
+                           ("{% set l = ['a'] %}{{ (l + 'x' + messages) | length }}",
+                            "list and msgs")):
         with pytest.raises(UnsupportedError, match=what):
             generate(_BYTES, chat_template=template)
+
+
+def test_chat_list_maybe(chat):
+    # A list maybe none or undefined: a conditional, + of variables set in
+    # an if (of undefined Jinja's error), a namespace attribute starting as
+    # none (outputs: jinja2's).
+    render = chat("{% set ns = namespace(l=[]) %}{% for m in messages %}"
+                  "{% set ns.l = ns.l + [m.role] %}{% endfor %}"
+                  "{% set x = ns.l if ns.l else none %}"
+                  "{% if x is not none %}{{ x | length }}{% else %}N{% endif %}")
+    assert [render(m) for m in ([], [("a", "x")], [("a", "x"), ("b", "y")])] == ["N", "1", "2"]
+    render = chat("{% if messages %}{% set a = [messages[0].role] %}{% set b = ['z'] %}"
+                  "{% endif %}{{ (a + b) | join(',') }}")
+    assert render([]) == -2
+    assert render([("a", "x")]) == "a,z"
+    render = chat("{% set ns = namespace(t=none) %}{% set ns.t = [messages[0].role] %}"
+                  "{{ ns.t | length }}")
+    assert render([("a", "x")]) == "1"
+
+
+def test_chat_dict_tojson_fails(chat):
+    # tojson of a list or dict built at render time: not translated yet
+    # (the render fails; jinja2: {"a": "a"}).
+    render = chat("{% set d = {'a': messages[0].role} %}{{ d | tojson }}")
+    assert render([("a", "x")]) == -2
+    render = chat("{% set d = {'a': messages[0].role} %}{{ (d | tojson) ~ '' }}")
+    assert render([("a", "x")]) == -2

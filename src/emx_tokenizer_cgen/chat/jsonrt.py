@@ -1047,8 +1047,8 @@ static void P_jesc(struct P_out *w, const char *s, size_t n, bool ascii, bool ra
 
 _helper("jdump", ("jesc", "jnum", "jsp", "jend"), r"""
 /* transformers' tojson of v (json.dumps: indent ind, negative none;
- * ensure_ascii) written to w; of undefined Jinja's error (o's error
- * flag). */
+ * ensure_ascii) written to w; of undefined Jinja's error, of a list or dict
+ * built at render time not translated (o's error flag). */
 static void P_jnl(struct P_out *w, long ind, long d)
 {
     long i;
@@ -1063,7 +1063,7 @@ static void P_jdump(struct P_out *w, struct P_out *o, struct P_v v, long ind, bo
 {
     const char *s = v.p, *e = v.p + v.n, *t;
     long d = 0;
-    if (v.k == 0) {
+    if (v.k == 0 || v.k >= 4) {
         o->err = true;
         return;
     }

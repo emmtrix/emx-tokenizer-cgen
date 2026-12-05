@@ -222,6 +222,7 @@ class _Compiler:
         self.ns: dict[str, dict[str, _T]] = {}
         self.accs: set[tuple[str, str]] = set()  # (namespace, attribute) of kind acc
         self.ius: set[tuple[str, str]] = set()  # (namespace, attribute) set to undefined
+        self.jv_attrs: set[tuple[str, str]] = set()  # (namespace, attribute) of kind jv
         self.iu_names: set[str] = set()  # the names of variables set to undefined
         # Per acc: its value after its initial string, in program order:
         # ("local", C array, parts) of an append at the top level, ("slots",
@@ -450,13 +451,13 @@ class _Compiler:
         """``a + b``: of ints their sum; of strings a "cat" of their parts,
         each checked to be a string (else Jinja's error: the error flag)."""
         operands = _operands(e)
-        if any(_listy(self.values.get(x, TOP).kinds) for x in operands):
+        if any(self.values.get(x, TOP).kinds & {"slist", "list"} for x in operands):
             # Lists (Python's +; of a value of the tools: an array, else
             # Python's error, the error flag).
             typed = [self.jexpr(x) for x in operands]
             if any(t.kind not in ("jv", "str") for t in typed):
-                raise TemplateUnsupported("+ of a list and "
-                                          + next(_kind(t) for t in typed if t.kind != "jv"))
+                raise TemplateUnsupported("+ of a list and " + next(
+                    _kind(t) for t in typed if t.kind not in ("jv", "str")))
             self.helpers.add("lcat")
             c = typed[0].c
             for t in typed[1:]:
@@ -1053,9 +1054,8 @@ class _Compiler:
         evaluated, as in Jinja), of two strings, ints or bools."""
         c = self.truth(e.test)
         a, b = self.jexpr(e.then), self.jexpr(e.else_)
-        if (_listy(self.values.get(e, TOP).kinds) or isinstance(e.then, ir.Dict)
-                or isinstance(e.else_, ir.Dict)) and {a.kind, b.kind} <= {"jv", "str"}:
-            # Of a list, a dict: a value (a string one too)
+        if "jv" in (a.kind, b.kind) and {a.kind, b.kind} <= {"jv", "str"}:
+            # A value (a string one too; where a string is taken: see expr)
             return _T("jv", f"({c} ? {a.c} : {b.c})")
         a, b = self._narrow(a), self._narrow(b)
         if {a.kind, b.kind} & {"acc", "segs"}:
@@ -1619,6 +1619,8 @@ class _Compiler:
             self.sure[sym] = init is not None
         elif var.kind == "iu" and _undefined_or_int(t):
             t = self._as_iu(t)
+        elif var.kind == "jv" and t.kind == "str":
+            pass  # (a string a value too)
         elif var.kind != t.kind or (var.spec, var.listed) != (t.spec, t.listed):
             raise TemplateUnsupported(f"variable {sym.name} set to {var.kind} and {t.kind}")
         self.emit(f"{var.c} = {t.c};")
@@ -1639,7 +1641,7 @@ class _Compiler:
             raise TemplateUnsupported(f"namespace {name} set twice or with arguments")
         self.ns[name] = {}
         for key, value in call.attrs:
-            self._new_attr(name, key, self._attr_value(value))
+            self._new_attr(name, key, self._attr_value(name, key, value))
         self.vars[sym] = _T("ns", name)
         self.sure[sym] = True
 
@@ -1660,12 +1662,14 @@ class _Compiler:
         self.ns[name][key] = var = self._attr_var(key, t.kind)
         self.emit(f"{var.c} = {t.c};")
 
-    def _attr_value(self, e: ir.Expr) -> _T:
-        """The value a namespace attribute is set to: a list, a dict kept
-        (kind jv), a value of the tools a string (see expr)."""
-        if isinstance(e, ir.Dict) or _listy(self.values.get(e, TOP).kinds):
-            return self.jexpr(e)
-        return self.expr(e)
+    def _attr_value(self, name: str, key: str, e: ir.Expr) -> _T:
+        """The value attribute *key* of namespace *name* is set to: of one
+        maybe a list, a dict, a value of the tools (see translate) kind jv
+        (a string one too), else a string (see expr)."""
+        if (name, key) not in self.jv_attrs or (name, key) in self.accs:
+            return self.expr(e)
+        t = self.jexpr(e)
+        return _T("jv", t.c) if t.kind == "str" else t
 
     def _attr_var(self, attr: str, kind: str) -> _T:
         ctypes = {"str": (f"struct {self.p}_v", "{0, 0, 0}"), "bool": ("bool", "false"),
@@ -1697,10 +1701,10 @@ class _Compiler:
                                           "namespace(), set in a for or if")
             if self._appends(name, attr, s.expr):
                 raise TemplateUnsupported(f"namespace attribute {attr} read before it is set")
-            self._new_attr(name, attr, self._attr_value(s.expr))
+            self._new_attr(name, attr, self._attr_value(name, attr, s.expr))
             return
         var = attrs[attr]
-        t = self.jexpr(s.expr) if var.kind == "jv" else self.expr(s.expr)
+        t = self._attr_value(name, attr, s.expr)
         if var.kind == "iu" and _undefined_or_int(t):
             t = self._as_iu(t)
         if t.kind != var.kind:
@@ -1981,6 +1985,12 @@ class _Compiler:
             self.ropes |= more
         lists = {(s.sym.name, key) for s in sets if isinstance(s.expr, ir.Namespace)
                  for key, value in s.expr.attrs if isinstance(value, ir.List)}
+        # A namespace attribute set to a list, a dict, a value of the tools
+        # somewhere: kind jv (its every value).
+        self.jv_attrs = {(s.sym.name, key) for s in sets if isinstance(s.expr, ir.Namespace)
+                         for key, value in s.expr.attrs if self._dynamic(value)}
+        self.jv_attrs |= {(s.name, s.attr) for s in ir.walk(stmts)
+                          if isinstance(s, ir.SetAttr) and self._dynamic(s.expr)}
         for s in ir.walk(stmts):
             if isinstance(s, ir.SetAttr) and self._appends(s.name, s.attr, s.expr) \
                     and self.values.get(s.expr, TOP).kinds != {"int"} \
@@ -1998,6 +2008,11 @@ class _Compiler:
         for s in stmts:
             self.stmt(s)
         return self._source()
+
+    def _dynamic(self, e: ir.Expr) -> bool:
+        """*e* (reached) may be a list, a dict, a value of the tools."""
+        v = self.values.get(e)
+        return v is not None and bool(v.kinds & {"slist", "list", "json"})
 
     def _source(self) -> str:
         p = self.p

@@ -2934,8 +2934,8 @@ static void tok_jesc(struct tok_out *w, const char *s, size_t n, bool ascii, boo
 }
 
 /* transformers' tojson of v (json.dumps: indent ind, negative none;
- * ensure_ascii) written to w; of undefined Jinja's error (o's error
- * flag). */
+ * ensure_ascii) written to w; of undefined Jinja's error, of a list or dict
+ * built at render time not translated (o's error flag). */
 static void tok_jnl(struct tok_out *w, long ind, long d)
 {
     long i;
@@ -2950,7 +2950,7 @@ static void tok_jdump(struct tok_out *w, struct tok_out *o, struct tok_v v, long
 {
     const char *s = v.p, *e = v.p + v.n, *t;
     long d = 0;
-    if (v.k == 0) {
+    if (v.k == 0 || v.k >= 4) {
         o->err = true;
         return;
     }
