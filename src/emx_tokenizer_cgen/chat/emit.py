@@ -1242,9 +1242,9 @@ class _Compiler:
     def _and_or(self, e: ir.And | ir.Or, op: str) -> _T:
         """``a and b`` (*op* ``&&``) / ``a or b`` (``||``): of two bools
         C's *op*; of two strings or ints, of values (of the tools, lists,
-        dicts) the operand Jinja's gives, ``a`` evaluated again for it (an
-        expression's translation is pure but for the error flag, set alike
-        each time)."""
+        dicts; with strings, messages: a value) the operand Jinja's gives,
+        ``a`` evaluated again for it (an expression's translation is pure
+        but for the error flag, set alike each time)."""
         operands: list[ir.Expr] = []  # of a chain ``a or b or c`` (left nested), flat:
         while isinstance(e.left, type(e)):  # each operand once per link in C
             operands.append(e.right)
@@ -1253,7 +1253,11 @@ class _Compiler:
         operands.reverse()
         truths = [self.truth(o) for o in operands]
         jvalues = [self.jexpr(o) for o in operands]
-        if {v.kind for v in jvalues} == {"jv"}:  # values: one of them
+        jkinds = {v.kind for v in jvalues}
+        if "jv" in jkinds and "msg" in jkinds:  # a message as a value
+            jvalues = [self._as_value(v) for v in jvalues]
+            jkinds = {v.kind for v in jvalues}
+        if "jv" in jkinds and jkinds <= {"jv", "str"}:  # values (a string one too): one
             c = jvalues[-1].c
             for t, v in zip(reversed(truths[:-1]), reversed(jvalues[:-1])):
                 c = f"({t} ? {c} : {v.c})" if op == "&&" else f"({t} ? {v.c} : {c})"
