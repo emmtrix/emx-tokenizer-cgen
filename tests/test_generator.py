@@ -1378,6 +1378,10 @@ def test_chat_int_value_at_render(chat):
     template = "{% set l = [[1, 0][messages | length - 1]] %}{{ l | tojson }}{{ l[0] is defined }}"
     for messages in ([], [("user", "a")], [("user", "a")] * 3):
         assert chat(template)(messages) == _reference(template, messages, False)
+    # appended in a for: scratch linear in the items (as of strings)
+    render = chat("{% set ns = namespace(l=[]) %}{% for m in messages %}"
+                  "{% set ns.l = ns.l + [loop.index] %}{% endfor %}{{ ns.l | length }}")
+    assert render([("u", "")] * 200, max_msgs=256, text_cap=8192) == "200"
 
 
 def test_chat_json_and_or(chat):

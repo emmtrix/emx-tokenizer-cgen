@@ -3144,9 +3144,10 @@ static void tok_jput(struct tok_out *o, struct tok_v v)
         tok_jnum(o, v.p, v.n);
 }
 
-/* An int known at the render as a value: its JSON text (decimal) in
- * scratch; -2147483648 (an int maybe undefined: see emit) undefined.  Scratch
- * full: the render returns (size_t)-1 (the value 0). */
+/* An int known at the render as a value: its JSON text (decimal) at the top
+ * end of scratch (taken off its capacity: the items below stay contiguous,
+ * see tok_lcat); -2147483648 (an int maybe undefined: see emit) undefined.
+ * Scratch full: the render returns (size_t)-1 (the value 0). */
 static struct tok_v tok_jlong(struct tok_out *o, long x)
 {
     char buf[12], *s;
@@ -3161,9 +3162,12 @@ static struct tok_v tok_jlong(struct tok_out *o, long x)
     } while (m > 0);
     if (x < 0)
         buf[sizeof buf - 1 - n++] = '-';
-    s = tok_alloc(o, n);
-    if (s == NULL)
+    if (n > o->sc - o->sn) {
+        o->n = (size_t)-1;
         return v;
+    }
+    o->sc -= n;
+    s = o->sp + o->sc;
     for (m = 0; m < n; m++)
         s[m] = buf[sizeof buf - n + m];
     v.p = s;
