@@ -336,6 +336,8 @@ class Analysis:
 
     def _expr_BinOp(self, e: ir.BinOp, env: Env) -> V:
         a, b = (_defined(self.expr(x, env)) for x in (e.left, e.right))
+        if e.op in ("add", "sub", "mul", "mod"):
+            a, b = _numeric(a), _numeric(b)
         err = a.err or b.err
         if e.op in ("add", "sub") and a.kinds == b.kinds == {"int"}:
             # Python's ints (unbounded); the C translation checks at run time
@@ -380,7 +382,7 @@ class Analysis:
         return TOP
 
     def _expr_Neg(self, e: ir.Neg, env: Env) -> V:
-        a = _defined(self.expr(e.operand, env))
+        a = _numeric(_defined(self.expr(e.operand, env)))
         if a.kinds == {"int"}:
             return interval(-a.hi, -a.lo, a.err)
         return TOP
@@ -1072,6 +1074,16 @@ def _defined(a: V) -> V:
     if "undefined" not in a.kinds:
         return a
     return a.restrict(a.kinds - {"undefined"}).failing()
+
+
+def _numeric(a: V) -> V:
+    """*a* as an operand of arithmetic: a bool Python's int 1 / 0 (its
+    interval), any other value itself."""
+    if a.kinds != {"bool"}:
+        return a
+    if isinstance(a.value, bool):
+        return interval(int(a.value), int(a.value), a.err)
+    return interval(0, 1, a.err)
 
 
 def _int(a: V, args: list[V], kwargs: dict[str, V]) -> V:

@@ -539,6 +539,8 @@ class _Compiler:
 
     def _bounds(self, e: ir.Expr) -> tuple[float, float]:
         v = self.values.get(e)
+        if v is not None and v.kinds == {"bool"}:  # (as an int: 1 / 0)
+            return (0, 1)
         return (v.lo, v.hi) if v is not None else (-math.inf, math.inf)
 
     def _int(self, t: _T, e: ir.Expr) -> _T:
@@ -546,6 +548,8 @@ class _Compiler:
         (arithmetic, an ordering): of kind iu undefined is Jinja's error
         (the error flag), its value then one in *e*'s interval (the bounds
         of the computation, see _fits, hold)."""
+        if t.kind == "bool":  # Python's int 1 / 0
+            return _T("int", f"(long)({t.c})")
         if t.kind != "iu":
             return t
         lo, hi = self._bounds(e)
@@ -615,10 +619,10 @@ class _Compiler:
             return _T("jv", c)
         typed = [self._operand(x) for x in operands]
         kinds = {t.kind for t in typed}
-        if "jv" in kinds and kinds & {"int", "iu"} and kinds <= {"jv", "int", "iu"}:
+        if "jv" in kinds and kinds & {"int", "iu", "bool"} and kinds <= {"jv", "int", "iu", "bool"}:
             typed = [self._jint(t) for t in typed]  # Python's + of ints
         typed = [self._narrow(t) for t in typed]  # (else: where a string is taken)
-        if all(t.kind in ("int", "iu") for t in typed):
+        if all(t.kind in ("int", "iu", "bool") for t in typed):  # (a bool: 1 / 0)
             typed = [self._int(t, x) for t, x in zip(typed, operands)]
             # C adds left to right: each partial sum must fit.
             lo = hi = 0
