@@ -4967,6 +4967,8 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         if (tok_has(st, i0, 4)) {
             tok_put(&o, "(calls)", 7);
         }
+        tok_put_v(&o, (tok_has(st, i0, 2) ? tok_field(st, &o, i0, 2) : (struct tok_v){"-", 1, 2}));
+        if (((tok_has(st, i0, 4) ? tok_jfield(st, &o, i0, 4) : (struct tok_v){0, 0, 1}).k == 1)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
         f1 = tok_jfield(st, &o, i0, 4);
         s1 = tok_jfor(&o, f1);
         for (i1 = 0, c1 = s1 ? tok_jfirst(f1) : 0; i1 < s1; i1++, c1 = tok_jnext(f1, c1)) {

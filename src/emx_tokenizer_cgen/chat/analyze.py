@@ -615,6 +615,9 @@ class Analysis:
             self.expr(x, env)
         if a.kinds == {"undefined"}:  # any method of undefined: Jinja's error
             return FAILS
+        if e.name == "get" and (_jsonish(a) or "msg" in a.kinds):
+            # (of a mapping lowered: see Lowering._get)
+            return FAILS
         if e.name == "items" and not e.args and not e.kwargs and _jsonish(a):
             self._whole(a, "method items")
             return of("json", err=True)  # an object's members (else: fails)

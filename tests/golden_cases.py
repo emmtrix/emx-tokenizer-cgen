@@ -328,6 +328,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " v[k] of a value of the tools, k known at the render;"
         " keys() / values() of an object of the tools (for, in, length);"
         " | items of an object (for k, v);"
+        " get of a message, an object (x[k] if k in x else d);"
         " a * b of ints (checked); a bool in arithmetic (1 / 0); an int in a value;"
         " loop.previtem / nextitem of the messages;"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
@@ -435,6 +436,7 @@ _CHAT_TEMPLATE = """\
     {%- endfor %}{% for k, v in call.function | items %}{{ k }}
     {%- endfor %}{% endfor %}
     {%- if 'tool_calls' in message %}(calls){% endif %}
+    {{- message.get('reasoning_content', '-') }}{{ message.get('tool_calls') is none }}
     {{- names(message.tool_calls) }}
     {%- if loop.first %}{{ (message.role | safe) ~ '!' }}{% endif %}
     {%- if message.role not in ['system', 'tool'] %}(talk){% endif %}
