@@ -618,7 +618,16 @@ class _Compiler:
             for t in typed[1:]:
                 c = f"{self.p}_lcat(&o, {c}, {t.c})"
             return _T("jv", c)
-        typed = [self._operand(x) for x in operands]
+        ks = [self.values.get(x, TOP).kinds for x in operands]
+        if any("json" in k for k in ks) and any(k & {"int", "bool"} for k in ks) \
+                and all(k <= {"json", "none", "undefined", "int", "bool"} for k in ks):
+            # Values of the tools (maybe none, undefined: a get, a
+            # conditional) and ints: Python's + of ints, as one value each
+            # (see P_jint; none, undefined, a string: the render fails).
+            typed = [self._jint(self._value_operand(x)) if "json" in k else self.jexpr(x)
+                     for x, k in zip(operands, ks)]
+        else:
+            typed = [self._operand(x) for x in operands]
         kinds = {t.kind for t in typed}
         if "jv" in kinds and kinds & {"int", "iu", "bool"} and kinds <= {"jv", "int", "iu", "bool"}:
             typed = [self._jint(t) for t in typed]  # Python's + of ints
@@ -654,6 +663,13 @@ class _Compiler:
         render."""
         return all("json" in (k := self.values.get(x, TOP).kinds)
                    and k <= {"json", "list", "undefined"} for x in _operands(e))
+
+    def _value_operand(self, e: ir.Expr) -> _T:
+        """*e* (a value of the tools, maybe none or undefined) as one value."""
+        t = self.jexpr(e)
+        if t.kind != "jv":
+            raise TemplateUnsupported(f"+ of {_kind(t)} as a value")
+        return t
 
     def _jint(self, t: _T) -> _T:
         """*t* where Python adds an int: a value of the tools its int (see

@@ -331,6 +331,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " get of a message, an object (x[k] if k in x else d);"
         " a * b of ints (checked); a bool in arithmetic (1 / 0); an int in a value;"
         " loop.previtem / nextitem of the messages;"
+        " a get of the tools + an int;"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
         _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<|im_start|>", {}),
                                   ("<|im_end|>", {})]),
@@ -361,7 +362,8 @@ _CHAT_TEMPLATE = """\
             {%- for k in t.function.parameters.properties %}{{ k in req }}{% endfor %}
         {%- endif %}
         {%- if t.function['items'] %}{{ t.function['items'].type is defined }}{% endif %}
-        {%- if t.function.n is defined %}{{ t.function.n + 1 }}{{ 1 - t.function.n }}{% endif %}]
+        {%- if t.function.n is defined %}{{ t.function.n + 1 }}{{ 1 - t.function.n }}{% endif %}
+        {{- t.function.get('nn', 2) + 1 }}]
     {%- endfor %}
     {%- for m in messages[-1:] %}{{ (m.content or tools) | length }}{% endfor %}
     {%- for t in tools %}{{ t.type + t.function.name }}{{ t.function.n is number }}
