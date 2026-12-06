@@ -1595,6 +1595,40 @@ def test_chat_items_filter_of_value(chat):
     assert chat(template)(msgs) == _reference(template, msgs, False)
 
 
+def test_chat_get_of_message_and_value(chat):
+    # x.get(k, d) (Python's dict.get, d none if not given): of a message, an
+    # object of the tools, a dict built at the render x[k] if k in x else d;
+    # of a string, an array, none, undefined Jinja's error (Gemma 4).
+    from test_chat_differential import _reference
+    call = {"type": "function", "function": {"name": "f", "arguments": {"a": 1}}}
+    msgs = [("system", "s"), ("user", "u", "r"),
+            ("assistant", "", {"tool_calls": [call]}), ("user", "v")]
+    tools = [{"a": 1, "n": None, "s": "x", "arr": [1], "user": "U"}]
+    for template in ("{% for m in messages %}{{ m.get('content') }}|"
+                     "{{ m.get('reasoning_content') }}|{{ m.get('x', 'd') }}|"
+                     "{{ m.get('reasoning_content', 'r') }}|{{ m.get('role') == 'user' }};"
+                     "{% endfor %}",
+                     "{% for m in messages %}{% if m.get('tool_calls') %}"
+                     "{% for tc in m.get('tool_calls') %}{{ tc.function.name }}{% endfor %}"
+                     "{% endif %}{{ m.get('tool_calls') is none }}{% endfor %}",
+                     "{{ tools[0].get('a') }}{{ tools[0].get('q', 5) }}{{ tools[0].get('n') }}"
+                     "{{ tools[0].get('q') is none }}{{ tools[0].get('q') is defined }}",
+                     "{% for m in messages %}{{ tools[0].get(m.role, '-') }}{% endfor %}",
+                     "{% set d = {'a': 1, 'b': none} %}{{ d.get('a') }}{{ d.get('b', 'x') }}"
+                     "{{ d.get('c', 'y') }}",
+                     "{{ messages[0].get('content', messages[1].content) }}",
+                     "{{ tools[0].s.get('a') }}", "{{ tools[0].arr.get(0) }}",
+                     "{{ messages[9].get('role', 'x') }}", "{{ tools[0].q.get('a') }}",
+                     "{% for m in messages %}{{ m.get('role', nothing.x) }}{% endfor %}",
+                     "{% for m in messages %}{{ m.get('x', m.role ~ '!') }}{% endfor %}",
+                     "{% macro f(x, n) %}{% if n > 0 %}{{ f(x, n - 1) }}{% endif %}"
+                     "{{ x.get('a', 'B') }}{% endmacro %}{{ f(tools[0], 2) }}"
+                     "{{ f(tools[0].s, 1) }}"):
+        for t in (tools, None):
+            assert chat(template)(msgs, tools=t) == _reference(
+                template, msgs, False, tools=t), (template, t)
+
+
 def test_chat_keys_views_without_scratch(chat):
     # in, length of x.keys() / x.values() read the object itself: in a for
     # over the messages no scratch per test (the text buffer would not hold

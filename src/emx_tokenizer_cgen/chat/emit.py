@@ -1210,6 +1210,10 @@ class _Compiler:
     def _expr_Method(self, e: ir.Method) -> _T:
         """A str method (see string_method) of a string; of none or
         undefined Jinja's error."""
+        if e.name == "get" and self.jexpr(e.obj).kind in ("jv", "msg"):
+            # not of a mapping (see Lowering._get; of a message undefined):
+            # Jinja's error
+            return _T("jv", f"(o.err = true, (struct {self.p}_v){{0, 0, 0}})")
         t = self.expr(e.obj)
         if string_method(e) is None or t.kind != "str":
             raise TemplateUnsupported(f"method {e.name} of {t.kind}")

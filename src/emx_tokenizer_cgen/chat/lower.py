@@ -442,9 +442,39 @@ class Lowering:
             return ir.Strftime(fmt.value)
         if isinstance(node.node, nodes.Getattr):  # a method
             args = self._call_args(node)
+            if args is not None and node.node.attr == "get" and not args[1] \
+                    and 1 <= len(args[0]) <= 2:
+                return self._get(node.node.node, node.args)
             if args is not None:
                 return ir.Method(node.node.attr, self.expr(node.node.node), *args)
         return ir.Unsupported("expression Call")
+
+    def _get(self, obj: nodes.Expr, args: list[nodes.Expr]) -> ir.Expr:
+        """``x.get(k, d)`` (Python's dict.get, d none if not given): of a
+        mapping ``x[k] if k in x else d``; else the method (of a string, a
+        list, none, undefined Jinja's error: not translated where reached).
+        x, k and d evaluated once, in this order (a temporary unless a
+        constant, a variable or a for's item; d as Python's argument: also
+        where k is in x)."""
+        lets: list[tuple[ir.Sym, ir.Expr]] = []
+
+        def once(e: ir.Expr) -> ir.Expr:
+            if isinstance(e, (ir.Const, ir.Name, ir.Item)):  # (read again: no effect)
+                return e
+            self.temps += 1
+            sym = ir.Sym(f"%get{self.temps}", initial=ir.Undefined())
+            lets.append((sym, e))
+            return ir.Name(sym)
+        x = once(self.expr(obj))
+        k = once(self.expr(args[0]))
+        default = ir.Const(None) if len(args) == 1 else once(self.expr(args[1]))
+        body: ir.Expr = ir.CondExpr(
+            ir.Test("mapping", x),
+            ir.CondExpr(ir.Compare(k, [("in", x)]), ir.Getitem(x, k), default),
+            ir.Method("get", x, [k] + ([] if len(args) == 1 else [default])))
+        for sym, value in reversed(lets):
+            body = ir.Let(sym, value, body)
+        return body
 
     def _macro_call(self, name: str, node: nodes.Call) -> ir.Expr:
         """A call of macro *name*: expanded (see the module)."""
