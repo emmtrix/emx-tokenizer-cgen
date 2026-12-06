@@ -601,6 +601,9 @@ class Analysis:
         if e.name == "items" and not e.args and not e.kwargs and _jsonish(a):
             self._whole(a, "method items")
             return of("json", err=True)  # an object's members (else: fails)
+        if e.name in ("keys", "values") and not e.args and not e.kwargs and _jsonish(a):
+            self._whole(a, f"method {e.name}")
+            return of("json", err=True)  # an object's keys, values (else: fails)
         kind = string_method(e)
         if kind is None or not _stringish(a):
             return TOP
