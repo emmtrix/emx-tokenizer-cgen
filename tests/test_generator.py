@@ -1618,7 +1618,12 @@ def test_chat_get_of_message_and_value(chat):
                      "{{ d.get('c', 'y') }}",
                      "{{ messages[0].get('content', messages[1].content) }}",
                      "{{ tools[0].s.get('a') }}", "{{ tools[0].arr.get(0) }}",
-                     "{{ messages[9].get('role', 'x') }}", "{{ tools[0].q.get('a') }}"):
+                     "{{ messages[9].get('role', 'x') }}", "{{ tools[0].q.get('a') }}",
+                     "{% for m in messages %}{{ m.get('role', nothing.x) }}{% endfor %}",
+                     "{% for m in messages %}{{ m.get('x', m.role ~ '!') }}{% endfor %}",
+                     "{% macro f(x, n) %}{% if n > 0 %}{{ f(x, n - 1) }}{% endif %}"
+                     "{{ x.get('a', 'B') }}{% endmacro %}{{ f(tools[0], 2) }}"
+                     "{{ f(tools[0].s, 1) }}"):
         for t in (tools, None):
             assert chat(template)(msgs, tools=t) == _reference(
                 template, msgs, False, tools=t), (template, t)

@@ -453,8 +453,9 @@ class Lowering:
         """``x.get(k, d)`` (Python's dict.get, d none if not given): of a
         mapping ``x[k] if k in x else d``; else the method (of a string, a
         list, none, undefined Jinja's error: not translated where reached).
-        x and k evaluated once (a temporary unless a constant, a
-        variable or a for's item), d as Python's argument: also where k is in x."""
+        x, k and d evaluated once, in this order (a temporary unless a
+        constant, a variable or a for's item; d as Python's argument: also
+        where k is in x)."""
         lets: list[tuple[ir.Sym, ir.Expr]] = []
 
         def once(e: ir.Expr) -> ir.Expr:
@@ -466,13 +467,11 @@ class Lowering:
             return ir.Name(sym)
         x = once(self.expr(obj))
         k = once(self.expr(args[0]))
-        default = ir.Const(None) if len(args) == 1 else self.expr(args[1])
-        found: ir.Expr = ir.Compare(k, [("in", x)])
-        if not isinstance(default, ir.Const):  # (evaluated before the lookup)
-            found = ir.And(ir.Or(ir.Test("defined", self.expr(args[1])), ir.Const(True)), found)
+        default = ir.Const(None) if len(args) == 1 else once(self.expr(args[1]))
         body: ir.Expr = ir.CondExpr(
-            ir.Test("mapping", x), ir.CondExpr(found, ir.Getitem(x, k), default),
-            ir.Method("get", x, [k] + ([] if len(args) == 1 else [self.expr(args[1])])))
+            ir.Test("mapping", x),
+            ir.CondExpr(ir.Compare(k, [("in", x)]), ir.Getitem(x, k), default),
+            ir.Method("get", x, [k] + ([] if len(args) == 1 else [default])))
         for sym, value in reversed(lets):
             body = ir.Let(sym, value, body)
         return body
