@@ -226,9 +226,10 @@ _LONG_MAX = 2**31 - 1
 _UNDEF_INT = "(-2147483647L - 1)"  # kind iu: undefined (beyond every int)
 
 
+_VAR = re.compile(r"v\d+")  # a C variable of the translation (its read: no effect)
+
 # The kinds of operands of different kinds a conditional, ``and`` / ``or``
 # translates as a value (see _as_jv).
-_VAR = re.compile(r"v\d+")  # a C variable of the translation (its read: no effect)
 _VALUE_KINDS = frozenset({"str", "cat", "int", "iu", "bool", "jv"})
 
 
