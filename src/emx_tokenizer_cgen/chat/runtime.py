@@ -160,6 +160,24 @@ static long {p}_mul(struct {p}_out *o, long a, long b)
     return a * b;
 }}
 """)
+    if "range" in used:
+        helpers.append(f"""
+/* The number of items of range(a, b, step) (step not 0); more than the
+ * sandbox's MAX_RANGE (100000): Jinja's error (the error flag) and none. */
+static size_t {p}_range(struct {p}_out *o, long a, long b, long step)
+{{
+    unsigned long n = 0;
+    if (step > 0 && a < b)
+        n = ((unsigned long)b - (unsigned long)a - 1) / (unsigned long)step + 1;
+    else if (step < 0 && a > b)
+        n = ((unsigned long)a - (unsigned long)b - 1) / (unsigned long)-step + 1;
+    if (n > 100000UL) {{
+        o->err = true;
+        return 0;
+    }}
+    return (size_t)n;
+}}
+""")
     if "mod" in used:
         helpers.append(f"""
 /* a % b of Python: the sign of b (C's: of a); of b 0 Jinja's error (the

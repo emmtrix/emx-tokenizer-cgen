@@ -86,6 +86,15 @@ class Function(Expr):
 
 
 @dataclass(eq=False)
+class Range(Expr):
+    """``range(stop)`` / ``range(start, stop[, step])`` (the sandbox's
+    safe_range: Python's range of at most MAX_RANGE items); only iterated
+    by a for."""
+
+    args: list[Expr]
+
+
+@dataclass(eq=False)
 class Strftime(Expr):
     """``strftime_now(fmt)`` of a constant format: the caller's date (see
     the C API) formatted as Python's ``strftime``."""

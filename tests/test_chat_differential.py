@@ -75,6 +75,10 @@ def _reference(template: str, messages, agp: bool, tools=None):
                                                 tools=tools, documents=None)
     except (jinja2.TemplateError, TypeError, ZeroDivisionError):  # the render's error
         return -2
+    except (ValueError, OverflowError) as e:  # range's (step 0, more than MAX_RANGE)
+        if "range" not in str(e):
+            raise
+        return -2
 
 
 class _Gen:

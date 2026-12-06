@@ -365,6 +365,7 @@ class _Compiler:
         self.ploops: set[int] = set()  # of a for with a test (p: the items passed)
         self.mloops: set[int] = set()  # of those counting their items ahead (m)
         self.qloops: set[int] = set()  # of those reading loop.previtem (q, r)
+        self.rloops: set[int] = set()  # the depths of a for over a range (b: its start)
         self.no_tools: str | None = None  # why the tools were not translated
         self.refused: tuple[str, ...] = ()  # the JSON fields not translated
         self.why: str | None = None  # why (those or the tools)
@@ -494,6 +495,8 @@ class _Compiler:
             return _T("jv", loop["item"])
         if "char" in loop:  # of a string
             return _T("str", loop["char"])
+        if "int" in loop:  # of a range
+            return _T("int", loop["int"])
         return _T("msg", loop["i"])
 
     def _expr_LoopVar(self, e: ir.LoopVar) -> _T:
@@ -2312,6 +2315,9 @@ class _Compiler:
         # flow depends on each message and appends to one output in order,
         # so there is no data-parallel form; its copies are countable loops.
         rev = _reversed(s.iter)
+        if isinstance(s.iter, ir.Range):
+            self._range_for(s, s.iter)
+            return
         if isinstance(s.iter, ir.Method) and s.iter.name == "items" and not s.iter.args \
                 and not s.iter.kwargs and s.unpack == 2:
             obj = self.jexpr(s.iter.obj)
@@ -2510,6 +2516,41 @@ class _Compiler:
         self.depth -= 1
         self.emit("}")
 
+    def _range_for(self, s: ir.For, r: ir.Range) -> None:
+        """A for over range(...) (its arguments ints: see P_jint of a value
+        of the tools): per depth d the count s{d} (see P_range) and the
+        start b{d}; item i is b{d} + i * step in unsigned arithmetic (C's,
+        modulo; the item itself lies between start and stop: a long)."""
+        if s.else_ or s.filtered or s.tuple_target:
+            raise TemplateUnsupported("for over a range with else, recursive or a tuple")
+        for a in ir.walk(s.body):
+            if isinstance(a, ir.SetAttr) and (a.name, a.attr) in self.accs:
+                raise TemplateUnsupported("a growing string in a for over a range")
+        args = [self._int(self._jint(self.jexpr(a)), a) for a in r.args]
+        if any(t.kind != "int" for t in args):
+            raise TemplateUnsupported(f"range of {', '.join(t.kind for t in args)}")
+        step = 1 if len(args) < 3 else self.values.get(r.args[2], TOP).value
+        if not isinstance(step, int):  # (as the analysis: a constant)
+            raise TemplateUnsupported("range of a step not known")
+        step = int(step)  # (of a bool: 1 / 0)
+        start, stop = ("0L", args[0].c) if len(args) == 1 else (args[0].c, args[1].c)
+        d = self.depth
+        self.depth += 1
+        self.loops = max(self.loops, self.depth)
+        self.rloops.add(d)
+        self.helpers.add("range")
+        self.emit(f"b{d} = {start};")
+        self.emit(f"s{d} = {self.p}_range(&o, b{d}, {stop}, {step}L);")
+        item = f"(long)((unsigned long)b{d} + (unsigned long)i{d} * (unsigned long){step}L)"
+        self.counters[s] = {"i": f"i{d}", "start": "0", "n": f"s{d}", "rev": False, "int": item}
+        self._head(s, f"i{d} = 0; i{d} < s{d}; i{d}++", [])
+        self.frames.append(_Frame(len(self.lines), indent=self.indent + 1))
+        self.block(s.body)
+        self.frames.pop()
+        del self.counters[s]
+        self.depth -= 1
+        self.emit("}")
+
     def _stmt_Break(self, s: ir.Break) -> None:
         self.emit("break;")
 
@@ -2584,6 +2625,8 @@ class _Compiler:
         counts += [f"q{d}, r{d}" for d in sorted(self.qloops)]
         if counts:
             decls.append(f"    size_t {', '.join(counts)};")
+        if self.rloops:
+            decls.append(f"    long {', '.join(f'b{d}' for d in sorted(self.rloops))};")
         if self.j:
             decls.append("    size_t j;")
         for d in sorted(self.jloops):

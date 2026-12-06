@@ -21,6 +21,8 @@ Kinds:
 * ``sel``: a selection of the messages (``selectattr`` / ``rejectattr``,
   ``| list``), its items not tracked; exact ``()``: none (of a string's
   characters that lack the attribute, of none or undefined);
+* ``range``: a ``range(...)`` (only iterated; its items' bounds as an
+  int's interval, lo > hi: none);
 * ``other``: anything else (what the translation does not know).
 """
 
@@ -30,7 +32,7 @@ import math
 from dataclasses import dataclass, replace
 
 KINDS = frozenset({"undefined", "none", "bool", "int", "str", "msgs", "msg", "loop", "ns",
-                   "strs", "slist", "list", "sel", "func", "json", "other"})
+                   "strs", "slist", "list", "sel", "func", "json", "range", "other"})
 SCALARS = frozenset({"undefined", "none", "bool", "int", "str"})
 
 # Most messages a conversation may have (the C API refuses more,
@@ -38,6 +40,9 @@ SCALARS = frozenset({"undefined", "none", "bool", "int", "str"})
 # arithmetic over the message count (loop.index, messages | length, a
 # counter per message) mostly stays within 32 bits without checks.
 MAX_MESSAGES = 2**16
+
+# Most items of a range (jinja2.sandbox's MAX_RANGE: more, Jinja's error).
+MAX_RANGE = 100000
 
 
 class _Any:
