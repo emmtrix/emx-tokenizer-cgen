@@ -4578,6 +4578,23 @@ def test_chat_variable_messages_and_value(chat):
             assert render(messages) == _reference(template, messages, False), template
 
 
+def test_chat_message_values_nested_fields(chat):
+    # A message held deeper (a dict's, a list's item): its fields read,
+    # written, joined as Jinja's; the message itself (its repr) refused.
+    from test_chat_differential import _reference
+    for template in ("{% set x = {'m': messages[0]} %}{{ x['m'].role }}{{ x.m.content ~ '|' }}"
+                     "{{ x['m']['role'] | string }}{{ [x.m.role, 1] | join(',') }}",
+                     "{% set x = {'a': {'m': messages[0]}} %}{{ x.a.m.role }}{{ [x][0].a.m.role }}",
+                     "{% set x = [{'m': messages[0]}] %}{{ x[0].m.role }}{{ x[0]['m'].content }}"):
+        for msgs in ([("user", "hi")], [("assistant", "a'b", {"tool_calls": [{"a": 1}]})]):
+            assert chat(template)(msgs) == _reference(template, msgs, False), template
+    for template in ("{% set x = {'a': {'m': messages[0]}} %}{{ x.a }}",
+                     "{% set x = {'a': {'m': messages[0]}} %}{{ x.a.m }}",
+                     "{% set x = [{'m': messages[0]}] %}{{ x[0] }}"):
+        with pytest.raises(UnsupportedError, match="message as a value"):
+            generate(_BYTES, chat_template=template)
+
+
 def test_chat_message_values_whole_refused():
     # A message as a value holds the fields the C API sets only (of the
     # template's): what depends on all of its keys is not translated.
