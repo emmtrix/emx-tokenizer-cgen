@@ -1487,6 +1487,29 @@ def test_chat_trim_of_value(chat):
                 template, msgs, False, tools=tools), (template, msgs)
 
 
+def test_chat_macro_argument_of_tools(chat):
+    # A value of the tools as a macro argument: the macro reads it as a
+    # value (an array, an object, a number, ...), not as a string; a read
+    # that fails still fails the render (Jinja evaluates it at the call).
+    from test_chat_differential import _reference
+    tools = [{"arr": ["a", "b"], "o": {"x": 1}, "n": 3, "s": "t"}]
+    for template in ("{% macro f(x) %}{{ x | join('.') }}{{ x | length }}{% endmacro %}"
+                     "{{ f(tools[0].arr) }}|{{ f(tools[0].o) }}|{{ f(tools[0].s) }}",
+                     "{% macro g(x) %}<{{ x }}>{% endmacro %}{{ g(tools[0].o) }}{{ g(tools[0].n) }}"
+                     "{{ g(tools[0].q) }}",
+                     "{% macro h(x) %}-{% endmacro %}{{ h(tools[0].arr) }}{{ h(tools[0].o.x) }}",
+                     "{% macro k(x) %}{% if x %}{{ x | tojson }}{% endif %}{% endmacro %}"
+                     "{{ k(tools[0].o) }}{{ k(tools[5]) }}",
+                     "{% macro m(x) %}{% for i in x %}{{ i }},{% endfor %}{% endmacro %}"
+                     "{{ m(tools[0].arr) }}{{ m(tools[0].o) }}",
+                     "{% macro m(x) %}{% for i in x %}{{ i }}{% endfor %}{% endmacro %}"
+                     "{{ m(tools[0].q.z) }}"):
+        for msgs in ([("user", "hi")],):
+            for t in (tools, None):
+                assert chat(template)(msgs, tools=t) == _reference(
+                    template, msgs, False, tools=t), (template, t)
+
+
 def test_chat_repr_of_value(chat):
     # ~, | string and the output of an array, an object of the tools, a list
     # or dict built at render time: Python's repr (strings quoted, escaped

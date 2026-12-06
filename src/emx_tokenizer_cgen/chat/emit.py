@@ -798,10 +798,10 @@ class _Compiler:
                     self.sure[sym] = bool(sure)
         for a in e.args:
             if self.values.get(a, TOP).err:
-                t = self.expr(a)
+                t = self.jexpr(a)  # (a value of the tools: read as one, not as a string)
                 if t.kind == "cat":
                     t = _T("str", ", ".join(f"(void)({x.c})" for x in self._string_parts([t])))
-                elif t.kind not in ("str", "int", "bool"):
+                elif t.kind not in ("str", "jv", "int", "bool"):
                     raise TemplateUnsupported(f"macro {e.name} of an argument maybe failing")
                 parts[0] = _T("str", f"((void)({t.c}), {parts[0].c})")
         return parts[0] if len(parts) == 1 else _T("cat", "", parts=parts)
@@ -817,8 +817,8 @@ class _Compiler:
             raise TemplateUnsupported(f"macro {e.name} setting a namespace attribute")
         for a in e.args:
             if self.values.get(a, TOP).err:
-                t = self.expr(a)
-                if t.kind not in ("str", "cat", "int", "bool"):
+                t = self.jexpr(a)  # (as in _expr_MacroCall)
+                if t.kind not in ("str", "jv", "cat", "int", "bool"):
                     raise TemplateUnsupported(f"macro {e.name} of an argument maybe failing")
                 for x in (t.pieces() if t.kind == "cat" else [t]):
                     self.emit(f"(void)({x.c});")
@@ -849,7 +849,7 @@ class _Compiler:
                 if s.data:
                     parts.append(self._literal(s.data.decode("utf-8")))
             elif isinstance(s, ir.Out):
-                t = self._str_of(self.expr(s.expr), f"macro {name} output", s.expr)
+                t = self._string_filter(s.expr, f"macro {name} output")  # (a value: its str)
                 if t.kind == "acc":
                     raise TemplateUnsupported(f"macro {name} output of a growing namespace string")
                 parts += t.pieces()
