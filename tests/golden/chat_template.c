@@ -3641,6 +3641,32 @@ static int tok_jcmpi(struct tok_out *o, struct tok_v v, long x)
     return sv < 0 ? -c : c;
 }
 
+/* Python's x in v of an int x (Jinja's): of a list, an array an item equal
+ * by value (a number, a bool; see tok_jcmpi), of a dict, an object, undefined
+ * false (no key); else Python's error (the error flag).  In no scratch. */
+static bool tok_jhasi(struct tok_out *o, long x, struct tok_v v)
+{
+    const char *s, *e = v.p + v.n, *d, *f;
+    size_t i, dn, fn;
+    bool neg;
+    struct tok_v u;
+    if (v.k == 0 || v.k == 5 || (v.k == 3 && v.p[0] == '{'))
+        return false;
+    if (v.k == 4 || (v.k == 3 && v.p[0] == '[')) {
+        s = v.k == 4 ? 0 : tok_jsp(v.p + 1, e);
+        for (i = 0; v.k == 4 ? i < v.n : *s != ']'; i++) {
+            u = v.k == 4 ? tok_vitems(v)[i] : tok_jval(o, s, tok_jend(s, e));
+            if (u.k == 3 && tok_jdec(u.p, u.n, &d, &dn, &f, &fn, &neg) && tok_jcmpi(o, u, x) == 0)
+                return true;
+            if (v.k == 3)
+                s = tok_jnext(v, s);
+        }
+        return false;
+    }
+    o->err = true;  /* (in of a string, a number, none: Python's error) */
+    return false;
+}
+
 /* A string quoted as json.dumps writes it (Python's escapes, other
  * control characters \u00xx; ensure_ascii: all but printable ASCII
  * \uxxxx, beyond U+FFFF a surrogate pair): raw, the JSON string s (n
@@ -4802,6 +4828,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_digit(v20, 1UL));
         v21 = (((long)((i0 - 0 == 0)) * 7L) + (long)((s0 - 1 - i0 == 0)));
         tok_put_v(&o, tok_digit(v21, 1UL));
+        if (tok_jhasi(&o, (long)(i0 - 0 + 1), tok_jview(&o, tok_jget(&o, t0, "function", 8), true))) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     }
     v22 = false;
     v23 = 0L;
