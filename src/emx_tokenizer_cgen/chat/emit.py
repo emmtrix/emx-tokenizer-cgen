@@ -1153,6 +1153,33 @@ class _Compiler:
         self.helpers.add("at")
         return _T("msg", f"{self.p}_at(st, {obj.c}, {k})")
 
+    def _view(self, e: ir.Expr, use: str = "list") -> _T | None:
+        """``x.keys()``, ``x.values()`` of a value of the tools (an object, a
+        dict; else Python's error): the list of its keys, its values (see
+        P_jview), where a dict view acts as that list (a for, in, length,
+        list, join); else None.  *use* "in": of keys() the object itself
+        (its keys), "length": its count (see P_jitems), in no scratch."""
+        if not (isinstance(e, ir.Method) and e.name in ("keys", "values")
+                and not e.args and not e.kwargs):
+            return None
+        obj = self.jexpr(e.obj)
+        if obj.kind != "jv":
+            raise TemplateUnsupported(f"method {e.name} of {obj.kind}")
+        if use == "length":
+            self.helpers.add("jitems")
+            return _T("int", f"(long){self.p}_jitems(&o, {obj.c})")
+        if use == "in" and e.name == "keys":
+            self.helpers.add("jobj")
+            return _T("jv", f"{self.p}_jobj(&o, {obj.c})")
+        self.helpers.add("jview")
+        values = "true" if e.name == "values" else "false"
+        return _T("jv", f"{self.p}_jview(&o, {obj.c}, {values})")
+
+    def _viewed(self, e: ir.Expr, use: str = "list") -> _T:
+        """jexpr of *e*, a dict view (see _view) as its list."""
+        t = self._view(e, use)
+        return self.jexpr(e) if t is None else t
+
     def _expr_Method(self, e: ir.Method) -> _T:
         """A str method (see string_method) of a string; of none or
         undefined Jinja's error."""
@@ -1211,7 +1238,7 @@ class _Compiler:
     def _expr_Filter(self, e: ir.Filter) -> _T:
         if e.name == "list" and not e.args and not e.kwargs \
                 and not self.values.get(e.operand, TOP).kinds <= {"sel", "msgs"}:
-            t = self.jexpr(e.operand)  # (a value: see P_jlist; a string one too)
+            t = self._viewed(e.operand)  # (a value: see P_jlist; a string one too)
             if t.kind == "cat":  # (a string of parts: one)
                 t = _T("str", self._joined(t))
             if t.kind not in ("jv", "str"):
@@ -1221,6 +1248,9 @@ class _Compiler:
         if e.name in ("selectattr", "rejectattr", "list"):
             return self._selection(e)
         if e.name == "length" and not e.args and not e.kwargs:
+            view = self._view(e.operand, "length")
+            if view is not None:  # (of a dict view: its count)
+                return view
             t = self.jexpr(e.operand)
             if t.kind == "jv":
                 self.helpers.add("jlen")
@@ -1255,7 +1285,7 @@ class _Compiler:
         if e.name in ("string", "safe") and not e.args and not e.kwargs:  # (safe: see analyze)
             return self._string_filter(e.operand, f"filter {e.name}")
         if e.name == "join" and len(e.args) <= 1 and not e.kwargs:
-            t = self.jexpr(e.operand)  # (of a string its characters: see P_join)
+            t = self._viewed(e.operand)  # (of a string its characters: see P_join)
             if t.kind == "cat":  # (a string of parts: one)
                 t = _T("str", self._joined(t))
             if t.kind not in ("jv", "str"):
@@ -1505,7 +1535,8 @@ class _Compiler:
                        else ir.Compare(e.left, [(op, x)]) for x in (cond.then, cond.else_)]
                 a, b = (self.truth(x) for x in per)
                 return _T("bool", f"({self.truth(cond.test)} ? {a} : {b})")
-        a, b = self.jexpr(e.left), self.jexpr(right)
+        a = self.jexpr(e.left)
+        b = self._viewed(right, "in") if op in ("in", "notin") else self.jexpr(right)
         if "jv" in (a.kind, b.kind):
             if op in ("eq", "ne") and {a.kind, b.kind} <= {"jv", "str"}:
                 self.helpers.add("jeq")
@@ -2250,7 +2281,8 @@ class _Compiler:
             if obj.kind == "jv":  # an object's members
                 self._json_for(s, obj, items=True)
                 return
-        it = self.jexpr(s.iter.obj if rev and isinstance(s.iter, ir.Getitem) else s.iter)
+        it = self.jexpr(s.iter.obj) if rev and isinstance(s.iter, ir.Getitem) \
+            else self._viewed(s.iter)
         if it.kind == "jv" and not rev:
             self._json_for(s, it)
             return

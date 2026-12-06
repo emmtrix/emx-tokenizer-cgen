@@ -1788,6 +1788,37 @@ static struct P_v P_jlist(struct P_out *o, struct P_v v)
 }
 """)
 
+_helper("jobj", ("jitems",), r"""
+/* v itself, Python's error unless an object, a dict (see P_jitems): v.keys()
+ * where its keys are read as v's (in). */
+static struct P_v P_jobj(struct P_out *o, struct P_v v)
+{
+    (void)P_jitems(o, v);
+    return v;
+}
+""")
+
+_helper("jview", ("jitems", "valloc", "jfirst", "jnext", "jitem", "jmember"), r"""
+/* v.keys() (values false), v.values() (true) as a list (in scratch): of an
+ * object, a dict its keys, its values; else Python's error (see P_jitems). */
+static struct P_v P_jview(struct P_out *o, struct P_v v, bool values)
+{
+    struct P_v l = {0, 0, 4}, *items;
+    size_t n = P_jitems(o, v), i;
+    const char *c;
+    if (n == 0)
+        return l;
+    items = P_valloc(o, n);
+    if (items == NULL)  /* (scratch full) */
+        return l;
+    for (i = 0, c = P_jfirst(v); i < n; i++, c = P_jnext(v, c))
+        items[i] = values ? P_jmember(o, v, c) : P_jitem(o, v, c);
+    l.p = (const char *)(const void *)items;
+    l.n = n;
+    return l;
+}
+""")
+
 _helper("lv", ("valloc", "jcount", "jval", "vitems"), r"""
 /* v as a list (kind 4): a list itself, of an array of the tools its
  * elements (in scratch); else NULL in l.p and false (no list). */
