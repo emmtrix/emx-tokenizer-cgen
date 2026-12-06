@@ -36,7 +36,7 @@ table has the current numbers.
 ## Usage
 
 ```bash
-pip install git+https://github.com/emmtrix/emx-tokenizer-cgen
+pip install emx-tokenizer-cgen
 ```
 
 ```python
