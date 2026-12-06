@@ -2529,7 +2529,10 @@ class _Compiler:
         args = [self._int(self._jint(self.jexpr(a)), a) for a in r.args]
         if any(t.kind != "int" for t in args):
             raise TemplateUnsupported(f"range of {', '.join(t.kind for t in args)}")
-        step = 1 if len(args) < 3 else int(self.values[r.args[2]].value)  # ty: ignore[invalid-argument-type]
+        step = 1 if len(args) < 3 else self.values.get(r.args[2], TOP).value
+        if not isinstance(step, int):  # (as the analysis: a constant)
+            raise TemplateUnsupported("range of a step not known")
+        step = int(step)  # (of a bool: 1 / 0)
         start, stop = ("0L", args[0].c) if len(args) == 1 else (args[0].c, args[1].c)
         d = self.depth
         self.depth += 1

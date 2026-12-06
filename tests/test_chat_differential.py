@@ -73,7 +73,11 @@ def _reference(template: str, messages, agp: bool, tools=None):
     try:
         return env.from_string(template).render(messages=msgs, add_generation_prompt=agp,
                                                 tools=tools, documents=None)
-    except (jinja2.TemplateError, TypeError, ValueError, ArithmeticError):  # the render's error
+    except (jinja2.TemplateError, TypeError, ZeroDivisionError):  # the render's error
+        return -2
+    except (ValueError, OverflowError) as e:  # range's (step 0, more than MAX_RANGE)
+        if "range" not in str(e):
+            raise
         return -2
 
 

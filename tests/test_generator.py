@@ -1629,6 +1629,17 @@ def test_chat_get_of_message_and_value(chat):
                 template, msgs, False, tools=t), (template, t)
 
 
+def test_reference_render_error_only_range_s():
+    """The reference counts range's own errors (step 0, more than MAX_RANGE)
+    as the render's, not any ValueError."""
+    from test_chat_differential import _reference
+
+    with pytest.raises(ValueError):
+        _reference("{{ '{:d}'.format('a') }}", [("user", "u")], False)
+    assert _reference("{% for i in range(1, 2, 0) %}{% endfor %}", [], False) == -2
+    assert _reference("{% for i in range(100001) %}{% endfor %}", [], False) == -2
+
+
 def test_chat_for_over_range(chat):
     # for over range(stop) / range(start, stop[, step]) (Python's ints,
     # bools as 1 / 0, a value of the tools its int): an int per item, loop
@@ -1662,7 +1673,12 @@ def test_chat_for_over_range(chat):
                      "{% for i in range(100001) %}{% endfor %}x",
                      "{% for i in range(0, 2147483647, 300000000) %}{{ i }},{% endfor %}",
                          "{% for i in range(2147483647, -2147483647, -1000000000) %}{{ i }},"
-                         "{% endfor %}"):
+                         "{% endfor %}",
+                         "{% for i in range(0) %}{% for k in range(0, 3, 2) %}{{ k }}{% endfor %}"
+                         "{% endfor %}ok",
+                         "{% for i in range(3,1) %}{% for k in range(0, 3, 2) %}{{ k }}{% endfor %}"
+                         "{% endfor %}ok",
+                         "{% for i in range(0, 3, true) %}{{ i }}{% endfor %}"):
         for t in (tools, None):
             msgs = [("system", "s"), ("user", "u"), ("assistant", "a"), ("user", "v")]
             assert chat(template)(msgs, tools=t) == _reference(
