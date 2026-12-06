@@ -16,6 +16,7 @@ MODELS: dict[str, str] = {
     "unsloth/Meta-Llama-3.1-8B-Instruct": "a2856192dd7c25b842431f39c179a6c2c2f627d1",
     "Qwen/Qwen2.5-7B-Instruct": "a09a35458c702b33eeacc393d103063234e8bc28",
     "Qwen/Qwen3-8B": "b968826d9c46dd6066d109eabc6255188de91218",
+    "Qwen/Qwen3.5-0.8B": "2fc06364715b967f1860aea9cf38778875588b17",
     "mistralai/Mistral-7B-v0.1": "27d67f1b5f57dc0953326b2601d68371d40ea8da",
     "mistralai/Mistral-Small-24B-Instruct-2501": "8f4e4ef338fcc155464a42e15580e27a3bc91dd9",
     "unsloth/Mistral-Nemo-Instruct-2407": "e9976040f42d8a5590ed58cefe973061b3f973b5",

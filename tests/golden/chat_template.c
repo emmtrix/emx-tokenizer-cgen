@@ -4453,7 +4453,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
 {
     struct tok_out o;
     size_t i0, s0, i1, s1, i2, s2;
-    size_t p1, m1;
+    size_t p0, p1, m1, q0, r0;
     size_t j;
     const char *c0;
     struct tok_v f0, t0;
@@ -4841,9 +4841,21 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             tok_put(&o, " last)", 6);
         }
         st->msgs[i0].r[0] = tok_s(&o, tok_char(&o, tok_field(st, &o, i0, 0), 0L));
+        tok_put_v(&o, ((tok_field(st, &o, (i0 - s0 == 0 ? st->n : i0 - 1), 0).k != 0) ? tok_field(st, &o, (i0 - s0 == 0 ? st->n : i0 - 1), 0) : (struct tok_v){"^", 1, 2}));
     }
     for (j = st->n; j-- > 0;) {
         tok_put_v(&o, st->msgs[j].r[0]);
+    }
+    s0 = 0;
+    p0 = 0;
+    q0 = st->n;
+    for (i0 = s0; i0 < st->n; i0++) {
+        if (!!tok_eq(tok_field(st, &o, i0, 0), (struct tok_v){"system", 6, 2}))
+            continue;
+        p0++;
+        r0 = q0;
+        q0 = i0;
+        tok_put_v(&o, ((tok_field(st, &o, r0, 0).k != 0) ? tok_field(st, &o, r0, 0) : (struct tok_v){"<", 1, 2}));
     }
     tok_put_v(&o, (v25 = (long)(st->n - 0), ((tok_cmp(v25, 3L) < 0) ? ((tok_cmp(v25, 0L) == 0) ? (struct tok_v){"", 0, 2} : ((tok_cmp(v25, 1L) == 0) ? (struct tok_v){"one", 3, 2} : (struct tok_v){"two", 3, 2})) : (struct tok_v){0, 0, 0})));
     v26 = tok_from(st, 0, 1L);

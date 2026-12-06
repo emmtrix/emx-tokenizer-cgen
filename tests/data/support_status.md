@@ -30,7 +30,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 
 | Oracle | emx-regex-cgen | Texts | Chats | Supported | Chat templates | Models |
 |---|---|---:|---:|---:|---:|---:|
-| `tokenizers 0.23.3`, `transformers 5.25.1` | 0.4.0 | 19 | 7 | 35 | 17 of 17 | 35 |
+| `tokenizers 0.23.3`, `transformers 5.25.1` | 0.4.0 | 19 | 7 | 36 | 18 of 18 | 36 |
 
 ## Models
 
@@ -46,6 +46,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 | unsloth/Meta-Llama-3.1-8B-Instruct | ✅ | ✅ 7 of 7 | 19 of 19 | 1 of 1 | BPE | – | Split, ByteLevel | ByteLevel, TemplateProcessing | ByteLevel | bos, eos, pad; 256 | forced |
 | Qwen/Qwen2.5-7B-Instruct | ✅ | ✅ 7 of 7 | 17 of 19 | 1 of 1 | BPE | NFC | Split, ByteLevel | ByteLevel | ByteLevel | eos, pad; 14 | – |
 | Qwen/Qwen3-8B | ✅ | ✅ 7 of 7 | 17 of 19 | 1 of 1 | BPE | NFC | Split, ByteLevel | ByteLevel | ByteLevel | eos, pad; 14 | – |
+| Qwen/Qwen3.5-0.8B | ✅ | ✅ 7 of 7 | 17 of 19 | 1 of 1 | BPE | NFC | Split, ByteLevel | ByteLevel | ByteLevel | eos, pad; 14 | – |
 | mistralai/Mistral-7B-v0.1 | ✅ | – | 15 of 19 | – | BPE | – | Metaspace | TemplateProcessing | Replace, ByteFallback, Fuse, Strip | bos, eos, unk; 3 | – |
 | mistralai/Mistral-Small-24B-Instruct-2501 | ✅ | ✅ 7 of 7 | 18 of 19 | 1 of 1 | BPE | – | Split, ByteLevel | TemplateProcessing | ByteLevel | bos, eos, unk; 1000 | – |
 | unsloth/Mistral-Nemo-Instruct-2407 | ✅ | ✅ 7 of 7 | 18 of 19 | 1 of 1 | BPE | – | Split, ByteLevel | TemplateProcessing | ByteLevel | bos, eos, unk, pad; 1000 | – |
@@ -84,25 +85,25 @@ How many models use each component type.
 
 | Section | Type | Models |
 |---|---|---:|
-| model | BPE | 33 |
+| model | BPE | 34 |
 | model | Unigram | 1 |
 | model | WordPiece | 1 |
-| normalizer | NFC | 4 |
+| normalizer | NFC | 5 |
 | normalizer | Replace | 3 |
 | normalizer | BertNormalizer | 1 |
 | normalizer | Precompiled | 1 |
 | normalizer | Prepend | 1 |
-| pre_tokenizer | ByteLevel | 29 |
-| pre_tokenizer | Split | 22 |
+| pre_tokenizer | ByteLevel | 30 |
+| pre_tokenizer | Split | 23 |
 | pre_tokenizer | Digits | 6 |
 | pre_tokenizer | Metaspace | 2 |
 | pre_tokenizer | Punctuation | 2 |
 | pre_tokenizer | BertPreTokenizer | 1 |
 | pre_tokenizer | WhitespaceSplit | 1 |
-| post_processor | ByteLevel | 16 |
+| post_processor | ByteLevel | 17 |
 | post_processor | TemplateProcessing | 11 |
 | post_processor | RobertaProcessing | 1 |
-| decoder | ByteLevel | 29 |
+| decoder | ByteLevel | 30 |
 | decoder | ByteFallback | 4 |
 | decoder | Fuse | 4 |
 | decoder | Replace | 4 |

@@ -1686,6 +1686,39 @@ def test_chat_in_of_int_without_scratch(chat):
         template, msgs, False, tools=tools)
 
 
+def test_chat_loop_previtem_nextitem(chat):
+    # loop.previtem / loop.nextitem of a for over the messages: the message
+    # before / after (of a slice, reversed, a for ... if: the items it
+    # passes); at the first / last undefined (its fields Jinja's error).
+    from test_chat_differential import _reference
+    for template in ("{% for m in messages %}"
+                     "{% if loop.previtem and loop.previtem.role != 'tool' %}"
+                     "[{{ loop.previtem.role }}]{% endif %}{{ m.role }}"
+                     "{% if loop.nextitem is defined %}>{{ loop.nextitem.content }}{% endif %},"
+                     "{% endfor %}",
+                     "{% for m in messages[1:] %}{{ loop.previtem.role | default('-') }}"
+                     "{{ loop.nextitem.role | default('+') }};{% endfor %}",
+                     "{% for m in messages[::-1] %}{{ loop.previtem.content | d('-') }}"
+                     "{{ loop.nextitem.content | d('+') }};{% endfor %}",
+                     "{% for m in messages if m.role != 'tool' %}"
+                     "{{ loop.previtem.content | d('-') }}{{ m.content }};{% endfor %}",
+                     "{% for m in messages %}{% for k in messages %}"
+                     "{{ loop.previtem.role | d('.') }}"
+                     "{% endfor %}{{ loop.previtem is undefined }}{% endfor %}",
+                     "{% for m in messages %}{{ loop.previtem.role }}{% endfor %}",
+                     "{% for m in messages[::-1] if m.role != 'tool' %}"
+                     "{% if loop.previtem is defined %}{{ loop.previtem.content }}{% endif %}"
+                     "{% if m.role == 'assistant' %}{% break %}{% endif %}{% endfor %}",
+                     "{% for m in messages if m.role != 'tool' %}"
+                     "{% for k in messages if k.role == 'tool' %}"
+                     "{% if loop.previtem is defined %}{{ loop.previtem.content }}{% endif %}"
+                     "{% endfor %}{% if loop.previtem is defined %}<{{ loop.previtem.content }}>"
+                     "{% endif %}{% endfor %}"):
+        for msgs in ([("user", "a"), ("assistant", "b"), ("tool", "c"), ("tool", "d"),
+                      ("user", "e")], [("user", "x")]):
+            assert chat(template)(msgs) == _reference(template, msgs, False), (template, msgs)
+
+
 def test_chat_trim_of_value(chat):
     # trim of any value: Python's str of it stripped (of a list, a dict, an
     # array, an object their repr; of a number, a bool, none Python's str).
