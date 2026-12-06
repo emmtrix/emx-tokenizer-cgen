@@ -4033,11 +4033,12 @@ static struct tok_v tok_jadd(struct tok_out *o, struct tok_v a, struct tok_v b)
     return tok_jlong(o, x + y);
 }
 
-/* Jinja's join of v with sep (a string): Python's str of each item (none
- * "None", undefined "", a number, a bool, a list, a dict, an array, an
- * object: Python's repr), in scratch (one string item: itself); of
- * undefined "".  Of a string or an object of the tools (their characters,
- * keys) not translated, of none Python's error: the error flag. */
+/* Jinja's join of v with sep (a string): Python's str of each item of
+ * Python's list of v (see tok_jlist: a string's characters, an object's, a
+ * dict's keys; none "None", undefined "", a number, a bool, a list, a
+ * dict, an array, an object: Python's repr), in scratch (one string item:
+ * itself); of undefined "".  Of none, a number Python's error: the error
+ * flag. */
 static struct tok_v tok_join(struct tok_out *o, struct tok_v v, struct tok_v sep)
 {
     struct tok_v r = {"", 0, 2}, l;
@@ -4046,10 +4047,9 @@ static struct tok_v tok_join(struct tok_out *o, struct tok_v v, struct tok_v sep
     int pass;
     if (v.k == 0)
         return r;
-    if (!tok_lv(o, v, &l)) {
-        o->err = true;
+    l = tok_jlist(o, v);
+    if (o->err)  /* (none, a number) */
         return r;
-    }
     if (l.n == 1 && tok_vitems(l)[0].k == 2)
         return tok_vitems(l)[0];
     for (pass = 0; pass < 2; pass++) {
@@ -4891,6 +4891,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     for (i0 = s0; i0 < st->n; i0++) {
         tok_put_v(&o, tok_join(&o, tok_jlist(&o, tok_field(st, &o, i0, 1)), (struct tok_v){".", 1, 2}));
         tok_put_v(&o, tok_join(&o, tok_jlist(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"k", 1, 2}, tok_field(st, &o, i0, 0)}), 1, 5)), (struct tok_v){"", 0, 2}));
+        tok_put_v(&o, tok_join(&o, tok_field(st, &o, i0, 0), (struct tok_v){".", 1, 2}));
     }
     s0 = 0;
     for (i0 = s0; i0 < st->n; i0++) {

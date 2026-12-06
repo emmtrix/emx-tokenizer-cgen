@@ -1904,12 +1904,13 @@ static struct P_v P_jadd(struct P_out *o, struct P_v a, struct P_v b)
 }
 """)
 
-_helper("join", ("lv", "jput", "alloc"), r"""
-/* Jinja's join of v with sep (a string): Python's str of each item (none
- * "None", undefined "", a number, a bool, a list, a dict, an array, an
- * object: Python's repr), in scratch (one string item: itself); of
- * undefined "".  Of a string or an object of the tools (their characters,
- * keys) not translated, of none Python's error: the error flag. */
+_helper("join", ("jlist", "vitems", "jput", "alloc"), r"""
+/* Jinja's join of v with sep (a string): Python's str of each item of
+ * Python's list of v (see P_jlist: a string's characters, an object's, a
+ * dict's keys; none "None", undefined "", a number, a bool, a list, a
+ * dict, an array, an object: Python's repr), in scratch (one string item:
+ * itself); of undefined "".  Of none, a number Python's error: the error
+ * flag. */
 static struct P_v P_join(struct P_out *o, struct P_v v, struct P_v sep)
 {
     struct P_v r = {"", 0, 2}, l;
@@ -1918,10 +1919,9 @@ static struct P_v P_join(struct P_out *o, struct P_v v, struct P_v sep)
     int pass;
     if (v.k == 0)
         return r;
-    if (!P_lv(o, v, &l)) {
-        o->err = true;
+    l = P_jlist(o, v);
+    if (o->err)  /* (none, a number) */
         return r;
-    }
     if (l.n == 1 && P_vitems(l)[0].k == 2)
         return P_vitems(l)[0];
     for (pass = 0; pass < 2; pass++) {
