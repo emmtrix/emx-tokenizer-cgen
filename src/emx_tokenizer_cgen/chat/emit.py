@@ -226,6 +226,8 @@ _LONG_MAX = 2**31 - 1
 _UNDEF_INT = "(-2147483647L - 1)"  # kind iu: undefined (beyond every int)
 
 
+_VAR = re.compile(r"v\d+")  # a C variable of the translation (its read: no effect)
+
 # The kinds of operands of different kinds a conditional, ``and`` / ``or``
 # translates as a value (see _as_jv).
 _VALUE_KINDS = frozenset({"str", "cat", "int", "iu", "bool", "jv"})
@@ -1325,8 +1327,9 @@ class _Compiler:
                   "int": ("long", "0"), "iu": ("long", "0"), "msg": ("size_t", "0")}
         stored = t.kind in ctypes  # (else, a string of parts: evaluated per read)
         c = f"v{len(self.decls)}"
+        decl = f"{ctypes[t.kind][0]} {c} = {ctypes[t.kind][1]};" if stored else ""
         if stored:
-            self.decls.append(f"{ctypes[t.kind][0]} {c} = {ctypes[t.kind][1]};")
+            self.decls.append(decl)
         old = self.vars.get(e.sym)
         self.vars[e.sym] = _T(t.kind, c) if stored else t  # (per translation: of a macro per call)
         try:
@@ -1339,6 +1342,9 @@ class _Compiler:
         if stored and (body.kind not in ("str", "jv", "bool", "int", "iu", "cond")
                        or body.parts or body.segs):
             raise TemplateUnsupported(f"index of {_kind(body)}")
+        if stored and not re.search(rf"\b{c}\b", body.c):  # (no read left: no temporary)
+            self.decls[self.decls.index(decl)] = ""  # (its name kept: see _decls)
+            return _T(body.kind, f"((void)({t.c}), {body.c})")
         return _T(body.kind, f"({c} = {t.c}, {body.c})") if stored else body
 
     def _expr_CondExpr(self, e: ir.CondExpr) -> _T:
@@ -1589,6 +1595,8 @@ class _Compiler:
             # still evaluated (the operand may fail).
             value = t.kind in {"integer": ("int",), "boolean": ("bool",),
                                "number": ("int", "bool")}[e.name]
+            if t.kind == "str" and _VAR.fullmatch(t.c):  # (a variable: nothing to evaluate)
+                return _T("bool", "true" if value else "false")
             if t.kind in ("str", "cat"):
                 c = self._literal_array(t) if t.kind == "cat" else t.c
                 return _T("bool", f"((void)({c}), {'true' if value else 'false'})")
@@ -2414,7 +2422,7 @@ class _Compiler:
         if self.tools:
             decls.append(f"    struct {p}_v tv;")
         decls += [f"    struct {p}_v {d}[{self.parts[d]}] = {{{{0, 0, 0}}}};" if d in self.parts
-                  else f"    {d}" for d in self.decls]
+                  else f"    {d}" for d in self.decls if d]
         return decls
 
     def _lines(self) -> list[str]:
@@ -2478,8 +2486,8 @@ class _Compiler:
             self.helpers.add("jmsgs")
             start += [f"    {p}_jmsgs(st, &o, (const int[]){{{', '.join(jf)}}}, {len(jf)});",
                       "    if (o.err)", f"        return {p.upper()}_CHAT_ERROR;"]
-        body = "\n".join(decls + clear + start
-                         + [f"    (void)v{i};" for i in range(len(self.decls))]  # set, not read
+        body = "\n".join(decls + clear + start  # (void): set, not read
+                         + [f"    (void)v{i};" for i, d in enumerate(self.decls) if d]
                          + lines)
         uses = self.uses | ({"tools"} if self.tools else set()) \
             | ({"tools_refused"} if not self.tools and self.no_tools is not None else set())
@@ -2519,7 +2527,7 @@ class _Compiler:
                   f"    struct {p}_out o = *po;"] + self._decls()
                  + ["    (void)st;", "    (void)a;", "    if (d >= 64)",
                     "        return (po->err = true);"]
-                 + [f"    (void)v{i};" for i in range(len(self.decls))]
+                 + [f"    (void)v{i};" for i, d in enumerate(self.decls) if d]
                  + self._lines() + ["    *po = o;", "    return 0;", "}", ""])
         return "\n".join(lines)
 

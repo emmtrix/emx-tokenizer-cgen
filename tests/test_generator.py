@@ -3259,6 +3259,19 @@ def test_chat_const_list_index_once(chat):
         assert render(msgs) == _reference(template, msgs, False), msgs
 
 
+def test_chat_const_list_index_temporary_unread(chat):
+    # An index whose kind decides the result (a string: undefined): no
+    # temporary, the index still evaluated (it may fail); outputs: jinja2's.
+    from test_chat_differential import _reference
+    for template in ("{{ ['a', 'b'][messages[0].role] }}",
+                     "{{ ['a', 'b'][messages[0].role] is defined }}"):
+        src = generate(_BYTES, chat_template=template)
+        body = src[src.index("_chat_render("):]
+        assert not re.search(r"\(v\d+ = ", body), template
+        for msgs in ([], [("user", "a")]):
+            assert chat(template)(msgs) == _reference(template, msgs, False), (template, msgs)
+
+
 def test_chat_int_string_once(chat):
     # An int with a call in it in a string evaluated once (its decimal in
     # scratch), not per digit; others per digit (views of constants).
