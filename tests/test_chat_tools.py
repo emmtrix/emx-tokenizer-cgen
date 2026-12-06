@@ -147,9 +147,9 @@ def test_tools_errors(chat):  # noqa: F811  (the fixture)
                  "[-0.10, 0.10, 10.0, 0.01, 20.00, 200, -200.0]"):
         expected = _reference(template, _MSGS, False, json.loads(text))
         assert render(_MSGS, tools=text) == expected, text
-    # Python's str of an object, a list: not translated (the render's error).
-    assert chat("{{ tools[0] }}")(_MSGS, tools=_TOOLS) == -2
-    assert chat("{{ tools[1].function.tags }}")(_MSGS, tools=_TOOLS) == -2
+    # Python's str of an object, a list: Python's repr.
+    _same(chat, "{{ tools[0] }}", [_TOOLS])
+    _same(chat, "{{ tools[1].function.tags }}", [_TOOLS])
 
 
 def test_tools_for_string(chat):  # noqa: F811  (the fixture)
