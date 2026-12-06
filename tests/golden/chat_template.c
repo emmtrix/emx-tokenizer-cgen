@@ -4944,6 +4944,13 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
                 tok_put(&o, "=", 1);
                 tok_jdump(&o, &o, tok_jmember(&o, f2, c2), -1L, false);
             }
+            f2 = tok_jget(&o, t1, "function", 8);
+            s2 = f2.k ? tok_jitems(&o, f2) : 0;
+            for (i2 = 0, c2 = s2 ? tok_jfirst(f2) : 0; i2 < s2; i2++, c2 = tok_jnext(f2, c2)) {
+                t2 = tok_jitem(&o, f2, c2);
+                (void)t2;
+                tok_jput(&o, t2);
+            }
         }
         if (tok_has(st, i0, 4)) {
             tok_put(&o, "(calls)", 7);
