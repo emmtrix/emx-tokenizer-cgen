@@ -1490,6 +1490,22 @@ def test_chat_join_separator_of_value(chat):
                 template, msgs, False, tools=t), (template, t)
 
 
+def test_chat_length_of_parts(chat):
+    # length of a string of parts (a ~ b, a + b of strings; of values
+    # Python's str of each): the code points of the whole string.
+    from test_chat_differential import _reference
+    tools = [{"o": {"x": "\u00e9"}, "n": 12}]
+    for template in ("{{ ('a' ~ messages[0].role) | length }}"
+                     "{{ (messages[0].role + 'xy') | length }}"
+                     "{{ ('\u00e9' ~ messages[0].role ~ 5) | length }}",
+                     "{{ (tools[0].o ~ '') | length }}{{ (tools[0].n ~ tools[0].o) | length }}",
+                     "{{ (messages[0].content ~ messages[3].role) | length }}"):
+        for t in (tools, None):
+            for msgs in ([("user", "hi")], [("u\u00e9", None)]):
+                assert chat(template)(msgs, tools=t) == _reference(
+                    template, msgs, False, tools=t), (template, t, msgs)
+
+
 def test_chat_trim_of_value(chat):
     # trim of any value: Python's str of it stripped (of a list, a dict, an
     # array, an object their repr; of a number, a bool, none Python's str).
