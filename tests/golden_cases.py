@@ -327,6 +327,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " length of a ~ b (the whole string);"
         " v[k] of a value of the tools, k known at the render;"
         " keys() / values() of an object of the tools (for, in, length);"
+        " a * b of ints (checked);"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
         _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<|im_start|>", {}),
                                   ("<|im_end|>", {})]),
@@ -394,7 +395,8 @@ _CHAT_TEMPLATE = """\
     {{- (t.type ~ t.function) | length }}
     {%- for k in t.function %}{{ t.function[k] is string }}{% endfor %}
     {%- for k in t.function.keys() %}{{ k }}{% endfor %}{{ t.function.values() | length }}
-    {{- 'name' in t.function.keys() }}{% endfor %}
+    {{- 'name' in t.function.keys() }}{{ (t.function.keys() | length) * loop.index * 3 }}
+    {%- endfor %}
 {%- set ns = namespace(roles='') %}
 {%- set ns.user = false %}
 {%- set users = messages | selectattr('role', 'equalto', 'user') | list %}
