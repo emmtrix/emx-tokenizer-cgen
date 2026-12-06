@@ -520,6 +520,8 @@ class _Compiler:
             return self._sub(e)
         if e.op == "mod":
             return self._mod(e)
+        if e.op == "mul":
+            return self._mul(e)
         raise TemplateUnsupported(f"expression {_jinja_type(e)}")
 
     @staticmethod
@@ -531,7 +533,7 @@ class _Compiler:
         return all(-_LONG_MAX <= lo <= hi <= _LONG_MAX for lo, hi in intervals)
 
     def _checked(self, op: str, a: str, b: str) -> str:
-        """``a op b`` (op "add" or "sub") of ints checked at run time."""
+        """``a op b`` (op "add", "sub" or "mul") of ints checked at run time."""
         self.helpers.add(op)
         return f"{self.p}_{op}(&o, {a}, {b})"
 
@@ -558,6 +560,16 @@ class _Compiler:
         if self._fits(self._bounds(e)):
             return _T("int", f"({a.c} - {b.c})")
         return _T("int", self._checked("sub", a.c, b.c))
+
+    def _mul(self, e: ir.BinOp) -> _T:
+        """``a * b`` of ints (an int and a value of the tools: see P_jint),
+        checked at run time where it may not fit (see _fits)."""
+        a, b = (self._int(self._jint(self.jexpr(x)), x) for x in (e.left, e.right))
+        if a.kind != "int" or b.kind != "int":
+            raise TemplateUnsupported(f"* of {a.kind} and {b.kind}")
+        if self._fits(self._bounds(e)):
+            return _T("int", f"({a.c} * {b.c})")
+        return _T("int", self._checked("mul", a.c, b.c))
 
     def _expr_Neg(self, e: ir.Neg) -> _T:
         """``-a`` of an int: it fits (an int's value is within

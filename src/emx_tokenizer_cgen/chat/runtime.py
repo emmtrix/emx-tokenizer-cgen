@@ -146,6 +146,20 @@ static long {p}_sub(struct {p}_out *o, long a, long b)
     return a - b;
 }}
 """)
+    if "mul" in used:
+        helpers.append(f"""
+/* a * b of ints (each in [-2147483647, 2147483647]); beyond it (Python's
+ * ints are unbounded) the error flag and 0. */
+static long {p}_mul(struct {p}_out *o, long a, long b)
+{{
+    long x = a < 0 ? -a : a, y = b < 0 ? -b : b;
+    if (x != 0 && y > 2147483647L / x) {{
+        o->err = true;
+        return 0;
+    }}
+    return a * b;
+}}
+""")
     if "mod" in used:
         helpers.append(f"""
 /* a % b of Python: the sign of b (C's: of a); of b 0 Jinja's error (the

@@ -1574,6 +1574,27 @@ def test_chat_keys_views_without_scratch(chat):
     assert chat(template)(msgs, tools=tools) == _reference(template, msgs, False, tools=tools)
 
 
+def test_chat_mul_of_ints(chat):
+    # a * b of ints (a count, loop.index, a value of the tools: Python's int
+    # of an int, a bool; beyond 32 bits, of another value the render fails).
+    from test_chat_differential import _reference
+    tools = [{"n": 3, "b": True, "m": -7, "big": 65536, "s": "ab", "z": None}]
+    for template in ("{{ tools[0].n * 2 }}{{ 2 * tools[0].n }}{{ tools[0].n * tools[0].m }}"
+                     "{{ tools[0].b * 5 }}{{ (tools[0].n * 2) is number }}",
+                     "{{ tools | length * 4 }}{% for m in messages %}{{ loop.index * -3 }},"
+                     "{{ (messages | length) * loop.index0 * 1000 }};{% endfor %}",
+                     "{{ tools[0].z * 2 }}",
+                     "{{ tools[0].big * 32767 }}{{ tools[0].m * tools[0].big * 4096 }}"):
+        for t in (tools, None):
+            msgs = [("user", "hi"), ("assistant", "yo")]
+            assert chat(template)(msgs, tools=t) == _reference(
+                template, msgs, False, tools=t), (template, t)
+    # beyond 32 bits; of a string (Python's repetition): not translated
+    for template in ("{{ tools[0].big * tools[0].big }}", "{{ tools[0].big * -32768 * 2 }}",
+                     "{{ tools[0].s * 2 }}"):
+        assert chat(template)([("user", "hi")], tools=tools) == -2
+
+
 def test_chat_trim_of_value(chat):
     # trim of any value: Python's str of it stripped (of a list, a dict, an
     # array, an object their repr; of a number, a bool, none Python's str).

@@ -350,6 +350,14 @@ class Analysis:
             return interval(-math.inf, math.inf, True)
         if e.op == "mod" and a.kinds == b.kinds == {"int"}:
             return _mod(a, b, err)
+        if e.op == "mul" and a.kinds == b.kinds == {"int"}:
+            # Python's ints (unbounded); checked at run time as + (see emit).
+            ends = [_times(x, y) for x in (a.lo, a.hi) for y in (b.lo, b.hi)]
+            return interval(min(ends), max(ends), err)
+        if e.op == "mul" and a.kinds | b.kinds <= {"json", "int"} and "json" in a.kinds | b.kinds:
+            # Of values of the tools and ints: Python's int of an int, a
+            # bool (a repetition of a string, a list not translated: fails).
+            return interval(-math.inf, math.inf, True)
         if e.op == "add" and "json" in a.kinds and "json" in b.kinds \
                 and a.kinds | b.kinds <= {"json", "list", "undefined"}:
             # Of values of the tools (or such a sum): Python's + by their
@@ -1092,6 +1100,11 @@ def _int(a: V, args: list[V], kwargs: dict[str, V]) -> V:
     if "str" in a.kinds and a.kinds <= {"str", "none", "undefined"} and not given:
         return interval(-(2**31 - 1), 2**31 - 1, err=True)
     return TOP
+
+
+def _times(x: float, y: float) -> float:
+    """x * y of interval ends (an infinite end times 0: 0)."""
+    return 0 if x == 0 or y == 0 else x * y
 
 
 def _mod(a: V, b: V, err: bool) -> V:
