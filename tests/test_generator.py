@@ -1499,7 +1499,11 @@ def test_chat_macro_argument_of_tools(chat):
                      "{{ g(tools[0].q) }}",
                      "{% macro h(x) %}-{% endmacro %}{{ h(tools[0].arr) }}{{ h(tools[0].o.x) }}",
                      "{% macro k(x) %}{% if x %}{{ x | tojson }}{% endif %}{% endmacro %}"
-                     "{{ k(tools[0].o) }}{{ k(tools[5]) }}"):
+                     "{{ k(tools[0].o) }}{{ k(tools[5]) }}",
+                     "{% macro m(x) %}{% for i in x %}{{ i }},{% endfor %}{% endmacro %}"
+                     "{{ m(tools[0].arr) }}{{ m(tools[0].o) }}",
+                     "{% macro m(x) %}{% for i in x %}{{ i }}{% endfor %}{% endmacro %}"
+                     "{{ m(tools[0].q.z) }}"):
         for msgs in ([("user", "hi")],):
             for t in (tools, None):
                 assert chat(template)(msgs, tools=t) == _reference(
