@@ -1629,6 +1629,46 @@ def test_chat_get_of_message_and_value(chat):
                 template, msgs, False, tools=t), (template, t)
 
 
+def test_chat_for_over_range(chat):
+    # for over range(stop) / range(start, stop[, step]) (Python's ints,
+    # bools as 1 / 0, a value of the tools its int): an int per item, loop
+    # counting them; a step 0, other arguments, more than the sandbox's
+    # MAX_RANGE (100000) items: Jinja's error (Gemma 4's pre-scan).
+    from test_chat_differential import _reference
+    tools = [{"n": 3, "s": "x", "f": 1.5, "b": True}]
+    for template in ("{% for i in range(messages | length) %}{{ i }}{{ messages[i].role }}"
+                     "{{ loop.index }}{{ loop.last }},{% endfor %}",
+                     "{% for i in range(2, 5) %}{{ i * 2 }}{% endfor %}|"
+                     "{% for i in range(5, 0, -2) %}{{ i }}{{ loop.revindex }}{% endfor %}|"
+                     "{% for i in range(0) %}x{% endfor %}{% for i in range(3, 1) %}y{% endfor %}"
+                     "{% for i in range(-3, -1) %}{{ i }}{% endfor %}{% for i in range(true) %}"
+                     "{{ i }}{% endfor %}",
+                     "{% for m in messages %}{% for k in range(loop.index0 + 1, messages | length)"
+                     " %}{{ messages[k].role[0] }}{% if loop.first %}^{% endif %}{% endfor %};"
+                     "{% endfor %}",
+                     "{% for i in range(10) if i % 3 == 0 %}{{ i }}/{{ loop.length }}"
+                     "{% if i > 5 %}{% break %}{% endif %}{% endfor %}",
+                     "{% set ns = namespace(last=-1) %}{% for i in range(messages | length) %}"
+                     "{% if messages[i].role == 'user' %}{% set ns.last = i %}{% endif %}"
+                     "{% endfor %}{{ ns.last }}",
+                     "{% for i in range(tools[0].n) %}{{ i }}{% endfor %}"
+                     "{% for i in range(tools[0].b, 3) %}{{ i }}{% endfor %}",
+                     "{% for i in range(tools[0].s) %}{{ i }}{% endfor %}",
+                     "{% for i in range(tools[0].f) %}{{ i }}{% endfor %}",
+                     "{% for i in range(1, 5, 0) %}{{ i }}{% endfor %}",
+                     "{% for i in range(nothing) %}{{ i }}{% endfor %}",
+                     "{% for i in range(100000) %}{% endfor %}a"
+                     "{% for i in range(-50000, 50000, 1) %}{% endfor %}b",
+                     "{% for i in range(100001) %}{% endfor %}x",
+                     "{% for i in range(0, 2147483647, 300000000) %}{{ i }},{% endfor %}",
+                         "{% for i in range(2147483647, -2147483647, -1000000000) %}{{ i }},"
+                         "{% endfor %}"):
+        for t in (tools, None):
+            msgs = [("system", "s"), ("user", "u"), ("assistant", "a"), ("user", "v")]
+            assert chat(template)(msgs, tools=t) == _reference(
+                template, msgs, False, tools=t), (template, t)
+
+
 def test_chat_keys_views_without_scratch(chat):
     # in, length of x.keys() / x.values() read the object itself: in a for
     # over the messages no scratch per test (the text buffer would not hold
@@ -3730,7 +3770,7 @@ def test_chat_and_or_chain(chat):
 
 @pytest.mark.parametrize("template, reason", [
     ("{{ strftime_now }}", "function strftime_now as a value"),
-    ("{% if range is defined %}{{ range }}{% endif %}", "variable range"),
+    ("{% if range is defined %}{{ range }}{% endif %}", "function range as a value"),
     ("{% if self is defined %}A{% endif %}", "variable self"),
     ("{% set x, y = 1, 2 %}", "set of Tuple"),
     ("{% for m in messages %}{% set ns = namespace(s='') %}{% for c in m.content %}"
