@@ -1705,7 +1705,15 @@ def test_chat_loop_previtem_nextitem(chat):
                      "{% for m in messages %}{% for k in messages %}"
                      "{{ loop.previtem.role | d('.') }}"
                      "{% endfor %}{{ loop.previtem is undefined }}{% endfor %}",
-                     "{% for m in messages %}{{ loop.previtem.role }}{% endfor %}"):
+                     "{% for m in messages %}{{ loop.previtem.role }}{% endfor %}",
+                     "{% for m in messages[::-1] if m.role != 'tool' %}"
+                     "{% if loop.previtem is defined %}{{ loop.previtem.content }}{% endif %}"
+                     "{% if m.role == 'assistant' %}{% break %}{% endif %}{% endfor %}",
+                     "{% for m in messages if m.role != 'tool' %}"
+                     "{% for k in messages if k.role == 'tool' %}"
+                     "{% if loop.previtem is defined %}{{ loop.previtem.content }}{% endif %}"
+                     "{% endfor %}{% if loop.previtem is defined %}<{{ loop.previtem.content }}>"
+                     "{% endif %}{% endfor %}"):
         for msgs in ([("user", "a"), ("assistant", "b"), ("tool", "c"), ("tool", "d"),
                       ("user", "e")], [("user", "x")]):
             assert chat(template)(msgs) == _reference(template, msgs, False), (template, msgs)
