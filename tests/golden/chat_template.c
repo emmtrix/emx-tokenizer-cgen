@@ -4524,6 +4524,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             tok_put(&o, "|", 1);
             tok_put_v(&o, tok_jsv(&o, tok_jget(&o, tok_jget(&o, t0, "function", 8), "parameters", 10)));
             tok_put_v(&o, tok_jsv(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"x", 1, 2}, (struct tok_v){0, 0, 1}}), 2, 4)));
+            tok_put_v(&o, tok_trim(tok_jsv(&o, tok_jget(&o, tok_jget(&o, t0, "function", 8), "n", 1))));
         }
     }
     if ((tok_cmp((long)(st->n - 0), 1L) > 0)) {

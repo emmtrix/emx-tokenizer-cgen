@@ -1014,6 +1014,15 @@ class _Compiler:
             raise TemplateUnsupported(f"item of a value of the tools by {k.kind}")
         raise TemplateUnsupported("slice of a value of the tools")
 
+    def _string_filter(self, x: ir.Expr, what: str) -> _T:
+        """Jinja's string of *x* (*what* of it): of a value of the tools, of
+        mixed kinds Python's str (P_jsv), else see _str_of."""
+        t = self.jexpr(x)
+        if t.kind == "jv":
+            self.helpers.add("jsv")
+            return _T("str", f"{self.p}_jsv(&o, {t.c})", string=True)
+        return self._str_of(self._narrow(t), what, x)
+
     def _joined(self, t: _T) -> str:
         """The string *t* (kind cat: a + b of strings) as one, in scratch
         (a join of its parts)."""
@@ -1183,11 +1192,7 @@ class _Compiler:
                 return _T("str", f"{self.p}_s(&o, {t.c})")
             raise TemplateUnsupported(f"filter tojson of {t.kind}")
         if e.name in ("string", "safe") and not e.args and not e.kwargs:  # (safe: see analyze)
-            t = self.jexpr(e.operand)
-            if t.kind == "jv":  # (a value of the tools, of mixed kinds: Python's str)
-                self.helpers.add("jsv")
-                return _T("str", f"{self.p}_jsv(&o, {t.c})", string=True)
-            return self._str_of(self._narrow(t), f"filter {e.name}", e.operand)
+            return self._string_filter(e.operand, f"filter {e.name}")
         if e.name == "join" and len(e.args) <= 1 and not e.kwargs:
             t = self.jexpr(e.operand)  # (of a string its characters: see P_join)
             if t.kind == "cat":  # (a string of parts: one)
@@ -1201,7 +1206,10 @@ class _Compiler:
             self.helpers.add("join")
             return _T("str", f"{self.p}_join(&o, {t.c}, {sep.c})")
         if e.name == "trim" and not e.args and not e.kwargs:
-            t = self.expr(e.operand)
+            if self.values.get(e.operand, TOP).kinds <= {"str", "none", "undefined"}:
+                t = self.expr(e.operand)
+            else:  # (Python's str of it first, see do_trim)
+                t = self._string_filter(e.operand, "filter trim")
             if t.kind == "cat":  # part by part (strip of the whole), no copy
                 self.helpers.add("trimpart")
                 arr = self._array(t)
