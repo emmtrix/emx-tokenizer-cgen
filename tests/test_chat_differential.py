@@ -171,7 +171,7 @@ class _Gen:
         if [a for a, k in self.ns.items() if k == "int"]:
             options.append("ns")
         if d < 2:
-            options += ["add", "sub", "cond", "mod", "neg", "int", "andor", "mul"]
+            options += ["add", "sub", "cond", "mod", "neg", "int", "andor", "mul", "bool"]
         kind = self.r.choice(options)
         if kind == "int":  # Jinja's int of an int, a bool, a string (a field)
             r = self.r.random()
@@ -197,6 +197,8 @@ class _Gen:
         if kind == "mod":  # Python's (by a negative int, by 0: fails)
             divisor = self.pick(2, 3, -2, self.integer(d + 1), f"(0 - {self.integer(d + 1)})")
             return f"({self.integer(d + 1)} % {divisor})"
+        if kind == "bool":  # Python's int 1 / 0 of a bool
+            return f"({self.boolean(d + 1, plain=True)})"
         if kind == "mul":  # (by a small factor: within 32 bits)
             return f"({self.integer(d + 1)} * {self.pick(2, -3, 0, '(messages | length)')})"
         if kind == "neg":

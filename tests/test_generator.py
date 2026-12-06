@@ -1595,6 +1595,24 @@ def test_chat_mul_of_ints(chat):
         assert chat(template)([("user", "hi")], tools=tools) == -2
 
 
+def test_chat_arithmetic_of_bools(chat):
+    # A bool in int arithmetic (+, -, *, %, unary -): Python's int 1 / 0.
+    from test_chat_differential import _reference
+    for template in ("{% for m in messages %}{{ loop.first * 10 }}{{ loop.last + 1 }}"
+                     "{{ 2 - loop.first }}{{ -loop.last }}{{ loop.first % 2 }},{% endfor %}",
+                     "{{ (messages | length > 1) * 3 }}{{ true + 1 }}{{ false - true }}"
+                     "{{ (messages[0].role == 'user') + (messages[1].role == 'user') }}",
+                     "{{ 7 % (messages | length > 5) }}"):
+        msgs = [("user", "hi"), ("assistant", "yo"), ("user", "x")]
+        assert chat(template)(msgs) == _reference(template, msgs, False), template
+    tools = [{"n": 5, "b": False}]
+    template = ("{% for m in messages %}{{ loop.first + tools[0].n }}{{ tools[0].n - loop.last }}"
+                "{{ loop.first * tools[0].n }}{{ loop.last + tools[0].b }},{% endfor %}")
+    for t in (tools, None):
+        msgs = [("user", "hi"), ("assistant", "yo")]
+        assert chat(template)(msgs, tools=t) == _reference(template, msgs, False, tools=t), t
+
+
 def test_chat_trim_of_value(chat):
     # trim of any value: Python's str of it stripped (of a list, a dict, an
     # array, an object their repr; of a number, a bool, none Python's str).
