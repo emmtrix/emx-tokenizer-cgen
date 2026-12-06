@@ -505,14 +505,16 @@ class Analysis:
         if e.name == "length" and a.kinds == {"slist"} and not e.args and not e.kwargs:
             return interval(0, 2**31 - 1, err=True)  # (beyond: the C's error, see emit)
         if e.name == "join" and (_jsonish(a) or _chars(a.kinds)) and len(e.args) <= 1 \
-                and not e.kwargs \
-                and all(x.kinds and x.kinds <= {"str", "undefined", "none", "bool", "int"}
-                        for x in args):
+                and not e.kwargs and all(x.kinds for x in args):
             # Jinja's join (no attribute): str of the separator ("" of
-            # undefined) between the items (of a list of strings; of a
-            # string its characters, of a dict its keys; of none fails).
+            # undefined; of another value Python's str, as | string) between
+            # the items (of a list of strings; of a string its characters,
+            # of a dict its keys; of none fails).
             self._repr(a, "filter join")
-            return of("str", err=a.err or a.kinds != {"slist"} or any(x.err for x in args))
+            for x in args:
+                self._repr(x, "separator of join")
+            return of("str", err=a.err or a.kinds != {"slist"} or any(
+                x.err or x.kinds - {"str", "undefined", "none", "bool", "int"} for x in args))
         if e.name == "length" and _jsonish(a) and not e.args and not e.kwargs:
             if "json" in a.kinds:  # (maybe a dict)
                 self._whole(a, "filter length")

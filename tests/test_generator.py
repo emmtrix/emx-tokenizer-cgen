@@ -1468,6 +1468,25 @@ def test_chat_join_of_string_and_object(chat):
                 template, msgs, False, tools=tools), (template, msgs)
 
 
+def test_chat_join_separator_of_value(chat):
+    # join with a separator of any value: Python's str of it between the
+    # items (a number, a bool, none; an array or object its repr).
+    from test_chat_differential import _reference
+    tools = [{"arr": ["a", "b"], "num": 7, "s": "-", "b": False, "z": None, "o": {"k": 1},
+              "l": [1]}]
+    for template in ("{{ tools[0].arr | join(tools[0].num) }}|{{ tools[0].arr | join(tools[0].s) }}"
+                     "|{{ tools[0].arr | join(tools[0].b) }}|{{ tools[0].arr | join(tools[0].z) }}"
+                     "|{{ tools[0].arr | join(tools[0].q) }}",
+                     "{{ tools[0].arr | join(tools[0].o) }}|{{ tools[0].arr | join(tools[0].l) }}",
+                     "{{ ['x', 'y'] | join(tools[0].num) }}"
+                     "{{ messages[0].role | join(tools[0].s) }}",
+                     "{{ tools[0].arr | join(tools[0].q.r) }}"):
+        for t in (tools, None):
+            msgs = [("user", "hi")]
+            assert chat(template)(msgs, tools=t) == _reference(
+                template, msgs, False, tools=t), (template, t)
+
+
 def test_chat_trim_of_value(chat):
     # trim of any value: Python's str of it stripped (of a list, a dict, an
     # array, an object their repr; of a number, a bool, none Python's str).
@@ -4671,7 +4690,7 @@ def test_chat_message_values_whole_refused():
                      "{{ 'x' ~ (messages + []) }}", "{{ [messages[0]] | join(',') }}",
                      "{% for d in messages + [] %}{{ d }}{% endfor %}",
                      "{% set x = {'m': messages[0]} %}{{ x }}{{ [x] | join }}",
-                     "{{ (messages + []) | trim }}"):
+                     "{{ (messages + []) | trim }}", "{{ ['a', 'b'] | join(messages + []) }}"):
         with pytest.raises(UnsupportedError, match="message as a value"):
             generate(_BYTES, chat_template=template)
 

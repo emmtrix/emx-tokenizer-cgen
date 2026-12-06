@@ -1200,7 +1200,7 @@ class _Compiler:
             if t.kind not in ("jv", "str"):
                 raise TemplateUnsupported(f"filter join of {_kind(t)}")
             sep = self._literal("") if not e.args else \
-                self._str_of(self.expr(e.args[0]), "separator of join", e.args[0])
+                self._string_filter(e.args[0], "separator of join")  # (a value: its str)
             if sep.kind != "str":
                 raise TemplateUnsupported(f"filter join with a separator of {sep.kind}")
             self.helpers.add("join")
