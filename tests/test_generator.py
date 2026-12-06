@@ -1602,7 +1602,11 @@ def test_chat_arithmetic_of_bools(chat):
                      "{{ 2 - loop.first }}{{ -loop.last }}{{ loop.first % 2 }},{% endfor %}",
                      "{{ (messages | length > 1) * 3 }}{{ true + 1 }}{{ false - true }}"
                      "{{ (messages[0].role == 'user') + (messages[1].role == 'user') }}",
-                     "{{ 7 % (messages | length > 5) }}"):
+                     "{{ 7 % (messages | length > 5) }}",
+                     "{% set ns = namespace(n=0, f=0) %}{% for m in messages %}"
+                     "{% set ns.n = ns.n + (m.role == 'user') %}"
+                     "{% set ns.f = ns.f + loop.first * 2 %}"
+                     "{% endfor %}{{ ns.n }},{{ ns.f }}"):
         msgs = [("user", "hi"), ("assistant", "yo"), ("user", "x")]
         assert chat(template)(msgs) == _reference(template, msgs, False), template
     tools = [{"n": 5, "b": False}]
