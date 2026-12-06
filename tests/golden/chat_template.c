@@ -4576,6 +4576,16 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     }
     tok_put_v(&o, ((tok_field(st, &o, tok_at(st, 0, -1L), 2).k != 0) ? tok_field(st, &o, tok_at(st, 0, -1L), 2) : (struct tok_v){"~", 1, 2}));
     tok_put_v(&o, (tok_true(tok_field(st, &o, tok_at(st, 0, 0L), 1)) ? tok_field(st, &o, tok_at(st, 0, 0L), 1) : (struct tok_v){"_", 1, 2}));
+    f0 = (tok_jtrue(tv) ? tv : (struct tok_v){0, 0, 4});
+    s0 = tok_jfor(&o, f0);
+    for (i0 = 0, c0 = s0 ? tok_jfirst(f0) : 0; i0 < s0; i0++, c0 = tok_jnext(f0, c0)) {
+        t0 = tok_jitem(&o, f0, c0);
+        (void)t0;
+        tok_put_v(&o, ((void)(tok_jget(&o, t0, "function", 8)), (struct tok_v){"<", 1, 2}));
+        tok_put_v(&o, tok_string(tok_join(&o, tok_jget(&o, t0, "function", 8), (struct tok_v){",", 1, 2})));
+        tok_put_v(&o, tok_jsv(&o, tok_jget(&o, t0, "function", 8)));
+        tok_put(&o, ">", 1);
+    }
     v18 = false;
     v19 = 0L;
     v20 = 0L;

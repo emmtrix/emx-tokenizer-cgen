@@ -322,6 +322,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " or / a conditional of different kinds (a value);"
         " ~ / string of a value of the tools (Python's str);"
         " ~ / string of an array, an object, a list (Python's repr), trim of a value;"
+        " a value of the tools as a macro argument;"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
         _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<|im_start|>", {}),
                                   ("<|im_end|>", {})]),
@@ -384,6 +385,8 @@ _CHAT_TEMPLATE = """\
     {%- endfor -%}
     {{- d }}{% if d < 1 %}<{% endif %}
 {%- endmacro -%}
+{%- macro keys(v) %}<{{ v | join(',') }}{{ v }}>{% endmacro %}
+{%- for t in tools or [] %}{{ keys(t.function) }}{% endfor %}
 {%- set ns = namespace(roles='') %}
 {%- set ns.user = false %}
 {%- set users = messages | selectattr('role', 'equalto', 'user') | list %}
