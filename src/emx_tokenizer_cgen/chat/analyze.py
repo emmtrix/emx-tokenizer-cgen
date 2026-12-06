@@ -113,6 +113,12 @@ class Analysis:
         if v.md:
             raise TemplateUnsupported(f"{what} of a message as a value")
 
+    def _repr(self, v: V, what: str) -> None:
+        """*what* of *v* is Python's str of it: of a list or dict Python's
+        repr, all keys of a message in it (see _whole)."""
+        if v.kinds - {"str", "undefined", "none", "bool", "int"}:
+            self._whole(v, what)
+
     def run(self, stmts: list[ir.Stmt]) -> Values:
         self.block(stmts, {})
         return self.values
@@ -234,7 +240,7 @@ class Analysis:
                     raise TemplateUnsupported("an item by a key known only at the render"
                                               " of a message as a value")
                 self.value_keys.add(key.value)
-                md = 2 if obj.md == 2 else 0  # (a field of it)
+                md = _md_key(obj.md)  # (a field of it, an item of a dict)
             v = of("json", "undefined", err=obj.err or key.err or "undefined" in obj.kinds)
             return replace(v, md=md)
         if obj.kinds == {"msgs"}:
@@ -300,7 +306,7 @@ class Analysis:
             if obj.md and not (attr and hasattr(dict, key)):  # (Jinja: the method)
                 self.value_keys.add(key)
             v = of("json", "undefined", err=obj.err or "undefined" in obj.kinds)
-            return replace(v, md=2 if obj.md == 2 else 0)
+            return replace(v, md=_md_key(obj.md))
         if obj.kinds == {"msg"} or obj.kinds == {"msg", "undefined"}:
             # A message out of range (undefined): its fields fail.
             err = not item or obj.err
@@ -503,6 +509,7 @@ class Analysis:
                         for x in args):
             # Jinja's join (no attribute): str of the separator ("" of
             # undefined) between the items (of a list of strings).
+            self._repr(a, "filter join")
             return of("str", err=a.err or a.kinds != {"slist"} or any(x.err for x in args))
         if e.name == "length" and _jsonish(a) and not e.args and not e.kwargs:
             if "json" in a.kinds:  # (maybe a dict)
@@ -554,7 +561,9 @@ class Analysis:
             return replace(of("str", value=value, err=a.err), safe=e.name == "safe")
         if e.name in ("string", "safe") and not e.args and not e.kwargs and a.kinds:
             # of any other value a string too (of a value of the tools
-            # Python's str, see P_jsv; its repr not translated: an error).
+            # Python's str, of a container its repr, see P_jsv; of a
+            # method an error).
+            self._repr(a, f"filter {e.name}")
             return replace(of("str", err=True), safe=e.name == "safe")
         ascii_ = json_options(e)
         if e.name == "tojson" and ascii_ is not None and a.kinds \
@@ -650,7 +659,8 @@ class Analysis:
     def _expr_Dict(self, e: ir.Dict, env: Env) -> V:
         """A dict literal: a value as of the tools (json)."""
         items = [self.expr(x, env) for _, x in e.items]
-        md = 2 if self._escape(*items) or any(v.md for v in items) else 0
+        md = max([self._escape(*items), *(v.md for v in items)])
+        md = min(md + 1, _MD_DEEP) if md else 0
         return replace(of("json", err=any(v.err for v in items)), md=md)
 
     def _expr_Namespace(self, e: ir.Namespace, env: Env) -> V:
@@ -677,7 +687,9 @@ class Analysis:
         return env
 
     def _stmt_Out(self, s: ir.Out, env: Env) -> Env | None:
-        return None if self.expr(s.expr, env).fails() else env
+        v = self.expr(s.expr, env)
+        self._repr(v, "output")
+        return None if v.fails() else env
 
     def _stmt_Raise(self, s: ir.Raise, env: Env) -> Env | None:
         if self.captures:  # a macro's call may fail
@@ -961,6 +973,17 @@ def _is_path(key) -> bool:
 _BINOPS = {"add": "+", "sub": "-", "mul": "*", "div": "/", "floordiv": "//", "mod": "%",
            "pow": "**"}
 # Filters of a Markup that give none (autoescape off)
+# A message as a value held this deep or deeper (see V.md): its count of
+# dicts around it bounded (the analysis' fixpoint).
+_MD_DEEP = 4
+
+
+def _md_key(md: int) -> int:
+    """V.md of an item by a string key of a value of V.md *md*: of a
+    message (a list of them) a field, of a dict holding one one less."""
+    return md if md == _MD_DEEP else max(md - 1, 0)
+
+
 _NO_MARKUP = frozenset({"length", "count", "join", "tojson", "int", "float", "replace"})
 
 

@@ -1434,7 +1434,7 @@ def test_chat_mixed_kinds_as_value(chat):
 def test_chat_string_of_value(chat):
     # ~ and | string of a value of the tools or a value of mixed kinds:
     # Python's str (a number as Python prints it, True, False, None, "");
-    # of an array or an object Python's repr, not translated (the error flag).
+    # of an array or an object Python's repr.
     from test_chat_differential import _reference
     tools = [{"a": 1}, {"a": -7}, {"a": True}, {"a": False}, {"a": None}, {"a": "s"},
              {"a": 0}, {"a": 2.50}, {"a": -0.0}, {"a": 12345678901234567890}, {}]
@@ -1448,7 +1448,27 @@ def test_chat_string_of_value(chat):
         assert chat(template)([], tools=tools) == _reference(template, [], False, tools=tools)
     template = "{% for t in tools %}{{ t.a ~ '|' }}{% endfor %}"
     for tools in ([{"a": [1]}], [{"a": {"b": 1}}]):
-        assert chat(template)([], tools=tools) == -2
+        assert chat(template)([], tools=tools) == _reference(template, [], False, tools=tools)
+
+
+def test_chat_repr_of_value(chat):
+    # ~, | string and the output of an array, an object of the tools, a list
+    # or dict built at render time: Python's repr (strings quoted, escaped
+    # where not printable, None, True, False, numbers as Python prints them).
+    from test_chat_differential import _reference
+    strings = ["a'b", 'q"', "x'\"y", "\n\t\\\r", "\x01\x1f\x7f", "\u00e9", "\u00a0",
+               "\u200b", "\u0378", "\U0001f600", "\U000e0001", "\ud7ff\ue000", ""]
+    tools = [{"a": [1, -0, 2.50, None, True, False, strings, {"k": [], "l": {}}]},
+             {"a": {"s'": "v", 'd"': None, "n": {"x": [1, {"y": 2}]}}}, {"a": []}, {"a": {}},
+             {"a": 1}, {}]
+    for template in ("{% for t in tools %}{{ t.a ~ '|' }}{{ t.a | string }}{{ t.a }};"
+                     "{{ (t.a | string) | length }};{% endfor %}",
+                     "{% for t in tools %}{{ [1, 'a\\'', none, true, t.a] ~ '' }}"
+                     "{{ {'k': t.a, 'e': []} | string }};{% endfor %}",
+                     "{% for t in tools %}{{ [[1, 'a'], {'k': none}, t.a, x] | join('|') }};"
+                     "{% endfor %}"):
+        assert chat(template)([], tools=tools, text_cap=65536) \
+            == _reference(template, [], False, tools=tools), template
 
 
 def test_chat_int_value_at_render(chat):
@@ -4384,13 +4404,13 @@ def test_chat_dict_literal(chat):
 
 def test_chat_list_any_items(chat):
     # A list of any items: ints, none, lists; join of ints and bools
-    # (Python's str); of a list item not translated (the error flag).
+    # (Python's str); of a list item Python's repr.
     render = chat("{% set l = [1, 'a', none, [2], messages[0].role] %}{{ l | length }}"
                   "{{ l[0] }}{{ l[2] }}{{ l[3] | length }}{{ l[-2][0] }}{{ l[9] is defined }}"
                   "{{ l[4] }}{{ 'a' in l }}{{ 'b' in l }}{{ [15, false] | join(',') }}")
     assert render([("a", "x")]) == "51None12FalseaTrueFalse15,False"
-    render = chat("{{ [[1]] | join(',') }}")  # (jinja2: "[1]")
-    assert render([]) == -2
+    render = chat("{{ [[1]] | join(',') }}")
+    assert render([]) == "[1]"
 
 
 def test_chat_list_string_item_index(chat):
@@ -4558,6 +4578,23 @@ def test_chat_variable_messages_and_value(chat):
             assert render(messages) == _reference(template, messages, False), template
 
 
+def test_chat_message_values_nested_fields(chat):
+    # A message held deeper (a dict's, a list's item): its fields read,
+    # written, joined as Jinja's; the message itself (its repr) refused.
+    from test_chat_differential import _reference
+    for template in ("{% set x = {'m': messages[0]} %}{{ x['m'].role }}{{ x.m.content ~ '|' }}"
+                     "{{ x['m']['role'] | string }}{{ [x.m.role, 1] | join(',') }}",
+                     "{% set x = {'a': {'m': messages[0]}} %}{{ x.a.m.role }}{{ [x][0].a.m.role }}",
+                     "{% set x = [{'m': messages[0]}] %}{{ x[0].m.role }}{{ x[0]['m'].content }}"):
+        for msgs in ([("user", "hi")], [("assistant", "a'b", {"tool_calls": [{"a": 1}]})]):
+            assert chat(template)(msgs) == _reference(template, msgs, False), template
+    for template in ("{% set x = {'a': {'m': messages[0]}} %}{{ x.a }}",
+                     "{% set x = {'a': {'m': messages[0]}} %}{{ x.a.m }}",
+                     "{% set x = [{'m': messages[0]}] %}{{ x[0] }}"):
+        with pytest.raises(UnsupportedError, match="message as a value"):
+            generate(_BYTES, chat_template=template)
+
+
 def test_chat_message_values_whole_refused():
     # A message as a value holds the fields the C API sets only (of the
     # template's): what depends on all of its keys is not translated.
@@ -4569,7 +4606,12 @@ def test_chat_message_values_whole_refused():
                      "{% for d in messages + [] %}{% for k in d %}{{ k }}{% endfor %}{% endfor %}",
                      "{% for d in messages + [] %}{{ d[messages[0].role ~ ''] }}{% endfor %}",
                      "{% for d in messages + [] %}{{ messages[0].role ~ '' in d }}{% endfor %}",
-                     "{% set x = {'m': messages[0]} %}{{ x['m'] | length }}"):
+                     "{% set x = {'m': messages[0]} %}{{ x['m'] | length }}",
+                     # (Python's repr: all its keys)
+                     "{{ [messages[0]] }}", "{{ messages + [] }}", "{{ [messages[0]] | string }}",
+                     "{{ 'x' ~ (messages + []) }}", "{{ [messages[0]] | join(',') }}",
+                     "{% for d in messages + [] %}{{ d }}{% endfor %}",
+                     "{% set x = {'m': messages[0]} %}{{ x }}{{ [x] | join }}"):
         with pytest.raises(UnsupportedError, match="message as a value"):
             generate(_BYTES, chat_template=template)
 

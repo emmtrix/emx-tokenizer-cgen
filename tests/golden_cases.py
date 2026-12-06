@@ -320,6 +320,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " is number (of an int maybe undefined, of a value);"
         " or / a conditional of different kinds (a value);"
         " ~ / string of a value of the tools (Python's str);"
+        " ~ / string of an array, an object, a list (Python's repr);"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
         _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<|im_start|>", {}),
                                   ("<|im_end|>", {})]),
@@ -354,7 +355,7 @@ _CHAT_TEMPLATE = """\
     {%- endfor %}
     {%- for m in messages[-1:] %}{{ (m.content or tools) | length }}{% endfor %}
     {%- for t in tools %}{{ t.type + t.function.name }}{{ t.function.n is number }}
-    {{- t.function.n ~ '|' }}{% endfor %}
+    {{- t.function.n ~ '|' }}{{ t.function.parameters ~ ['x', none] }}{% endfor %}
 {%- endif %}
 {%- if messages | length > 1 %}{% set n2 = messages | length %}{% endif %}{{ n2 is defined }}
 {{- n2 is number }}{{ [n2 or 'none', n2 if n2 else false] | tojson }}{{ n2 or 0 }}

@@ -57,7 +57,8 @@ class V:
     lo: float = -math.inf  # an int: the least value it may have
     hi: float = math.inf  # the greatest
     # A message as a value (a dict of the fields the C API sets, not all the
-    # caller's): 1 it may be one or a list of them, 2 hold one deeper.
+    # caller's): 1 it may be one or a list of them, n > 1 hold one in n - 1
+    # dicts (at most, by string keys; _MD_DEEP: or deeper).
     md: int = 0
     safe: bool = False  # it may be a Markup (safe's: see Analysis.expr)
 

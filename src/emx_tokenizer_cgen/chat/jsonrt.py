@@ -954,31 +954,189 @@ static void P_jnum(struct P_out *w, const char *s, size_t n)
 }
 """)
 
-_helper("jput", ("put_v", "jnum"), r"""
+def _npr_table() -> str:
+    """The code points from U+0080 Python's str.isprintable rules out, as
+    ranges (first, last), each two 3-byte big-endian values: C text."""
+    ranges, start = [], None
+    for c in range(0x80, 0x110000):
+        if not chr(c).isprintable():
+            start = c if start is None else start
+        elif start is not None:
+            ranges.append((start, c - 1))
+            start = None
+    if start is not None:
+        ranges.append((start, 0x10FFFF))
+    data = [b for r in ranges for x in r for b in (x >> 16, x >> 8 & 255, x & 255)]
+    lines = [", ".join(str(b) for b in data[i:i + 24]) for i in range(0, len(data), 24)]
+    return f"#define P_NPR {len(ranges)}\n" + "static const unsigned char P_npr[] = {\n    " \
+        + ",\n    ".join(lines) + "\n};\n"
+
+
+_helper("pyesc", ("put", "jchar", "u8", "utf8"), "\n" + _npr_table() + r"""
+/* Whether code point c (>= 0x80) is printable as Python's str.isprintable
+ * says (of the generator's Python: its Unicode version). */
+static bool P_pyprint(unsigned long c)
+{
+    size_t lo = 0, hi = P_NPR, m;
+    const unsigned char *r;
+    while (lo < hi) {
+        m = lo + (hi - lo) / 2;
+        r = P_npr + 6 * m;
+        if (c < ((unsigned long)r[0] << 16 | (unsigned long)r[1] << 8 | r[2]))
+            hi = m;
+        else if (c > ((unsigned long)r[3] << 16 | (unsigned long)r[4] << 8 | r[5]))
+            lo = m + 1;
+        else
+            return false;
+    }
+    return true;
+}
+
+/* A string as Python's repr writes it: in ' (in " if it has a ' and no "),
+ * \\, the quote, \t \n \r escaped, other characters not printable \xhh,
+ * \uhhhh, \Uhhhhhhhh: raw, the JSON string s (n bytes, valid), else s n
+ * bytes of UTF-8 (valid). */
+static void P_pyesc(struct P_out *w, const char *s, size_t n, bool raw)
+{
+    static const char hex[] = "0123456789abcdef";
+    const char *e = s + n, *t;
+    char b[10], q = '\'';
+    bool sq = false, dq = false;
+    unsigned long c;
+    size_t len, m;
+    int i;
+    if (raw) {
+        s++;
+        e--;
+    }
+    for (t = s; t < e; t += len) {
+        c = raw ? P_jchar(t, &len) : P_u8(t, &len);
+        sq = sq || c == '\'';
+        dq = dq || c == '"';
+    }
+    if (sq && !dq)
+        q = '"';
+    P_put(w, &q, 1);
+    for (; s < e; s += len) {
+        c = raw ? P_jchar(s, &len) : P_u8(s, &len);
+        b[0] = '\\';
+        m = 2;
+        if (c == '\\' || c == (unsigned long)q)
+            b[1] = (char)c;
+        else if (c == '\t' || c == '\n' || c == '\r')
+            b[1] = c == '\t' ? 't' : c == '\n' ? 'n' : 'r';
+        else if (c < 0x20 || c == 0x7F || (c >= 0x80 && !P_pyprint(c))) {
+            b[1] = c < 0x100 ? 'x' : c < 0x10000 ? 'u' : 'U';
+            for (i = c < 0x100 ? 4 : c < 0x10000 ? 12 : 28; i >= 0; i -= 4)
+                b[m++] = hex[c >> i & 15];
+        } else
+            m = P_utf8(c, b);
+        P_put(w, b, m);
+    }
+    P_put(w, &q, 1);
+}
+""")
+
+_helper("pyrepr", ("pyesc", "jnum", "jsp", "jend"), r"""
+/* Python's repr of v written to w (of a list or dict built at render time
+ * its items in turn: undefined "Undefined"); of a method Python's error
+ * (o's error flag). */
+static void P_pyrepr(struct P_out *w, struct P_out *o, struct P_v v)
+{
+    const char *s = v.p, *e = v.p + v.n, *t;
+    const struct P_v *it;
+    size_t i;
+    if (v.k < 0) {
+        o->err = true;
+        return;
+    }
+    if (v.k == 0 || v.k == 1) {
+        P_put(w, v.k == 0 ? "Undefined" : "None", v.k == 0 ? 9 : 4);
+        return;
+    }
+    if (v.k == 2) {
+        P_pyesc(w, v.p, v.n, false);
+        return;
+    }
+    if (v.k >= 4) {  /* a list (its items), a dict (its keys, strings, and values) */
+        it = (const struct P_v *)(const void *)v.p;
+        P_put(w, v.k == 5 ? "{" : "[", 1);
+        for (i = 0; i < v.n; i++) {
+            if (i > 0)
+                P_put(w, ", ", 2);
+            if (v.k == 5) {
+                P_pyesc(w, it->p, it->n, false);
+                P_put(w, ": ", 2);
+                it++;
+            }
+            P_pyrepr(w, o, *it++);
+        }
+        P_put(w, v.k == 5 ? "}" : "]", 1);
+        return;
+    }
+    while (s < e) {
+        if (*s == '{' || *s == '[' || *s == '}' || *s == ']' || *s == ',' || *s == ':') {
+            if (*s == ',' || *s == ':')
+                P_put(w, *s == ',' ? ", " : ": ", 2);
+            else
+                P_put(w, s, 1);
+            s = P_jsp(s + 1, e);
+            continue;
+        }
+        t = P_jend(s, e);  /* a string, true, false, null, a number */
+        if (*s == '"')
+            P_pyesc(w, s, (size_t)(t - s), true);
+        else if (*s == 't' || *s == 'f' || *s == 'n')
+            P_put(w, *s == 't' ? "True" : *s == 'f' ? "False" : "None", *s == 'f' ? 5 : 4);
+        else
+            P_jnum(w, s, (size_t)(t - s));
+        s = P_jsp(t, e);
+    }
+}
+""")
+
+_helper("pyreprs", ("pyrepr", "alloc"), r"""
+/* Python's repr of v as a string (in scratch). */
+static struct P_v P_pyreprs(struct P_out *o, struct P_v v)
+{
+    struct P_out w = {0, 0, 0, false, 0, 0, 0, 0};
+    struct P_v r = {0, 0, 2};
+    P_pyrepr(&w, o, v);
+    r.p = P_alloc(o, w.n);
+    if (!r.p)
+        return r;
+    r.n = w.n;
+    w.p = (char *)r.p;
+    w.cap = w.n;
+    w.n = 0;
+    P_pyrepr(&w, o, v);
+    return r;
+}
+""")
+
+_helper("jput", ("put_v", "jnum", "pyrepr"), r"""
 /* Jinja's str() of v written: a string, none, undefined, True, False, a
- * number; of an array, an object, a method (Python's repr) not translated
- * (the error flag). */
+ * number; of an array, an object, a list, a dict Python's repr; of a
+ * method Python's (the error flag). */
 static void P_jput(struct P_out *o, struct P_v v)
 {
-    if (v.k >= 4 || v.k < 0)
-        o->err = true;  /* (a list, a dict, a method: Python's repr) */
+    if (v.k >= 4 || v.k < 0 || (v.k == 3 && (v.p[0] == '[' || v.p[0] == '{')))
+        P_pyrepr(o, o, v);
     else if (v.k != 3)
         P_put_v(o, v);
     else if (v.p[0] == 't')
         P_put(o, "True", 4);
     else if (v.p[0] == 'f')
         P_put(o, "False", 5);
-    else if (v.p[0] == '[' || v.p[0] == '{')
-        o->err = true;
     else
         P_jnum(o, v.p, v.n);
 }
 """)
 
-_helper("jsv", (), r"""
-/* Jinja's str() of v as a string (as P_jput writes it, no copy: a view of
- * v's text or a constant): of an array, an object, a list, a dict, a
- * method (Python's repr) not translated (the error flag, undefined). */
+_helper("jsv", ("pyreprs",), r"""
+/* Jinja's str() of v as a string (as P_jput writes it; a view of v's text
+ * or a constant, of an array, an object, a list, a dict Python's repr in
+ * scratch); of a method Python's error (the error flag, undefined). */
 static struct P_v P_jsv(struct P_out *o, struct P_v v)
 {
     static const struct P_v none = {"None", 4, 2}, yes = {"True", 4, 2}, no = {"False", 5, 2},
@@ -988,7 +1146,9 @@ static struct P_v P_jsv(struct P_out *o, struct P_v v)
         return v;
     if (v.k == 1)
         return none;
-    if (v.k != 3 || v.p[0] == '[' || v.p[0] == '{') {
+    if (v.k >= 4 || (v.k == 3 && (v.p[0] == '[' || v.p[0] == '{')))
+        return P_pyreprs(o, v);
+    if (v.k != 3) {
         if (v.k != 0)
             o->err = true;
         return empty;
@@ -1746,10 +1906,10 @@ static struct P_v P_jadd(struct P_out *o, struct P_v a, struct P_v b)
 
 _helper("join", ("lv", "jput", "alloc"), r"""
 /* Jinja's join of v with sep (a string): Python's str of each item (none
- * "None", undefined "", a number, a bool), in scratch (one string item:
- * itself); of undefined "".  Of a list or dict item (Python's repr), of a
- * string or an object of the tools (their characters, keys) not
- * translated, of none Python's error: the error flag. */
+ * "None", undefined "", a number, a bool, a list, a dict, an array, an
+ * object: Python's repr), in scratch (one string item: itself); of
+ * undefined "".  Of a string or an object of the tools (their characters,
+ * keys) not translated, of none Python's error: the error flag. */
 static struct P_v P_join(struct P_out *o, struct P_v v, struct P_v sep)
 {
     struct P_v r = {"", 0, 2}, l;
