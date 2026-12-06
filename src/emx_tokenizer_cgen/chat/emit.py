@@ -2310,9 +2310,10 @@ class _Compiler:
             obj = self.jexpr(s.iter.operand)
             if obj.kind == "str" and obj.known == 0 and not s.else_:  # undefined
                 return
-            if obj.kind == "jv":
-                self._json_for(s, obj, items="filter")
-                return
+            if obj.kind != "jv":
+                raise TemplateUnsupported(f"filter items of {obj.kind}")
+            self._json_for(s, obj, items="filter")
+            return
         it = self.jexpr(s.iter.obj) if rev and isinstance(s.iter, ir.Getitem) \
             else self._viewed(s.iter)
         if it.kind == "jv" and not rev:

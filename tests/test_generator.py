@@ -1584,6 +1584,15 @@ def test_chat_items_filter_of_value(chat):
             msgs = [("user", "hi")]
             assert chat(template)(msgs, tools=t) == _reference(
                 template, msgs, False, tools=t), (template, t)
+    # a message's tool calls, the call rebound to its function (Qwen3.5)
+    template = ("{% for m in messages %}{% for tc in m.tool_calls %}"
+                "{% if tc.function is defined %}{% set tc = tc.function %}{% endif %}"
+                "{% for k, v in tc.arguments | items %}<{{ k }}>{{ v }}{% endfor %}"
+                "{% endfor %}{% endfor %}")
+    call = {"type": "function", "function": {"name": "f", "arguments": {"city": "Paris",
+                                                                        "n": [1]}}}
+    msgs = [("user", "hi"), ("assistant", "", {"tool_calls": [call, call["function"]]})]
+    assert chat(template)(msgs) == _reference(template, msgs, False)
 
 
 def test_chat_keys_views_without_scratch(chat):
