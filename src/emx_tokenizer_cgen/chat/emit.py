@@ -1201,6 +1201,8 @@ class _Compiler:
                 raise TemplateUnsupported(f"filter join of {_kind(t)}")
             sep = self._literal("") if not e.args else \
                 self._string_filter(e.args[0], "separator of join")  # (a value: its str)
+            if sep.kind == "cat":  # (an int's decimal, a + b: one string)
+                sep = _T("str", self._joined(sep))
             if sep.kind != "str":
                 raise TemplateUnsupported(f"filter join with a separator of {sep.kind}")
             self.helpers.add("join")

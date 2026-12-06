@@ -1480,7 +1480,10 @@ def test_chat_join_separator_of_value(chat):
                      "{{ tools[0].arr | join(tools[0].o) }}|{{ tools[0].arr | join(tools[0].l) }}",
                      "{{ ['x', 'y'] | join(tools[0].num) }}"
                      "{{ messages[0].role | join(tools[0].s) }}",
-                     "{{ tools[0].arr | join(tools[0].q.r) }}"):
+                     "{{ tools[0].arr | join(tools[0].q.r) }}",
+                     "{% for m in messages %}{{ ['a', 'b'] | join(loop.index) }}{% endfor %}"
+                     "{{ ['a', 'b'] | join(messages | length) }}"
+                     "{{ ['a', 'b'] | join(messages[0].role ~ '!') }}"):
         for t in (tools, None):
             msgs = [("user", "hi")]
             assert chat(template)(msgs, tools=t) == _reference(
