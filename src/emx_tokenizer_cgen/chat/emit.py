@@ -1564,9 +1564,11 @@ class _Compiler:
                 self.helpers.add("jhas")
                 c = f"{self.p}_jhas(&o, {b.c}, {c_string(data)}, {len(data)})"
                 return _T("bool", c if op == "in" else f"!{c}")
-            if op in ("in", "notin") and b.kind == "jv" and a.kind in ("jv", "str"):
+            if op in ("in", "notin") and b.kind == "jv" and a.kind in ("jv", "str", "int", "iu",
+                                                                       "bool"):
+                # (an int, a bool: its JSON value, equal by value, see P_jeq)
                 self.helpers.add("jhasv")
-                c = f"{self.p}_jhasv(&o, {a.c}, {b.c})"
+                c = f"{self.p}_jhasv(&o, {self._as_jv(a, 'comparison in')}, {b.c})"
                 return _T("bool", c if op == "in" else f"!{c}")
             orders = {"lt": "<", "lteq": "<=", "gt": ">", "gteq": ">="}
             if op in orders and {a.kind, b.kind} <= {"jv", "int", "iu"} and a.kind != b.kind:

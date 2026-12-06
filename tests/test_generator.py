@@ -1617,6 +1617,26 @@ def test_chat_arithmetic_of_bools(chat):
         assert chat(template)(msgs, tools=t) == _reference(template, msgs, False, tools=t), t
 
 
+def test_chat_in_of_int(chat):
+    # An int, a bool in a value (a list, an array: an item equal by value,
+    # 1 == True == 1.0; an object, a dict: no key; a string: Python's error).
+    from test_chat_differential import _reference
+    tools = [{"l": [1, 2, "3", True, 1.0, None], "o": {"1": 2}, "s": "a1", "e": []}]
+    for template in ("{{ 1 in tools[0].l }}{{ 3 in tools[0].l }}{{ 0 in tools[0].l }}"
+                     "{{ 1 not in tools[0].l }}{{ 5 not in tools[0].e }}",
+                     "{% for m in messages %}{{ loop.index in tools[0].l }}"
+                     "{{ loop.first in tools[0].l }}{{ (loop.index * 2) in tools[0].l }}"
+                     "{% endfor %}",
+                     "{{ true in tools[0].l }}{{ false in tools[0].l }}{{ 1 in tools[0].o }}",
+                     "{% set d = {'a': 1, 'b': 'x'} %}{% for m in messages %}"
+                     "{{ loop.index in d.values() }}{{ loop.index in d }}{% endfor %}",
+                     "{{ 1 in tools[0].s }}"):
+        for t in (tools, None):
+            msgs = [("user", "hi"), ("assistant", "yo")]
+            assert chat(template)(msgs, tools=t) == _reference(
+                template, msgs, False, tools=t), (template, t)
+
+
 def test_chat_trim_of_value(chat):
     # trim of any value: Python's str of it stripped (of a list, a dict, an
     # array, an object their repr; of a number, a bool, none Python's str).

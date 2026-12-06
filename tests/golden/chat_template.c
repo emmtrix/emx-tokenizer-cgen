@@ -4802,6 +4802,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_digit(v20, 1UL));
         v21 = (((long)((i0 - 0 == 0)) * 7L) + (long)((s0 - 1 - i0 == 0)));
         tok_put_v(&o, tok_digit(v21, 1UL));
+        if (tok_jhasv(&o, tok_jlong(&o, (long)(i0 - 0 + 1)), tok_jview(&o, tok_jget(&o, t0, "function", 8), true))) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     }
     v22 = false;
     v23 = 0L;
