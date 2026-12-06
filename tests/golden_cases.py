@@ -328,6 +328,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " v[k] of a value of the tools, k known at the render;"
         " keys() / values() of an object of the tools (for, in, length);"
         " a * b of ints (checked); a bool in arithmetic (1 / 0); an int in a value;"
+        " loop.previtem / nextitem of the messages;"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
         _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<|im_start|>", {}),
                                   ("<|im_end|>", {})]),
@@ -404,8 +405,10 @@ _CHAT_TEMPLATE = """\
 {%- set count = namespace(n=0, sum=0) %}
 {%- set rv = namespace(s='') %}
 {%- for message in messages[::-1] %}{% if loop.first %}({{ message.role }} last){% endif %}
-    {%- set rv.s = rv.s + message.role[0] %}
-{%- endfor %}{{ rv.s }}{{ ['', 'one', 'two'][messages | length] }}
+    {%- set rv.s = rv.s + message.role[0] %}{{ loop.nextitem.role | d('^') }}
+{%- endfor %}{{ rv.s }}
+{%- for m in messages if m.role != 'system' %}{{ loop.previtem.role | d('<') }}
+{%- endfor %}{{ ['', 'one', 'two'][messages | length] }}
 {%- set others = messages[1:] | rejectattr('role', 'equalto', 'user') | list %}
 {%- if others %}[{{ others | length }} others, last {{ others[-1].role }}]{% endif %}
 {%- for message in loop_messages %}

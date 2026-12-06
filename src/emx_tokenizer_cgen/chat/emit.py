@@ -364,6 +364,7 @@ class _Compiler:
         self.jloops: set[int] = set()  # the depths of a for over the tools
         self.ploops: set[int] = set()  # of a for with a test (p: the items passed)
         self.mloops: set[int] = set()  # of those counting their items ahead (m)
+        self.qloops: set[int] = set()  # of those reading loop.previtem (q, r)
         self.no_tools: str | None = None  # why the tools were not translated
         self.refused: tuple[str, ...] = ()  # the JSON fields not translated
         self.why: str | None = None  # why (those or the tools)
@@ -1024,6 +1025,16 @@ class _Compiler:
                 return _T("bool", f"({pos} == 0)")
             if key == "last":
                 return _T("bool", f"({rest} == 0)")
+            if key in ("previtem", "nextitem") and n == "st->n":  # of the messages
+                # The message before, after (st->n: undefined, at the first,
+                # the last); of a for ... if the one it passed last (r{d}).
+                if "prev" in obj.loop:
+                    if key == "nextitem":
+                        raise TemplateUnsupported("loop.nextitem of a for with a test")
+                    return _T("msg", obj.loop["prev"])
+                step = "+" if (key == "nextitem") != obj.loop["rev"] else "-"
+                end = rest if key == "nextitem" else pos
+                return _T("msg", f"({end} == 0 ? st->n : {i} {step} 1)")
             raise TemplateUnsupported(f"loop.{key}")
         if obj.kind == "str" and key is not None and no_attribute(key):
             # A string's (none's) attribute it lacks: undefined; of undefined
@@ -2371,6 +2382,13 @@ class _Compiler:
         self.ploops.add(d)
         loop = self.counters[s]
         loop.update(pos=f"(p{d} - 1)", rest=f"(m{d} - p{d})", len=f"m{d}")
+        prev = loop["n"] == "st->n" and any(  # (of the messages: the one passed last)
+            isinstance(a, ir.Getattr) and isinstance(a.obj, ir.LoopVar) and a.obj.loop is s
+            and a.attr == "previtem" for x in ir.walk(s.body) for e in _stmt_exprs(x)
+            for a in _exprs(e))
+        if prev:
+            self.qloops.add(d)
+            loop["prev"] = f"r{d}"
         if self._needs_length(s):  # (a pre-count: the test of each item, once before the loop)
             sets = {x.sym for x in ir.walk(s.body) if isinstance(x, ir.SetAttr)}
             if any(isinstance(x, ir.Name) and x.sym in sets for x in _exprs(s.test)):
@@ -2387,11 +2405,16 @@ class _Compiler:
             self.indent -= 1
             self.emit("}")
         self.emit(f"p{d} = 0;")
+        if prev:
+            self.emit(f"q{d} = st->n;")
         open_()
         self.indent += 1
         self.emit(f"if (!{self.truth(s.test)})")
         self.emit("    continue;")
         self.emit(f"p{d}++;")
+        if prev:  # (r: the item passed before this one, q: this one)
+            self.emit(f"r{d} = q{d};")
+            self.emit(f"q{d} = {loop['i']};")
         self.indent -= 1
 
     @staticmethod
@@ -2404,7 +2427,7 @@ class _Compiler:
                 for a in _exprs(e):
                     uses += isinstance(a, ir.LoopVar) and a.loop is s
                     fine += isinstance(a, ir.Getattr) and isinstance(a.obj, ir.LoopVar) \
-                        and a.obj.loop is s and a.attr in ("index", "index0", "first")
+                        and a.obj.loop is s and a.attr in ("index", "index0", "first", "previtem")
         return uses > fine
 
     def _str_for(self, s: ir.For, it: _T) -> None:
@@ -2539,6 +2562,7 @@ class _Compiler:
         decls = [f"    size_t {', '.join(f'i{d}, s{d}' for d in range(self.loops))};"
                  ] if self.loops else []
         counts = [f"p{d}" for d in sorted(self.ploops)] + [f"m{d}" for d in sorted(self.mloops)]
+        counts += [f"q{d}, r{d}" for d in sorted(self.qloops)]
         if counts:
             decls.append(f"    size_t {', '.join(counts)};")
         if self.j:

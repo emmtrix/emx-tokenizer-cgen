@@ -332,6 +332,8 @@ class Analysis:
                 return interval(*bounds[key])
             if key in ("first", "last"):
                 return of("bool")
+            if key in ("previtem", "nextitem") and obj.value is ANY:  # of the messages
+                return of("msg", "undefined")  # (at the first, the last: undefined)
         return TOP
 
     def _expr_BinOp(self, e: ir.BinOp, env: Env) -> V:
