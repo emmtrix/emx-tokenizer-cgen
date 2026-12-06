@@ -3279,6 +3279,28 @@ def test_chat_int_string_once(chat):
     assert "_ldec(" not in src
 
 
+def test_chat_int_maybe_undefined_per_symbol(chat):
+    # An int maybe undefined (iu) per variable (symbol), not per name: a
+    # for's own x set before read is an int (no check of undefined) when
+    # the template's x is one maybe undefined; read before its set (the
+    # outer one's value) both are; outputs: jinja2's.
+    from test_chat_differential import _reference
+    pre = "{% if messages | length > 1 %}{% set x = messages | length %}{% endif %}"
+    template = (pre + "{{ x is defined }}{% for m in messages %}{% set x = loop.index %}{{ x }}"
+                "{% endfor %}")
+    assert "_idigit(" not in generate(_BYTES, chat_template=template)
+    for template in (template, pre + "{% for m in messages %}{{ x }}{% set x = loop.index %}"
+                     "{{ x }}{% endfor %}"):
+        for messages in ([("user", "a")], [("user", "a")] * 3):
+            assert chat(template)(messages) == _reference(template, messages, False), template
+    # a macro's own x set in a branch (its read not analysed: maybe undefined)
+    macro = ("{% macro f() %}{% if messages | length > 1 %}"
+             "{% set x = messages | length %}{% endif %}[{{ x }}]{% endmacro %}")
+    for template in (pre + "{{ x is defined }}" + macro + "{{ f() }}", pre + macro + "{{ f() }}"):
+        for messages in ([("user", "a")], [("user", "a")] * 3):
+            assert chat(template)(messages) == _reference(template, messages, False), template
+
+
 def test_chat_const_list_index_refused():
     # An index of the tools (a JSON number: 1.0 no index): not translated.
     src = generate(_BYTES, chat_template="{% if tools %}{{ ['a', 'b'][tools[0].x] }}{% endif %}")

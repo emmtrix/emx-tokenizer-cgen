@@ -289,7 +289,9 @@ class _Compiler:
         self.ius: set[tuple[str, str]] = set()  # (namespace, attribute) set to undefined
         self.mixed: frozenset[str] = frozenset()  # variables: see analyze.mixed_names
         self.jv_attrs: set[tuple[str, str]] = set()  # (namespace, attribute) of kind jv
-        self.iu_names: set[str] = set()  # the names of variables set to undefined
+        # The variables maybe undefined where an int (iu), with the ones
+        # whose value they have before their set (see _iu_sym).
+        self.iu_syms: set[ir.Sym] = set()
         # Per acc: its value after its initial string, in program order:
         # ("local", C array, parts) of an append at the top level, ("slots",
         # loop, columns, rev) of the appends in a for over the messages (per
@@ -1957,7 +1959,7 @@ class _Compiler:
         if t.kind == "sel" and not t.listed:  # (Jinja's generator: its first use consumes it)
             raise TemplateUnsupported("set of a selection not a list")
         var = self.vars.get(sym)
-        if var is None and sym.name in self.iu_names and _undefined_or_int(t):
+        if var is None and sym in self.iu_syms and _undefined_or_int(t):
             t = self._as_iu(t)  # (set to undefined somewhere)
         if var is None:
             outer = self._outer(sym)
@@ -2372,17 +2374,24 @@ class _Compiler:
                 kinds = self.values.get(s.expr, TOP).kinds
                 if "undefined" in kinds and kinds <= {"int", "undefined"}:
                     if isinstance(s, ir.Set):
-                        self.iu_names.add(s.sym.name)
+                        self._iu_sym(s.sym)
                     else:
                         self.ius.add((s.name, s.attr))
             for x in _stmt_exprs(s):  # an int read where it may be unset (undefined): iu
-                for a in _exprs(x):
+                for a in _exprs(x):  # (not analysed, TOP: maybe so; a set of an int decides)
                     kinds = self.values.get(a, TOP).kinds
-                    if isinstance(a, ir.Name) and kinds == {"int", "undefined"}:
-                        self.iu_names.add(a.sym.name)
+                    if isinstance(a, ir.Name) and kinds in ({"int", "undefined"}, TOP.kinds):
+                        self._iu_sym(a.sym)
         for s in stmts:
             self.stmt(s)
         return self._source()
+
+    def _iu_sym(self, sym: ir.Sym | None) -> None:
+        """*sym* an int maybe undefined (iu), and the symbols of its name in
+        the enclosing scopes (its value before its set is theirs)."""
+        while sym is not None:
+            self.iu_syms.add(sym)
+            sym = sym.outer
 
     def _dynamic(self, e: ir.Expr) -> bool:
         """*e* (reached) may be a list, a dict, a value of the tools."""
