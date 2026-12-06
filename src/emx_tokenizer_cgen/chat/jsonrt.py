@@ -1406,6 +1406,34 @@ static int P_jcmpi(struct P_out *o, struct P_v v, long x)
 }
 """)
 
+_helper("jhasi", ("jcmpi", "jdec", "jval", "jnext", "jsp", "jend", "vitems"), r"""
+/* Python's x in v of an int x (Jinja's): of a list, an array an item equal
+ * by value (a number, a bool; see P_jcmpi), of a dict, an object, undefined
+ * false (no key); else Python's error (the error flag).  In no scratch. */
+static bool P_jhasi(struct P_out *o, long x, struct P_v v)
+{
+    const char *s, *e = v.p + v.n, *d, *f;
+    size_t i, dn, fn;
+    bool neg;
+    struct P_v u;
+    if (v.k == 0 || v.k == 5 || (v.k == 3 && v.p[0] == '{'))
+        return false;
+    if (v.k == 4 || (v.k == 3 && v.p[0] == '[')) {
+        s = v.k == 4 ? 0 : P_jsp(v.p + 1, e);
+        for (i = 0; v.k == 4 ? i < v.n : *s != ']'; i++) {
+            u = v.k == 4 ? P_vitems(v)[i] : P_jval(o, s, P_jend(s, e));
+            if (u.k == 3 && P_jdec(u.p, u.n, &d, &dn, &f, &fn, &neg) && P_jcmpi(o, u, x) == 0)
+                return true;
+            if (v.k == 3)
+                s = P_jnext(v, s);
+        }
+        return false;
+    }
+    o->err = true;  /* (in of a string, a number, none: Python's error) */
+    return false;
+}
+""")
+
 _helper("jesc", ("put", "jchar", "u8", "utf8"), r"""
 /* A string quoted as json.dumps writes it (Python's escapes, other
  * control characters \u00xx; ensure_ascii: all but printable ASCII

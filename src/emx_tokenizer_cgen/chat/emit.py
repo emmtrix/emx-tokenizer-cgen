@@ -1567,6 +1567,10 @@ class _Compiler:
             if op in ("in", "notin") and b.kind == "jv" and a.kind in ("jv", "str", "int", "iu",
                                                                        "bool"):
                 # (an int, a bool: its JSON value, equal by value, see P_jeq)
+                if a.kind == "int" and not re.fullmatch(r"-?\d+L", a.c):  # (in no scratch)
+                    self.helpers.add("jhasi")
+                    c = f"{self.p}_jhasi(&o, {a.c}, {b.c})"
+                    return _T("bool", c if op == "in" else f"!{c}")
                 self.helpers.add("jhasv")
                 c = f"{self.p}_jhasv(&o, {self._as_jv(a, 'comparison in')}, {b.c})"
                 return _T("bool", c if op == "in" else f"!{c}")

@@ -1630,11 +1630,26 @@ def test_chat_in_of_int(chat):
                      "{{ true in tools[0].l }}{{ false in tools[0].l }}{{ 1 in tools[0].o }}",
                      "{% set d = {'a': 1, 'b': 'x'} %}{% for m in messages %}"
                      "{{ loop.index in d.values() }}{{ loop.index in d }}{% endfor %}",
+                     "{% if messages | length > 1 %}{% set q = 1 %}{% endif %}"
+                     "{% if messages | length > 5 %}{% set r = 2 %}{% endif %}"
+                     "{{ q in tools[0].l }}{{ r in tools[0].l }}{{ r in tools[0].e }}",
                      "{{ 1 in tools[0].s }}"):
         for t in (tools, None):
             msgs = [("user", "hi"), ("assistant", "yo")]
             assert chat(template)(msgs, tools=t) == _reference(
                 template, msgs, False, tools=t), (template, t)
+
+
+def test_chat_in_of_int_without_scratch(chat):
+    # An int known at the render in a value: compared by value, in no
+    # scratch (a for over many messages fits the text buffer).
+    from test_chat_differential import _reference
+    tools = [{"l": [1, 2.0, "3", True, None, [4]]}]
+    template = "{% for m in messages %}{{ loop.index in tools[0].l }}{% endfor %}"
+    msgs = [("user", "x")] * 3000
+    assert chat(template)(msgs, max_msgs=4096, cap=20000, text_cap=20000,
+                          tools=tools) == _reference(
+        template, msgs, False, tools=tools)
 
 
 def test_chat_trim_of_value(chat):
