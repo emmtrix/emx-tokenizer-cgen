@@ -4589,7 +4589,12 @@ def test_chat_message_values_whole_refused():
                      "{% for d in messages + [] %}{% for k in d %}{{ k }}{% endfor %}{% endfor %}",
                      "{% for d in messages + [] %}{{ d[messages[0].role ~ ''] }}{% endfor %}",
                      "{% for d in messages + [] %}{{ messages[0].role ~ '' in d }}{% endfor %}",
-                     "{% set x = {'m': messages[0]} %}{{ x['m'] | length }}"):
+                     "{% set x = {'m': messages[0]} %}{{ x['m'] | length }}",
+                     # (Python's repr: all its keys)
+                     "{{ [messages[0]] }}", "{{ messages + [] }}", "{{ [messages[0]] | string }}",
+                     "{{ 'x' ~ (messages + []) }}", "{{ [messages[0]] | join(',') }}",
+                     "{% for d in messages + [] %}{{ d }}{% endfor %}",
+                     "{% set x = {'m': messages[0]} %}{{ x }}{{ [x] | join }}"):
         with pytest.raises(UnsupportedError, match="message as a value"):
             generate(_BYTES, chat_template=template)
 

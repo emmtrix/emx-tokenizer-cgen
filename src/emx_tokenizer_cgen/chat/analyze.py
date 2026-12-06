@@ -113,6 +113,12 @@ class Analysis:
         if v.md:
             raise TemplateUnsupported(f"{what} of a message as a value")
 
+    def _repr(self, v: V, what: str) -> None:
+        """*what* of *v* is Python's str of it: of a list or dict Python's
+        repr, all keys of a message in it (see _whole)."""
+        if v.kinds - {"str", "undefined", "none", "bool", "int"}:
+            self._whole(v, what)
+
     def run(self, stmts: list[ir.Stmt]) -> Values:
         self.block(stmts, {})
         return self.values
@@ -503,6 +509,7 @@ class Analysis:
                         for x in args):
             # Jinja's join (no attribute): str of the separator ("" of
             # undefined) between the items (of a list of strings).
+            self._repr(a, "filter join")
             return of("str", err=a.err or a.kinds != {"slist"} or any(x.err for x in args))
         if e.name == "length" and _jsonish(a) and not e.args and not e.kwargs:
             if "json" in a.kinds:  # (maybe a dict)
@@ -554,7 +561,9 @@ class Analysis:
             return replace(of("str", value=value, err=a.err), safe=e.name == "safe")
         if e.name in ("string", "safe") and not e.args and not e.kwargs and a.kinds:
             # of any other value a string too (of a value of the tools
-            # Python's str, see P_jsv; its repr not translated: an error).
+            # Python's str, of a container its repr, see P_jsv; of a
+            # method an error).
+            self._repr(a, f"filter {e.name}")
             return replace(of("str", err=True), safe=e.name == "safe")
         ascii_ = json_options(e)
         if e.name == "tojson" and ascii_ is not None and a.kinds \
@@ -677,7 +686,9 @@ class Analysis:
         return env
 
     def _stmt_Out(self, s: ir.Out, env: Env) -> Env | None:
-        return None if self.expr(s.expr, env).fails() else env
+        v = self.expr(s.expr, env)
+        self._repr(v, "output")
+        return None if v.fails() else env
 
     def _stmt_Raise(self, s: ir.Raise, env: Env) -> Env | None:
         if self.captures:  # a macro's call may fail
