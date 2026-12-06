@@ -1499,9 +1499,10 @@ def test_chat_length_of_parts(chat):
                      "{{ (messages[0].role + 'xy') | length }}"
                      "{{ ('\u00e9' ~ messages[0].role ~ 5) | length }}",
                      "{{ (tools[0].o ~ '') | length }}{{ (tools[0].n ~ tools[0].o) | length }}",
-                     "{{ (messages[0].content ~ messages[3].role) | length }}"):
+                     "{{ (messages[0].content ~ messages[3].role) | length }}",
+                     "{{ ((messages[0].role | safe) ~ '<&') | length }}"):  # (Markup escapes)
         for t in (tools, None):
-            for msgs in ([("user", "hi")], [("u\u00e9", None)]):
+            for msgs in ([("user", "hi")], [("u\u00e9", None)], [("<a", "")]):
                 assert chat(template)(msgs, tools=t) == _reference(
                     template, msgs, False, tools=t), (template, t, msgs)
 
