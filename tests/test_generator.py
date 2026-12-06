@@ -1468,6 +1468,25 @@ def test_chat_join_of_string_and_object(chat):
                 template, msgs, False, tools=tools), (template, msgs)
 
 
+def test_chat_trim_of_value(chat):
+    # trim of any value: Python's str of it stripped (of a list, a dict, an
+    # array, an object their repr; of a number, a bool, none Python's str).
+    from test_chat_differential import _reference
+    tools = [{"a": [" x ", None], "o": {"k": " v "}, "n": 12, "b": True, "z": None,
+              "s": "  s  "}]
+    for template in ("{% set x = [] %}{% for m in messages %}{% set x = x + [m.role] %}"
+                     "{% endfor %}{{ x | trim }}",
+                     "{{ ['  a', 1, [none]] | trim }}|{{ {'k': ' b '} | trim }}",
+                     "{{ tools[0].a | trim }}|{{ tools[0].o | trim }}|{{ tools[0].n | trim }}"
+                     "|{{ tools[0].b | trim }}|{{ tools[0].z | trim }}|{{ tools[0].s | trim }}"
+                     "|{{ tools[0].q | trim }}",
+                     "{{ (messages | length) | trim }}{{ (messages | length > 1) | trim }}"
+                     "{{ 7 | trim }}{{ true | trim }}"):
+        for msgs in ([("user", " hi ")], [("a", "x"), ("b", "y")]):
+            assert chat(template)(msgs, tools=tools) == _reference(
+                template, msgs, False, tools=tools), (template, msgs)
+
+
 def test_chat_repr_of_value(chat):
     # ~, | string and the output of an array, an object of the tools, a list
     # or dict built at render time: Python's repr (strings quoted, escaped
@@ -4628,7 +4647,8 @@ def test_chat_message_values_whole_refused():
                      "{{ [messages[0]] }}", "{{ messages + [] }}", "{{ [messages[0]] | string }}",
                      "{{ 'x' ~ (messages + []) }}", "{{ [messages[0]] | join(',') }}",
                      "{% for d in messages + [] %}{{ d }}{% endfor %}",
-                     "{% set x = {'m': messages[0]} %}{{ x }}{{ [x] | join }}"):
+                     "{% set x = {'m': messages[0]} %}{{ x }}{{ [x] | join }}",
+                     "{{ (messages + []) | trim }}"):
         with pytest.raises(UnsupportedError, match="message as a value"):
             generate(_BYTES, chat_template=template)
 

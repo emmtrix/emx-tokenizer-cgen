@@ -547,12 +547,17 @@ class Analysis:
                 self._whole(a, "filter list")
             return replace(of("list", err=a.err or bool(a.kinds & {"json", "none"})), md=a.md)
         if e.name == "trim" and not e.args and not e.kwargs and a.kinds \
-                and a.kinds <= {"str", "undefined", "none"}:
+                and a.kinds <= {"str", "undefined", "none", "bool", "int"}:
             # Python's str.strip of Jinja's string of it (undefined: "").
             value = ANY
             if a.exact():
                 value = "" if a.kinds == {"undefined"} else str(a.value).strip()
             return of("str", value=value, err=a.err)
+        if e.name == "trim" and not e.args and not e.kwargs and a.kinds:
+            # of any other value too (Python's str of a value of the tools,
+            # of a container its repr, see P_jsv; of a method an error)
+            self._repr(a, "filter trim")
+            return of("str", err=True)
         if e.name in ("string", "safe") and not e.args and not e.kwargs and a.kinds \
                 and a.kinds <= {"str", "undefined", "none", "bool", "int"}:
             # Jinja's string of it: Python's str (undefined: ""); safe's a
