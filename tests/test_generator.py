@@ -1451,6 +1451,23 @@ def test_chat_string_of_value(chat):
         assert chat(template)([], tools=tools) == _reference(template, [], False, tools=tools)
 
 
+def test_chat_join_of_string_and_object(chat):
+    # join of a string: its characters; of an object of the tools, a dict:
+    # its keys; of a string of parts one string; of none Python's error.
+    from test_chat_differential import _reference
+    tools = [{"s": "a\u00e9\U0001f600", "o": {"x": 1, "y": [2]}, "e": "", "n": None}]
+    for template in ("{{ messages[0].content | join(',') }}|{{ messages[0].role | join }}",
+                     "{{ (messages[0].role ~ 'x') | join('-') }}",
+                     "{% set d = {'k': 1, 'l': 2} %}{{ d | join('+') }}",
+                     "{{ tools[0].s | join('.') }}{{ tools[0].o | join(';') }}"
+                     "{{ tools[0].e | join('.') }}{{ tools[0].z | join('.') }}",
+                     "{{ tools[0].n | join('.') }}",
+                     "{{ messages[5].content | join(',') }}"):
+        for msgs in ([("user", "hi\u00e9")], [("assistant", "")], [("u", None)]):
+            assert chat(template)(msgs, tools=tools) == _reference(
+                template, msgs, False, tools=tools), (template, msgs)
+
+
 def test_chat_repr_of_value(chat):
     # ~, | string and the output of an array, an object of the tools, a list
     # or dict built at render time: Python's repr (strings quoted, escaped

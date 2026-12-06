@@ -308,7 +308,8 @@ CASES: dict[str, tuple[str, dict]] = {
         " strings built in the for (+, join; in scratch), a list of dicts (literals, tojson, a for"
         " over it, an item, in), the messages as a list of dicts; a namespace per message"
         " (in the for); a variable of the messages and of a list;"
-        " list of a value (a string's characters, a dict's keys); a macro with a for;"
+        " list of a value (a string's characters, a dict's keys), join of a string;"
+        " a macro with a for;"
         " a recursive macro (a function); a variable of the messages and a list in a macro;"
         " a code point of a string in a value (v[k]); default (d, boolean); value < int;"
         " value + int, value - int; an int known at the render as a value (d + 1);"
@@ -458,7 +459,7 @@ _CHAT_TEMPLATE = """\
 {%- for d in dl.l %}<{{ d.r }}{{ d['n'] }}{{ 'r' in d }}>{% endfor %}{{ dl.l | tojson }}
 {%- for d in messages + [{'role': 'x'}] %}{{ d['role'] | length }}{{ 'content' in d }}{% endfor %}
 {%- for m in messages %}{{ (m.content | list) | join('.') }}
-    {{- ({'k': m.role} | list) | join }}{% endfor %}
+    {{- ({'k': m.role} | list) | join }}{{ m.role | join('.') }}{% endfor %}
 {%- for m in messages %}{% set nsm = namespace(k=0) %}
     {%- for c in m.role %}{% set nsm.k = nsm.k + 1 %}{% endfor %}{{ nsm.k }}{% endfor %}
 {%- set lm = messages %}{% if messages | length > 2 %}{% set lm = [{'role': 'n'}] %}{% endif %}

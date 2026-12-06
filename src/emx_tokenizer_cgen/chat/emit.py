@@ -1189,8 +1189,10 @@ class _Compiler:
                 return _T("str", f"{self.p}_jsv(&o, {t.c})", string=True)
             return self._str_of(self._narrow(t), f"filter {e.name}", e.operand)
         if e.name == "join" and len(e.args) <= 1 and not e.kwargs:
-            t = self.jexpr(e.operand)
-            if t.kind != "jv":
+            t = self.jexpr(e.operand)  # (of a string its characters: see P_join)
+            if t.kind == "cat":  # (a string of parts: one)
+                t = _T("str", self._joined(t))
+            if t.kind not in ("jv", "str"):
                 raise TemplateUnsupported(f"filter join of {_kind(t)}")
             sep = self._literal("") if not e.args else \
                 self._str_of(self.expr(e.args[0]), "separator of join", e.args[0])
