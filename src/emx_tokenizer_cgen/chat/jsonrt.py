@@ -1788,6 +1788,16 @@ static struct P_v P_jlist(struct P_out *o, struct P_v v)
 }
 """)
 
+_helper("jobj", ("jitems",), r"""
+/* v itself, Python's error unless an object, a dict (see P_jitems): v.keys()
+ * where its keys are read as v's (in). */
+static struct P_v P_jobj(struct P_out *o, struct P_v v)
+{
+    (void)P_jitems(o, v);
+    return v;
+}
+""")
+
 _helper("jview", ("jitems", "valloc", "jfirst", "jnext", "jitem", "jmember"), r"""
 /* v.keys() (values false), v.values() (true) as a list (in scratch): of an
  * object, a dict its keys, its values; else Python's error (see P_jitems). */

@@ -3923,6 +3923,14 @@ static struct tok_v tok_jlist(struct tok_out *o, struct tok_v v)
     return l;
 }
 
+/* v itself, Python's error unless an object, a dict (see tok_jitems): v.keys()
+ * where its keys are read as v's (in). */
+static struct tok_v tok_jobj(struct tok_out *o, struct tok_v v)
+{
+    (void)tok_jitems(o, v);
+    return v;
+}
+
 /* v.keys() (values false), v.values() (true) as a list (in scratch): of an
  * object, a dict its keys, its values; else Python's error (see tok_jitems). */
 static struct tok_v tok_jview(struct tok_out *o, struct tok_v v, bool values)
@@ -4753,7 +4761,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             (void)t1;
             tok_jput(&o, t1);
         }
-        v19 = tok_jlen(&o, tok_jview(&o, tok_jget(&o, t0, "function", 8), true));
+        v19 = (long)tok_jitems(&o, tok_jget(&o, t0, "function", 8));
         tok_put_v(&o, tok_digit(v19, 1000000000UL));
         tok_put_v(&o, tok_digit(v19, 100000000UL));
         tok_put_v(&o, tok_digit(v19, 10000000UL));
@@ -4764,7 +4772,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_digit(v19, 100UL));
         tok_put_v(&o, tok_digit(v19, 10UL));
         tok_put_v(&o, tok_digit(v19, 1UL));
-        if (tok_jhas(&o, tok_jview(&o, tok_jget(&o, t0, "function", 8), false), "name", 4)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
+        if (tok_jhas(&o, tok_jobj(&o, tok_jget(&o, t0, "function", 8)), "name", 4)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     }
     v20 = false;
     v21 = 0L;

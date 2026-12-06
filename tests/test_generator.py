@@ -1548,7 +1548,10 @@ def test_chat_keys_values_of_value(chat):
                      "{{ tools[0].o.keys() | list }}{{ tools[0].o.values() | list }}"
                      "{{ tools[0].o.keys() | join(',') }}",
                      "{% set d = {'x': 1, 'y': 'z'} %}{% for k in d.keys() %}{{ k }}{% endfor %}"
-                     "{% for v in d.values() %}{{ v }}{% endfor %}{{ d.keys() | list }}",
+                     "{% for v in d.values() %}{{ v }}{% endfor %}{{ d.keys() | list }}"
+                     "{{ 'x' in d.keys() }}{{ 'z' in d.values() }}{{ d.values() | length }}",
+                     "{% for k in tools[0].o.keys() if k != 'a' %}{{ k }}{{ loop.length }}"
+                     "{{ loop.last }}{% endfor %}{{ tools[0].o.values() | join('|') }}",
                      "{% for k in tools[0].arr.keys() %}{{ k }}{% endfor %}",
                      "{% for k in tools[0].s.values() %}{{ k }}{% endfor %}",
                      "{{ tools[0].z.keys() | length }}", "{{ tools[0].q.keys() | list }}"):
@@ -1556,6 +1559,19 @@ def test_chat_keys_values_of_value(chat):
             msgs = [("user", "hi")]
             assert chat(template)(msgs, tools=t) == _reference(
                 template, msgs, False, tools=t), (template, t)
+
+
+def test_chat_keys_views_without_scratch(chat):
+    # in, length of x.keys() / x.values() read the object itself: in a for
+    # over the messages no scratch per test (the text buffer would not hold
+    # a list of the keys per message).
+    from test_chat_differential import _reference
+    tools = [{"o": {f"k{i}": i for i in range(40)}}]
+    template = ("{% for m in messages %}{{ 'k3' in tools[0].o.keys() }}"
+                "{{ m.role not in tools[0].o.keys() }}{{ tools[0].o.values() | length }}"
+                "{{ tools[0].o.keys() | length }}{% endfor %}")
+    msgs = [("user", "hi")] * 60
+    assert chat(template)(msgs, tools=tools) == _reference(template, msgs, False, tools=tools)
 
 
 def test_chat_trim_of_value(chat):

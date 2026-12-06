@@ -1153,24 +1153,31 @@ class _Compiler:
         self.helpers.add("at")
         return _T("msg", f"{self.p}_at(st, {obj.c}, {k})")
 
-    def _view(self, e: ir.Expr) -> _T | None:
+    def _view(self, e: ir.Expr, use: str = "list") -> _T | None:
         """``x.keys()``, ``x.values()`` of a value of the tools (an object, a
         dict; else Python's error): the list of its keys, its values (see
         P_jview), where a dict view acts as that list (a for, in, length,
-        list, join); else None."""
+        list, join); else None.  *use* "in": of keys() the object itself
+        (its keys), "length": its count (see P_jitems), in no scratch."""
         if not (isinstance(e, ir.Method) and e.name in ("keys", "values")
                 and not e.args and not e.kwargs):
             return None
         obj = self.jexpr(e.obj)
         if obj.kind != "jv":
-            return None
+            raise TemplateUnsupported(f"method {e.name} of {obj.kind}")
+        if use == "length":
+            self.helpers.add("jitems")
+            return _T("int", f"(long){self.p}_jitems(&o, {obj.c})")
+        if use == "in" and e.name == "keys":
+            self.helpers.add("jobj")
+            return _T("jv", f"{self.p}_jobj(&o, {obj.c})")
         self.helpers.add("jview")
         values = "true" if e.name == "values" else "false"
         return _T("jv", f"{self.p}_jview(&o, {obj.c}, {values})")
 
-    def _viewed(self, e: ir.Expr) -> _T:
+    def _viewed(self, e: ir.Expr, use: str = "list") -> _T:
         """jexpr of *e*, a dict view (see _view) as its list."""
-        t = self._view(e)
+        t = self._view(e, use)
         return self.jexpr(e) if t is None else t
 
     def _expr_Method(self, e: ir.Method) -> _T:
@@ -1241,7 +1248,10 @@ class _Compiler:
         if e.name in ("selectattr", "rejectattr", "list"):
             return self._selection(e)
         if e.name == "length" and not e.args and not e.kwargs:
-            t = self._viewed(e.operand)
+            view = self._view(e.operand, "length")
+            if view is not None:  # (of a dict view: its count)
+                return view
+            t = self.jexpr(e.operand)
             if t.kind == "jv":
                 self.helpers.add("jlen")
                 return _T("int", f"{self.p}_jlen(&o, {t.c})")
@@ -1526,7 +1536,7 @@ class _Compiler:
                 a, b = (self.truth(x) for x in per)
                 return _T("bool", f"({self.truth(cond.test)} ? {a} : {b})")
         a = self.jexpr(e.left)
-        b = self._viewed(right) if op in ("in", "notin") else self.jexpr(right)
+        b = self._viewed(right, "in") if op in ("in", "notin") else self.jexpr(right)
         if "jv" in (a.kind, b.kind):
             if op in ("eq", "ne") and {a.kind, b.kind} <= {"jv", "str"}:
                 self.helpers.add("jeq")
