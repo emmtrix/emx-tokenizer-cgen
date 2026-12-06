@@ -39,7 +39,7 @@ from typing import TypeGuard
 
 from jinja2.sandbox import modifies_known_mutable
 
-from . import ir, runtime
+from . import ir, jsonrt, runtime
 from .analyze import Values, absent, attr_test, json_options, no_attribute, string_method
 from .domain import TOP
 from .fold import _exprs, _stmt_exprs
@@ -84,6 +84,60 @@ def _method_codes(key: str) -> int:
         codes |= 3 << 6
     return codes
 
+
+def _jgetk_text() -> str:
+    """The C of P_jgetk: v[k] of a value of the tools, k known at the
+    render (the codes of P_jattr per attribute name, see _method_codes)."""
+    names = sorted(n for n in set().union(*_METHODS, _NUMBER_ATTRS) if _method_codes(n))
+    rows = ",\n".join(f"    {{{c_string(n.encode())}, {len(n)}, {_method_codes(n)}u}}"
+                      for n in names)
+    return r"""
+/* v[k] (Jinja's getitem), k a value known at the render: a string the
+ * member of an object, a dict, else the attribute it names (P_jattr: of
+ * the names below; of others none); an int (a bool 1 or 0) the item of an
+ * array, a list, the code point of a string (P_jidx); another key (none,
+ * a decimal, a list, ...) undefined.  Of undefined Jinja's error. */
+static const struct { const char *s; size_t n; unsigned codes; } P_attrs[] = {
+""" + rows + r"""
+};
+
+static struct P_v P_jgetk(struct P_out *o, struct P_v v, struct P_v k)
+{
+    struct P_v u = {0, 0, 0};
+    size_t i, j;
+    long x = 0;
+    bool neg;
+    if (k.k == 2) {
+        for (i = 0; i < sizeof P_attrs / sizeof P_attrs[0]; i++) {
+            if (P_attrs[i].n != k.n)
+                continue;
+            for (j = 0; j < k.n && P_attrs[i].s[j] == k.p[j]; j++)
+                ;
+            if (j == k.n)
+                return P_jattr(o, v, k.p, k.n, true, P_attrs[i].codes);
+        }
+        return P_jget(o, v, k.p, k.n);
+    }
+    if (v.k == 0)
+        o->err = true;
+    if (k.k != 3 || k.n == 0)
+        return u;
+    if (k.p[0] == 't' || k.p[0] == 'f')
+        return P_jidx(o, v, k.p[0] == 't');
+    neg = k.p[0] == '-';
+    for (i = neg; i < k.n; i++) {
+        if (k.p[i] < '0' || k.p[i] > '9')
+            return u;  /* (a decimal: Python's TypeError, undefined) */
+        x = x < 100000000L ? x * 10 + (k.p[i] - '0') : 1000000000L;  /* (beyond any array) */
+    }
+    if (i == (size_t)neg)
+        return u;
+    return P_jidx(o, v, neg ? -x : x);
+}
+"""
+
+
+jsonrt._helper("jgetk", ("jattr", "jget", "jidx"), _jgetk_text())
 
 _SEG = "\0seg "  # a line: the read of a segment of a growing string (see _put_acc)
 _COLS = "\0cols "  # in a line: the columns of a segment, up to a NUL (see _segments)
@@ -1007,10 +1061,15 @@ class _Compiler:
             self.helpers.add("jget")
             return _T("jv", f"{p}_jget(&o, {obj.c}, {c_string(data)}, {len(data)})")
         if arg is not None and not isinstance(arg, ir.Slice):
-            k = self.expr(arg)
+            k = self.jexpr(arg)
             if k.kind == "int":
                 self.helpers.add("jidx")
                 return _T("jv", f"{p}_jidx(&o, {obj.c}, {k.c})")
+            if k.kind == "cat":  # (a + b of strings: one)
+                k = _T("str", self._joined(k))
+            if k.kind in ("str", "jv"):  # (known at the render: see P_jgetk)
+                self.helpers.add("jgetk")
+                return _T("jv", f"{p}_jgetk(&o, {obj.c}, {k.c})")
             raise TemplateUnsupported(f"item of a value of the tools by {k.kind}")
         raise TemplateUnsupported("slice of a value of the tools")
 
