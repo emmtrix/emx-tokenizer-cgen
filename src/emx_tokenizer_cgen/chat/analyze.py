@@ -586,6 +586,11 @@ class Analysis:
             # method an error).
             self._repr(a, f"filter {e.name}")
             return replace(of("str", err=True), safe=e.name == "safe")
+        if e.name == "items" and not e.args and not e.kwargs and _jsonish(a):
+            # Jinja's items filter: a mapping's members (of undefined none;
+            # else fails), as the method items
+            self._whole(a, "filter items")
+            return of("json", err=True)
         ascii_ = json_options(e)
         if e.name == "tojson" and ascii_ is not None and a.kinds \
                 and a.kinds <= {"str", "none", "int", "bool", "undefined"} \

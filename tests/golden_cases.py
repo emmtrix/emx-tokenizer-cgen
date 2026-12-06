@@ -327,6 +327,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " length of a ~ b (the whole string);"
         " v[k] of a value of the tools, k known at the render;"
         " keys() / values() of an object of the tools (for, in, length);"
+        " | items of an object (for k, v);"
         " a * b of ints (checked); a bool in arithmetic (1 / 0); an int in a value;"
         " loop.previtem / nextitem of the messages;"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
@@ -431,6 +432,7 @@ _CHAT_TEMPLATE = """\
     {%- if message['content'] is not string and message['content'] is iterable %}(parts){% endif %}
     {%- for call in message.tool_calls %}{{ call | tojson }}{% endfor %}
     {%- for call in message.tool_calls %}{% for k, v in call.items() %}{{ k }}={{ v | tojson }}
+    {%- endfor %}{% for k, v in call.function | items %}{{ k }}
     {%- endfor %}{% endfor %}
     {%- if 'tool_calls' in message %}(calls){% endif %}
     {{- names(message.tool_calls) }}

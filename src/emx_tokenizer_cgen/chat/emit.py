@@ -2314,6 +2314,17 @@ class _Compiler:
             if obj.kind == "jv":  # an object's members
                 self._json_for(s, obj, items=True)
                 return
+        if isinstance(s.iter, ir.Filter) and s.iter.name == "items" and not s.iter.args \
+                and not s.iter.kwargs and s.unpack == 2:
+            # Jinja's items filter: a mapping's members, as items(); of
+            # undefined no items
+            obj = self.jexpr(s.iter.operand)
+            if obj.kind == "str" and obj.known == 0 and not s.else_:  # undefined
+                return
+            if obj.kind != "jv":
+                raise TemplateUnsupported(f"filter items of {obj.kind}")
+            self._json_for(s, obj, items="filter")
+            return
         it = self.jexpr(s.iter.obj) if rev and isinstance(s.iter, ir.Getitem) \
             else self._viewed(s.iter)
         if it.kind == "jv" and not rev:
@@ -2456,12 +2467,13 @@ class _Compiler:
         self.depth -= 1
         self.emit("}")
 
-    def _json_for(self, s: ir.For, it: _T, items: bool = False) -> None:
+    def _json_for(self, s: ir.For, it: _T, items: bool | str = False) -> None:
         """A for over a value of the tools: an array's elements, an
         object's keys, a string's characters (see :func:`P_jfor`); per depth d its item t{d}, the
         container f{d}, the item's text c{d}.  *items*: over ``it.items()``
         (``for k, v``): an object's members, the key t{d}, the value read at
-        c{d} (see :func:`P_jitems`)."""
+        c{d} (see :func:`P_jitems`); "filter": over ``it | items`` (of
+        undefined no members)."""
         p = self.p
         if s.else_ or s.filtered or s.tuple_target and not items:
             raise TemplateUnsupported("for over a value of the tools with else, recursive "
@@ -2476,7 +2488,10 @@ class _Compiler:
         self.helpers |= {"jitems", "jmember"} if items else {"jfor"}
         self.helpers |= {"jnext", "jitem", "jfirst"}
         self.emit(f"f{d} = {it.c};")
-        self.emit(f"s{d} = {p}_{'jitems' if items else 'jfor'}(&o, f{d});")
+        count = f"{p}_{'jitems' if items else 'jfor'}(&o, f{d})"
+        if items == "filter":  # (undefined: kind 0)
+            count = f"f{d}.k ? {count} : 0"
+        self.emit(f"s{d} = {count};")
         self.counters[s] = {"i": f"i{d}", "start": "0", "n": f"s{d}", "rev": False,
                             "item": f"t{d}"}
         if items:
