@@ -1167,6 +1167,8 @@ class _Compiler:
                 self.helpers.add("jlen")
                 return _T("int", f"{self.p}_jlen(&o, {t.c})")
             t = self._narrow(t)
+            if t.kind == "cat":  # (a + b of strings: one, in scratch)
+                t = _T("str", self._joined(t))
             if t.kind == "msgs":
                 return _T("int", f"(long)(st->n - {t.c})")
             if t.kind == "sel":
