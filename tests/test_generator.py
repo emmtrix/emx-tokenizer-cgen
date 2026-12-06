@@ -3293,6 +3293,12 @@ def test_chat_int_maybe_undefined_per_symbol(chat):
                      "{{ x }}{% endfor %}"):
         for messages in ([("user", "a")], [("user", "a")] * 3):
             assert chat(template)(messages) == _reference(template, messages, False), template
+    # a macro's own x set in a branch (its read not analysed: maybe undefined)
+    macro = ("{% macro f() %}{% if messages | length > 1 %}"
+             "{% set x = messages | length %}{% endif %}[{{ x }}]{% endmacro %}")
+    for template in (pre + "{{ x is defined }}" + macro + "{{ f() }}", pre + macro + "{{ f() }}"):
+        for messages in ([("user", "a")], [("user", "a")] * 3):
+            assert chat(template)(messages) == _reference(template, messages, False), template
 
 
 def test_chat_const_list_index_refused():
