@@ -1507,6 +1507,32 @@ def test_chat_length_of_parts(chat):
                     template, msgs, False, tools=t), (template, t, msgs)
 
 
+def test_chat_item_of_value_by_key(chat):
+    # v[k] of a value of the tools, k known at the render: of an object its
+    # member (else, k a method's name, the method: Jinja's getitem tries
+    # the attribute), of an array, a string by an int (a bool) its item,
+    # else undefined; of undefined Jinja's error.
+    from test_chat_differential import _reference
+    tools = [{"o": {"a": 1, "b": [2, "x"], "c": "s", "items": 5, "e": None},
+              "arr": ["p", "q", "r"], "s": "xyz", "ks": ["a", "c", "zz", "keys", "items", "pop"],
+              "ns": [0, -1, 2, 7, True, 1.5, "1", None, 99999999999999, -99999999999999, -0,
+                     [0], {"a": 0}]}]
+    for template in ("{% for k in tools[0].o %}{{ k }}={{ tools[0].o[k] }},{% endfor %}",
+                     "{% for k in tools[0].ks %}{{ tools[0].o[k] is defined }}"
+                     "{{ tools[0].arr[k] is defined }}{{ tools[0].s[k] is defined }},{% endfor %}",
+                     "{% for k in tools[0].ns %}{{ tools[0].arr[k] }}|{{ tools[0].s[k] }}|"
+                     "{{ tools[0].o[k] is defined }},{% endfor %}",
+                     "{% for k in tools[0].o %}{{ k ~ tools[0].o[k] }}{% endfor %}",
+                     "{% for m in messages %}{{ tools[0].o[m.role] }}{% endfor %}",
+                     "{{ tools[0].o[tools[0].ks[0]] }}{{ tools[0].q[tools[0].ks[0]] }}",
+                     "{% set d = {'a': 1, 'items': 2} %}{% for m in messages %}{{ d[m.role] }}"
+                     "{{ d[m.role] is defined }}{% endfor %}"):
+        for t in (tools, None):
+            for msgs in ([("a", "hi")], [("c", "x"), ("zz", "y")]):
+                assert chat(template)(msgs, tools=t) == _reference(
+                    template, msgs, False, tools=t), (template, t, msgs)
+
+
 def test_chat_trim_of_value(chat):
     # trim of any value: Python's str of it stripped (of a list, a dict, an
     # array, an object their repr; of a number, a bool, none Python's str).

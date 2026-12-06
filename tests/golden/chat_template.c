@@ -4081,6 +4081,125 @@ static struct tok_v tok_join(struct tok_out *o, struct tok_v v, struct tok_v sep
     return r;
 }
 
+/* v[k] (Jinja's getitem), k a value known at the render: a string the
+ * member of an object, a dict, else the attribute it names (tok_jattr: of
+ * the names below; of others none); an int (a bool 1 or 0) the item of an
+ * array, a list, the code point of a string (tok_jidx); another key (none,
+ * a decimal, a list, ...) undefined.  Of undefined Jinja's error. */
+static const struct { const char *s; size_t n; unsigned codes; } tok_attrs[] = {
+    {"append", 6, 8u},
+    {"as_integer_ratio", 16, 192u},
+    {"bit_count", 9, 192u},
+    {"bit_length", 10, 192u},
+    {"capitalize", 10, 16u},
+    {"casefold", 8, 16u},
+    {"center", 6, 16u},
+    {"clear", 5, 10u},
+    {"conjugate", 9, 192u},
+    {"copy", 4, 5u},
+    {"count", 5, 20u},
+    {"denominator", 11, 192u},
+    {"encode", 6, 16u},
+    {"endswith", 8, 16u},
+    {"expandtabs", 10, 16u},
+    {"extend", 6, 8u},
+    {"find", 4, 16u},
+    {"format", 6, 16u},
+    {"format_map", 10, 16u},
+    {"from_bytes", 10, 192u},
+    {"fromhex", 7, 192u},
+    {"fromkeys", 8, 1u},
+    {"get", 3, 1u},
+    {"hex", 3, 192u},
+    {"imag", 4, 192u},
+    {"index", 5, 20u},
+    {"insert", 6, 8u},
+    {"is_integer", 10, 192u},
+    {"isalnum", 7, 16u},
+    {"isalpha", 7, 16u},
+    {"isascii", 7, 16u},
+    {"isdecimal", 9, 16u},
+    {"isdigit", 7, 16u},
+    {"isidentifier", 12, 16u},
+    {"islower", 7, 16u},
+    {"isnumeric", 9, 16u},
+    {"isprintable", 11, 16u},
+    {"isspace", 7, 16u},
+    {"istitle", 7, 16u},
+    {"isupper", 7, 16u},
+    {"items", 5, 1u},
+    {"join", 4, 16u},
+    {"keys", 4, 1u},
+    {"ljust", 5, 16u},
+    {"lower", 5, 16u},
+    {"lstrip", 6, 16u},
+    {"maketrans", 9, 16u},
+    {"numerator", 9, 192u},
+    {"partition", 9, 16u},
+    {"pop", 3, 10u},
+    {"popitem", 7, 2u},
+    {"real", 4, 192u},
+    {"remove", 6, 8u},
+    {"removeprefix", 12, 16u},
+    {"removesuffix", 12, 16u},
+    {"replace", 7, 16u},
+    {"reverse", 7, 8u},
+    {"rfind", 5, 16u},
+    {"rindex", 6, 16u},
+    {"rjust", 5, 16u},
+    {"rpartition", 10, 16u},
+    {"rsplit", 6, 16u},
+    {"rstrip", 6, 16u},
+    {"setdefault", 10, 2u},
+    {"sort", 4, 8u},
+    {"split", 5, 16u},
+    {"splitlines", 10, 16u},
+    {"startswith", 10, 16u},
+    {"strip", 5, 16u},
+    {"swapcase", 8, 16u},
+    {"title", 5, 16u},
+    {"to_bytes", 8, 192u},
+    {"translate", 9, 16u},
+    {"update", 6, 2u},
+    {"upper", 5, 16u},
+    {"values", 6, 1u},
+    {"zfill", 5, 16u}
+};
+
+static struct tok_v tok_jgetk(struct tok_out *o, struct tok_v v, struct tok_v k)
+{
+    struct tok_v u = {0, 0, 0};
+    size_t i, j;
+    long x = 0;
+    bool neg;
+    if (k.k == 2) {
+        for (i = 0; i < sizeof tok_attrs / sizeof tok_attrs[0]; i++) {
+            if (tok_attrs[i].n != k.n)
+                continue;
+            for (j = 0; j < k.n && tok_attrs[i].s[j] == k.p[j]; j++)
+                ;
+            if (j == k.n)
+                return tok_jattr(o, v, k.p, k.n, true, tok_attrs[i].codes);
+        }
+        return tok_jget(o, v, k.p, k.n);
+    }
+    if (v.k == 0)
+        o->err = true;
+    if (k.k != 3 || k.n == 0)
+        return u;
+    if (k.p[0] == 't' || k.p[0] == 'f')
+        return tok_jidx(o, v, k.p[0] == 't');
+    neg = k.p[0] == '-';
+    for (i = neg; i < k.n; i++) {
+        if (k.p[i] < '0' || k.p[i] > '9')
+            return u;  /* (a decimal: Python's TypeError, undefined) */
+        x = x < 100000000L ? x * 10 + (k.p[i] - '0') : 1000000000L;  /* (beyond any array) */
+    }
+    if (i == (size_t)neg)
+        return u;
+    return tok_jidx(o, v, neg ? -x : x);
+}
+
 static int tok_m0_flat(struct tok_out *po, struct tok_chat *st, const struct tok_v *a, int d);
 static int tok_m0_flat(struct tok_out *po, struct tok_chat *st, const struct tok_v *a, int d)
 {
@@ -4599,6 +4718,13 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_digit(v18, 100UL));
         tok_put_v(&o, tok_digit(v18, 10UL));
         tok_put_v(&o, tok_digit(v18, 1UL));
+        f1 = tok_jget(&o, t0, "function", 8);
+        s1 = tok_jfor(&o, f1);
+        for (i1 = 0, c1 = s1 ? tok_jfirst(f1) : 0; i1 < s1; i1++, c1 = tok_jnext(f1, c1)) {
+            t1 = tok_jitem(&o, f1, c1);
+            (void)t1;
+            if ((tok_jgetk(&o, tok_jget(&o, t0, "function", 8), t1).k == 2)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
+        }
     }
     v19 = false;
     v20 = 0L;

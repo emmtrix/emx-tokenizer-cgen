@@ -325,6 +325,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " a value of the tools as a macro argument;"
         " join with a separator of a value of the tools (Python's str);"
         " length of a ~ b (the whole string);"
+        " v[k] of a value of the tools, k known at the render;"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
         _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<|im_start|>", {}),
                                   ("<|im_end|>", {})]),
@@ -389,7 +390,8 @@ _CHAT_TEMPLATE = """\
 {%- endmacro -%}
 {%- macro keys(v) %}<{{ v | join(',') }}{{ v }}>{% endmacro %}
 {%- for t in tools or [] %}{{ keys(t.function) }}{{ ['a', 'b'] | join(t.function.n) }}
-    {{- (t.type ~ t.function) | length }}{% endfor %}
+    {{- (t.type ~ t.function) | length }}
+    {%- for k in t.function %}{{ t.function[k] is string }}{% endfor %}{% endfor %}
 {%- set ns = namespace(roles='') %}
 {%- set ns.user = false %}
 {%- set users = messages | selectattr('role', 'equalto', 'user') | list %}
