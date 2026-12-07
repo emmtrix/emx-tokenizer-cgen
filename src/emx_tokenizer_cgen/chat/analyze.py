@@ -257,8 +257,8 @@ class Analysis:
             v = of("json", *(("undefined",) if kinds & {"slist", "list"} else ()))
             it = self.values.get(e.loop.iter, TOP)
             return replace(v, md=it.md, safe=it.safe)  # (a list's Markup: an item)
-        if _chars(kinds):
-            return of("str")  # a character of the string
+        if _chars(kinds) or kinds == {"strs"}:
+            return of("str")  # a character of the string, a split's piece
         return of("msg")  # a message of the for over the messages: in range
 
     def _expr_LoopVar(self, e: ir.LoopVar, env: Env) -> V:
@@ -267,8 +267,8 @@ class Analysis:
         # value's kind is known at the render only): its ints checked as of a
         # string, at most 2147483647 iterations instead of 65536)
         kinds = self.values.get(e.loop.iter, TOP).kinds
-        return of("loop", value="chars" if _chars(kinds) or kinds & (_DYNAMIC | {"range"})
-                  else ANY)  # (a range: up to MAX_RANGE items)
+        return of("loop", value="chars" if _chars(kinds) or kinds & (_DYNAMIC | {"range", "strs"})
+                  else ANY)  # (a range: up to MAX_RANGE items; a split's: its string's + 1)
 
     def _expr_Getattr(self, e: ir.Getattr, env: Env) -> V:
         obj = self.expr(e.obj, env)
@@ -1239,7 +1239,7 @@ def string_method(e: ir.Method) -> str | None:
     translation knows with arguments it knows: startswith / endswith of a
     constant string; strip / lstrip / rstrip of none or of constant ASCII
     characters (UTF-8: never a part of another character); split of a
-    constant non-empty separator (strs: its pieces, only to be indexed)."""
+    constant non-empty separator (strs: its pieces, indexed or in a for)."""
     if e.kwargs or len(e.args) > 1:
         return None
     arg = e.args[0] if e.args else None
