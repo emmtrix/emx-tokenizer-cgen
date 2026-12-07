@@ -2332,6 +2332,8 @@ class _Compiler:
         t = self._attr_value(name, attr, s.expr)
         if var.kind == "iu" and _undefined_or_int(t):
             t = self._as_iu(t)
+        if var.kind == "str" and t.kind == "cat":  # (not growing, see translate: a new one)
+            t = _T("str", self._joined(t))
         if t.kind != var.kind:
             raise TemplateUnsupported(f"namespace attribute {attr} set to {var.kind} "
                                       f"and {t.kind}")
