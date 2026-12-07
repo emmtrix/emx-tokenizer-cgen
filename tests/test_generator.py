@@ -2926,6 +2926,31 @@ def test_chat_set_block(chat):
                                        "{% endset %}{{ b }}")
 
 
+def test_chat_macro_of_statements_in_test(chat):
+    """An if's (elif's) test evaluating first a call of a macro whose body
+    is not one expression: captured before the test (an elif's: in the
+    else of the tests before it, evaluated only where it is); its effects
+    (a namespace attribute set) before the rest of the test and the
+    branches, also where the test's outcome is known."""
+    from test_chat_differential import _reference
+
+    f = "{% macro f(ms) %}{% for m in ms %} {{ m.role }} {% endfor %}{% endmacro %}"
+    g = ("{% set ns = namespace(c=0) %}{% macro g(n) %}{% for m in messages %}"
+         "{% set n.c = n.c + 1 %}{% endfor %}x{% endmacro %}")
+    for template in (g + "{% if g(ns) is string %}a{% endif %}{{ ns.c }}",
+                     g + "{% if g(ns) %}a{% else %}b{% endif %}{{ ns.c }}",
+                     g + "{% if (g(ns) ~ ns.c) == 'x1' %}a{% elif g(ns) ~ ns.c == 'x2' %}b"
+                         "{% else %}c{% endif %}{{ ns.c }}",
+                     g + "{% if messages | length > 1 %}m{% elif g(ns) | length %}a"
+                         "{% endif %}{{ ns.c }}",
+                     f + "{% if f(messages) | trim %}[{{ f(messages) | trim }}]{% endif %}",
+                     f + "{% for m in messages %}{% if (f([m]) | trim) == 'user' %}u"
+                         "{% elif f([m]) | length > 9 %}l{% endif %}{% endfor %}"):
+        for msgs in ([("user", "a")], [("system", "s"), ("assistant", None)], []):
+            assert chat(template)([*msgs]) == _reference(template, msgs, False), \
+                (template, msgs)
+
+
 def test_chat_macro_of_statements_in_expression(chat):
     """A call of a macro whose body is not one expression (a for, a
     namespace attribute set) where Jinja evaluates it first in an output's

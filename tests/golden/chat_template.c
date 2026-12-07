@@ -5806,6 +5806,43 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         }
         tok_put(&o, "]", 1);
     }
+    {
+        struct tok_v cv1;
+        {
+            struct tok_out oc1 = o;
+            o = tok_capture_start(&oc1);  /* (the output's from here) */
+            s0 = 0;
+            for (i0 = s0; i0 < st->n; i0++) {
+                tok_put(&o, " ", 1);
+                tok_put_v(&o, tok_field(st, &o, i0, 0));
+                tok_put(&o, " ", 1);
+            }
+            cv1 = tok_capture(&oc1, &o);
+            o = oc1;
+        }
+        if (tok_eq(tok_trim(cv1), (struct tok_v){"user", 4, 2})) {
+            tok_put(&o, "(one user)", 10);
+        } else {
+            {
+                struct tok_v cv2;
+                {
+                    struct tok_out oc2 = o;
+                    o = tok_capture_start(&oc2);  /* (the output's from here) */
+                    s0 = 0;
+                    for (i0 = s0; i0 < st->n; i0++) {
+                        tok_put(&o, " ", 1);
+                        tok_put_v(&o, tok_field(st, &o, i0, 0));
+                        tok_put(&o, " ", 1);
+                    }
+                    cv2 = tok_capture(&oc2, &o);
+                    o = oc2;
+                }
+                if ((tok_cmp((long)tok_chars(&o, cv2), 9L) > 0)) {
+                    tok_put(&o, "(long)", 6);
+                }
+            }
+        }
+    }
     if ((add_generation_prompt && !tok_eq(tok_field(st, &o, tok_at(st, 0, -1L), 0), (struct tok_v){"assistant", 9, 2}))) {
         if ((tok_cmp((long)(st->n - 0), 2L) > 0)) {
             tok_put(&o, "(long) ", 7);

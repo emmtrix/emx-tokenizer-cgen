@@ -892,10 +892,11 @@ class Analysis:
     def _stmt_If(self, s: ir.If, env: Env) -> Env | None:
         outs = []
         for test, body in s.branches:
-            v = self.expr(test, env)
+            after, v = self._first(test, env)  # (a macro call in it first: see _first)
             t = v.truth()
-            if v.fails():  # the rest is not reached
+            if after is None or v.fails():  # the rest is not reached
                 return self._join(outs)
+            env = after
             # (both narrowed before the body: of what the test just evaluated)
             then = self._narrow(env, test, True) if t is not False else None
             orelse = self._narrow(env, test, False) if t is not True else None
