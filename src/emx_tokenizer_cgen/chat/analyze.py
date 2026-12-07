@@ -35,7 +35,7 @@ from dataclasses import dataclass, field, fields, replace
 
 from jinja2.filters import do_int
 
-from . import ir
+from . import case, ir
 from .domain import (
     ANY,
     FAILS,
@@ -54,8 +54,9 @@ from .runtime import FIELDS, JSON_FIELDS
 
 _ROUNDS = 3  # rounds of a for's fixpoint before its ints widen
 
-# The filters of Jinja's string of their operand: Python's method of it.
-_STR_FILTERS: dict[str, Callable[[str], str]] = {"trim": str.strip, "upper": str.upper}
+# The filters of Jinja's string of their operand: Python's method of it (upper: of
+# the Unicode of its C, case_data).
+_STR_FILTERS: dict[str, Callable[[str], str]] = {"trim": str.strip, "upper": case.upper}
 
 # The state: per symbol its value; per (namespace symbol, attribute) the
 # attribute's.  None: not reached.

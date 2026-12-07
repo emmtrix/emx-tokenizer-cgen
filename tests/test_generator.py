@@ -3115,7 +3115,10 @@ def test_chat_upper(chat):
                 "a": [1, None, True, "\u0149"]}}}]
             assert chat(template)([*msgs], tools=tools) \
                 == _reference(template, msgs, False, tools=tools), (template, msgs)
-    # Every code point upper changes (of its data, as Python's of its Unicode)
+    # Every code point upper changes: the C as the data's upper (case.upper,
+    # whatever the Unicode of this Python), that one as Python's of its
+    # Unicode (where it is the data's).
+    from emx_tokenizer_cgen.chat.case import upper
     from emx_tokenizer_cgen.chat.case_data import UNICODE_VERSION, UPPER_RUNS, UPPER_SPECIAL
 
     changed = [c for f, la, st, _ in UPPER_RUNS for c in range(f, la + 1, st)]
@@ -3123,11 +3126,22 @@ def test_chat_upper(chat):
     if unicodedata.unidata_version == UNICODE_VERSION:
         assert sorted(changed) == [c for c in range(0x110000) if not 0xD800 <= c < 0xE000
                                    and chr(c).upper() != chr(c)]
+        assert all(upper(chr(c)) == chr(c).upper() for c in changed)
+    assert upper("aß中") == "ASS中"
     render = chat("{{ messages[0].content | upper }}")
     changed.sort()
     for i in range(0, len(changed), 300):  # (the test's main: 4096 bytes a message, an output)
         text = "".join(map(chr, changed[i:i + 300]))
-        assert render([("u", text)]) == text.upper(), i
+        assert render([("u", text)]) == upper(text), i
+
+
+def test_chat_upper_invalid_utf8(chat):
+    """upper of invalid UTF-8: no read past the string (a lead byte whose
+    code point its end cuts off, a continuation byte, stays as it is)."""
+    render = chat("{% for m in messages %}{{ (m.content | upper) == m.content }}{% endfor %}")
+    for content in (b"\xf0", b"1\xe2\x82", b"\xc3", b"\xf0\x9f\x98"):
+        assert render([("u", content)]) == "True", content
+        assert render([("u", content), ("v", b"12")]) == "TrueTrue", content
 
 
 def test_chat_unset_names(chat):
