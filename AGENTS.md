@@ -111,7 +111,7 @@ management.  Every generator change keeps to these rules:
    `<stdio.h>`.
 5. **Portable C99.**  Fixed-width integer types for tables and data
    (`size_t` and `char` in the API); compiles without warnings
-   under `gcc` and `clang` with `-std=c99 -Wall -Wextra -pedantic -Werror`.
+   under `gcc` and `clang` with `-std=c99 -Wall -Wextra -Wshadow -pedantic -Werror`.
 6. **API.**  Encoding,
    `size_t <prefix>_encode(const char *text, size_t len, uint32_t *ids, size_t cap)`:
    *text* is UTF-8 (not NUL-terminated), the return value is the number of

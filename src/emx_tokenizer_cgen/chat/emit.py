@@ -2178,19 +2178,23 @@ class _Compiler:
     def _captured(self, sym: ir.Sym, call: ir.MacroCall) -> None:
         """``{% set x %}...{% endset %}`` (``set x = f(...)``) of a body not
         one expression (see _as_parts): the body in place (_macro_out), its
-        output written to the rest of the output buffer (a shadowing o,
-        see P_capture_start), then copied to scratch (P_capture): x."""
+        output written to the rest of the output buffer (o, the output saved
+        in oc<k>, see P_capture_start), then copied to scratch (P_capture),
+        o restored: x.  (No break / continue leaves it: lower.)"""
         if self.fn is not None:  # (P_fstr measures its output first: no buffer to capture in)
             raise TemplateUnsupported(f"{_named(call.name)} of statements in a recursive macro")
-        p, oc = self.p, f"oc{self.ocs}"
+        p, k = self.p, self.ocs
         self.ocs += 1
         self.helpers.add("capture")
         self.emit("{")
         self.indent += 1
-        self.emit(f"struct {p}_out *{oc} = &o;")
-        self.emit(f"struct {p}_out o = {p}_capture_start({oc});  /* (the output's from here) */")
+        self.emit(f"struct {p}_out oc{k} = o;")
+        self.emit(f"struct {p}_v cv{k};")
+        self.emit(f"o = {p}_capture_start(&oc{k});  /* (the output's from here) */")
         self._macro_out(call)
-        self._assign(sym, _T("str", f"{p}_capture({oc}, &o)"))
+        self.emit(f"cv{k} = {p}_capture(&oc{k}, &o);")
+        self.emit(f"o = oc{k};")
+        self._assign(sym, _T("str", f"cv{k}"))
         self.indent -= 1
         self.emit("}")
 

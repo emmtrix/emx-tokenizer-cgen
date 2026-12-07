@@ -24,7 +24,7 @@ from golden_cases import DATE
 from emx_tokenizer_cgen import UnsupportedError, generate, generator
 from emx_tokenizer_cgen.generator import bytes_to_unicode
 
-CFLAGS = ["-std=c99", "-O1", "-Wall", "-Wextra", "-pedantic", "-Werror"]
+CFLAGS = ["-std=c99", "-O1", "-Wall", "-Wextra", "-Wshadow", "-pedantic", "-Werror"]
 
 pytestmark = pytest.mark.skipif(shutil.which("gcc") is None, reason="needs gcc")
 
@@ -2973,6 +2973,15 @@ def test_chat_set_block_statements(chat):
     render = chat("{% set b %}{% for m in messages %}{{ m.content }}{% endfor %}{% endset %}"
                   "{{ b | length }}")
     assert render([("u", "abcdef")], cap=8) == "6"
+    # Nested: the inner's output in the rest after the outer's, too small of
+    # either: too small (-1)
+    render = chat("{% set a %}{% set b %}{% for m in messages %}{{ m.content }}{% endfor %}"
+                  "{% endset %}{{ b }}{{ b }}{% endset %}<{{ a | length }}>{{ a }}")
+    assert render([("u", "abc")], cap=64) == "<6>abcabc"
+    assert render([("u", "abc")], cap=9) == "<6>abcabc"  # (just fits)
+    assert render([("u", "abc")], cap=8) == -1
+    assert render([("u", "abcdef")], cap=8) == -1  # (the outer: 12)
+    assert render([("u", "abcdefghi")], cap=8) == -1  # (the inner: 9)
     assert render([("u", "abcdefghij")], cap=8) == -1
 
 
