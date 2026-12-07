@@ -2975,6 +2975,38 @@ def test_chat_set_block_statements(chat):
     assert render([("u", "abcdefghij")], cap=8) == -1
 
 
+def test_chat_namespace_places(chat):
+    """namespace() of one name in more than one scope (a macro expanded at
+    each call, a for body, the template): one namespace each (C variables
+    of its own)."""
+    from test_chat_differential import _reference
+
+    for template in ("{% set ns = namespace(a=1) %}{% for m in messages %}{{ ns.a }}"
+                     "{% set ns = namespace(a=2) %}{{ ns.a }}{% endfor %}{{ ns.a }}",
+                     "{% macro f(x) %}{% set ns = namespace(s='') %}{% if x %}"
+                     "{% set ns.s = x | trim %}{% endif %}[{{ ns.s }}]{% endmacro %}"
+                     "{% for m in messages %}{{ f(m.content) }}{% endfor %}{{ f('z') }}",
+                     "{% macro f() %}{% set ns = namespace(found=false) %}"
+                     "{% for m in messages %}{% if m.role == 'user' %}{% set ns.found = true %}"
+                     "{% endif %}{% endfor %}{{ ns.found }}{% endmacro %}"
+                     "{% set ns = namespace(r='') %}{{ f() }}{% set ns.r = 'x' %}{{ ns.r }}"):
+        for msgs in ([("user", " a ")], [("assistant", None), ("user", "bcd")], []):
+            assert chat(template)([*msgs]) == _reference(template, msgs, False), (template, msgs)
+    # A growing string attribute (see _append) of a name another namespace()
+    # sets too: not translated (the other one translated first)
+    for template in ("{% macro f() %}{% set ns = namespace(s='a') %}[{{ ns.s }}]{% endmacro %}"
+                     "{{ f() }}{% set ns = namespace(s='') %}{% for m in messages %}"
+                     "{% set ns.s = ns.s + m.content %}{% endfor %}{{ ns.s }}",):
+        with pytest.raises(UnsupportedError, match="growing namespace attribute s of a "
+                                                   "namespace name set more than once"):
+            generate(_BYTES, chat_template=template)
+    # One symbol set in two places (an if's branches): not translated
+    with pytest.raises(UnsupportedError, match="namespace ns set in more than one place"):
+        generate(_BYTES, chat_template="{% if messages %}{% set ns = namespace(a=1) %}"
+                                       "{% else %}{% set ns = namespace(a=2) %}{% endif %}"
+                                       "{{ ns.a }}")
+
+
 def test_chat_unset_names(chat):
     # A name the template does not set (nor transformers passes) is
     # undefined, as in transformers' render (Llama 3's custom_tools,
