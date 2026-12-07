@@ -2850,7 +2850,10 @@ def test_chat_sequence(chat):
                      " and tools[0][k] is not string }},{% endfor %}",
                      "{% macro f(x) %}{{ x is sequence }}{% endmacro %}{{ f(tools[0].a) }}"
                      "{{ f(tools[0].i) }}",
-                     "{{ (tools[0].i if tools else 3) is sequence }}"):
+                     "{{ (tools[0].i if tools else 3) is sequence }}",
+                     "{% set x = messages | selectattr('role') | list %}{% if x is sequence %}"
+                     "{{ x | length }}{% else %}no{% endif %}{% set y = messages | list %}"
+                     "{{ y is sequence }}{{ (messages | selectattr('role')) is sequence }}"):
         for msgs in ([("u", "a")], [("u", None)]):
             for t in (tools, None):
                 assert chat(template)([*msgs], tools=t) == _reference(

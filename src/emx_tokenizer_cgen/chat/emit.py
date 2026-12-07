@@ -1733,12 +1733,15 @@ class _Compiler:
     def _iterable(self, t: _T, name: str = "iterable") -> _T:
         """``is iterable``: a string, undefined (iterates as empty), the
         messages, a message, a loop; not none, a bool, an int, a
-        namespace.  ``is sequence`` (*name*): as it, but not a loop."""
+        namespace.  ``is sequence`` (*name*): as it, but not a loop nor a
+        selection not listed."""
         if t.kind == "str" and t.known is not None:
             return _T("bool", "true" if t.known == 0 else "false")
         if t.kind in ("str", "cat"):
             c = f"(({self._literal_array(t)})[0])" if t.kind == "cat" else t.c
             return _T("bool", f"({c}.k != 1)")
+        if t.kind == "sel":  # a selection: iterable; a sequence once listed
+            return self._known(t, name == "iterable" or t.listed)
         if t.kind in ("acc", "segs", "msgs", "msg", "loop", "bool", "int", "ns", "strs"):
             return self._known(t, t.kind in ("acc", "segs", "msgs", "msg", "strs")
                                or t.kind == "loop" and name == "iterable")

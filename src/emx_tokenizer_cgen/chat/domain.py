@@ -151,6 +151,8 @@ TESTS = {"defined": lambda k: k != "undefined", "undefined": lambda k: k == "und
 def _test(name: str, kind: str) -> bool | None:
     if kind == "json" and name not in ("defined", "undefined"):
         return None
+    if kind == "sel" and name == "sequence":  # (a generator not, its | list a list)
+        return None
     return TESTS[name](kind)
 
 
