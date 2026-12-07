@@ -4171,6 +4171,62 @@ static struct tok_v tok_join(struct tok_out *o, struct tok_v v, struct tok_v sep
     return r;
 }
 
+/* Jinja's dictsort of the object (dict) v of n members: the member after
+ * the one at prev (NULL: the first) in the order of its key (unless cs
+ * lowered: Python's str.lower of ASCII; keys first differing in another
+ * character: the error flag) then its position (Python's sort is stable,
+ * also reversed by rev). */
+static int tok_kcmp(struct tok_out *o, struct tok_v a, struct tok_v b, bool cs)
+{
+    size_t i;
+    int x, y;
+    for (i = 0; i < a.n || i < b.n; i++) {
+        if (i == a.n || i == b.n)
+            return i == a.n ? -1 : 1;
+        x = (unsigned char)a.p[i];
+        y = (unsigned char)b.p[i];
+        if (!cs && x >= 'A' && x <= 'Z')
+            x += 'a' - 'A';
+        if (!cs && y >= 'A' && y <= 'Z')
+            y += 'a' - 'A';
+        if (x != y) {
+            if (!cs && (x >= 0x80 || y >= 0x80))  /* (lowered maybe otherwise) */
+                o->err = true;
+            return x < y ? -1 : 1;
+        }
+    }
+    return 0;
+}
+
+static const char *tok_jsnext(struct tok_out *o, struct tok_v v, size_t n, const char *prev,
+                            bool cs, bool rev)
+{
+    const char *s, *best = NULL;
+    struct tok_v pk = {"", 0, 2}, k, bk = {"", 0, 2};
+    size_t i, sn = o->sn, sc = o->sc;  /* (the keys' scratch given back) */
+    int c;
+    if (prev != NULL)
+        pk = tok_jitem(o, v, prev);
+    for (i = 0, s = tok_jfirst(v); i < n; i++, s = tok_jnext(v, s)) {
+        k = tok_jitem(o, v, s);
+        if (prev != NULL) {
+            c = rev ? tok_kcmp(o, pk, k, cs) : tok_kcmp(o, k, pk, cs);
+            if (c < 0 || (c == 0 && s <= prev))
+                continue;
+        }
+        if (best != NULL) {
+            c = rev ? tok_kcmp(o, bk, k, cs) : tok_kcmp(o, k, bk, cs);
+            if (c > 0 || (c == 0 && s > best))
+                continue;
+        }
+        best = s;
+        bk = k;
+    }
+    o->sn = sn;
+    o->sc = sc;
+    return best != NULL ? best : tok_jfirst(v);  /* (keys not decoded: the render fails) */
+}
+
 /* v[k] (Jinja's getitem), k a value known at the render: a string the
  * member of an object, a dict, else the attribute it names (tok_jattr: of
  * the names below; of others none); an int (a bool 1 or 0) the item of an
@@ -4835,6 +4891,13 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     for (i0 = 0, c0 = s0 ? tok_jfirst(f0) : 0; i0 < s0; i0++, c0 = tok_jnext(f0, c0)) {
         t0 = tok_jitem(&o, f0, c0);
         (void)t0;
+        f1 = tok_jget(&o, t0, "function", 8);
+        s1 = tok_jitems(&o, f1);
+        for (i1 = 0, c1 = s1 ? tok_jsnext(&o, f1, s1, 0, false, false) : 0; i1 < s1; i1++, c1 = (i1 < s1 ? tok_jsnext(&o, f1, s1, c1, false, false) : 0)) {
+            t1 = tok_jitem(&o, f1, c1);
+            (void)t1;
+            tok_jput(&o, t1);
+        }
         tok_put_v(&o, ((void)(tok_jget(&o, t0, "function", 8)), (struct tok_v){"<", 1, 2}));
         tok_put_v(&o, tok_string(tok_join(&o, tok_jget(&o, t0, "function", 8), (struct tok_v){",", 1, 2})));
         tok_put_v(&o, tok_jsv(&o, tok_jget(&o, t0, "function", 8)));

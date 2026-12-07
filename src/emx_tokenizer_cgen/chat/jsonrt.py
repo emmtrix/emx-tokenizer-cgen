@@ -2013,6 +2013,64 @@ static struct P_v P_join(struct P_out *o, struct P_v v, struct P_v sep)
 }
 """)
 
+_helper("jsnext", ("jitem", "jfirst", "jnext"), r"""
+/* Jinja's dictsort of the object (dict) v of n members: the member after
+ * the one at prev (NULL: the first) in the order of its key (unless cs
+ * lowered: Python's str.lower of ASCII; keys first differing in another
+ * character: the error flag) then its position (Python's sort is stable,
+ * also reversed by rev). */
+static int P_kcmp(struct P_out *o, struct P_v a, struct P_v b, bool cs)
+{
+    size_t i;
+    int x, y;
+    for (i = 0; i < a.n || i < b.n; i++) {
+        if (i == a.n || i == b.n)
+            return i == a.n ? -1 : 1;
+        x = (unsigned char)a.p[i];
+        y = (unsigned char)b.p[i];
+        if (!cs && x >= 'A' && x <= 'Z')
+            x += 'a' - 'A';
+        if (!cs && y >= 'A' && y <= 'Z')
+            y += 'a' - 'A';
+        if (x != y) {
+            if (!cs && (x >= 0x80 || y >= 0x80))  /* (lowered maybe otherwise) */
+                o->err = true;
+            return x < y ? -1 : 1;
+        }
+    }
+    return 0;
+}
+
+static const char *P_jsnext(struct P_out *o, struct P_v v, size_t n, const char *prev,
+                            bool cs, bool rev)
+{
+    const char *s, *best = NULL;
+    struct P_v pk = {"", 0, 2}, k, bk = {"", 0, 2};
+    size_t i, sn = o->sn, sc = o->sc;  /* (the keys' scratch given back) */
+    int c;
+    if (prev != NULL)
+        pk = P_jitem(o, v, prev);
+    for (i = 0, s = P_jfirst(v); i < n; i++, s = P_jnext(v, s)) {
+        k = P_jitem(o, v, s);
+        if (prev != NULL) {
+            c = rev ? P_kcmp(o, pk, k, cs) : P_kcmp(o, k, pk, cs);
+            if (c < 0 || (c == 0 && s <= prev))
+                continue;
+        }
+        if (best != NULL) {
+            c = rev ? P_kcmp(o, bk, k, cs) : P_kcmp(o, k, bk, cs);
+            if (c > 0 || (c == 0 && s > best))
+                continue;
+        }
+        best = s;
+        bk = k;
+    }
+    o->sn = sn;
+    o->sc = sc;
+    return best != NULL ? best : P_jfirst(v);  /* (keys not decoded: the render fails) */
+}
+""")
+
 
 def closure(used: set[str]) -> set[str]:
     """*used* and the helpers they call (also of the general ones: put, eq,

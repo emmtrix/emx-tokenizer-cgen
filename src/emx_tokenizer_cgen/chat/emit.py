@@ -49,7 +49,7 @@ from .analyze import (
     string_method,
     values_add,
 )
-from .domain import TOP
+from .domain import SCALARS, TOP
 from .fold import _exprs, _stmt_exprs
 from .ir import TemplateUnsupported
 from .runtime import LITERAL_MAX, c_string
@@ -71,6 +71,8 @@ _METHODS = (
 )
 # The attributes of an int, a float, a bool (Python 3.10 to 3.13: is_integer
 # of an int from 3.12).
+# Kinds without items() (dictsort of them: Jinja's error)
+_NOT_MAPPING = SCALARS | {"msgs", "strs", "slist", "list", "range"}
 _NUMBER_ATTRS = frozenset({"as_integer_ratio", "bit_count", "bit_length", "conjugate",
                            "denominator", "from_bytes", "fromhex", "hex", "imag",
                            "is_integer", "numerator", "real", "to_bytes"})
@@ -1812,7 +1814,7 @@ class _Compiler:
 
     def _iu_test(self, name: str, t: _T) -> _T:
         """``is <name>`` of an int or undefined: defined, an integer, a
-        number (not undefined); undefined, iterable (undefined); no other
+        number (not undefined); undefined, iterable, sequence (undefined); no other
         test passes."""
         if name in ("defined", "integer", "number", "undefined", "iterable", "sequence"):
             self.helpers.add("iu_def")
@@ -2360,6 +2362,17 @@ class _Compiler:
             if obj.kind == "jv":  # an object's members
                 self._json_for(s, obj, items=True)
                 return
+        if isinstance(s.iter, ir.Filter) and s.iter.name == "dictsort" and s.unpack == 2:
+            # Jinja's dictsort: a mapping's members sorted by key (see
+            # P_jsnext); of anything else (also undefined) it fails
+            if self.values.get(s.iter.operand, TOP).kinds <= _NOT_MAPPING:
+                self.emit(self._fail())
+                return
+            obj = self.jexpr(s.iter.operand)
+            if obj.kind != "jv":
+                raise TemplateUnsupported(f"filter dictsort of {obj.kind}")
+            self._json_for(s, obj, items=True, order=self._dictsort_order(s.iter))
+            return
         if isinstance(s.iter, ir.Filter) and s.iter.name == "items" and not s.iter.args \
                 and not s.iter.kwargs and s.unpack == 2:
             # Jinja's items filter: a mapping's members, as items(); of
@@ -2513,13 +2526,33 @@ class _Compiler:
         self.depth -= 1
         self.emit("}")
 
-    def _json_for(self, s: ir.For, it: _T, items: bool | str = False) -> None:
+    def _dictsort_order(self, f: ir.Filter) -> tuple[bool, bool]:
+        """Of ``dictsort(case_sensitive=False, by='key', reverse=False)``
+        (constants; by the key only): (case_sensitive, reverse)."""
+        names = ("case_sensitive", "by", "reverse")
+        if len(f.args) > len(names) or set(f.kwargs) - set(names) \
+                or set(f.kwargs) & set(names[:len(f.args)]):
+            raise TemplateUnsupported("filter dictsort of other arguments")
+        given = dict(zip(names, f.args)) | f.kwargs
+        options = {"case_sensitive": False, "by": "key", "reverse": False}
+        for name, x in given.items():
+            v = self.values.get(x, TOP)
+            if not v.exact() or v.err:
+                raise TemplateUnsupported(f"filter dictsort with {name} not a constant")
+            options[name] = v.value
+        if options["by"] != "key":
+            raise TemplateUnsupported("filter dictsort by other than the key")
+        return bool(options["case_sensitive"]), bool(options["reverse"])
+
+    def _json_for(self, s: ir.For, it: _T, items: bool | str = False,
+                  order: tuple[bool, bool] | None = None) -> None:
         """A for over a value of the tools: an array's elements, an
         object's keys, a string's characters (see :func:`P_jfor`); per depth d its item t{d}, the
         container f{d}, the item's text c{d}.  *items*: over ``it.items()``
         (``for k, v``): an object's members, the key t{d}, the value read at
         c{d} (see :func:`P_jitems`); "filter": over ``it | items`` (of
-        undefined no members)."""
+        undefined no members).  *order*: of dictsort (case_sensitive,
+        reverse), the members in its order (see :func:`P_jsnext`)."""
         p = self.p
         if s.else_ or s.filtered or s.tuple_target and not items:
             raise TemplateUnsupported("for over a value of the tools with else, recursive "
@@ -2542,8 +2575,15 @@ class _Compiler:
                             "item": f"t{d}"}
         if items:
             self.counters[s]["member"] = f"{p}_jmember(&o, f{d}, c{d})"
-        self._head(s, f"i{d} = 0, c{d} = s{d} ? {p}_jfirst(f{d}) : 0; "
-                      f"i{d} < s{d}; i{d}++, c{d} = {p}_jnext(f{d}, c{d})",
+        if order is None:
+            first, next_ = f"{p}_jfirst(f{d})", f"{p}_jnext(f{d}, c{d})"
+        else:
+            self.helpers.add("jsnext")
+            cs, rev = ("true" if x else "false" for x in order)
+            first = f"{p}_jsnext(&o, f{d}, s{d}, 0, {cs}, {rev})"
+            next_ = f"(i{d} < s{d} ? {p}_jsnext(&o, f{d}, s{d}, c{d}, {cs}, {rev}) : 0)"
+        self._head(s, f"i{d} = 0, c{d} = s{d} ? {first} : 0; "
+                      f"i{d} < s{d}; i{d}++, c{d} = {next_}",
                    [f"t{d} = {p}_jitem(&o, f{d}, c{d});", f"(void)t{d};"])  # (maybe not read)
         self.frames.append(_Frame(len(self.lines), indent=self.indent + 1))
         self.block(s.body)

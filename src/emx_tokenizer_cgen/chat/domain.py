@@ -141,7 +141,7 @@ TESTS = {"defined": lambda k: k != "undefined", "undefined": lambda k: k == "und
          "number": lambda k: k in ("int", "bool"),  # (Python's: a bool an int)
          # (Jinja's undefined iterates as empty, a loop over itself)
          "iterable": lambda k: k in ("str", "undefined", "msgs", "msg", "loop", "strs", "sel",
-                                     "slist", "list"),
+                                     "slist", "list", "range"),
          # (Jinja's: len() and __getitem__; a loop, a select: not)
          "sequence": lambda k: k in ("str", "undefined", "msgs", "msg", "strs", "slist", "list",
                                      "range"),
