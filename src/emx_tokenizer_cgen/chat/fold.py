@@ -82,7 +82,7 @@ class Folding:
             return new
         if isinstance(e, ir.Let):  # without the temporary where no read of it is left
             value, body = self.expr(e.value), self.expr(e.body)
-            if not any(isinstance(x, ir.Name) and x.sym is e.sym for x in _exprs(body)) \
+            if not any(isinstance(x, ir.Name) and x.sym is e.sym for x in ir.exprs(body)) \
                     and (w := self.values.get(e.value)) is not None and not w.err \
                     and not _drops(e, e.value, body):
                 return body
@@ -264,41 +264,6 @@ def _constant(v: V) -> ir.Expr | None:
     return ir.Const(v.value)
 
 
-def _exprs(e: ir.Expr):
-    """*e* and its subexpressions (of a macro call: its arguments and the
-    expressions of its body)."""
-    yield e
-    if isinstance(e, ir.MacroCall):  # (the parameters' initials: what the C reads)
-        for a in [*e.args, *(p.initial for p in e.params if p.initial is not None)]:
-            yield from _exprs(a)
-        for s in ir.walk(e.body):
-            for x in _stmt_exprs(s):
-                yield from _exprs(x)
-        return
-    for f in dataclasses.fields(e):
-        x = getattr(e, f.name)
-        if isinstance(x, ir.Expr):
-            yield from _exprs(x)
-        elif isinstance(x, list):
-            for a in x:
-                yield from _exprs(a[1] if isinstance(a, tuple) else a)
-        elif isinstance(x, dict):
-            for a in x.values():
-                yield from _exprs(a)
-
-
-def _stmt_exprs(s: ir.Stmt):
-    if isinstance(s, (ir.Out, ir.Set, ir.SetAttr)):
-        yield s.expr
-    elif isinstance(s, ir.If):
-        for test, _ in s.branches:
-            yield test
-    elif isinstance(s, ir.For):
-        yield s.iter
-        if s.test is not None:
-            yield s.test
-
-
 def _read(syms: set[ir.Sym], sym: ir.Sym | None) -> None:
     """Add *sym* to *syms*: read, and so its outer symbols (a for body's
     symbol read before it is set has its outer one's value)."""
@@ -320,7 +285,7 @@ def _drops(e: ir.Expr, dropped: ir.Expr, kept: ir.Expr) -> bool:
 def _acts(e: ir.Expr) -> bool:
     """Evaluating *e* acts beyond its value: a macro call (a set block) in it
     of a body with effects (see _effects; kept, not folded to its value)."""
-    return any(isinstance(x, ir.MacroCall) and _effects(x.body) for x in _exprs(e))
+    return any(isinstance(x, ir.MacroCall) and _effects(x.body) for x in ir.exprs(e))
 
 
 def _effects(stmts: list[ir.Stmt]) -> bool:
@@ -341,15 +306,15 @@ class _DeadStores:
         self.removed = False
         self.read: set[ir.Sym] = set()  # by name
         for s in ir.walk(stmts):
-            for e in _stmt_exprs(s):
-                for x in _exprs(e):
+            for e in ir.stmt_exprs(s):
+                for x in ir.exprs(e):
                     if isinstance(x, ir.Name):
                         _read(self.read, x.sym)
         for s in ir.walk(stmts):  # a kept SetAttr reads its namespace
             if isinstance(s, ir.SetAttr) and not self._dead(s):
                 _read(self.read, s.sym)
-            for e in _stmt_exprs(s):  # (one in a macro call's body: kept, see block)
-                for x in _exprs(e):
+            for e in ir.stmt_exprs(s):  # (one in a macro call's body: kept, see block)
+                for x in ir.exprs(e):
                     if isinstance(x, ir.MacroCall):
                         for a in ir.walk(x.body):
                             if isinstance(a, ir.SetAttr) and a.sym is not None:

@@ -1035,7 +1035,8 @@ class Analysis:
         if a basic induction variable: every set of it in the body (none in
         a nested for) is ``ns.a + c``, ``c + ns.a`` or ``ns.a - c`` (c a
         constant int): [the sum of the negative c, the sum of the positive];
-        else None.  (Sets on no path add 0: the sums bound every path.)"""
+        else None (also where a macro called in it may set it: its sets are
+        not counted).  (Sets on no path add 0: the sums bound every path.)"""
         lo = hi = 0
 
         def ours(ns: V | None) -> bool | None:  # sets in key's namespace (None: maybe)
@@ -1043,9 +1044,16 @@ class Analysis:
                 return None
             return ns.value == key[0]
 
+        def calls_set(x: ir.Stmt) -> bool:  # a macro called in it may set it
+            return any(isinstance(c, ir.SetAttr) and c.attr == key[1]
+                       for e in ir.stmt_exprs(x) for m in ir.exprs(e)
+                       if isinstance(m, ir.MacroCall) for c in ir.walk(m.body))
+
         def visit(stmts: list[ir.Stmt], nested: bool) -> bool:
             nonlocal lo, hi
             for x in stmts:
+                if calls_set(x):
+                    return False
                 if isinstance(x, ir.If):
                     if not all(visit(b, nested) for _, b in x.branches) \
                             or not visit(x.orelse, nested):
