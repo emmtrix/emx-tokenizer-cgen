@@ -1828,7 +1828,8 @@ class _Compiler:
         kinds = {"defined": "!= 0", "undefined": "== 0", "none": "== 1", "string": "== 2"}
         if name in kinds:  # (a string decoded: kind 2)
             return _T("bool", f"({t.c}.k {kinds[name]})")
-        tests = {"mapping": 0, "iterable": 1, "sequence": 2, "number": 3}
+        tests = {"mapping": 0, "iterable": 1, "sequence": 2, "number": 3, "boolean": 4,
+                 "integer": 5, "float": 6}
         if name not in tests:
             raise TemplateUnsupported(f"test {name} of a value of the tools")
         self.helpers.add("jtest")

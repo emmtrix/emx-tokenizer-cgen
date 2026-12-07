@@ -400,6 +400,7 @@ _CHAT_TEMPLATE = """\
 {%- endmacro -%}
 {%- macro keys(v) %}<{{ v | join(',') }}{{ v }}>{% endmacro %}
 {%- for t in tools or [] %}{% for k, v in t.function | dictsort %}{{ k }}{% endfor %}
+    {%- if t.strict is boolean %}(b){% elif t.strict is integer %}(i){% endif %}
     {{- keys(t.function) }}{{ ['a', 'b'] | join(t.function.n) }}
     {{- (t.type ~ t.function) | length }}
     {%- for k in t.function %}{{ t.function[k] is string }}{% endfor %}
