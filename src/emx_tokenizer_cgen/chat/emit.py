@@ -49,7 +49,7 @@ from .analyze import (
     string_method,
     values_add,
 )
-from .domain import TOP
+from .domain import SCALARS, TOP
 from .fold import _exprs, _stmt_exprs
 from .ir import TemplateUnsupported
 from .runtime import LITERAL_MAX, c_string
@@ -71,6 +71,8 @@ _METHODS = (
 )
 # The attributes of an int, a float, a bool (Python 3.10 to 3.13: is_integer
 # of an int from 3.12).
+# Kinds without items() (dictsort of them: Jinja's error)
+_NOT_MAPPING = SCALARS | {"msgs", "strs", "slist", "list", "range"}
 _NUMBER_ATTRS = frozenset({"as_integer_ratio", "bit_count", "bit_length", "conjugate",
                            "denominator", "from_bytes", "fromhex", "hex", "imag",
                            "is_integer", "numerator", "real", "to_bytes"})
@@ -2362,6 +2364,9 @@ class _Compiler:
         if isinstance(s.iter, ir.Filter) and s.iter.name == "dictsort" and s.unpack == 2:
             # Jinja's dictsort: a mapping's members sorted by key (see
             # P_jsnext); of anything else (also undefined) it fails
+            if self.values.get(s.iter.operand, TOP).kinds <= _NOT_MAPPING:
+                self.emit(self._fail())
+                return
             obj = self.jexpr(s.iter.operand)
             if obj.kind != "jv":
                 raise TemplateUnsupported(f"filter dictsort of {obj.kind}")

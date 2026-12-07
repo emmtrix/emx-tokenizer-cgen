@@ -2046,7 +2046,7 @@ static const char *P_jsnext(struct P_out *o, struct P_v v, size_t n, const char 
 {
     const char *s, *best = NULL;
     struct P_v pk = {"", 0, 2}, k, bk = {"", 0, 2};
-    size_t i;
+    size_t i, sn = o->sn, sc = o->sc;  /* (the keys' scratch given back) */
     int c;
     if (prev != NULL)
         pk = P_jitem(o, v, prev);
@@ -2065,7 +2065,9 @@ static const char *P_jsnext(struct P_out *o, struct P_v v, size_t n, const char 
         best = s;
         bk = k;
     }
-    return best;
+    o->sn = sn;
+    o->sc = sc;
+    return best != NULL ? best : P_jfirst(v);  /* (keys not decoded: the render fails) */
 }
 """)
 

@@ -1629,6 +1629,23 @@ def test_chat_for_over_dictsort(chat):
     template = "{% for k, v in tools[0] | dictsort %}{{ k }},{% endfor %}"
     assert chat(template)([*msgs], tools=[{"\u00e9": 1, "\u00c9": 2}]) == -2
     assert chat(template)([*msgs], tools=[{"x\u00e9": 1, "a\u00c9": 2}]) == "a\u00c9,x\u00e9,"
+    # keys with escapes (decoded in scratch): each step's scratch given back
+    keys = {f"k{i:02}\n": i for i in range(60, 0, -1)}
+    assert chat(template)([*msgs], tools=[keys]) == _reference(template, msgs, False, tools=[keys])
+    # of a non-mapping (a string, a list, ...) Jinja's error, whatever its arguments
+    for template in ("{% for k, v in 'ab' | dictsort(false, 'value') %}{{ k }}{% endfor %}x",
+                     "{% for k, v in [1] | dictsort %}{{ k }}{% else %}e{% endfor %}x"):
+        for t in (None, tools):
+            assert chat(template)([*msgs], tools=t) == _reference(template, msgs, False, tools=t) \
+                == -2, (template, t)
+    # by the value not translated: as without the tools (undefined: Jinja's error)
+    template = "{% for k, v in tools[0] | dictsort(false, 'value') %}{{ k }}{% endfor %}x"
+    assert chat(template)([*msgs]) == _reference(template, msgs, False) == -2
+    assert chat(template)([*msgs], tools=tools) == -2
+    # the keys not fitting the scratch: the buffer too small
+    template = "{% for k, v in tools[0] | dictsort %}{{ k }},{% endfor %}"
+    keys = {f"k{i:03}" + "\n" * 30: i for i in range(200)}
+    assert chat(template)([*msgs], tools=[keys]) == -1
 
 
 def test_chat_add_of_values_maybe_ints(chat):

@@ -4203,7 +4203,7 @@ static const char *tok_jsnext(struct tok_out *o, struct tok_v v, size_t n, const
 {
     const char *s, *best = NULL;
     struct tok_v pk = {"", 0, 2}, k, bk = {"", 0, 2};
-    size_t i;
+    size_t i, sn = o->sn, sc = o->sc;  /* (the keys' scratch given back) */
     int c;
     if (prev != NULL)
         pk = tok_jitem(o, v, prev);
@@ -4222,7 +4222,9 @@ static const char *tok_jsnext(struct tok_out *o, struct tok_v v, size_t n, const
         best = s;
         bk = k;
     }
-    return best;
+    o->sn = sn;
+    o->sc = sc;
+    return best != NULL ? best : tok_jfirst(v);  /* (keys not decoded: the render fails) */
 }
 
 /* v[k] (Jinja's getitem), k a value known at the render: a string the

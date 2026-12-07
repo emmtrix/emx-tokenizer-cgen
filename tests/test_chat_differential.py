@@ -80,7 +80,7 @@ def _reference(template: str, messages, agp: bool, tools=None):
             raise
         return -2
     except AttributeError as e:  # dictsort's of a non-mapping (no items())
-        if "attribute 'items'" not in str(e):
+        if "dictsort" not in template or not str(e).endswith(" has no attribute 'items'"):
             raise
         return -2
 
