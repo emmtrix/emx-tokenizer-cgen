@@ -18,7 +18,7 @@ has decided already:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 
 
 class TemplateUnsupported(Exception):
@@ -395,6 +395,42 @@ def leaves_loop(stmts: list[Stmt]) -> bool:
                                   or leaves_loop(s.orelse)):
             return True
     return False
+
+
+def exprs(e: Expr):
+    """*e* and its subexpressions (of a macro call: its arguments and the
+    expressions of its body)."""
+    yield e
+    if isinstance(e, MacroCall):  # (the parameters' initials: what the C reads)
+        for a in [*e.args, *(p.initial for p in e.params if p.initial is not None)]:
+            yield from exprs(a)
+        for s in walk(e.body):
+            for x in stmt_exprs(s):
+                yield from exprs(x)
+        return
+    for f in fields(e):
+        x = getattr(e, f.name)
+        if isinstance(x, Expr):
+            yield from exprs(x)
+        elif isinstance(x, list):
+            for a in x:
+                yield from exprs(a[1] if isinstance(a, tuple) else a)
+        elif isinstance(x, dict):
+            for a in x.values():
+                yield from exprs(a)
+
+
+def stmt_exprs(s: Stmt):
+    """The expressions of *s* itself (not of the statements in it)."""
+    if isinstance(s, (Out, Set, SetAttr)):
+        yield s.expr
+    elif isinstance(s, If):
+        for test, _ in s.branches:
+            yield test
+    elif isinstance(s, For):
+        yield s.iter
+        if s.test is not None:
+            yield s.test
 
 
 def first_call(e: Expr) -> MacroCall | None:

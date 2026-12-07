@@ -1035,7 +1035,8 @@ class Analysis:
         if a basic induction variable: every set of it in the body (none in
         a nested for) is ``ns.a + c``, ``c + ns.a`` or ``ns.a - c`` (c a
         constant int): [the sum of the negative c, the sum of the positive];
-        else None.  (Sets on no path add 0: the sums bound every path.)"""
+        else None (also where a macro called in it may set it: its sets are
+        not counted).  (Sets on no path add 0: the sums bound every path.)"""
         lo = hi = 0
 
         def ours(ns: V | None) -> bool | None:  # sets in key's namespace (None: maybe)
@@ -1064,6 +1065,10 @@ class Analysis:
                     lo, hi = lo + min(c, 0), hi + max(c, 0)
             return True
 
+        own = set(ir.walk(s.body))
+        if any(isinstance(x, ir.SetAttr) and x not in own and x.attr == key[1]
+               and ours(self.values.get(x)) is not False for x in _with_macros(s.body)):
+            return None  # (a macro called in it may set it: its sets not counted)
         return (lo, hi) if visit(s.body, False) else None
 
     def _stmt_Break(self, s: ir.Break, env: Env) -> Env | None:

@@ -2926,6 +2926,33 @@ def test_chat_set_block(chat):
                                        "{% endset %}{{ b }}")
 
 
+def test_chat_namespace_set_in_macro_in_for(chat):
+    """A namespace attribute a macro called in a for body sets (in its body,
+    in a macro it calls, in a set block): changed by the loop (not a basic
+    induction variable of the for's own sets), after it as Jinja's."""
+    from test_chat_differential import _reference
+
+    g = "{% set ns = namespace(c=0) %}{% macro g(n) %}{% set n.c = n.c + 10 %}x{% endmacro %}"
+    for template in (g + "{% for m in messages %}{{ g(ns) }}{% endfor %}{{ ns.c }}",
+                     g + "{% for m in messages %}{% set y = g(ns) %}{% endfor %}{{ ns.c }}",
+                     g + "{% for m in messages %}{% if g(ns) | length %}{% endif %}{% endfor %}"
+                         "{{ ns.c }}",
+                     g + "{% macro h(n) %}{{ g(n) }}{% endmacro %}{% for m in messages %}"
+                         "{{ h(ns) }}{% set ns.c = ns.c + 1 %}{% endfor %}{{ ns.c }}",
+                     g + "{% for m in messages %}{% set b %}{{ g(ns) }}{% endset %}{% endfor %}"
+                         "{{ ns.c }}{{ ns.c > 15 }}",
+                     # (of another namespace: ns.c still counts the loop)
+                     "{% set ns = namespace(c=0) %}{% set o = namespace(c=0) %}"
+                     "{% macro g(n) %}{% set n.c = n.c + 10 %}x{% endmacro %}"
+                     "{% for m in messages %}{{ g(o) }}{% set ns.c = ns.c + 1 %}{% endfor %}"
+                     "{{ ns.c }}{{ o.c }}"):
+        for msgs in ([("user", "a")], [("user", "a"), ("assistant", "b")], []):
+            assert chat(template)([*msgs]) == _reference(template, msgs, False), \
+                (template, msgs)
+    # (the other namespace's: ns.c bounded as a count, its add not checked; o.c's is)
+    assert generate(_BYTES, chat_template=template).count("tok_add(&o") == 1
+
+
 def test_chat_macro_of_statements_in_test(chat):
     """An if's (elif's) test evaluating first a call of a macro whose body
     is not one expression: captured before the test (an elif's: in the

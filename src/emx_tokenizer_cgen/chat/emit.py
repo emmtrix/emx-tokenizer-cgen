@@ -52,7 +52,6 @@ from .analyze import (
     values_add,
 )
 from .domain import SCALARS, TOP
-from .fold import _exprs, _stmt_exprs
 from .ir import TemplateUnsupported
 from .runtime import LITERAL_MAX, c_string
 
@@ -2610,14 +2609,14 @@ class _Compiler:
         loop.update(pos=f"(p{d} - 1)", rest=f"(m{d} - p{d})", len=f"m{d}")
         prev = loop["n"] == "st->n" and any(  # (of the messages: the one passed last)
             isinstance(a, ir.Getattr) and isinstance(a.obj, ir.LoopVar) and a.obj.loop is s
-            and a.attr == "previtem" for x in ir.walk(s.body) for e in _stmt_exprs(x)
-            for a in _exprs(e))
+            and a.attr == "previtem" for x in ir.walk(s.body) for e in ir.stmt_exprs(x)
+            for a in ir.exprs(e))
         if prev:
             self.qloops.add(d)
             loop["prev"] = f"r{d}"
         if self._needs_length(s):  # (a pre-count: the test of each item, once before the loop)
             sets = {x.sym for x in ir.walk(s.body) if isinstance(x, ir.SetAttr)}
-            if any(isinstance(x, ir.Name) and x.sym in sets for x in _exprs(s.test)):
+            if any(isinstance(x, ir.Name) and x.sym in sets for x in ir.exprs(s.test)):
                 raise TemplateUnsupported("for with a test of what its body sets")
             breaks = any(isinstance(x, ir.Break) for x in ir.walk(s.body))
             if breaks and self.values.get(s.test, TOP).err:
@@ -2649,8 +2648,8 @@ class _Compiler:
         index0, first (the count of its items, ahead)."""
         uses = fine = 0
         for x in ir.walk(s.body):
-            for e in _stmt_exprs(x):
-                for a in _exprs(e):
+            for e in ir.stmt_exprs(x):
+                for a in ir.exprs(e):
                     uses += isinstance(a, ir.LoopVar) and a.loop is s
                     fine += isinstance(a, ir.Getattr) and isinstance(a.obj, ir.LoopVar) \
                         and a.obj.loop is s and a.attr in ("index", "index0", "first", "previtem")
@@ -2857,8 +2856,8 @@ class _Compiler:
                         self._iu_sym(s.sym)
                     else:
                         self.ius.add((s.name, s.attr))
-            for x in _stmt_exprs(s):  # an int read where it may be unset (undefined): iu
-                for a in _exprs(x):  # (not analysed, TOP: maybe so; a set of an int decides)
+            for x in ir.stmt_exprs(s):  # an int read where it may be unset (undefined): iu
+                for a in ir.exprs(x):  # (not analysed, TOP: maybe so; a set of an int decides)
                     kinds = self.values.get(a, TOP).kinds
                     if isinstance(a, ir.Name) and kinds in ({"int", "undefined"}, TOP.kinds):
                         self._iu_sym(a.sym)
