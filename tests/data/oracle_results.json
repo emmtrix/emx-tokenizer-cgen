@@ -2348,6 +2348,125 @@
         "<bos><start_of_turn>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<end_of_turn>\n<start_of_turn>model\n"
       ]
     },
+    "google/gemma-4-E2B-it": {
+      "revision": "4adf15748de9e1a0097b6274cee9c15836c41c37",
+      "roles": {"bos": 2, "eos": 1, "unk": 3, "pad": 0, "mask": 4},
+      "special": [0, 1, 2, 3, 4, 46, 47, 48, 49, 50, 51, 52, 98, 100, 101, 105, 106, 255999, 256000, 258880, 258881, 258882, 258883, 258884],
+      "ids": [
+        [],
+        [236743],
+        [9259, 1902, 236888],
+        [9259, 1902, 236888, 1030, 236789, 236751, 236743, 236778, 236771, 236778, 236825, 236772, 236770, 236778, 236772, 236771, 236770, 236764, 692, 236789, 859, 1594, 23321, 236787, 1537, 236789, 236745, 236764, 564, 236789, 236792, 236764, 611, 236789, 1357, 236764, 901, 236789, 32541, 236761],
+        [140, 2063, 46293, 236769, 236781, 1473, 251, 107, 144, 2060, 1123, 1018, 236778, 138, 236865, 5739, 108, 255968, 76222, 255968, 624, 139, 35220, 139, 107],
+        [236800, 236761, 236770, 236812, 236770, 236810, 236819, 236743, 236770, 236778, 236800, 236812, 236810, 236825, 236832, 236743, 236771, 236781, 236770, 236811, 236743, 236770, 236764, 236771, 236771, 236771, 236764, 236771, 236771, 236771, 900, 236812, 236819, 568, 236771, 236768, 236832, 236778, 236770],
+        [238194, 236749, 238527, 236755, 55515, 236859, 96008, 120362, 80176, 20306, 240104, 239357, 4964, 237912, 237416, 15745, 8362, 58562, 236888, 97940, 236743, 244485, 44667, 236743, 464, 370, 409, 562, 245075],
+        [94951, 236945, 95830, 236951, 131906, 123729, 236924, 55041, 30203, 236900, 237867, 237510, 237354, 114216, 237430, 236743, 243007, 34718],
+        [237438, 104154, 237270, 87595, 115241, 241303, 242044, 85394, 28956, 236890, 162660, 49862],
+        [67906, 57235, 242015, 103712, 242713, 236743, 243874, 237243, 243767, 237243, 244814, 7196, 24338, 236881, 2789, 52231, 237167, 2192, 31498, 237064],
+        [246722, 251660, 249909, 16627, 236743, 253482, 478, 395, 397, 392, 478, 395, 397, 393, 236743, 478, 382, 382, 366, 478, 382, 382, 406, 3314, 90440, 236743, 478, 398, 366, 366, 478, 398, 366, 367, 1449, 236772, 236799, 71201, 193600, 76689, 11361, 236770, 236771, 236771, 6903, 236810, 47041, 145191, 236743, 464, 371, 409],
+        [114919, 9818, 14979, 103099, 43471, 13921, 8316, 202227, 10739, 236786, 2337, 236786, 1071, 236786, 2164, 236761, 236755, 12215, 236747, 236793, 496, 1160, 236763, 236793, 1123, 2843, 570],
+        [11539, 432, 398, 8472, 138, 432, 398, 432, 398, 13498, 236743, 2159, 465, 366, 366, 5780, 60068, 464, 366, 406, 975, 464, 366, 407, 6726, 432, 371, 46910, 464, 366, 375, 236781, 236743, 464, 366, 413, 18484, 237141, 1020],
+        [139, 26016, 532, 45330, 139],
+        [109, 1951, 108, 8721, 107],
+        [236820, 236909, 643, 1340, 1005, 111038, 655, 236751, 107068, 236751, 236813, 870, 171051, 236842, 870, 102604, 236842, 870, 102826, 236842, 236743, 3, 655, 236909, 548, 236779, 3041, 111038, 2364, 236820, 236909, 548, 236779, 643, 111038],
+        [128820, 128820, 128820, 128820, 128820, 128820, 128820, 128820, 128820, 128820, 128820, 128820, 128820, 128820, 128820, 128820, 128820, 128820, 128820, 128820, 128820, 128820, 128820, 128820, 128820, 128820, 128820, 128820, 128820, 128820, 128820, 128820, 128820, 128820, 128820, 128820, 128820, 50354],
+        [47069, 30864, 22604, 2178, 27530, 236764, 31179, 114891, 32720, 236764, 7559, 776, 193059, 7827, 202720, 4120, 124816, 1008, 73482, 62533, 192142, 236761],
+        [236777, 756, 236757, 2889, 625, 756, 236751, 5851, 1031, 563, 538, 236789, 236745, 625, 2360, 2195, 756, 560, 1176, 692, 756, 500, 3028, 783, 50865, 1717, 496, 756, 518]
+      ],
+      "decoded": [
+        "",
+        " ",
+        "Hello world!",
+        "Hello world! It's 2026-12-01, we'll test THIS: don't, I'M, you'RE, they'Ve.",
+        "    def foo(x):\r\n        return x**2  # comment\n\n\tTabs\tand   spaces   \n",
+        "3.14159 1234567 0x1F 1,000,000 +49 (0)721",
+        "Ünïcödé façade naïve Straße ΑΒΓ αβγ Привет мир! ﬁ ﬀ Å Å Å",
+        "日本語のテキスト、カタカナ。中文测试，标点！한국어 텍스트",
+        "עברית العربية ١٢٣ हिन्दी पाठ। ภาษาไทย",
+        "emoji 🙂🚀 👍🏽 👨‍👩‍👧 ¿Qué? «quotes» — dash…",
+        "𝐀𝐁𝐂 bold 𝟙𝟚𝟛 𐐀𐐨 Deseret 𠀀𠀁 ext-B ✓ ≠ ∑ €100 £5 ½ ² Ⅻ",
+        "CamelCaseWord HTTPServer iPhone xmlHTTPRequest URL/path/to/file.c ++i; a->b; x != y",
+        "nbsp here    two ideo　space ls ps nelthin x   zw​sp",
+        "   leading and trailing   ",
+        "\n\n\nnew\n\nlines\n",
+        "<|endoftext|> <s> </s> [CLS] [SEP] [MASK]  <|im_start|>user<|im_end|>",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
+        "I 'm sure it 's fine , is n't it ? They 've said we 're done . Wow ! a ' b"
+      ],
+      "decoded_special": [
+        "",
+        " ",
+        "Hello world!",
+        "Hello world! It's 2026-12-01, we'll test THIS: don't, I'M, you'RE, they'Ve.",
+        "    def foo(x):\r\n        return x**2  # comment\n\n\tTabs\tand   spaces   \n",
+        "3.14159 1234567 0x1F 1,000,000 +49 (0)721",
+        "Ünïcödé façade naïve Straße ΑΒΓ αβγ Привет мир! ﬁ ﬀ Å Å Å",
+        "日本語のテキスト、カタカナ。中文测试，标点！한국어 텍스트",
+        "עברית العربية ١٢٣ हिन्दी पाठ। ภาษาไทย",
+        "emoji 🙂🚀 👍🏽 👨‍👩‍👧 ¿Qué? «quotes» — dash…",
+        "𝐀𝐁𝐂 bold 𝟙𝟚𝟛 𐐀𐐨 Deseret 𠀀𠀁 ext-B ✓ ≠ ∑ €100 £5 ½ ² Ⅻ",
+        "CamelCaseWord HTTPServer iPhone xmlHTTPRequest URL/path/to/file.c ++i; a->b; x != y",
+        "nbsp here    two ideo　space ls ps nelthin x   zw​sp",
+        "   leading and trailing   ",
+        "\n\n\nnew\n\nlines\n",
+        "<|endoftext|> <s> </s> [CLS] [SEP] [MASK] <unk> <|im_start|>user<|im_end|>",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
+        "I 'm sure it 's fine , is n't it ? They 've said we 're done . Wow ! a ' b"
+      ],
+      "stream": [
+        [],
+        [" "],
+        ["Hello", " world", "!"],
+        ["Hello", " world", "!", " It", "'", "s", " ", "2", "0", "2", "6", "-", "1", "2", "-", "0", "1", ",", " we", "'", "ll", " test", " THIS", ":", " don", "'", "t", ",", " I", "'", "M", ",", " you", "'", "RE", ",", " they", "'", "Ve", "."],
+        ["    ", "def", " foo", "(", "x", "):", "\r", "\n", "        ", "return", " x", "**", "2", "  ", "#", " comment", "\n\n", "\t", "Tabs", "\t", "and", "   ", "spaces", "   ", "\n"],
+        ["3", ".", "1", "4", "1", "5", "9", " ", "1", "2", "3", "4", "5", "6", "7", " ", "0", "x", "1", "F", " ", "1", ",", "0", "0", "0", ",", "0", "0", "0", " +", "4", "9", " (", "0", ")", "7", "2", "1"],
+        ["Ü", "n", "ï", "c", "öd", "é", " façade", " naïve", " Straße", " Α", "Β", "Γ", " α", "β", "γ", " При", "вет", " мир", "!", " ﬁ", " ", "ﬀ", " Å", " ", null, null, "Å", " A", "̊"],
+        ["日本語", "の", "テキスト", "、", "カタ", "カナ", "。", "中文", "测试", "，", "标", "点", "！", "한국", "어", " ", "텍", "스트"],
+        ["ע", "ברי", "ת", " العربية", " ١", "٢", "٣", " हिन्दी", " पाठ", "।", " ภาษา", "ไทย"],
+        ["emoji", " 🙂", "🚀", " 👍", "🏽", " ", "👨", "‍", "👩", "‍", "👧", " ¿", "Qué", "?", " «", "quotes", "»", " —", " dash", "…"],
+        ["𝐀", "𝐁", "𝐂", " bold", " ", "𝟙", null, null, null, "𝟚", null, null, null, "𝟛", " ", null, null, null, "𐐀", null, null, null, "𐐨", " Des", "eret", " ", null, null, null, "𠀀", null, null, null, "𠀁", " ext", "-", "B", " ✓", " ≠", " ∑", " €", "1", "0", "0", " £", "5", " ½", " ²", " ", null, null, "Ⅻ"],
+        ["Camel", "Case", "Word", " HTTPS", "erver", " iPhone", " xml", "HTTPRequest", " URL", "/", "path", "/", "to", "/", "file", ".", "c", " ++", "i", ";", " a", "->", "b", ";", " x", " !=", " y"],
+        ["nbsp", null, " ", "here", "  ", null, " ", null, " ", "two", " ", "ideo", null, null, "　", "space", " ls", null, null, " ", "ps", null, null, " ", "nel", null, "", "thin", null, null, " ", "x", " ", null, null, " ", " zw", "​", "sp"],
+        ["   ", "leading", " and", " trailing", "   "],
+        ["\n\n\n", "new", "\n\n", "lines", "\n"],
+        ["<", "|", "end", "of", "text", "|>", " <", "s", "> </", "s", ">", " [", "CLS", "]", " [", "SEP", "]", " [", "MASK", "]", " ", null, " <", "|", "im", "_", "start", "|>", "user", "<", "|", "im", "_", "end", "|>"],
+        ["aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaa"],
+        ["Lorem", " ipsum", " dolor", " sit", " amet", ",", " consectetur", " adipiscing", " elit", ",", " sed", " do", " eiusmod", " tempor", " incididunt", " ut", " labore", " et", " dolore", " magna", " aliqua", "."],
+        ["I", " '", "m", " sure", " it", " '", "s", " fine", " ,", " is", " n", "'", "t", " it", " ?", " They", " '", "ve", " said", " we", " '", "re", " done", " .", " Wow", " !", " a", " '", " b"]
+      ],
+      "stream_special": [
+        [],
+        [" "],
+        ["Hello", " world", "!"],
+        ["Hello", " world", "!", " It", "'", "s", " ", "2", "0", "2", "6", "-", "1", "2", "-", "0", "1", ",", " we", "'", "ll", " test", " THIS", ":", " don", "'", "t", ",", " I", "'", "M", ",", " you", "'", "RE", ",", " they", "'", "Ve", "."],
+        ["    ", "def", " foo", "(", "x", "):", "\r", "\n", "        ", "return", " x", "**", "2", "  ", "#", " comment", "\n\n", "\t", "Tabs", "\t", "and", "   ", "spaces", "   ", "\n"],
+        ["3", ".", "1", "4", "1", "5", "9", " ", "1", "2", "3", "4", "5", "6", "7", " ", "0", "x", "1", "F", " ", "1", ",", "0", "0", "0", ",", "0", "0", "0", " +", "4", "9", " (", "0", ")", "7", "2", "1"],
+        ["Ü", "n", "ï", "c", "öd", "é", " façade", " naïve", " Straße", " Α", "Β", "Γ", " α", "β", "γ", " При", "вет", " мир", "!", " ﬁ", " ", "ﬀ", " Å", " ", null, null, "Å", " A", "̊"],
+        ["日本語", "の", "テキスト", "、", "カタ", "カナ", "。", "中文", "测试", "，", "标", "点", "！", "한국", "어", " ", "텍", "스트"],
+        ["ע", "ברי", "ת", " العربية", " ١", "٢", "٣", " हिन्दी", " पाठ", "।", " ภาษา", "ไทย"],
+        ["emoji", " 🙂", "🚀", " 👍", "🏽", " ", "👨", "‍", "👩", "‍", "👧", " ¿", "Qué", "?", " «", "quotes", "»", " —", " dash", "…"],
+        ["𝐀", "𝐁", "𝐂", " bold", " ", "𝟙", null, null, null, "𝟚", null, null, null, "𝟛", " ", null, null, null, "𐐀", null, null, null, "𐐨", " Des", "eret", " ", null, null, null, "𠀀", null, null, null, "𠀁", " ext", "-", "B", " ✓", " ≠", " ∑", " €", "1", "0", "0", " £", "5", " ½", " ²", " ", null, null, "Ⅻ"],
+        ["Camel", "Case", "Word", " HTTPS", "erver", " iPhone", " xml", "HTTPRequest", " URL", "/", "path", "/", "to", "/", "file", ".", "c", " ++", "i", ";", " a", "->", "b", ";", " x", " !=", " y"],
+        ["nbsp", null, " ", "here", "  ", null, " ", null, " ", "two", " ", "ideo", null, null, "　", "space", " ls", null, null, " ", "ps", null, null, " ", "nel", null, "", "thin", null, null, " ", "x", " ", null, null, " ", " zw", "​", "sp"],
+        ["   ", "leading", " and", " trailing", "   "],
+        ["\n\n\n", "new", "\n\n", "lines", "\n"],
+        ["<", "|", "end", "of", "text", "|>", " <", "s", "> </", "s", ">", " [", "CLS", "]", " [", "SEP", "]", " [", "MASK", "]", " ", "<unk>", " <", "|", "im", "_", "start", "|>", "user", "<", "|", "im", "_", "end", "|>"],
+        ["aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaaaaaa", "aaaa"],
+        ["Lorem", " ipsum", " dolor", " sit", " amet", ",", " consectetur", " adipiscing", " elit", ",", " sed", " do", " eiusmod", " tempor", " incididunt", " ut", " labore", " et", " dolore", " magna", " aliqua", "."],
+        ["I", " '", "m", " sure", " it", " '", "s", " fine", " ,", " is", " n", "'", "t", " it", " ?", " They", " '", "ve", " said", " we", " '", "re", " done", " .", " Wow", " !", " a", " '", " b"]
+      ],
+      "chat": [
+        "<bos><|turn>user\nHello!<turn|>\n<|turn>model\n",
+        "<bos><|turn>system\nYou are a helpful assistant.<turn|>\n<|turn>user\nWhat is 2 + 2?<turn|>\n<|turn>model\n2 + 2 = 4.<turn|>\n<|turn>user\nAnd times 3?<turn|>\n<|turn>model\n12.<turn|>\n",
+        "<bos><|turn>system\nYou are a helpful assistant.<turn|>\n<|turn>user\nWhat is 2 + 2?<turn|>\n<|turn>model\n2 + 2 = 4.<turn|>\n<|turn>user\nAnd times 3?<turn|>\n<|turn>model\n",
+        "<bos><|turn>system\n<|tool>declaration:get_weather{description:<|\"|>The current weather in a city.<|\"|>,parameters:{properties:{city:{description:<|\"|>The city's name.<|\"|>,type:<|\"|>STRING<|\"|>},unit:{enum:[<|\"|>celsius<|\"|>,<|\"|>fahrenheit<|\"|>],type:<|\"|>STRING<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}}<tool|><turn|>\n<|turn>user\nHow warm is it in Paris?<turn|>\n<|turn>model\n<|tool_call>call:get_weather{city:<|\"|>Paris<|\"|>,unit:<|\"|>celsius<|\"|>}<tool_call|><|tool_response>response:get_weather{value:<|\"|>{\"temperature\": 21}<|\"|>}<tool_response|>",
+        "<bos><|turn>user\nIs 17 prime?<turn|>\n<|turn>model\nYes, 17 is prime.<turn|>\n<|turn>user\nAnd 21?<turn|>\n<|turn>model\n",
+        "<bos><|turn>user\nIs 21 prime?<turn|>\n<|turn>model\n<|channel>thought\n21 is divisible by 3.\n<channel|>No, 21 = 3 * 7.<turn|>\n",
+        "<bos><|turn>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<turn|>\n<|turn>model\n"
+      ]
+    },
     "tiiuae/falcon-7b": {
       "revision": "ec89142b67d748a1865ea4451372db8313ada0d8",
       "roles": {"eos": 11},
