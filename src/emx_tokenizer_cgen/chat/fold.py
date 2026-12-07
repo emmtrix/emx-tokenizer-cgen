@@ -301,7 +301,21 @@ def _read(syms: set[ir.Sym], sym: ir.Sym | None) -> None:
         sym = sym.outer
 
 
-_EFFECTS = (ir.SetAttr, ir.Break, ir.Continue, ir.UnsupportedStmt)
+def _effects(stmts: list[ir.Stmt], loop: bool = False) -> bool:
+    """*stmts* (a macro's or set block's body) act beyond their output: a
+    namespace attribute set, a construct not translated (at any depth), a
+    break or continue not of a loop in them (*loop*: in one)."""
+    for s in stmts:
+        if isinstance(s, (ir.SetAttr, ir.UnsupportedStmt)):
+            return True
+        if isinstance(s, (ir.Break, ir.Continue)) and not loop:
+            return True
+        if isinstance(s, ir.If):
+            if any(_effects(b, loop) for _, b in s.branches) or _effects(s.orelse, loop):
+                return True
+        elif isinstance(s, ir.For) and _effects(s.body, True):
+            return True
+    return False
 
 
 class _DeadStores:
@@ -327,8 +341,7 @@ class _DeadStores:
         effect: no macro call (a set block) in it with a statement acting
         beyond its value (setting a namespace attribute, break, continue,
         one not translated)."""
-        if any(isinstance(x, ir.MacroCall) and any(isinstance(s, _EFFECTS) for s in ir.walk(x.body))
-               for x in _exprs(e)):
+        if any(isinstance(x, ir.MacroCall) and _effects(x.body) for x in _exprs(e)):
             return False
         if isinstance(e, ir.Namespace):
             return not e.bad and all(self._pure(x) for _, x in e.attrs)

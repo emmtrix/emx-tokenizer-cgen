@@ -2901,7 +2901,10 @@ def test_chat_set_block(chat):
                      "{% endfor %}",
                      "{% set b -%}  x  {%- endset %}[{{ b }}]{{ b is string }}{{ b == 'x' }}",
                      "{% macro f(s) %}({{ s }}){% endmacro %}{% set b %}{{ f('a') }}b"
-                     "{% endset %}{{ b ~ b }}"):
+                     "{% endset %}{{ b ~ b }}",
+                     # unread, a break of its own loop (no effect beyond it): dropped
+                     "{% set b %}{% for m in messages %}{% if m.role == 'x' %}{% break %}"
+                     "{% endif %}{{ m.role }}{% endfor %}{% endset %}A"):
         for msgs in ([("user", " a ")], [("user", None), ("assistant", "bcd")]):
             assert chat(template)([*msgs]) == _reference(template, msgs, False), (template, msgs)
     # Setting a namespace attribute in it (an effect beyond the block): not translated
