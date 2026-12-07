@@ -62,6 +62,10 @@ def _sets(body: list[nodes.Node]) -> list[str]:
         node = stack.pop()
         if isinstance(node, (nodes.For, nodes.Macro)):
             continue
+        if isinstance(node, nodes.AssignBlock):  # (its body: a scope of its own)
+            if isinstance(node.target, nodes.Name) and node.target.name not in names:
+                names.append(node.target.name)
+            continue
         if isinstance(node, nodes.Assign) and isinstance(node.target, nodes.Name):
             if node.target.name not in names:
                 names.append(node.target.name)
@@ -209,6 +213,26 @@ class Lowering:
         sym = self._sym(node.target.name)
         assert sym is not None  # a scope sets it
         return [ir.Set(sym, self.expr(node.node))]
+
+    def _stmt_AssignBlock(self, node: nodes.AssignBlock) -> list[ir.Stmt]:
+        """``{% set x %}...{% endset %}``: x the body's output (a string), as
+        a macro without parameters called in place: its body in a scope of
+        its own (Jinja's inner frame: its sets end with it) seeing this
+        one."""
+        if not isinstance(node.target, nodes.Name):
+            return [ir.UnsupportedStmt(f"set block of {type(node.target).__name__}")]
+        if node.filter is not None:
+            return [ir.UnsupportedStmt("set block with a filter")]
+        scope = _Scope({})
+        self.scopes.append(scope)
+        scope.syms = {name: self._local(name, scope) for name in _sets(node.body)}
+        body = self.block(node.body)
+        self.scopes.pop()
+        if any(isinstance(s, ir.SetAttr) for s in ir.walk(body)):  # (kept if never read)
+            return [ir.UnsupportedStmt("set block setting a namespace attribute")]
+        sym = self._sym(node.target.name)
+        assert sym is not None  # a scope sets it
+        return [ir.Set(sym, ir.MacroCall(f"block {node.target.name}", [], [], body))]
 
     def _stmt_If(self, node: nodes.If) -> list[ir.Stmt]:
         self.ifs += 1

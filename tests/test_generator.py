@@ -2888,6 +2888,28 @@ def test_chat_sequence(chat):
     assert chat("{{ (1 % (messages | length)) is sequence }}")([]) == -2  # % 0
 
 
+def test_chat_set_block(chat):
+    """{% set x %}...{% endset %}: x the body's output (a string), the body
+    in a scope of its own (its sets end with it) seeing the enclosing one
+    (a loop's item, loop)."""
+    from test_chat_differential import _reference
+
+    for template in ("{% set x = 1 %}{% set b %}{% set x = 2 %}{{ x }}{% endset %}{{ b }}{{ x }}",
+                     "{% for m in messages %}{% set b %}<{{ m.role }}{{ loop.index }}>"
+                     "{% if m.content %}{{ m.content | trim }}{% endif %}{% endset %}"
+                     "{{ b }}{{ b | length }}{% if b | trim | length > 3 %}!{% endif %}"
+                     "{% endfor %}",
+                     "{% set b -%}  x  {%- endset %}[{{ b }}]{{ b is string }}{{ b == 'x' }}",
+                     "{% macro f(s) %}({{ s }}){% endmacro %}{% set b %}{{ f('a') }}b"
+                     "{% endset %}{{ b ~ b }}"):
+        for msgs in ([("user", " a ")], [("user", None), ("assistant", "bcd")]):
+            assert chat(template)([*msgs]) == _reference(template, msgs, False), (template, msgs)
+    # Setting a namespace attribute in it (an effect beyond the block): not translated
+    with pytest.raises(UnsupportedError, match="set block setting a namespace attribute"):
+        generate(_BYTES, chat_template="{% set ns = namespace(a=1) %}{% set b %}"
+                                       "{% set ns.a = 2 %}{% endset %}{{ ns.a }}")
+
+
 def test_chat_unset_names(chat):
     # A name the template does not set (nor transformers passes) is
     # undefined, as in transformers' render (Llama 3's custom_tools,
