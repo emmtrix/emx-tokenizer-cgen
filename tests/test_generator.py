@@ -1610,10 +1610,17 @@ def test_chat_add_of_maybe_value_and_int(chat):
                      "{{ (tools[0].a if tools) + 1 }}",
                      "{{ 2 + (tools[0].a if tools[0].a is defined else 5) + 1 }}",
                      "{% set n = tools[0].get('a', 0) + 1 %}{{ n * 2 }}",
-                     "{{ tools[0].get('a') - 1 }}", "{{ 10 - tools[1].get('a', 4) }}"):
+                     "{{ tools[0].get('a') - 1 }}", "{{ 10 - tools[1].get('a', 4) }}",
+                     "{% set x = tools[0].a if tools[0].s == 'x' else 7 %}{{ x + 1 }}",
+                     "{{ (tools[0].a if tools else true) + 1 }}"):
         for t in (tools, None):
             assert chat(template)([*msgs], tools=t) == _reference(
                 template, msgs, False, tools=t), (template, t)
+    big = [{"a": 2147483647, "m": -2147483647}]  # (a sum beyond 32 bits: the render fails)
+    for template in ("{{ tools[0].get('a', 0) + 1 }}", "{{ 1 + tools[0].get('a', 0) }}",
+                     "{{ 2 + (tools[0].a if tools[0].a is defined else 5) + 1 }}",
+                     "{{ tools[0].get('m', 0) - 1 }}", "{{ -2 + tools[0].get('m', 0) }}"):
+        assert chat(template)([*msgs], tools=big) == -2, template
 
 
 def test_chat_get_of_message_and_value(chat):

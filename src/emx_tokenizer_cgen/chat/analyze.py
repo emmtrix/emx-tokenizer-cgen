@@ -395,10 +395,10 @@ class Analysis:
             return interval(a.lo - b.hi, a.hi - b.lo, err)
         if e.op in ("add", "sub") and {"int"} in (a.kinds, b.kinds) \
                 and "json" in a.kinds | b.kinds \
-                and a.kinds | b.kinds <= {"json", "int", "none", "undefined"}:
-            # An int and a value of the tools (maybe none, undefined: a get,
-            # a conditional): Python's int (of a number, a bool), else it
-            # fails.
+                and a.kinds | b.kinds <= {"json", "int", "bool", "none"}:
+            # An int and a value of the tools (maybe none, a bool, an int;
+            # undefined: failing, see _defined): Python's int (of a number,
+            # a bool), else it fails.
             return interval(-math.inf, math.inf, True)
         if e.op == "mod" and a.kinds == b.kinds == {"int"}:
             return _mod(a, b, err)

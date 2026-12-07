@@ -545,6 +545,8 @@ class _Compiler:
         v = self.values.get(e)
         if v is not None and v.kinds == {"bool"}:  # (as an int: 1 / 0)
             return (0, 1)
+        if v is not None and "json" in v.kinds:  # (where an int: see P_jint)
+            return (-2147483647, 2147483647)
         return (v.lo, v.hi) if v is not None else (-math.inf, math.inf)
 
     def _int(self, t: _T, e: ir.Expr) -> _T:
@@ -622,11 +624,10 @@ class _Compiler:
                 c = f"{self.p}_lcat(&o, {c}, {t.c})"
             return _T("jv", c)
         ks = [self.values.get(x, TOP).kinds for x in operands]
-        if any("json" in k for k in ks) and any(k & {"int", "bool"} for k in ks) \
-                and all(k <= {"json", "none", "undefined", "int", "bool"} for k in ks):
-            # Values of the tools (maybe none, undefined: a get, a
-            # conditional) and ints: Python's + of ints, as one value each
-            # (see P_jint; none, undefined, a string: the render fails).
+        if self.values.get(e, TOP).kinds == {"int"} and any("json" in k for k in ks):
+            # Ints and values of the tools (maybe none, undefined: a get, a
+            # conditional; see analyze): Python's + of ints, as one value
+            # each (see P_jint; none, undefined, a string: the render fails).
             typed = [self._jint(self._value_operand(x)) if "json" in k else self.jexpr(x)
                      for x, k in zip(operands, ks)]
         else:
@@ -668,9 +669,10 @@ class _Compiler:
                    and k <= {"json", "list", "undefined"} for x in _operands(e))
 
     def _value_operand(self, e: ir.Expr) -> _T:
-        """*e* (a value of the tools, maybe none or undefined) as one value."""
+        """*e* (a value of the tools, maybe none or undefined) as one value
+        (an int, a bool kept: Python's int of it)."""
         t = self.jexpr(e)
-        if t.kind != "jv":
+        if t.kind not in ("jv", "int", "iu", "bool"):
             raise TemplateUnsupported(f"+ of {_kind(t)} as a value")
         return t
 
