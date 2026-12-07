@@ -2276,6 +2276,38 @@ static struct P_v P_upper(struct P_out *o, struct P_v v)
 }
 """)
 
+# The filters map translates (see analyze.map_filter): of a string s[i], the C.
+MAP_FILTERS = {"upper": "P_upper(o, P_jsv(o, s[i]))", "trim": "P_trim(P_jsv(o, s[i]))"}
+
+for _name, _call in MAP_FILTERS.items():
+    _helper(f"jmap_{_name}", ("jtrue", "jlist", "valloc", "jsv", _name), r"""
+/* Jinja's map('NAME') of v as a list: NAME of Python's str of each item of
+ * Python's list of v (see P_jlist), in scratch; of v false (none, 0, "",
+ * empty) an empty list, as Jinja's. */
+static struct P_v P_jmap_NAME(struct P_out *o, struct P_v v)
+{
+    struct P_v l = {0, 0, 4}, *items;
+    const struct P_v *s;
+    size_t i;
+    if (!P_jtrue(v))
+        return l;
+    l = P_jlist(o, v);
+    s = (const struct P_v *)(const void *)l.p;
+    if (l.n == 0)
+        return l;
+    items = P_valloc(o, l.n);
+    if (items == NULL) {  /* (scratch full) */
+        l.n = 0;
+        return l;
+    }
+    for (i = 0; i < l.n; i++)
+        items[i] = CALL;
+    l.p = (const char *)(const void *)items;
+    return l;
+}
+""".replace("NAME", _name).replace("CALL", _call))
+
+
 def helpers(p: str, used: set[str]) -> list[str]:
     """The JSON helpers named in *used* (closed: see :func:`closure`), each
     after those it calls."""
