@@ -864,11 +864,14 @@ class Analysis:
             t = v.truth()
             if v.fails():  # the rest is not reached
                 return self._join(outs)
-            if t is not False:
-                outs.append(self.block(body, self._narrow(env, test, True)))
-            if t is True:  # the rest is not taken
+            # (both narrowed before the body: of what the test just evaluated)
+            then = self._narrow(env, test, True) if t is not False else None
+            orelse = self._narrow(env, test, False) if t is not True else None
+            if then is not None:
+                outs.append(self.block(body, then))
+            if orelse is None:  # the rest is not taken
                 return self._join(outs)
-            env = self._narrow(env, test, False)
+            env = orelse
         outs.append(self.block(s.orelse, dict(env)))
         return self._join(outs)
 
@@ -919,14 +922,18 @@ class Analysis:
         of *kinds* (passing it as *outcome*), or that c rules out: not
         reached)."""
         t = self.last.get(x.test, TOP).truth()
-        outs: list[Env | None] = []
+        live: list[Env] = []
         for holds, y in ((True, x.then), (False, x.else_)):
             v = self.last.get(y)
             if t is (not holds) or v is not None and not v.fails() and not v.kinds & kinds:
                 continue
-            outs.append(self._narrow(self._narrow(env, x.test, holds),
+            live.append(self._narrow(self._narrow(env, x.test, holds),
                                      replace(test, operand=y), outcome))
-        out = self._join(outs)
+        for key in {k for o in live for k in o if isinstance(k, ir.Sym) and k not in env}:
+            if not all(key in o for o in live):  # (narrowed in one only: not narrowed,
+                for o in live:                   # not read to join it)
+                    o.pop(key, None)
+        out = self._join(list(live))
         return env if out is None else out  # (neither: not reached, as before)
 
     def _stmt_For(self, s: ir.For, env: Env) -> Env | None:

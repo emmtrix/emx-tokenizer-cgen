@@ -3080,8 +3080,18 @@ def test_chat_narrow_conditional(chat):
                      "{% else %}N{{ m.content is none }}{% endif %}{% endfor %}",
                      "{% for m in messages %}{% if m.get('content', 1) is not string %}"
                      "{{ m.get('content', 1) + 1 }}{% else %}{{ m.content }}{% endif %}"
-                     "{% endfor %}"):
-        for msgs in ([("user", "a")], [("user", None)], [("u", ""), ("v", None)]):
+                     "{% endfor %}",
+                     "{% for m in messages %}{% if m.content | default(1) is string %}"
+                     "S{{ m.content }}{% else %}{{ m.content is defined }}{% endif %}{% endfor %}",
+                     "{% for m in messages %}{% if m.reasoning_content | d('') is not string %}"
+                     "{{ m.reasoning_content is none }}{{ m.reasoning_content is defined }}"
+                     "{% else %}R{% endif %}{% endfor %}",
+                     "{% for m in messages %}{% set y = m.content %}"
+                     "{% if (y if m.role == 'user' else 2) is string %}S{{ y }}"
+                     "{% elif (y if m.role == 'user' else 2) is number %}N{{ y is none }}"
+                     "{% else %}O{{ y }}{% endif %}{% endfor %}"):
+        for msgs in ([("user", "a")], [("user", None)], [("u", ""), ("v", None)],
+                     [("user", "c", "r"), ("v", "c", None)]):
             assert chat(template)([*msgs]) == _reference(template, msgs, False), (template, msgs)
 
 
