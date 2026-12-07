@@ -1595,6 +1595,36 @@ def test_chat_items_filter_of_value(chat):
     assert chat(template)(msgs) == _reference(template, msgs, False)
 
 
+def test_chat_add_of_maybe_value_and_int(chat):
+    """+ of an int and a value of the tools maybe none or undefined (a
+    get, a conditional): Python's + of ints (none, undefined, a string:
+    the render fails)."""
+    from test_chat_differential import _reference
+
+    msgs = [("user", "u")]
+    tools = [{"a": 3, "s": "x", "b": True, "z": None}, {}]
+    for template in ("{{ tools[0].get('a') + 1 }}", "{{ 1 + tools[0].get('a') }}",
+                     "{{ tools[1].get('a') + 1 }}", "{{ tools[0].get('s') + 1 }}",
+                     "{{ tools[0].get('b', 0) + 2 }}", "{{ tools[0].get('z', 1) + 1 }}",
+                     "{{ (tools[0].a if tools else none) + 1 }}",
+                     "{{ (tools[0].a if tools) + 1 }}",
+                     "{{ 2 + (tools[0].a if tools[0].a is defined else 5) + 1 }}",
+                     "{% set n = tools[0].get('a', 0) + 1 %}{{ n * 2 }}",
+                     "{{ tools[0].get('a') - 1 }}", "{{ 10 - tools[1].get('a', 4) }}",
+                     "{% set x = tools[0].a if tools[0].s == 'x' else 7 %}{{ x + 1 }}",
+                     "{{ (tools[0].a if tools else true) + 1 }}",
+                     "{{ tools[0].get('a') + 1 + tools[0].get('a', 7) }}",
+                     "{{ tools[0].get('s') + 1 + tools[0].get('a') }}"):
+        for t in (tools, None):
+            assert chat(template)([*msgs], tools=t) == _reference(
+                template, msgs, False, tools=t), (template, t)
+    big = [{"a": 2147483647, "m": -2147483647}]  # (a sum beyond 32 bits: the render fails)
+    for template in ("{{ tools[0].get('a', 0) + 1 }}", "{{ 1 + tools[0].get('a', 0) }}",
+                     "{{ 2 + (tools[0].a if tools[0].a is defined else 5) + 1 }}",
+                     "{{ tools[0].get('m', 0) - 1 }}", "{{ -2 + tools[0].get('m', 0) }}"):
+        assert chat(template)([*msgs], tools=big) == -2, template
+
+
 def test_chat_get_of_message_and_value(chat):
     # x.get(k, d) (Python's dict.get, d none if not given): of a message, an
     # object of the tools, a dict built at the render x[k] if k in x else d;
