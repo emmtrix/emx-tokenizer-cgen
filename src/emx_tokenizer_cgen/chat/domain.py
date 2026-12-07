@@ -139,6 +139,7 @@ TESTS = {"defined": lambda k: k != "undefined", "undefined": lambda k: k == "und
          "none": lambda k: k == "none", "string": lambda k: k == "str",
          "integer": lambda k: k == "int", "boolean": lambda k: k == "bool",
          "number": lambda k: k in ("int", "bool"),  # (Python's: a bool an int)
+         "float": lambda k: False,  # (only a value of the tools may be one)
          # (Jinja's undefined iterates as empty, a loop over itself)
          "iterable": lambda k: k in ("str", "undefined", "msgs", "msg", "loop", "strs", "sel",
                                      "slist", "list", "range"),

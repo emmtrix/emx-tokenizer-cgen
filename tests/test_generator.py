@@ -2846,6 +2846,14 @@ def test_chat_json_kind_tests(chat):
     msgs = [("user", "u")]
     for t in (tools, None):
         assert chat(template)([*msgs], tools=t) == _reference(template, msgs, False, tools=t), t
+    # is float of the template's values: none is one (an int, a bool, a string, undefined)
+    template = ("{% set x = 1 %}{{ x is float }}{{ 'a' is float }}{{ true is float }}"
+                "{{ u is float }}{{ messages[0].content is float }}"
+                "{{ (messages | length) is float }}{{ (tools[0].d if tools else 1) is float }}"
+                "{{ (tools[0].i if tools else 1) is float }}"
+                "{% if x is not float %}n{% endif %}")
+    for t in (tools, None):
+        assert chat(template)([*msgs], tools=t) == _reference(template, msgs, False, tools=t), t
 
 
 def test_chat_sequence(chat):

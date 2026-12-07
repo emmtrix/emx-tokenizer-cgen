@@ -544,8 +544,8 @@ CHATS: list[dict] = [
      "tools": [{"type": "function", "function": {
          "name": "weather", "description": "In \"°C\".\n",
          "parameters": {"type": "object", "properties": {"city": {"type": "string"}},
-                        "required": ["city"]}}},
-               {"type": "function", "function": {"name": "now", "n": 2}}]},
+                        "required": ["city"]}}, "strict": True},
+               {"type": "function", "function": {"name": "now", "n": 2}, "strict": 1}]},
     {"messages": [{"role": "user", "content": "a"}], "add_generation_prompt": False,
      "tools": []},
 ]

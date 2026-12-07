@@ -1775,11 +1775,12 @@ class _Compiler:
             return self._iu_test(e.name, t)
         if e.name in ("iterable", "sequence"):
             return self._iterable(t, e.name)
-        if e.name in ("integer", "boolean", "number") and t.kind != "cond":
-            # Known by the kind (Jinja's: a bool no integer, but a number),
-            # still evaluated (the operand may fail).
+        if e.name in ("integer", "boolean", "number", "float") and t.kind != "cond":
+            # Known by the kind (Jinja's: a bool no integer, but a number;
+            # only a value of the tools a float), still evaluated (the
+            # operand may fail).
             value = t.kind in {"integer": ("int",), "boolean": ("bool",),
-                               "number": ("int", "bool")}[e.name]
+                               "number": ("int", "bool"), "float": ()}[e.name]
             if t.kind == "str" and _VAR.fullmatch(t.c):  # (a variable: nothing to evaluate)
                 return _T("bool", "true" if value else "false")
             if t.kind in ("str", "cat"):
@@ -1823,7 +1824,7 @@ class _Compiler:
             self.helpers.add("iu_def")
             c = f"{self.p}_iu_def({t.c})"
             return _T("bool", c if name in ("defined", "integer", "number") else f"!{c}")
-        if name in ("none", "string", "boolean", "mapping"):
+        if name in ("none", "string", "boolean", "mapping", "float"):
             return self._known(t, False)
         raise TemplateUnsupported(f"test {name} of {t.kind}")
 
