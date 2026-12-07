@@ -1044,16 +1044,9 @@ class Analysis:
                 return None
             return ns.value == key[0]
 
-        def calls_set(x: ir.Stmt) -> bool:  # a macro called in it may set it
-            return any(isinstance(c, ir.SetAttr) and c.attr == key[1]
-                       for e in ir.stmt_exprs(x) for m in ir.exprs(e)
-                       if isinstance(m, ir.MacroCall) for c in ir.walk(m.body))
-
         def visit(stmts: list[ir.Stmt], nested: bool) -> bool:
             nonlocal lo, hi
             for x in stmts:
-                if calls_set(x):
-                    return False
                 if isinstance(x, ir.If):
                     if not all(visit(b, nested) for _, b in x.branches) \
                             or not visit(x.orelse, nested):
@@ -1072,6 +1065,10 @@ class Analysis:
                     lo, hi = lo + min(c, 0), hi + max(c, 0)
             return True
 
+        own = set(ir.walk(s.body))
+        if any(isinstance(x, ir.SetAttr) and x not in own and x.attr == key[1]
+               and ours(self.values.get(x)) is not False for x in _with_macros(s.body)):
+            return None  # (a macro called in it may set it: its sets not counted)
         return (lo, hi) if visit(s.body, False) else None
 
     def _stmt_Break(self, s: ir.Break, env: Env) -> Env | None:
