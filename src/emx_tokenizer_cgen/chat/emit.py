@@ -40,7 +40,15 @@ from typing import TypeGuard
 from jinja2.sandbox import modifies_known_mutable
 
 from . import ir, jsonrt, runtime
-from .analyze import Values, absent, attr_test, json_options, no_attribute, string_method
+from .analyze import (
+    Values,
+    absent,
+    attr_test,
+    json_options,
+    no_attribute,
+    string_method,
+    values_add,
+)
 from .domain import TOP
 from .fold import _exprs, _stmt_exprs
 from .ir import TemplateUnsupported
@@ -666,8 +674,7 @@ class _Compiler:
         a sum of them; others maybe ints, bools, none: see analyze), not
         of ints: Python's ``+`` by their kinds at the render."""
         ks = [self.values.get(x, TOP).kinds for x in _operands(e)]
-        return self.values.get(e, TOP).kinds != {"int"} and any("json" in k for k in ks) \
-            and all(k <= {"json", "list", "undefined", "int", "bool", "none"} for k in ks)
+        return self.values.get(e, TOP).kinds != {"int"} and values_add(ks)
 
     def _sum_value(self, x: ir.Expr) -> _T:
         """An operand of a sum of values (see _values_sum) as a value: an

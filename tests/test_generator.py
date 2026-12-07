@@ -1611,7 +1611,10 @@ def test_chat_add_of_values_maybe_ints(chat):
                      "{{ (tools[0].z if tools else 1) + (tools[0].a if tools else 1) }}",
                      "{{ tools[0].get('a', 1) + tools[0].get('c', 2) + 3 }}",
                      "{% set x = (tools[0].a if tools else 5) + (tools[0].a if tools else 6) %}"
-                     "{{ x }}|{{ x ~ '!' }}"):
+                     "{{ x }}|{{ x ~ '!' }}",
+                     "{{(tools[0].get('q', 'd') if tools else 5) + (tools[1].a if tools else 6)}}",
+                     "{{(tools[0].get('s', 'd') if tools else 5) + (tools[0].t if tools else 6)}}",
+                     "{{(tools[0].get('q', 'd') if tools else [1]) + ([1] if tools else [2])}}"):
         for t in (tools, None):
             assert chat(template)([*msgs], tools=t) == _reference(
                 template, msgs, False, tools=t), (template, t)
