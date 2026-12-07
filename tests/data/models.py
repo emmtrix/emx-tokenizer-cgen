@@ -25,6 +25,7 @@ MODELS: dict[str, str] = {
     "deepseek-ai/deepseek-llm-7b-base": "7683fea62db869066ddaff6a41d032262c490d4f",
     "unsloth/gemma-2-2b": "25319945f7fd83b8b903e12081777b7eef2ba993",
     "unsloth/gemma-3-1b-it": "5b11413a10db4e486ef16a20101fd028f8f2499c",
+    "google/gemma-4-E2B-it": "4adf15748de9e1a0097b6274cee9c15836c41c37",
     "tiiuae/falcon-7b": "ec89142b67d748a1865ea4451372db8313ada0d8",
     "tiiuae/Falcon3-7B-Instruct": "1e57a0ecd176c7c139f289c60a74e57f887c3dfb",
     "bigscience/bloom": "7f10a99ce7c08f03c7719a586cb2cbda1433ac05",
