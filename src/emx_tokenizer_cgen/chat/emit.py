@@ -1730,18 +1730,22 @@ class _Compiler:
             return f"{self.p}_in_acc(&o, st, {self._segments(a)}, {self._segments(b)})"
         raise TemplateUnsupported(f"comparison in of {a.kind} and {b.kind}")
 
-    def _iterable(self, t: _T) -> _T:
+    def _iterable(self, t: _T, name: str = "iterable") -> _T:
         """``is iterable``: a string, undefined (iterates as empty), the
         messages, a message, a loop; not none, a bool, an int, a
-        namespace."""
+        namespace.  ``is sequence`` (*name*): as it, but not a loop nor a
+        selection not listed."""
         if t.kind == "str" and t.known is not None:
             return _T("bool", "true" if t.known == 0 else "false")
         if t.kind in ("str", "cat"):
             c = f"(({self._literal_array(t)})[0])" if t.kind == "cat" else t.c
             return _T("bool", f"({c}.k != 1)")
+        if t.kind == "sel":  # a selection: iterable; a sequence once listed
+            return self._known(t, name == "iterable" or t.listed)
         if t.kind in ("acc", "segs", "msgs", "msg", "loop", "bool", "int", "ns", "strs"):
-            return self._known(t, t.kind in ("acc", "segs", "msgs", "msg", "loop", "strs"))
-        raise TemplateUnsupported(f"test iterable of {t.kind}")
+            return self._known(t, t.kind in ("acc", "segs", "msgs", "msg", "strs")
+                               or t.kind == "loop" and name == "iterable")
+        raise TemplateUnsupported(f"test {name} of {t.kind}")
 
     def _known(self, t: _T, value: bool) -> _T:
         """A test's result *value* known from *t*'s kind: *t* still
@@ -1769,8 +1773,8 @@ class _Compiler:
             return self._json_test(e.name, t)
         if t.kind == "iu":
             return self._iu_test(e.name, t)
-        if e.name == "iterable":
-            return self._iterable(t)
+        if e.name in ("iterable", "sequence"):
+            return self._iterable(t, e.name)
         if e.name in ("integer", "boolean", "number") and t.kind != "cond":
             # Known by the kind (Jinja's: a bool no integer, but a number),
             # still evaluated (the operand may fail).
@@ -1813,9 +1817,9 @@ class _Compiler:
 
     def _iu_test(self, name: str, t: _T) -> _T:
         """``is <name>`` of an int or undefined: defined, an integer, a
-        number (not undefined); undefined, iterable (undefined); no other
+        number (not undefined); undefined, iterable, sequence (undefined); no other
         test passes."""
-        if name in ("defined", "integer", "number", "undefined", "iterable"):
+        if name in ("defined", "integer", "number", "undefined", "iterable", "sequence"):
             self.helpers.add("iu_def")
             c = f"{self.p}_iu_def({t.c})"
             return _T("bool", c if name in ("defined", "integer", "number") else f"!{c}")
