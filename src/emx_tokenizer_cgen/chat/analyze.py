@@ -864,11 +864,14 @@ class Analysis:
             t = v.truth()
             if v.fails():  # the rest is not reached
                 return self._join(outs)
-            if t is not False:
-                outs.append(self.block(body, self._narrow(env, test, True)))
-            if t is True:  # the rest is not taken
+            # (both narrowed before the body: of what the test just evaluated)
+            then = self._narrow(env, test, True) if t is not False else None
+            orelse = self._narrow(env, test, False) if t is not True else None
+            if then is not None:
+                outs.append(self.block(body, then))
+            if orelse is None:  # the rest is not taken
                 return self._join(outs)
-            env = self._narrow(env, test, False)
+            env = orelse
         outs.append(self.block(s.orelse, dict(env)))
         return self._join(outs)
 
@@ -902,12 +905,36 @@ class Analysis:
         except KeyError:  # a test the analysis does not know
             return env
         x = test.operand
+        if isinstance(x, ir.CondExpr):  # (a get) as of either branch where its test holds
+            return self._narrow_cond(env, test, x, kinds, outcome)
         if isinstance(x, ir.Name):  # (evaluated: it did not fail)
             env[x.sym] = replace(self.read(x.sym, env).restrict(kinds), err=False)
         path = _path(x, self._field)
         if path is not None:
             env[path] = env.get(path, kinds) & kinds
         return env
+
+    def _narrow_cond(self, env: Env, test: ir.Test, x: ir.CondExpr, kinds: frozenset,
+                     outcome: bool) -> Env:
+        """*env* where *test* of ``a if c else b`` (*x*, just evaluated) has
+        *outcome*: where c holds and the test of a has it, or c does not and
+        the test of b has it (a branch whose value (as evaluated) has none
+        of *kinds* (passing it as *outcome*), or that c rules out: not
+        reached)."""
+        t = self.last.get(x.test, TOP).truth()
+        live: list[Env] = []
+        for holds, y in ((True, x.then), (False, x.else_)):
+            v = self.last.get(y)
+            if t is (not holds) or v is not None and not v.fails() and not v.kinds & kinds:
+                continue
+            live.append(self._narrow(self._narrow(env, x.test, holds),
+                                     replace(test, operand=y), outcome))
+        for key in {k for o in live for k in o if isinstance(k, ir.Sym) and k not in env}:
+            if not all(key in o for o in live):  # (narrowed in one only: not narrowed,
+                for o in live:                   # not read to join it)
+                    o.pop(key, None)
+        out = self._join(list(live))
+        return env if out is None else out  # (neither: not reached, as before)
 
     def _stmt_For(self, s: ir.For, env: Env) -> Env | None:
         it = self.expr(s.iter, env)
