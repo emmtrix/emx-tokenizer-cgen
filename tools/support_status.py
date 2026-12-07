@@ -97,7 +97,7 @@ def regex_supported(pattern: str) -> bool:
     return True
 
 
-CFLAGS = ["-std=c99", "-O1", "-Wall", "-Wextra", "-pedantic", "-Werror"]
+CFLAGS = ["-std=c99", "-O1", "-Wall", "-Wextra", "-Wshadow", "-pedantic", "-Werror"]
 
 
 def check(tokenizer: dict, config: dict | None, texts: list[str], expected: dict,

@@ -16,7 +16,7 @@ import pytest
 
 from emx_tokenizer_cgen import generator, nfc
 
-CFLAGS = ["-std=c99", "-O1", "-Wall", "-Wextra", "-pedantic", "-Werror"]
+CFLAGS = ["-std=c99", "-O1", "-Wall", "-Wextra", "-Wshadow", "-pedantic", "-Werror"]
 
 _HARNESS = r"""
 /* Every line of stdin normalized to a line of stdout. */

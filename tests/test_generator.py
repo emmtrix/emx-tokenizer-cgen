@@ -24,7 +24,7 @@ from golden_cases import DATE
 from emx_tokenizer_cgen import UnsupportedError, generate, generator
 from emx_tokenizer_cgen.generator import bytes_to_unicode
 
-CFLAGS = ["-std=c99", "-O1", "-Wall", "-Wextra", "-pedantic", "-Werror"]
+CFLAGS = ["-std=c99", "-O1", "-Wall", "-Wextra", "-Wshadow", "-pedantic", "-Werror"]
 
 pytestmark = pytest.mark.skipif(shutil.which("gcc") is None, reason="needs gcc")
 

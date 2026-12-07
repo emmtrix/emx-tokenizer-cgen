@@ -19,7 +19,7 @@ from emx_tokenizer_cgen import generate
 from emx_tokenizer_cgen.chat import select_template
 
 GOLDEN = Path(__file__).parent / "golden"
-CFLAGS = ["-std=c99", "-Wall", "-Wextra", "-pedantic", "-Werror"]
+CFLAGS = ["-std=c99", "-Wall", "-Wextra", "-Wshadow", "-pedantic", "-Werror"]
 _HINT = "regenerate with: python tools/update_golden.py"
 
 

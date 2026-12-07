@@ -21,7 +21,7 @@ from darts import MAP, charsmap
 
 from emx_tokenizer_cgen import generator, precompiled
 
-CFLAGS = ["-std=c99", "-O1", "-Wall", "-Wextra", "-pedantic", "-Werror"]
+CFLAGS = ["-std=c99", "-O1", "-Wall", "-Wextra", "-Wshadow", "-pedantic", "-Werror"]
 T5 = (Path(__file__).parent / "data" / "hf_tokenizers"
       / "google-t5__t5-base@a9723ea7f1b3.json")
 
