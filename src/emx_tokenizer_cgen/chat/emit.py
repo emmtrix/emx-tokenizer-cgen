@@ -331,6 +331,8 @@ def _as_parts(stmts: list[ir.Stmt], top: bool = True) -> bool:
             if not all(_as_parts(b, False) for _, b in s.branches) \
                     or not _as_parts(s.orelse, False):
                 return False
+            if any(_statements_call(t) is not None for t, _ in s.branches):
+                return False  # (a test of a call of statements: see _Compiler._stmt_If)
         elif isinstance(s, ir.Set):
             if not top or isinstance(s.expr, ir.Namespace):
                 return False

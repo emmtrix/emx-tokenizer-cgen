@@ -2945,7 +2945,10 @@ def test_chat_macro_of_statements_in_test(chat):
                          "{% endif %}{{ ns.c }}",
                      f + "{% if f(messages) | trim %}[{{ f(messages) | trim }}]{% endif %}",
                      f + "{% for m in messages %}{% if (f([m]) | trim) == 'user' %}u"
-                         "{% elif f([m]) | length > 9 %}l{% endif %}{% endfor %}"):
+                         "{% elif f([m]) | length > 9 %}l{% endif %}{% endfor %}",
+                     # (in a macro's body: so is the macro, see _as_parts)
+                     f + "{% macro h() %}{% if f(messages) | trim %}y{% endif %}{% endmacro %}"
+                         "<{{ h() }}>"):
         for msgs in ([("user", "a")], [("system", "s"), ("assistant", None)], []):
             assert chat(template)([*msgs]) == _reference(template, msgs, False), \
                 (template, msgs)
