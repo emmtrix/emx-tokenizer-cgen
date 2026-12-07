@@ -40,7 +40,15 @@ from typing import TypeGuard
 from jinja2.sandbox import modifies_known_mutable
 
 from . import ir, jsonrt, runtime
-from .analyze import Values, absent, attr_test, json_options, no_attribute, string_method
+from .analyze import (
+    Values,
+    absent,
+    attr_test,
+    json_options,
+    no_attribute,
+    string_method,
+    values_add,
+)
 from .domain import TOP
 from .fold import _exprs, _stmt_exprs
 from .ir import TemplateUnsupported
@@ -602,7 +610,7 @@ class _Compiler:
         """``a + b``: of ints their sum; of strings a "cat" of their parts,
         each checked to be a string (else Jinja's error: the error flag)."""
         operands = _operands(e)
-        values = [self.jexpr(x) for x in operands] if self._values_sum(e) else []
+        values = [self._sum_value(x) for x in operands] if self._values_sum(e) else []
         if values and all(t.kind == "jv" for t in values):
             # Values of the tools only: Python's + by their kinds at the
             # render (see P_jadd).
@@ -662,11 +670,19 @@ class _Compiler:
         return _T("cat", "", parts=self._string_parts(typed))
 
     def _values_sum(self, e: ir.BinOp) -> bool:
-        """Whether *e* (a ``+``) is of values of the tools only (maybe
-        undefined, a sum of them): Python's ``+`` by their kinds at the
-        render."""
-        return all("json" in (k := self.values.get(x, TOP).kinds)
-                   and k <= {"json", "list", "undefined"} for x in _operands(e))
+        """Whether *e* (a ``+``) is of values of the tools (maybe undefined,
+        a sum of them; others maybe ints, bools, none: see analyze), not
+        of ints: Python's ``+`` by their kinds at the render."""
+        ks = [self.values.get(x, TOP).kinds for x in _operands(e)]
+        return self.values.get(e, TOP).kinds != {"int"} and values_add(ks)
+
+    def _sum_value(self, x: ir.Expr) -> _T:
+        """An operand of a sum of values (see _values_sum) as a value: an
+        int, a bool, none its JSON text (see _as_jv)."""
+        t = self.jexpr(x)
+        if t.kind == "jv":
+            return t
+        return _T("jv", self._as_jv(self._as_value(t), "an operand of +"))
 
     def _value_operand(self, e: ir.Expr) -> _T:
         """*e* (a value of the tools, maybe none or undefined) as one value
@@ -1919,7 +1935,7 @@ class _Compiler:
         (see P_jadd); the operands evaluated once.  False: not all of them
         values (written as another sum)."""
         p = self.p
-        values = [self.jexpr(x) for x in _operands(e)]
+        values = [self._sum_value(x) for x in _operands(e)]
         if not all(t.kind == "jv" for t in values):
             return False
         names = []

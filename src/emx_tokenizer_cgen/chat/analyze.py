@@ -410,11 +410,13 @@ class Analysis:
             # Of values of the tools and ints: Python's int of an int, a
             # bool (a repetition of a string, a list not translated: fails).
             return interval(-math.inf, math.inf, True)
-        if e.op == "add" and "json" in a.kinds and "json" in b.kinds \
-                and a.kinds | b.kinds <= {"json", "list", "undefined"}:
-            # Of values of the tools (or such a sum): Python's + by their
-            # kinds at the render (lists, strings, numbers), else it fails.
-            return of("json", "list", err=True)
+        if e.op == "add" and values_add([a.kinds, b.kinds]):
+            # Of values of the tools (or such a sum; maybe ints, bools,
+            # none: of a conditional, a get): Python's + by their kinds at
+            # the render (lists, strings, numbers), else it fails (a
+            # message in a list: as of lists below).
+            md = max(self._escape(a, b), a.md, b.md)
+            return replace(of("json", "list", err=True), md=md)
         if e.op == "add" and a.kinds == b.kinds == {"slist"}:  # (Python's list +)
             return of("slist", err=err)
         if e.op == "add" and a.kinds and b.kinds and (a.kinds | b.kinds) <= _DYNAMIC | {"msgs"} \
@@ -1126,6 +1128,17 @@ def _operands(e: ir.Expr) -> list[ir.Expr]:
     if isinstance(e, (ir.MacroCall, ir.FnCall)):
         return list(e.args)
     return []
+
+
+def values_add(kinds: list[frozenset[str]]) -> bool:
+    """Whether a + b + ... of operands of *kinds* is of values of the tools
+    by their kinds at the render (see P_jadd): each a value, or one maybe a
+    value and any maybe an int, a bool or a list (also strings, none: of a
+    conditional, a get; of strings only: joined, see the string rule)."""
+    union = frozenset().union(*kinds)
+    return union <= {"json", "list", "slist", "undefined", "int", "bool", "none", "str"} \
+        and (all("json" in k for k in kinds)
+             or "json" in union and bool(union & {"int", "bool", "list", "slist"}))
 
 
 def _defined(a: V) -> V:

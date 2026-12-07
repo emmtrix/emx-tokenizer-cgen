@@ -1595,6 +1595,35 @@ def test_chat_items_filter_of_value(chat):
     assert chat(template)(msgs) == _reference(template, msgs, False)
 
 
+def test_chat_add_of_values_maybe_ints(chat):
+    """+ of operands each a value of the tools or an int (a bool, none):
+    Python's + by their kinds at the render (ints, strings, lists; else the
+    render fails)."""
+    from test_chat_differential import _reference
+
+    msgs = [("user", "u")]
+    tools = [{"a": 3, "s": "x", "t": "y", "l": [1], "b": True, "z": None}, {}]
+    for template in ("{{ (tools[0].a if tools else 5) + (tools[1].a if tools else 6) }}",
+                     "{{ (tools[0].s if tools else 5) + (tools[0].t if tools else 6) }}",
+                     "{{ (tools[0].l if tools else 5) + (tools[0].l if tools else 6) }}",
+                     "{{ (tools[0].s if tools else 5) + (tools[0].a if tools else 6) }}",
+                     "{{ (tools[0].b if tools else true) + (tools[0].a if tools else 1) }}",
+                     "{{ (tools[0].z if tools else 1) + (tools[0].a if tools else 1) }}",
+                     "{{ tools[0].get('a', 1) + tools[0].get('c', 2) + 3 }}",
+                     "{% set x = (tools[0].a if tools else 5) + (tools[0].a if tools else 6) %}"
+                     "{{ x }}|{{ x ~ '!' }}",
+                     "{{(tools[0].get('q', 'd') if tools else 5) + (tools[1].a if tools else 6)}}",
+                     "{{(tools[0].get('s', 'd') if tools else 5) + (tools[0].t if tools else 6)}}",
+                     "{{(tools[0].get('q', 'd') if tools else [1]) + ([1] if tools else [2])}}"):
+        for t in (tools, None):
+            assert chat(template)([*msgs], tools=t) == _reference(
+                template, msgs, False, tools=t), (template, t)
+    for template in ("{{ ([messages[0]] + tools) | tojson }}",
+                     "{% for x in [messages[0]] + tools %}{{ x | tojson }}{% endfor %}"):
+        with pytest.raises(UnsupportedError, match="of a message as a value"):
+            chat(template)
+
+
 def test_chat_add_of_maybe_value_and_int(chat):
     """+ of an int and a value of the tools maybe none or undefined (a
     get, a conditional): Python's + of ints (none, undefined, a string:
