@@ -100,7 +100,8 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
 ```
 
 The `size_t` functions return `(size_t)-1` when a buffer of the caller is
-too small; `tok_chat_add` returns false when the conversation is full
+too small (the render's output buffer also holds a set block's output of
+statements while it runs); `tok_chat_add` returns false when the conversation is full
 or holds 2^16 messages (`NULL`: the field is left out); `tok_chat_set`
 sets another field of the message added last (a field the template does
 not read: ignored) and returns false when there is no message or the text

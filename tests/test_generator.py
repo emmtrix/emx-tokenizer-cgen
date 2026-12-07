@@ -2962,6 +2962,12 @@ def test_chat_set_block_statements(chat):
         generate(_BYTES, chat_template="{% set ns = namespace(s='') %}{% for m in messages %}"
                                        "{% set ns.s = ns.s + m.role %}{% endfor %}{% set b %}"
                                        "{% set ns.s = ns.s + 'x' %}{% endset %}{{ ns.s }}")
+    # In a macro translated as a C function (recursive): not translated (its
+    # output measured first, see P_fstr: no output buffer to capture in)
+    with pytest.raises(UnsupportedError, match="set block b of statements in a recursive macro"):
+        generate(_BYTES, chat_template="{% macro f(n) %}{% set b %}{% for m in messages %}"
+                                       "{{ m.role }}{% endfor %}{% endset %}{{ b }}{% if n > 0 %}"
+                                       "{{ f(n - 1) }}{% endif %}{% endmacro %}{{ f(1) ~ '.' }}")
     # Its output not fitting the rest of the output buffer: too small (-1)
     render = chat("{% set b %}{% for m in messages %}{{ m.content }}{% endfor %}{% endset %}"
                   "{{ b | length }}")

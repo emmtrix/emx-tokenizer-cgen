@@ -2161,6 +2161,8 @@ class _Compiler:
         one expression (see _as_parts): the body in place (_macro_out), its
         output written to the rest of the output buffer (a shadowing o,
         see P_capture_start), then copied to scratch (P_capture): x."""
+        if self.fn is not None:  # (P_fstr measures its output first: no buffer to capture in)
+            raise TemplateUnsupported(f"{_named(call.name)} of statements in a recursive macro")
         p, oc = self.p, f"oc{self.ocs}"
         self.ocs += 1
         self.helpers.add("capture")
