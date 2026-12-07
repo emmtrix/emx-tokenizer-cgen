@@ -33,6 +33,7 @@ from __future__ import annotations
 import json
 import math
 import re
+from collections.abc import Callable
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 from typing import TypeGuard
@@ -314,6 +315,14 @@ class _Rope(Exception):
         self.name = name
 
 
+def _statements_call(e: ir.Expr) -> ir.MacroCall | None:
+    """The call evaluated first in *e* (see ir.first_call) of a macro whose
+    body is not one expression (see _as_parts): captured before *e*
+    (see _Compiler._hoist)."""
+    call = ir.first_call(e)
+    return call if call is not None and not _as_parts(call.body) else None
+
+
 def _as_parts(stmts: list[ir.Stmt], top: bool = True) -> bool:
     """Whether a macro body *stmts* is one expression (see
     :meth:`_Compiler._body_parts`: texts, outputs, ifs, at its top sets)."""
@@ -325,11 +334,12 @@ def _as_parts(stmts: list[ir.Stmt], top: bool = True) -> bool:
         elif isinstance(s, ir.Set):
             if not top or isinstance(s.expr, ir.Namespace):
                 return False
-            if isinstance(s.expr, ir.MacroCall) and not _as_parts(s.expr.body):
-                return False  # (a set block in it of statements: see _captured)
-        elif isinstance(s, ir.Out) and isinstance(s.expr, ir.MacroCall):
-            if not _as_parts(s.expr.body):  # (an output of a call of statements: in place)
-                return False
+            if _statements_call(s.expr) is not None:
+                return False  # (a set block in it of statements: see _capture)
+        elif isinstance(s, ir.SetAttr) and _statements_call(s.expr) is not None:
+            return False
+        elif isinstance(s, ir.Out) and _statements_call(s.expr) is not None:
+            return False  # (an output of a call of statements: in place)
         elif not isinstance(s, (ir.Text, ir.Out, ir.UnsupportedStmt)):
             return False
     return True
@@ -386,7 +396,9 @@ class _Compiler:
         self.tools = False  # the template reads the tools
         self.uses: set[str] = set()  # of "date", "generation_prompt": the render reads it
         self.jloops: set[int] = set()  # the depths of a for over the tools
-        self.ocs = 0  # the captured outputs (set blocks: see _captured)
+        self.ocs = 0  # the captured outputs (set blocks: see _capture)
+        # the calls captured before their expression (see _hoist): by id
+        self.hoisted: dict[int, _T] = {}
         self.bodies = 0  # the macro bodies (set blocks) translated in place open here
         self.ploops: set[int] = set()  # of a for with a test (p: the items passed)
         self.mloops: set[int] = set()  # of those counting their items ahead (m)
@@ -910,6 +922,8 @@ class _Compiler:
         evaluates the arguments at the call; the error flag their only
         effect).  The bindings of its ``set`` statements end with the call (it is
         translated again where a parameter bound to it is read)."""
+        if id(e) in self.hoisted:  # (captured before: see _hoist)
+            return self.hoisted[id(e)]
         sets = [s.sym for s in e.body if isinstance(s, ir.Set)]
         saved = [(sym, self.vars.get(sym), self.sure.get(sym)) for sym in sets]
         try:
@@ -938,7 +952,7 @@ class _Compiler:
         writes the call's output where the body would; an error fails the
         render all the same).  An argument that may fail is evaluated
         first (Jinja evaluates them at the call).  A namespace attribute
-        set in it is set there (as in the analysis, see _after_call)."""
+        set in it is set there (as in the analysis, see _first)."""
         for a in e.args:
             if self.values.get(a, TOP).err:
                 t = self.jexpr(a)  # (as in _expr_MacroCall)
@@ -1945,6 +1959,8 @@ class _Compiler:
         if isinstance(s.expr, ir.MacroCall) and not _as_parts(s.expr.body):
             self._macro_out(s.expr)
             return
+        if self._hoist(s.expr, lambda: self._stmt_Out(s)):
+            return
         if isinstance(s.expr, ir.FnCall):  # written in place
             name, a, d = self._fn_call(s.expr)
             self.emit(f"(void){name}(&o, st, {a}, {d});")
@@ -2187,33 +2203,54 @@ class _Compiler:
         if isinstance(s.expr, ir.Namespace):
             self._namespace(sym, s.expr)
             return
-        if isinstance(s.expr, ir.MacroCall) and not _as_parts(s.expr.body):
-            self._captured(s.sym, s.expr)
+        if self._hoist(s.expr, lambda: self._assign(sym, self.jexpr(s.expr))):
             return
         self._assign(sym, self.jexpr(s.expr))
 
-    def _captured(self, sym: ir.Sym, call: ir.MacroCall) -> None:
-        """``{% set x %}...{% endset %}`` (``set x = f(...)``) of a body not
-        one expression (see _as_parts): the body in place (_macro_out), its
-        output written to the rest of the output buffer (o, the output saved
-        in oc<k>, see P_capture_start), then copied to scratch (P_capture),
-        o restored: x.  (No break / continue leaves it: lower.)"""
+    def _hoist(self, e: ir.Expr, rest: Callable[[], None]) -> bool:
+        """Whether *e* evaluates first a call of a macro whose body is not
+        one expression (see _statements_call, e.g. ``f(x) | trim``, ``set x
+        = f(x)``): the call captured (see _capture), *rest* (the statement
+        of *e*) translated with the call its text, in the capture's
+        scope.  (Jinja evaluates the call before anything else of *e*: its
+        effects, an error, come first all the same.)"""
+        call = _statements_call(e)
+        if call is None or id(call) in self.hoisted:
+            return False
+        self.emit("{")
+        self.indent += 1
+        self.hoisted[id(call)] = _T("str", self._capture(call))
+        try:
+            rest()
+        finally:
+            del self.hoisted[id(call)]
+        self.indent -= 1
+        self.emit("}")
+        return True
+
+    def _capture(self, call: ir.MacroCall) -> str:
+        """The output of *call* (its body not one expression, see _as_parts)
+        as a string, the C variable of it (of the current scope): the body in
+        place (_macro_out), its output written to the rest of the output
+        buffer (o, the output saved in oc<k>, see P_capture_start), then
+        copied to scratch (P_capture), o restored.  (No break / continue
+        leaves it: lower.)"""
         if self.fn is not None:  # (P_fstr measures its output first: no buffer to capture in)
             raise TemplateUnsupported(f"{_named(call.name)} of statements in a recursive macro")
         p, k = self.p, self.ocs
         self.ocs += 1
         self.helpers.add("capture")
+        self.emit(f"struct {p}_v cv{k};")
         self.emit("{")
         self.indent += 1
         self.emit(f"struct {p}_out oc{k} = o;")
-        self.emit(f"struct {p}_v cv{k};")
         self.emit(f"o = {p}_capture_start(&oc{k});  /* (the output's from here) */")
         self._macro_out(call)
         self.emit(f"cv{k} = {p}_capture(&oc{k}, &o);")
         self.emit(f"o = oc{k};")
-        self._assign(sym, _T("str", f"cv{k}"))
         self.indent -= 1
         self.emit("}")
+        return f"cv{k}"
 
     def _assign(self, sym: ir.Sym, t: _T) -> None:
         """Set *sym* to *t* (see _stmt_Set)."""
@@ -2346,6 +2383,8 @@ class _Compiler:
     def _stmt_SetAttr(self, s: ir.SetAttr) -> None:
         """``{% set ns.a = x %}``: the attribute keeps its kind; an int not
         from the namespace itself (bounded as a count, see _add)."""
+        if self._hoist(s.expr, lambda: self._stmt_SetAttr(s)):
+            return
         ns = self._value(s.sym) if s.sym is not None else None
         if ns is None or ns.kind != "ns" or ns.c not in self.ns:
             raise TemplateUnsupported(f"set of an attribute of {s.name}, not a namespace")

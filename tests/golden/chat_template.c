@@ -3855,6 +3855,42 @@ static void tok_jdump(struct tok_out *w, struct tok_out *o, struct tok_v v, long
     tok_jdumpd(w, o, v, ind, ascii, 0);
 }
 
+/* The output of a set block from here: written to the rest of o's buffer
+ * (see tok_capture). */
+static struct tok_out tok_capture_start(struct tok_out *o)
+{
+    struct tok_out w = *o;
+    w.p = o->n <= o->cap ? o->p + o->n : o->p;
+    w.cap = o->n <= o->cap ? o->cap - o->n : 0;
+    w.n = 0;
+    return w;
+}
+
+/* The output w of a set block (see tok_capture_start) copied to scratch, o
+ * taking w's scratch and error flag; not fitting the rest of the output
+ * buffer: too small. */
+static struct tok_v tok_capture(struct tok_out *o, struct tok_out *w)
+{
+    struct tok_v r = {"", 0, 2};
+    char *s;
+    size_t i;
+    o->err = o->err || w->err;
+    o->sn = w->sn;
+    o->sc = w->sc;
+    if (w->n > w->cap) {
+        o->n = (size_t)-1;
+        return r;
+    }
+    s = tok_alloc(o, w->n);
+    if (!s)
+        return r;
+    for (i = 0; i < w->n; i++)
+        s[i] = w->p[i];
+    r.p = s;
+    r.n = w->n;
+    return r;
+}
+
 /* n items of scratch (aligned; at the top as tok_alloc); NULL when too small
  * (the render returns (size_t)-1). */
 static struct tok_v *tok_valloc(struct tok_out *o, size_t n)
@@ -5749,6 +5785,26 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     }
     if ((st->n > 0)) {
         tok_put_v(&o, tok_join(&o, tok_jmap_upper(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), (struct tok_v){",", 1, 2}));
+    }
+    if ((st->n > 0)) {
+        tok_put(&o, "[", 1);
+        {
+            struct tok_v cv0;
+            {
+                struct tok_out oc0 = o;
+                o = tok_capture_start(&oc0);  /* (the output's from here) */
+                s0 = 0;
+                for (i0 = s0; i0 < st->n; i0++) {
+                    tok_put(&o, " ", 1);
+                    tok_put_v(&o, tok_field(st, &o, i0, 0));
+                    tok_put(&o, " ", 1);
+                }
+                cv0 = tok_capture(&oc0, &o);
+                o = oc0;
+            }
+            tok_put_v(&o, tok_trim(cv0));
+        }
+        tok_put(&o, "]", 1);
     }
     if ((add_generation_prompt && !tok_eq(tok_field(st, &o, tok_at(st, 0, -1L), 0), (struct tok_v){"assistant", 9, 2}))) {
         if ((tok_cmp((long)(st->n - 0), 2L) > 0)) {

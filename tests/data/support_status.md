@@ -30,7 +30,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 
 | Oracle | emx-regex-cgen | Texts | Chats | Supported | Chat templates | Models |
 |---|---|---:|---:|---:|---:|---:|
-| `tokenizers 0.23.3`, `transformers 5.25.1` | 0.4.0 | 19 | 7 | 37 | 18 of 19 | 37 |
+| `tokenizers 0.23.3`, `transformers 5.25.1` | 0.4.0 | 19 | 7 | 37 | 19 of 19 | 37 |
 
 ## Models
 
@@ -55,7 +55,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 | deepseek-ai/deepseek-llm-7b-base | ✅ | – | 18 of 19 | 5 of 5 | BPE | – | Split, Split, Split, Split, Split, Digits, ByteLevel | ByteLevel | ByteLevel | bos, eos, pad; 2 | – |
 | unsloth/gemma-2-2b | ✅ | – | 18 of 19 | – | BPE | Replace | Split | TemplateProcessing | Replace, ByteFallback, Fuse | bos, eos, unk, pad; 6 | – |
 | unsloth/gemma-3-1b-it | ✅ | ✅ 7 of 7 | 18 of 19 | – | BPE | Replace | Split | TemplateProcessing | Replace, ByteFallback, Fuse | bos, eos, unk, pad; 9 | – |
-| google/gemma-4-E2B-it | ✅ | ❌ 6 of 7 | 18 of 19 | – | BPE | Replace | Split | TemplateProcessing | Replace, ByteFallback, Fuse | bos, eos, unk, pad, mask; 24 | – |
+| google/gemma-4-E2B-it | ✅ | ✅ 7 of 7 | 18 of 19 | – | BPE | Replace | Split | TemplateProcessing | Replace, ByteFallback, Fuse | bos, eos, unk, pad, mask; 24 | – |
 | tiiuae/falcon-7b | ✅ | – | 18 of 19 | 1 of 1 | BPE | – | Punctuation, ByteLevel, Digits, Split | – | ByteLevel | eos; 12 | – |
 | tiiuae/Falcon3-7B-Instruct | ✅ | ✅ 7 of 7 | 18 of 19 | – | BPE | – | Punctuation, ByteLevel, Digits | – | ByteLevel | eos, pad; 2022 | forced |
 | bigscience/bloom | ✅ | – | 18 of 19 | 1 of 1 | BPE | – | Split, ByteLevel | ByteLevel | ByteLevel | bos, eos, unk, pad; 4 | – |
@@ -77,11 +77,8 @@ render counts as rendered); ✅ all of them.  It does not count for
 ## Not supported (0)
 
 
-## Chat template not supported (1)
+## Chat template not supported (0)
 
-| Reason | Models |
-|---|---:|
-| `renders other prompts` | 1 |
 
 ## Components
 

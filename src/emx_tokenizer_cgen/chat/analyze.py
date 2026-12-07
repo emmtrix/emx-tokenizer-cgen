@@ -96,8 +96,10 @@ class Analysis:
         self.captures: list[list[V]] = []  # per macro call being analyzed: its values
         # The state after the body of the macro call analyzed last (None: it
         # fails): after a set of the call or an output of it (run in place,
-        # its namespace attribute sets as Jinja's, see _after_call).
+        # its namespace attribute sets as Jinja's, see _first).
         self.macro_end: Env | None = None
+        # the values of the calls evaluated before their expression (see _first)
+        self.first: dict[int, V] = {}
         # Per macro function: its parameters' values (the join of the
         # arguments of its calls so far); those being analyzed, those whose
         # parameters changed meanwhile (analyzed again).
@@ -710,6 +712,8 @@ class Analysis:
         """Its output: a string, failing if every path of the body fails,
         maybe failing if an expression in it may (its arguments evaluated
         at the call: operands)."""
+        if id(e) in self.first:  # (evaluated already: see _first)
+            return self.first[id(e)]
         args = [self.expr(x, env) for x in e.args]
         self.captures.append([])
         end = self.macro_end = self.block(e.body, dict(env))
@@ -790,17 +794,27 @@ class Analysis:
         return env
 
     def _stmt_Out(self, s: ir.Out, env: Env) -> Env | None:
-        v = self.expr(s.expr, env)
+        after = self._first(s.expr, env)
+        if after is None:
+            return None
+        v = self.expr(s.expr, after)
         self._repr(v, "output")
-        return None if v.fails() else self._after_call(s.expr, env)
+        return None if v.fails() else after
 
-    def _after_call(self, e: ir.Expr, env: Env) -> Env:
-        """The state after *e* (evaluated, not failing) in a statement: of
-        a macro call its body's end (a namespace attribute set in it holds
-        after it; the body's own symbols are its own, see lower)."""
-        if isinstance(e, ir.MacroCall) and self.macro_end is not None:
-            return dict(self.macro_end)
-        return env
+    def _first(self, e: ir.Expr, env: Env) -> Env | None:
+        """The state after the macro call Jinja evaluates first in *e* (see
+        ir.first_call), the rest of *e* evaluated in it: its body's end (a
+        namespace attribute set in it holds after it; the body's own
+        symbols are its own, see lower); None: it fails.  (No call: *env*.)"""
+        call = ir.first_call(e)
+        if call is None:
+            return env
+        self.first.pop(id(call), None)
+        v = self.expr(call, env)
+        if v.fails() or self.macro_end is None:
+            return None
+        self.first[id(call)] = v
+        return dict(self.macro_end)
 
     def _stmt_Raise(self, s: ir.Raise, env: Env) -> Env | None:
         if self.captures:  # a macro's call may fail
@@ -817,6 +831,10 @@ class Analysis:
                 env[(s.sym, key)] = self.expr(x, env)
             self.values[s.expr] = env[s.sym] = of("ns", value=s.sym)
         else:
+            after = self._first(s.expr, env)
+            if after is None:
+                return None
+            env = after
             v = self.expr(s.expr, env)
             if s.sym.name in self.as_values and v.kinds & {"msg", "msgs"}:
                 # (a dict of its fields, a list of theirs)
@@ -826,7 +844,6 @@ class Analysis:
                 v = replace(v, kinds=frozenset(kinds), value=ANY, md=max(v.md, 1))
             if v.fails():
                 return None
-            env = self._after_call(s.expr, env)
             env[s.sym] = v
         return env
 
@@ -834,10 +851,13 @@ class Analysis:
         ns = self.read(s.sym, env) if s.sym is not None else TOP
         old = self.values.get(s)
         self.values[s] = ns if old is None else old.join(ns)  # what it sets in
-        value = self.expr(s.expr, env)
+        first = self._first(s.expr, env)
+        if first is None:
+            return None
+        value = self.expr(s.expr, first)
         if value.fails():
             return None
-        env = dict(env)
+        env = dict(first)
         if ns.kinds == {"ns"} and ns.value is not ANY:
             env[(ns.value, s.attr)] = value
         else:  # maybe any namespace: its attribute is not known any more

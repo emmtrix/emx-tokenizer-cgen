@@ -397,6 +397,26 @@ def leaves_loop(stmts: list[Stmt]) -> bool:
     return False
 
 
+def first_call(e: Expr) -> MacroCall | None:
+    """The macro call Jinja evaluates first in *e*, before anything else
+    of it (on the path of the operands evaluated first: a filter's, a
+    test's, an attribute's object, the left of an operator, the test of a
+    conditional), if any."""
+    while True:
+        if isinstance(e, MacroCall):
+            return e
+        if isinstance(e, (Filter, Test, Neg, Not)):
+            e = e.operand
+        elif isinstance(e, (Getattr, Getitem, Method)):
+            e = e.obj
+        elif isinstance(e, (BinOp, Compare, And, Or)):
+            e = e.left
+        elif isinstance(e, CondExpr):
+            e = e.test
+        else:
+            return None
+
+
 def walk(stmts: list[Stmt]):
     """Every statement of *stmts*, nested ones included, in program order."""
     for s in stmts:
