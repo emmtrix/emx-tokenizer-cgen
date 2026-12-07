@@ -2908,6 +2908,23 @@ def test_chat_set_block(chat):
     with pytest.raises(UnsupportedError, match="set block setting a namespace attribute"):
         generate(_BYTES, chat_template="{% set ns = namespace(a=1) %}{% set b %}"
                                        "{% set ns.a = 2 %}{% endset %}{{ ns.a }}")
+    # A block never read with an effect in it (also nested, of a macro, a break, a
+    # construct not translated): kept, so not translated (not dropped)
+    for template in ("{% set ns = namespace(a=1) %}{% set b %}{% set c %}{% set ns.a = 2 %}"
+                     "{% endset %}{% endset %}{{ ns.a }}",
+                     "{% macro f(n) %}{% set n.a = 2 %}{% endmacro %}"
+                     "{% set ns = namespace(a=1) %}{% set b %}{{ f(ns) }}{% endset %}{{ ns.a }}",
+                     "{% macro f(n) %}{% set n.a = 2 %}{% endmacro %}"
+                     "{% set ns = namespace(a=1) %}{% set b = f(ns) %}{{ ns.a }}",
+                     "{% for m in messages %}{% set b %}{% if m.role == 's' %}{% break %}"
+                     "{% endif %}{% endset %}{{ m.role }}{% endfor %}",
+                     "{% set b %}{% set c | upper %}x{% endset %}{% endset %}y"):
+        with pytest.raises(UnsupportedError):
+            generate(_BYTES, chat_template=template)
+    # A refusal names the set block (not a macro)
+    with pytest.raises(UnsupportedError, match="set block b with a for left after folding"):
+        generate(_BYTES, chat_template="{% set b %}{% for m in messages %}{{ m.role }}"
+                                       "{% endfor %}{% endset %}{{ b }}")
 
 
 def test_chat_unset_names(chat):

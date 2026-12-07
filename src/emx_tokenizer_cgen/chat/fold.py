@@ -301,6 +301,9 @@ def _read(syms: set[ir.Sym], sym: ir.Sym | None) -> None:
         sym = sym.outer
 
 
+_EFFECTS = (ir.SetAttr, ir.Break, ir.Continue, ir.UnsupportedStmt)
+
+
 class _DeadStores:
     """Removes a ``set`` of a symbol never read, and a ``set`` of an
     attribute of a namespace whose symbol is never read, where the value
@@ -320,7 +323,13 @@ class _DeadStores:
                 _read(self.read, s.sym)
 
     def _pure(self, e: ir.Expr) -> bool:
-        """Evaluating *e* cannot fail (known from the analysis)."""
+        """Evaluating *e* cannot fail (known from the analysis) and has no
+        effect: no macro call (a set block) in it with a statement acting
+        beyond its value (setting a namespace attribute, break, continue,
+        one not translated)."""
+        if any(isinstance(x, ir.MacroCall) and any(isinstance(s, _EFFECTS) for s in ir.walk(x.body))
+               for x in _exprs(e)):
+            return False
         if isinstance(e, ir.Namespace):
             return not e.bad and all(self._pure(x) for _, x in e.attrs)
         v = self.values.get(e)

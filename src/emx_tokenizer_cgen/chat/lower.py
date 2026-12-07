@@ -232,7 +232,7 @@ class Lowering:
             return [ir.UnsupportedStmt("set block setting a namespace attribute")]
         sym = self._sym(node.target.name)
         assert sym is not None  # a scope sets it
-        return [ir.Set(sym, ir.MacroCall(f"block {node.target.name}", [], [], body))]
+        return [ir.Set(sym, ir.MacroCall(f"set block {node.target.name}", [], [], body))]
 
     def _stmt_If(self, node: nodes.If) -> list[ir.Stmt]:
         self.ifs += 1
