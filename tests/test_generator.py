@@ -3031,6 +3031,43 @@ def test_chat_for_split(chat):
             assert chat(template)([*msgs]) == _reference(template, msgs, False), (template, msgs)
 
 
+def test_chat_attr_grown_in_macro(chat):
+    """A namespace attribute (a string, not growing: see translate) set to
+    a + b of strings, in a macro too (itself + strings, in a for over a
+    split there: Gemma 4's strip_thinking): each set a new string."""
+    from test_chat_differential import _reference
+
+    for template in ("{%- macro st(text) -%}{%- set ns = namespace(r='') -%}"
+                     "{%- for part in text.split('|') -%}{%- if '#' in part -%}"
+                     "{%- set ns.r = ns.r + part.split('#')[0] -%}{%- else -%}"
+                     "{%- set ns.r = ns.r + part -%}{%- endif -%}{%- endfor -%}"
+                     "{{- ns.r | trim -}}{%- endmacro -%}"
+                     "{%- for m in messages -%}[{{ st(m.content) }}]{%- endfor -%}",
+                     "{%- macro st(text) -%}{%- set ns = namespace(r='<') -%}"
+                     "{%- set ns.r = ns.r + text + ns.r -%}{{ ns.r }}{{ ns.r | length }}"
+                     "{%- endmacro -%}{{ st(messages[0].role) }}{{ st('x') }}",
+                     "{%- set ns = namespace(r='') -%}{%- if messages -%}"
+                     "{%- set ns.r = messages[0].role + '!' -%}{%- endif -%}{{ ns.r }}",
+                     "{% set ns = namespace(s='') %}{% macro f(ns) %}{% for m in messages %}"
+                     "{% set ns.s = ns.s ~ m.role %}{% endfor %}{% endmacro %}"
+                     "{{ f(ns) }}{{ ns.s }}"):
+        for msgs in ([("user", "a|b#c|  d#|")], [("xux", "")], [("u", "|#|"), ("v", "e")]):
+            assert chat(template)([*msgs]) == _reference(template, msgs, False), (template, msgs)
+    # Grown by itself + strings: in place where it is the last in scratch
+    # (linear: 50 sets of 40 bytes in 4096 bytes of scratch).
+    template = ("{% set ns = namespace(s='') %}{% macro f(ns) %}{% for m in messages %}"
+                "{% set ns.s = ns.s ~ m.content %}{% endfor %}{% endmacro %}"
+                "{{ f(ns) }}{{ ns.s | length }}")
+    msgs = [("u", "x" * 40)] * 50
+    assert chat(template)([*msgs]) == _reference(template, msgs, False) == "2000"
+    # Started with a + b (namespace(), a set after it): one string.
+    for template in ("{% set ns = namespace(r=messages[0].role ~ '!') %}{{ ns.r }}",
+                     "{% set ns = namespace() %}{% set ns.r = messages[0].role ~ '!' %}"
+                     "{{ ns.r }}"):
+        for msgs in ([("user", "a")], [("xux", "")]):
+            assert chat(template)([*msgs]) == _reference(template, msgs, False), (template, msgs)
+
+
 def test_chat_unset_names(chat):
     # A name the template does not set (nor transformers passes) is
     # undefined, as in transformers' render (Llama 3's custom_tools,
@@ -4173,9 +4210,6 @@ def test_chat_and_or_chain(chat):
     ("{% macro f(a) %}{% if a == 'a' %}{% set c = 1 %}{% endif %}{{ c }}{% endmacro %}"
      "{% for m in messages %}{{ f(m.role) ~ '.' }}{% endfor %}",
      "macro f with a set left after folding"),
-    ("{% set ns = namespace(s='') %}{% macro f(ns) %}{% for m in messages %}"
-     "{% set ns.s = ns.s ~ m.role %}{% endfor %}{% endmacro %}{{ f(ns) }}{{ ns.s }}",
-     "namespace attribute s set to str and cat"),
     ("{{ messages | first }}", "filter first"),
     # A dict's attribute (its method in Jinja), not a field.
     ("{% for m in messages %}{{ m.values }}{% endfor %}", "attribute values of a message"),

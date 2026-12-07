@@ -1174,6 +1174,15 @@ class _Compiler:
                 f"(const struct {p}_v[]){{{parts}}}, {len(t.pieces())}, 4}}, "
                 f"(struct {p}_v){{\"\", 0, 2}})")
 
+    def _grown(self, t: _T) -> _T:
+        """The string *t* (kind cat: a + b of strings) as one, in scratch:
+        past its first part where that was allocated last (a string grown
+        by itself + strings: linear), else joined."""
+        p = self.p
+        self.helpers.add("grow")
+        parts = ", ".join(q.c for q in t.pieces())
+        return _T("str", f"{p}_grow(&o, (const struct {p}_v[]){{{parts}}}, {len(t.pieces())})")
+
     def _narrow(self, t: _T) -> _T:
         """*t* where a string is taken (see :meth:`expr`)."""
         if t.kind == "jv":
@@ -2280,6 +2289,8 @@ class _Compiler:
         if (self.ns_names.get(name, name), key) in self.ius and _undefined_or_int(t):
             # (set to undefined somewhere)
             t = self._as_iu(t)
+        if t.kind == "cat":  # (not growing: a string)
+            t = self._grown(t)
         self.ns[name][key] = var = self._attr_var(key, t.kind)
         self.emit(f"{var.c} = {t.c};")
 
@@ -2332,6 +2343,8 @@ class _Compiler:
         t = self._attr_value(name, attr, s.expr)
         if var.kind == "iu" and _undefined_or_int(t):
             t = self._as_iu(t)
+        if var.kind == "str" and t.kind == "cat":  # (not growing, see translate: a new one)
+            t = self._grown(t)
         if t.kind != var.kind:
             raise TemplateUnsupported(f"namespace attribute {attr} set to {var.kind} "
                                       f"and {t.kind}")

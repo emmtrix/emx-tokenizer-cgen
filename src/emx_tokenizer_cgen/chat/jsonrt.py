@@ -2136,6 +2136,35 @@ def closure(used: set[str]) -> set[str]:
     return out
 
 
+_helper("grow", ("join", "alloc"), r"""
+/* The string of the n strings at a (a + b of them) as one: in scratch
+ * past a[0] where a[0] ends at the bottom of scratch (what was allocated
+ * last: a string grown by itself + strings, linear), else joined (see
+ * P_join). */
+static struct P_v P_grow(struct P_out *o, const struct P_v *a, size_t n)
+{
+    struct P_v r = a[0];
+    size_t i, j, m = 0;
+    char *s;
+    for (i = 0; i < n; i++)
+        if (a[i].k != 2)
+            break;
+    if (i < n || o->lit || o->sp == NULL || a[0].p + a[0].n != o->sp + o->sn)
+        return P_join(o, (struct P_v){(const char *)(const void *)a, n, 4},
+                      (struct P_v){"", 0, 2});
+    for (i = 1; i < n; i++)
+        m += a[i].n;
+    s = P_alloc(o, m);
+    if (s == NULL)
+        return r;
+    for (i = 1; i < n; i++)
+        for (j = 0; j < a[i].n; j++)
+            *s++ = a[i].p[j];
+    r.n += m;
+    return r;
+}
+""")
+
 def helpers(p: str, used: set[str]) -> list[str]:
     """The JSON helpers named in *used* (closed: see :func:`closure`), each
     after those it calls."""
