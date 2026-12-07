@@ -2951,6 +2951,7 @@ def test_chat_macro_of_statements_in_expression(chat):
                      # (a test, a filter of it decided: the call kept, its effects)
                      g + "{{ g(ns) is string }}{{ ns.c }}{{ g(ns) is defined }}{{ ns.c }}",
                      g + "{% set x = g(ns) is string %}{{ x }}{{ ns.c }}",
+                     g + "{{ ['a', 'b'][g(ns)] }}{{ ns.c }}",
                      d + "{% for t in tools %}<{{ d(t) | trim }}>{% endfor %}",
                      f + "{{ f(messages) ~ '.' }}",
                      "{% macro k(a) %}{% if a == 'user' %}{% set c = 1 %}{% endif %}{{ c }}"

@@ -83,7 +83,8 @@ class Folding:
         if isinstance(e, ir.Let):  # without the temporary where no read of it is left
             value, body = self.expr(e.value), self.expr(e.body)
             if not any(isinstance(x, ir.Name) and x.sym is e.sym for x in _exprs(body)) \
-                    and (w := self.values.get(e.value)) is not None and not w.err:
+                    and (w := self.values.get(e.value)) is not None and not w.err \
+                    and not _drops(e, e.value, body):
                 return body
             new = ir.Let(e.sym, value, body)
             self.values[new] = v

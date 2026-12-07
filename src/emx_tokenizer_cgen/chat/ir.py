@@ -401,7 +401,7 @@ def first_call(e: Expr) -> MacroCall | None:
     """The macro call Jinja evaluates first in *e*, before anything else
     of it (on the path of the operands evaluated first: a filter's, a
     test's, an attribute's object, the left of an operator, the test of a
-    conditional), if any."""
+    conditional, a temporary's value), if any."""
     while True:
         if isinstance(e, MacroCall):
             return e
@@ -413,6 +413,8 @@ def first_call(e: Expr) -> MacroCall | None:
             e = e.left
         elif isinstance(e, CondExpr):
             e = e.test
+        elif isinstance(e, Let):
+            e = e.value
         else:
             return None
 
