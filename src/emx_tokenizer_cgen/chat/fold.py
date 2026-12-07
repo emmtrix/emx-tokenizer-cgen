@@ -219,7 +219,8 @@ class Folding:
     def _for(self, s: ir.For) -> list[ir.Stmt]:
         v = self.values.get(s.iter)
         if v is not None and not v.err and not s.else_:  # an else would render
-            if v.kinds == {"undefined"} or v.kinds == {"sel"} and v.value == ():  # no items
+            if v.kinds == {"undefined"} or v.kinds == {"sel"} and v.value == () \
+                    or v.kinds == {"range"} and v.lo > v.hi:  # no items
                 return []
             if v.kinds == {"none"}:
                 return [ir.Raise()]

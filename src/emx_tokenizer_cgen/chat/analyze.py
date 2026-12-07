@@ -36,7 +36,19 @@ from dataclasses import dataclass, field, fields, replace
 from jinja2.filters import do_int
 
 from . import ir
-from .domain import ANY, FAILS, MAX_MESSAGES, TOP, UNDEFINED, V, const, interval, of, passing
+from .domain import (
+    ANY,
+    FAILS,
+    MAX_MESSAGES,
+    MAX_RANGE,
+    TOP,
+    UNDEFINED,
+    V,
+    const,
+    interval,
+    of,
+    passing,
+)
 from .ir import TemplateUnsupported
 from .runtime import FIELDS, JSON_FIELDS
 
@@ -201,8 +213,41 @@ class Analysis:
     def _expr_Name(self, e: ir.Name, env: Env) -> V:
         return self.read(e.sym, env)
 
+    def _expr_Range(self, e: ir.Range, env: Env) -> V:
+        """range(...): Python's of ints (bools 1 / 0, a value of the tools
+        its int); its items' bounds (see the kind range), it fails of other
+        arguments, a step 0, more than MAX_RANGE items."""
+        args = [self.expr(x, env) for x in e.args]
+        ints = {"int", "bool"}
+        if any(a.fails() or not a.kinds & (ints | {"json"}) for a in args):
+            return FAILS  # (no int: Python's error)
+        if any(not a.kinds <= ints | {"json", "undefined", "none", "str"} for a in args):
+            raise TemplateUnsupported("range of other than ints")
+        step = 1
+        if len(args) == 3:
+            if not args[2].exact() or not args[2].kinds <= ints:
+                raise TemplateUnsupported("range with a step not a constant")
+            step = int(args[2].value)  # ty: ignore[invalid-argument-type]
+            if step == 0:
+                return FAILS
+        err = any(a.err or not a.kinds <= ints for a in args)
+
+        def bounds(a: V) -> tuple[float, float]:
+            return (0, 1) if a.kinds == {"bool"} else (a.lo, a.hi) if a.kinds == {"int"} \
+                else (-math.inf, math.inf)
+        start, stop = ((0, 0), bounds(args[0])) if len(args) == 1 else map(bounds, args[:2])
+        if step > 0:
+            lo, hi, most = start[0], stop[1] - 1, (stop[1] - start[0]) / step
+        else:
+            lo, hi, most = stop[0] + 1, start[1], (start[1] - stop[0]) / -step
+        err = err or most > MAX_RANGE
+        return V(frozenset({"range"}), ANY, err, None, lo, hi)
+
     def _expr_Item(self, e: ir.Item, env: Env) -> V:
         kinds = self.values.get(e.loop.iter, TOP).kinds
+        if kinds == {"range"}:  # an int in its bounds
+            it = self.values[e.loop.iter]
+            return interval(it.lo, it.hi)
         if kinds & _DYNAMIC:  # of the tools, a list, a dict
             # (an element, a key; of a list maybe undefined: [x])
             v = of("json", *(("undefined",) if kinds & {"slist", "list"} else ()))
@@ -218,7 +263,8 @@ class Analysis:
         # value's kind is known at the render only): its ints checked as of a
         # string, at most 2147483647 iterations instead of 65536)
         kinds = self.values.get(e.loop.iter, TOP).kinds
-        return of("loop", value="chars" if _chars(kinds) or kinds & _DYNAMIC else ANY)
+        return of("loop", value="chars" if _chars(kinds) or kinds & (_DYNAMIC | {"range"})
+                  else ANY)  # (a range: up to MAX_RANGE items)
 
     def _expr_Getattr(self, e: ir.Getattr, env: Env) -> V:
         obj = self.expr(e.obj, env)
@@ -854,6 +900,8 @@ class Analysis:
             return env
         if it.kinds == {"none"}:  # not iterable: fails
             return None
+        if it.kinds == {"range"} and it.lo > it.hi:  # no items
+            return env
         local = set(s.locals)
 
         def own(k) -> bool:  # the body's symbols, what it knows of its message

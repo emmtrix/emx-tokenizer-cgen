@@ -331,6 +331,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " get of a message, an object (x[k] if k in x else d);"
         " a * b of ints (checked); a bool in arithmetic (1 / 0); an int in a value;"
         " loop.previtem / nextitem of the messages;"
+        " for over range() (start, stop, a constant step);"
         " a get of the tools + an int;"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
         _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<|im_start|>", {}),
@@ -413,6 +414,9 @@ _CHAT_TEMPLATE = """\
 {%- endfor %}{{ rv.s }}
 {%- for m in messages if m.role != 'system' %}{{ loop.previtem.role | d('<') }}
 {%- endfor %}{{ ['', 'one', 'two'][messages | length] }}
+{%- for i in range(messages | length - 1, -1, -1) if messages[i].role == 'user' %}
+    {{- i }}{% if loop.last %}={{ loop.length }}{% endif %}
+{%- endfor %}
 {%- set others = messages[1:] | rejectattr('role', 'equalto', 'user') | list %}
 {%- if others %}[{{ others | length }} others, last {{ others[-1].role }}]{% endif %}
 {%- for message in loop_messages %}

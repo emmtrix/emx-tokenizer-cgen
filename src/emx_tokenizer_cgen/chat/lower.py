@@ -102,7 +102,7 @@ class Lowering:
         self.globals: dict[str, ir.Expr] = {
             "messages": ir.Messages(), "add_generation_prompt": ir.AddGenerationPrompt(),
             "raise_exception": ir.RaiseException(),
-            "strftime_now": ir.Function("strftime_now")}
+            "strftime_now": ir.Function("strftime_now"), "range": ir.Function("range")}
         for var in PASSED_VARS:
             self.globals[var] = ir.Const(None)
         if tools:
@@ -433,6 +433,12 @@ class Lowering:
         if isinstance(node.node, nodes.Name) and node.node.name == "namespace":
             bad = bool(node.args) or node.dyn_args is not None or node.dyn_kwargs is not None
             return ir.Namespace([(k.key, self.expr(k.value)) for k in node.kwargs], bad)
+        if isinstance(node.node, nodes.Name) and node.node.name == "range" \
+                and isinstance(self.name("range"), ir.Function):
+            args = self._call_args(node)
+            if args is None or args[1] or not 1 <= len(args[0]) <= 3:
+                return ir.Unsupported("range of other arguments")
+            return ir.Range(args[0])
         if isinstance(node.node, nodes.Name) \
                 and isinstance(self.name(node.node.name), ir.Function):
             fmt = node.args[0] if len(node.args) == 1 else None
