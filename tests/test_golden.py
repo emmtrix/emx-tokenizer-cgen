@@ -193,3 +193,13 @@ def test_golden_chat(name, tmp_path):
             assert int(size) == -2, (name, conv)
         else:
             assert rest[:int(size)].decode() == want, (name, conv)
+
+
+@pytest.mark.parametrize("name", _CHAT_CASES)
+def test_golden_chat_oracle_renders(name):
+    # The golden conversations, at least half of them rendering (an error
+    # everywhere pins the error path only).
+    expected = json.loads((GOLDEN / f"{name}.chat.json").read_text(encoding="utf-8"))
+    assert len(expected) == len(CHATS), f"{name}.chat.json is stale; {_HINT}"
+    rendered = sum(not isinstance(want, dict) for want in expected)
+    assert rendered * 2 >= len(expected), (name, rendered, len(expected))
