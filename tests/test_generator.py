@@ -3153,6 +3153,40 @@ def test_chat_upper_invalid_utf8(chat):
         assert render([("u", content), ("v", b"12")]) == "TrueTrue", content
 
 
+
+def test_chat_map_filter(chat):
+    """map of a filter name (upper, trim) as a list: the filter of each
+    item (Python's str of it first) of Python's iteration of the operand (a
+    list's, an array's items, an object's keys, a string's characters; of
+    it false (none, undefined, 0, "") none; another number: Jinja's error)."""
+    from test_chat_differential import _reference
+
+    tools = [{"type": "function", "function": {"name": "f", "parameters": {
+        "type": ["string", "null", None, 1, True, " a\u00df "], "o": {" k ": 1, "b": [2]},
+        "s": " xy\u00df ", "n": 3, "z": None, "e": 0, "f": ""}}}]
+    for template in (
+            "{% for t in tools %}{% set p = t['function']['parameters'] %}"
+            "{{ p['type'] | map('upper') | list }}{{ p['type'] | map('trim') | list }}"
+            "{{ p['o'] | map('upper') | list }}{{ p['s'] | map('upper') | list | join('.') }}"
+            "{{ p['x'] | map('upper') | list }}{{ (p['type'] | map('upper') | list)[0] }}"
+            "{% endfor %}",
+            "{% for t in tools %}{{ t['function']['parameters']['n'] | map('upper') | list }}"
+            "{% endfor %}",
+            "{% for t in tools %}{% set p = t['function']['parameters'] %}"
+            "{{ p['z'] | map('upper') | list }}{{ p['e'] | map('upper') | list }}"
+            "{{ p['f'] | map('trim') | list }}{% endfor %}",
+            "{{ messages[0].content | map('upper') | list }}{{ messages[0].role | map('trim')"
+            " | list | length }}{{ ['a', ' b '] | map('trim') | list }}"):
+        for msgs in ([("user", " \u00dfa ")], [("u", None)]):
+            assert chat(template)([*msgs], tools=tools) \
+                == _reference(template, msgs, False, tools=tools), (template, msgs)
+    # Of another filter, with arguments, not as a list (a generator): not
+    # translated
+    for template in ("{{ tools | map('lower') | list }}", "{{ tools | map('upper', 1) | list }}",
+                     "{{ tools | map(attribute='x') | list }}", "{{ tools | map('upper') }}"):
+        with pytest.raises(UnsupportedError):
+            generate(_BYTES, chat_template=template)
+
 def test_chat_unset_names(chat):
     # A name the template does not set (nor transformers passes) is
     # undefined, as in transformers' render (Llama 3's custom_tools,

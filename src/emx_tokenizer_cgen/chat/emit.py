@@ -45,6 +45,7 @@ from .analyze import (
     absent,
     attr_test,
     json_options,
+    map_filter,
     no_attribute,
     string_method,
     values_add,
@@ -1331,7 +1332,23 @@ class _Compiler:
         return _T("sel", t.c, spec=f"{f}, {code}, {ak}, {c_string(data)}, {len(data)}, "
                                    f"{'true' if e.name == 'rejectattr' else 'false'}")
 
+    def _mapped(self, e: ir.Filter) -> _T:
+        """``x | map(name) | list`` (*e* the map, see map_filter): the
+        filter of (Python's str of) each item of Python's list of x (see
+        P_jlist), in scratch (P_jmap_<name>)."""
+        name = map_filter(e)
+        t = self._viewed(e.operand)
+        if t.kind == "cat":  # (a string of parts: one)
+            t = _T("str", self._joined(t))
+        if name is None or t.kind not in ("jv", "str"):
+            raise TemplateUnsupported(f"filter map of {t.kind}")
+        self.helpers.add(f"jmap_{name}")
+        return _T("jv", f"{self.p}_jmap_{name}(&o, {t.c})")
+
     def _expr_Filter(self, e: ir.Filter) -> _T:
+        if e.name == "list" and not e.args and not e.kwargs \
+                and isinstance(e.operand, ir.Filter) and map_filter(e.operand) is not None:
+            return self._mapped(e.operand)
         if e.name == "list" and not e.args and not e.kwargs \
                 and not self.values.get(e.operand, TOP).kinds <= {"sel", "msgs"}:
             t = self._viewed(e.operand)  # (a value: see P_jlist; a string one too)

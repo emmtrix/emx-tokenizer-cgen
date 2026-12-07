@@ -4561,6 +4561,31 @@ static struct tok_v tok_upper(struct tok_out *o, struct tok_v v)
     return v;
 }
 
+/* Jinja's map('upper') of v as a list: upper of Python's str of each item of
+ * Python's list of v (see tok_jlist), in scratch; of v false (none, 0, "",
+ * empty) an empty list, as Jinja's. */
+static struct tok_v tok_jmap_upper(struct tok_out *o, struct tok_v v)
+{
+    struct tok_v l = {0, 0, 4}, *items;
+    const struct tok_v *s;
+    size_t i;
+    if (!tok_jtrue(v))
+        return l;
+    l = tok_jlist(o, v);
+    s = (const struct tok_v *)(const void *)l.p;
+    if (l.n == 0)
+        return l;
+    items = tok_valloc(o, l.n);
+    if (items == NULL) {  /* (scratch full) */
+        l.n = 0;
+        return l;
+    }
+    for (i = 0; i < l.n; i++)
+        items[i] = tok_upper(o, tok_jsv(o, s[i]));
+    l.p = (const char *)(const void *)items;
+    return l;
+}
+
 /* v[k] (Jinja's getitem), k a value known at the render: a string the
  * member of an object, a dict, else the attribute it names (tok_jattr: of
  * the names below; of others none); an int (a bool 1 or 0) the item of an
@@ -5721,6 +5746,9 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     }
     if ((st->n > 0)) {
         tok_put_v(&o, tok_upper(&o, tok_join(&o, (struct tok_v){(const char *)(const void *)(const struct tok_v[]){tok_string(tok_s(&o, tok_string(tok_field(st, &o, tok_at(st, 0, -1L), 0)))), (struct tok_v){"\303\237", 2, 2}}, 2, 4}, (struct tok_v){"", 0, 2})));
+    }
+    if ((st->n > 0)) {
+        tok_put_v(&o, tok_join(&o, tok_jmap_upper(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0)), (struct tok_v){",", 1, 2}));
     }
     if ((add_generation_prompt && !tok_eq(tok_field(st, &o, tok_at(st, 0, -1L), 0), (struct tok_v){"assistant", 9, 2}))) {
         if ((tok_cmp((long)(st->n - 0), 2L) > 0)) {
