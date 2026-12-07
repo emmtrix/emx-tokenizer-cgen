@@ -1615,6 +1615,10 @@ def test_chat_add_of_values_maybe_ints(chat):
         for t in (tools, None):
             assert chat(template)([*msgs], tools=t) == _reference(
                 template, msgs, False, tools=t), (template, t)
+    for template in ("{{ ([messages[0]] + tools) | tojson }}",
+                     "{% for x in [messages[0]] + tools %}{{ x | tojson }}{% endfor %}"):
+        with pytest.raises(UnsupportedError, match="of a message as a value"):
+            chat(template)
 
 
 def test_chat_add_of_maybe_value_and_int(chat):

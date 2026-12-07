@@ -414,8 +414,10 @@ class Analysis:
                 and a.kinds | b.kinds <= {"json", "list", "int", "bool", "none"}:
             # Of values of the tools (or such a sum; maybe ints, bools,
             # none: of a conditional, a get): Python's + by their kinds at
-            # the render (lists, strings, numbers), else it fails.
-            return of("json", "list", err=True)
+            # the render (lists, strings, numbers), else it fails (a
+            # message in a list: as of lists below).
+            md = max(self._escape(a, b), a.md, b.md)
+            return replace(of("json", "list", err=True), md=md)
         if e.op == "add" and a.kinds == b.kinds == {"slist"}:  # (Python's list +)
             return of("slist", err=err)
         if e.op == "add" and a.kinds and b.kinds and (a.kinds | b.kinds) <= _DYNAMIC | {"msgs"} \

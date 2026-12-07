@@ -671,11 +671,11 @@ class _Compiler:
 
     def _sum_value(self, x: ir.Expr) -> _T:
         """An operand of a sum of values (see _values_sum) as a value: an
-        int, a bool, none its JSON text (see _item_value)."""
+        int, a bool, none its JSON text (see _as_jv)."""
         t = self.jexpr(x)
         if t.kind == "jv":
             return t
-        return _T("jv", self._item_value(x, "an operand of +"))
+        return _T("jv", self._as_jv(self._as_value(t), "an operand of +"))
 
     def _value_operand(self, e: ir.Expr) -> _T:
         """*e* (a value of the tools, maybe none or undefined) as one value
