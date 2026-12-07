@@ -3053,6 +3053,19 @@ def test_chat_attr_grown_in_macro(chat):
                      "{{ f(ns) }}{{ ns.s }}"):
         for msgs in ([("user", "a|b#c|  d#|")], [("xux", "")], [("u", "|#|"), ("v", "e")]):
             assert chat(template)([*msgs]) == _reference(template, msgs, False), (template, msgs)
+    # Grown by itself + strings: in place where it is the last in scratch
+    # (linear: 50 sets of 40 bytes in 4096 bytes of scratch).
+    template = ("{% set ns = namespace(s='') %}{% macro f(ns) %}{% for m in messages %}"
+                "{% set ns.s = ns.s ~ m.content %}{% endfor %}{% endmacro %}"
+                "{{ f(ns) }}{{ ns.s | length }}")
+    msgs = [("u", "x" * 40)] * 50
+    assert chat(template)([*msgs]) == _reference(template, msgs, False) == "2000"
+    # Started with a + b (namespace(), a set after it): one string.
+    for template in ("{% set ns = namespace(r=messages[0].role ~ '!') %}{{ ns.r }}",
+                     "{% set ns = namespace() %}{% set ns.r = messages[0].role ~ '!' %}"
+                     "{{ ns.r }}"):
+        for msgs in ([("user", "a")], [("xux", "")]):
+            assert chat(template)([*msgs]) == _reference(template, msgs, False), (template, msgs)
 
 
 def test_chat_unset_names(chat):
