@@ -301,21 +301,12 @@ def _read(syms: set[ir.Sym], sym: ir.Sym | None) -> None:
         sym = sym.outer
 
 
-def _effects(stmts: list[ir.Stmt], loop: bool = False) -> bool:
+def _effects(stmts: list[ir.Stmt]) -> bool:
     """*stmts* (a macro's or set block's body) act beyond their output: a
     namespace attribute set, a construct not translated (at any depth), a
-    break or continue not of a loop in them (*loop*: in one)."""
-    for s in stmts:
-        if isinstance(s, (ir.SetAttr, ir.UnsupportedStmt)):
-            return True
-        if isinstance(s, (ir.Break, ir.Continue)) and not loop:
-            return True
-        if isinstance(s, ir.If):
-            if any(_effects(b, loop) for _, b in s.branches) or _effects(s.orelse, loop):
-                return True
-        elif isinstance(s, ir.For) and _effects(s.body, True):
-            return True
-    return False
+    break or continue not of a loop in them."""
+    return ir.leaves_loop(stmts) or any(
+        isinstance(s, (ir.SetAttr, ir.UnsupportedStmt)) for s in ir.walk(stmts))
 
 
 class _DeadStores:

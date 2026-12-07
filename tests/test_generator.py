@@ -2924,6 +2924,11 @@ def test_chat_set_block(chat):
                      "{% set b %}{% set c | upper %}x{% endset %}{% endset %}y"):
         with pytest.raises(UnsupportedError):
             generate(_BYTES, chat_template=template)
+    # A break (continue) of the enclosing loop in it: not translated (the
+    # block is a value; Jinja leaves the loop from it)
+    with pytest.raises(UnsupportedError, match="set block leaving its loop"):
+        generate(_BYTES, chat_template="{% for m in messages %}{% set b %}{% break %}"
+                                       "{% endset %}x{% endfor %}A")
     # A refusal names the set block (not a macro)
     with pytest.raises(UnsupportedError, match="set block b with a for left after folding"):
         generate(_BYTES, chat_template="{% set b %}{% for m in messages %}{{ m.role }}"

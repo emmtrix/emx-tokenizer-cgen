@@ -385,6 +385,18 @@ class UnsupportedStmt(Stmt):
     reason: str
 
 
+def leaves_loop(stmts: list[Stmt]) -> bool:
+    """*stmts* hold a break or continue not of a loop in them (one of the
+    loop enclosing them)."""
+    for s in stmts:
+        if isinstance(s, (Break, Continue)):
+            return True
+        if isinstance(s, If) and (any(leaves_loop(b) for _, b in s.branches)
+                                  or leaves_loop(s.orelse)):
+            return True
+    return False
+
+
 def walk(stmts: list[Stmt]):
     """Every statement of *stmts*, nested ones included, in program order."""
     for s in stmts:

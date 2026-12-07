@@ -230,6 +230,8 @@ class Lowering:
         self.scopes.pop()
         if any(isinstance(s, ir.SetAttr) for s in ir.walk(body)):  # (kept if never read)
             return [ir.UnsupportedStmt("set block setting a namespace attribute")]
+        if ir.leaves_loop(body):  # (a value: no way out of the loop from it)
+            return [ir.UnsupportedStmt("set block leaving its loop")]
         sym = self._sym(node.target.name)
         assert sym is not None  # a scope sets it
         return [ir.Set(sym, ir.MacroCall(f"set block {node.target.name}", [], [], body))]
