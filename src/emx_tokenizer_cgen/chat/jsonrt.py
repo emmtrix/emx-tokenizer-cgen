@@ -1660,6 +1660,44 @@ static struct P_v P_fstr(struct P_out *o, struct P_chat *st,
 }
 """)
 
+_helper("capture", ("alloc",), r"""
+/* The output of a set block from here: written to the rest of o's buffer
+ * (see P_capture). */
+static struct P_out P_capture_start(struct P_out *o)
+{
+    struct P_out w = *o;
+    w.p = o->n <= o->cap ? o->p + o->n : o->p;
+    w.cap = o->n <= o->cap ? o->cap - o->n : 0;
+    w.n = 0;
+    return w;
+}
+
+/* The output w of a set block (see P_capture_start) copied to scratch, o
+ * taking w's scratch and error flag; not fitting the rest of the output
+ * buffer: too small. */
+static struct P_v P_capture(struct P_out *o, struct P_out *w)
+{
+    struct P_v r = {"", 0, 2};
+    char *s;
+    size_t i;
+    o->err = o->err || w->err;
+    o->sn = w->sn;
+    o->sc = w->sc;
+    if (w->n > w->cap) {
+        o->n = (size_t)-1;
+        return r;
+    }
+    s = P_alloc(o, w->n);
+    if (!s)
+        return r;
+    for (i = 0; i < w->n; i++)
+        s[i] = w->p[i];
+    r.p = s;
+    r.n = w->n;
+    return r;
+}
+""")
+
 NAMES = frozenset(_C)
 
 

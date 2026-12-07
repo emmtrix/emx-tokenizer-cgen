@@ -228,8 +228,6 @@ class Lowering:
         scope.syms = {name: self._local(name, scope) for name in _sets(node.body)}
         body = self.block(node.body)
         self.scopes.pop()
-        if any(isinstance(s, ir.SetAttr) for s in ir.walk(body)):  # (kept if never read)
-            return [ir.UnsupportedStmt("set block setting a namespace attribute")]
         if ir.leaves_loop(body):  # (a value: no way out of the loop from it)
             return [ir.UnsupportedStmt("set block leaving its loop")]
         sym = self._sym(node.target.name)
