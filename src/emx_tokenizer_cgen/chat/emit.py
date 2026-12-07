@@ -364,6 +364,8 @@ class _Compiler:
         self.ns: dict[str, dict[str, _T]] = {}
         self.accs: set[tuple[str, str]] = set()  # (namespace, attribute) of kind acc
         self.ius: set[tuple[str, str]] = set()  # (namespace, attribute) set to undefined
+        self.ns_syms: set[ir.Sym] = set()  # the symbols set to a namespace()
+        self.ns_names: dict[str, str] = {}  # per namespace of a name taken before: the name
         self.mixed: frozenset[str] = frozenset()  # variables: see analyze.mixed_names
         self.jv_attrs: set[tuple[str, str]] = set()  # (namespace, attribute) of kind jv
         # The variables maybe undefined where an int (iu), with the ones
@@ -2232,10 +2234,14 @@ class _Compiler:
         """``{% set ns = namespace(a=x, ...) %}``: set once (in the
         template's text), its attributes C variables.  In a for or if a new
         namespace each time it is set: its attributes set again (a namespace
-        is never a value: no older one is read after)."""
+        is never a value: no older one is read after).  Of a symbol once
+        (one set of C variables: the branches of an if too); another symbol
+        of its name (a macro's expanded at each call, a for body's) a
+        namespace of its own: C variables of its own, named name' (its
+        attributes never growing strings: see _append, as of the name)."""
         name = sym.name
         nested = len(self.frames) > 1 or bool(self.frames[0].branches)
-        if name in self.ns:  # (one set of C variables: the branches of an if too)
+        if sym in self.ns_syms:
             raise TemplateUnsupported(f"namespace {name} set in more than one place")
         if call.bad:
             raise TemplateUnsupported(f"namespace {name} with arguments")
@@ -2243,6 +2249,10 @@ class _Compiler:
             if nested and ns == name:  # (its parts written at the top level)
                 raise TemplateUnsupported(f"growing namespace attribute {key} of a "
                                           "namespace in a for or if")
+        self.ns_syms.add(sym)
+        if name in self.ns:
+            name = f"{name}'{len(self.ns)}"
+            self.ns_names[name] = sym.name
         self.ns[name] = {}
         for key, value in call.attrs:
             self._new_attr(name, key, self._attr_value(name, key, value))
@@ -2263,7 +2273,8 @@ class _Compiler:
                                           "starting other than with a string")
             self.ns[name][key] = _T("acc", f"{name}.{key}", parts=[t])
             return
-        if (name, key) in self.ius and _undefined_or_int(t):  # (set to undefined somewhere)
+        if (self.ns_names.get(name, name), key) in self.ius and _undefined_or_int(t):
+            # (set to undefined somewhere)
             t = self._as_iu(t)
         self.ns[name][key] = var = self._attr_var(key, t.kind)
         self.emit(f"{var.c} = {t.c};")
@@ -2272,7 +2283,7 @@ class _Compiler:
         """The value attribute *key* of namespace *name* is set to: of one
         maybe a list, a dict, a value of the tools (see translate) kind jv
         (a string one too), else a string (see expr)."""
-        if (name, key) not in self.jv_attrs or (name, key) in self.accs:
+        if (self.ns_names.get(name, name), key) not in self.jv_attrs or (name, key) in self.accs:
             return self.expr(e)
         t = self.jexpr(e)
         return _T("jv", t.c) if t.kind == "str" else t
