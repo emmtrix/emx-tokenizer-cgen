@@ -1612,7 +1612,9 @@ def test_chat_add_of_maybe_value_and_int(chat):
                      "{% set n = tools[0].get('a', 0) + 1 %}{{ n * 2 }}",
                      "{{ tools[0].get('a') - 1 }}", "{{ 10 - tools[1].get('a', 4) }}",
                      "{% set x = tools[0].a if tools[0].s == 'x' else 7 %}{{ x + 1 }}",
-                     "{{ (tools[0].a if tools else true) + 1 }}"):
+                     "{{ (tools[0].a if tools else true) + 1 }}",
+                     "{{ tools[0].get('a') + 1 + tools[0].get('a', 7) }}",
+                     "{{ tools[0].get('s') + 1 + tools[0].get('a') }}"):
         for t in (tools, None):
             assert chat(template)([*msgs], tools=t) == _reference(
                 template, msgs, False, tools=t), (template, t)

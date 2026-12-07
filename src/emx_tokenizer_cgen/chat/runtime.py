@@ -104,6 +104,17 @@ static long {p}_iu(struct {p}_out *o, long x, long v)
     return x;
 }}
 """)
+    if "fail" in used:
+        helpers.append(f"""
+/* Jinja's error in an expression (the error flag; a call: sequenced, also
+ * as one of several arguments that fail). */
+static struct {p}_v {p}_fail(struct {p}_out *o)
+{{
+    struct {p}_v v = {{0, 0, 0}};
+    o->err = true;
+    return v;
+}}
+""")
     if used & {"iu_def", "iu_true", "idigit"}:
         helpers.append(f"""
 /* An int or undefined (-2147483647 - 1): defined. */

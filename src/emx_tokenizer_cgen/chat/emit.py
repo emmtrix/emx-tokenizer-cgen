@@ -1234,7 +1234,8 @@ class _Compiler:
         if e.name == "get" and self.jexpr(e.obj).kind in ("jv", "msg"):
             # not of a mapping (see Lowering._get; of a message undefined):
             # Jinja's error
-            return _T("jv", f"(o.err = true, (struct {self.p}_v){{0, 0, 0}})")
+            self.helpers.add("fail")
+            return _T("jv", f"{self.p}_fail(&o)")
         t = self.expr(e.obj)
         if string_method(e) is None or t.kind != "str":
             raise TemplateUnsupported(f"method {e.name} of {t.kind}")
