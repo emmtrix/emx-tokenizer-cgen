@@ -78,6 +78,12 @@ _NUMBER_ATTRS = frozenset({"as_integer_ratio", "bit_count", "bit_length", "conju
                            "is_integer", "numerator", "real", "to_bytes"})
 
 
+def _named(name: str) -> str:
+    """A macro call's name in a refusal: the set block (lowered to a call
+    of no arguments) as such."""
+    return name if name.startswith("set block ") else f"macro {name}"
+
+
 def _method_codes(key: str) -> int:
     """P_jattr's codes of the attribute *key*: 2 bits each for a dict, a
     list, a string, a number or bool (from bit 0), 0 none, 1 a method, 2 a
@@ -912,7 +918,7 @@ class _Compiler:
                 if t.kind == "cat":
                     t = _T("str", ", ".join(f"(void)({x.c})" for x in self._string_parts([t])))
                 elif t.kind not in ("str", "jv", "int", "bool"):
-                    raise TemplateUnsupported(f"macro {e.name} of an argument maybe failing")
+                    raise TemplateUnsupported(f"{_named(e.name)} of an argument maybe failing")
                 parts[0] = _T("str", f"((void)({t.c}), {parts[0].c})")
         return parts[0] if len(parts) == 1 else _T("cat", "", parts=parts)
 
@@ -924,12 +930,12 @@ class _Compiler:
         first (Jinja evaluates them at the call).  A namespace attribute
         set in it is refused (the analysis keeps the caller's values)."""
         if any(isinstance(s, ir.SetAttr) for s in ir.walk(e.body)):
-            raise TemplateUnsupported(f"macro {e.name} setting a namespace attribute")
+            raise TemplateUnsupported(f"{_named(e.name)} setting a namespace attribute")
         for a in e.args:
             if self.values.get(a, TOP).err:
                 t = self.jexpr(a)  # (as in _expr_MacroCall)
                 if t.kind not in ("str", "jv", "cat", "int", "bool"):
-                    raise TemplateUnsupported(f"macro {e.name} of an argument maybe failing")
+                    raise TemplateUnsupported(f"{_named(e.name)} of an argument maybe failing")
                 for x in (t.pieces() if t.kind == "cat" else [t]):
                     self.emit(f"(void)({x.c});")
         sets = [s.sym for s in ir.walk(e.body) if isinstance(s, ir.Set)]
@@ -959,9 +965,10 @@ class _Compiler:
                 if s.data:
                     parts.append(self._literal(s.data.decode("utf-8")))
             elif isinstance(s, ir.Out):
-                t = self._string_filter(s.expr, f"macro {name} output")  # (a value: its str)
+                t = self._string_filter(s.expr, f"{_named(name)} output")  # (a value: its str)
                 if t.kind == "acc":
-                    raise TemplateUnsupported(f"macro {name} output of a growing namespace string")
+                    raise TemplateUnsupported(
+                        f"{_named(name)} output of a growing namespace string")
                 parts += t.pieces()
             elif isinstance(s, ir.If):  # part by part (as a if c else b)
                 (test, body), rest = s.branches[0], s.branches[1:]
@@ -976,7 +983,7 @@ class _Compiler:
             elif isinstance(s, ir.Set) and top and not isinstance(s.expr, ir.Namespace):
                 t = self.expr(s.expr)
                 if t.kind not in ("str", "cat", "int", "bool"):
-                    raise TemplateUnsupported(f"macro {name} set of {t.kind}")
+                    raise TemplateUnsupported(f"{_named(name)} set of {t.kind}")
                 if self.values.get(s.expr, TOP).err:
                     c = ", ".join(f"(void)({x.c})" for x in t.pieces()) if t.kind == "cat" \
                         else f"(void)({t.c})"
@@ -987,7 +994,7 @@ class _Compiler:
                 raise TemplateUnsupported(s.reason)
             else:
                 kind = type(s).__name__.lower()
-                raise TemplateUnsupported(f"macro {name} with a {kind} left after folding")
+                raise TemplateUnsupported(f"{_named(name)} with a {kind} left after folding")
         return parts
 
     def _expr_Getattr(self, e: ir.Getattr) -> _T:
@@ -2815,7 +2822,7 @@ class _Compiler:
         if self.tools or self.uses or self.slots:
             what = ("the tools" if self.tools else "the date" if "date" in self.uses
                     else "add_generation_prompt" if self.uses else "a growing string")
-            raise TemplateUnsupported(f"macro {name} reading {what}")
+            raise TemplateUnsupported(f"{_named(name)} reading {what}")
         lines = ([f"static int {self.functions[self.fn][0]}(struct {p}_out *po, "
                   f"struct {p}_chat *st, const struct {p}_v *a, int d)", "{",
                   f"    struct {p}_out o = *po;"] + self._decls()

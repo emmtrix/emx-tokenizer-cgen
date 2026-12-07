@@ -399,6 +399,8 @@ _CHAT_TEMPLATE = """\
     {{- d }}{% if d < 1 %}<{% endif %}
 {%- endmacro -%}
 {%- macro keys(v) %}<{{ v | join(',') }}{{ v }}>{% endmacro %}
+{%- set greet %}{% if messages %}{{ messages[0].role | trim }}{% endif %}!{% endset %}
+{{- greet }}{{ greet | length }}
 {%- for t in tools or [] %}{% for k, v in t.function | dictsort %}{{ k }}{% endfor %}
     {%- if t.strict is boolean %}(b){% elif t.strict is integer %}(i){% endif %}
     {{- keys(t.function) }}{{ ['a', 'b'] | join(t.function.n) }}

@@ -2888,6 +2888,53 @@ def test_chat_sequence(chat):
     assert chat("{{ (1 % (messages | length)) is sequence }}")([]) == -2  # % 0
 
 
+def test_chat_set_block(chat):
+    """{% set x %}...{% endset %}: x the body's output (a string), the body
+    in a scope of its own (its sets end with it) seeing the enclosing one
+    (a loop's item, loop)."""
+    from test_chat_differential import _reference
+
+    for template in ("{% set x = 1 %}{% set b %}{% set x = 2 %}{{ x }}{% endset %}{{ b }}{{ x }}",
+                     "{% for m in messages %}{% set b %}<{{ m.role }}{{ loop.index }}>"
+                     "{% if m.content %}{{ m.content | trim }}{% endif %}{% endset %}"
+                     "{{ b }}{{ b | length }}{% if b | trim | length > 3 %}!{% endif %}"
+                     "{% endfor %}",
+                     "{% set b -%}  x  {%- endset %}[{{ b }}]{{ b is string }}{{ b == 'x' }}",
+                     "{% macro f(s) %}({{ s }}){% endmacro %}{% set b %}{{ f('a') }}b"
+                     "{% endset %}{{ b ~ b }}",
+                     # unread, a break of its own loop (no effect beyond it): dropped
+                     "{% set b %}{% for m in messages %}{% if m.role == 'x' %}{% break %}"
+                     "{% endif %}{{ m.role }}{% endfor %}{% endset %}A"):
+        for msgs in ([("user", " a ")], [("user", None), ("assistant", "bcd")]):
+            assert chat(template)([*msgs]) == _reference(template, msgs, False), (template, msgs)
+    # Setting a namespace attribute in it (an effect beyond the block): not translated
+    with pytest.raises(UnsupportedError, match="set block setting a namespace attribute"):
+        generate(_BYTES, chat_template="{% set ns = namespace(a=1) %}{% set b %}"
+                                       "{% set ns.a = 2 %}{% endset %}{{ ns.a }}")
+    # A block never read with an effect in it (also nested, of a macro, a break, a
+    # construct not translated): kept, so not translated (not dropped)
+    for template in ("{% set ns = namespace(a=1) %}{% set b %}{% set c %}{% set ns.a = 2 %}"
+                     "{% endset %}{% endset %}{{ ns.a }}",
+                     "{% macro f(n) %}{% set n.a = 2 %}{% endmacro %}"
+                     "{% set ns = namespace(a=1) %}{% set b %}{{ f(ns) }}{% endset %}{{ ns.a }}",
+                     "{% macro f(n) %}{% set n.a = 2 %}{% endmacro %}"
+                     "{% set ns = namespace(a=1) %}{% set b = f(ns) %}{{ ns.a }}",
+                     "{% for m in messages %}{% set b %}{% if m.role == 's' %}{% break %}"
+                     "{% endif %}{% endset %}{{ m.role }}{% endfor %}",
+                     "{% set b %}{% set c | upper %}x{% endset %}{% endset %}y"):
+        with pytest.raises(UnsupportedError):
+            generate(_BYTES, chat_template=template)
+    # A break (continue) of the enclosing loop in it: not translated (the
+    # block is a value; Jinja leaves the loop from it)
+    with pytest.raises(UnsupportedError, match="set block leaving its loop"):
+        generate(_BYTES, chat_template="{% for m in messages %}{% set b %}{% break %}"
+                                       "{% endset %}x{% endfor %}A")
+    # A refusal names the set block (not a macro)
+    with pytest.raises(UnsupportedError, match="set block b with a for left after folding"):
+        generate(_BYTES, chat_template="{% set b %}{% for m in messages %}{{ m.role }}"
+                                       "{% endfor %}{% endset %}{{ b }}")
+
+
 def test_chat_unset_names(chat):
     # A name the template does not set (nor transformers passes) is
     # undefined, as in transformers' render (Llama 3's custom_tools,
