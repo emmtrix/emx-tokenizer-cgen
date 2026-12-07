@@ -35,7 +35,7 @@ from dataclasses import dataclass, field, fields, replace
 
 from jinja2.filters import do_int
 
-from . import case, ir
+from . import case, ir, jsonrt
 from .domain import (
     ANY,
     FAILS,
@@ -621,10 +621,11 @@ class Analysis:
         if map_filter(e) is not None and a.kinds and (_jsonish(a) or _chars(a.kinds)):
             # Jinja's map of a filter name: the filter of (Python's str of)
             # each item of Python's iteration of it (as list; of it false
-            # none: of none, undefined too); a generator, translated as a
-            # list only (see emit).
+            # no items: of none, undefined too; an item a method: Python's
+            # str of it fails, see P_jsv); a generator, translated as a list
+            # only (see emit).
             self._repr(a, "filter map")
-            return of("list", err=a.err or "json" in a.kinds)
+            return of("list", err=a.err or bool(a.kinds & {"json", "list"}))
         if e.name in _STR_FILTERS and not e.args and not e.kwargs and a.kinds \
                 and a.kinds <= {"str", "undefined", "none", "bool", "int"}:
             # Python's str.strip (str.upper) of Jinja's string of it
@@ -1351,10 +1352,11 @@ _DYNAMIC = frozenset({"json", "slist", "list"})
 
 def map_filter(e: ir.Filter) -> str | None:
     """The filter name of ``x | map(name)`` of a filter of a string the
-    translation maps (see _STR_FILTERS), else None."""
+    translation maps (see _STR_FILTERS, its C per item jsonrt.MAP_FILTERS),
+    else None."""
     if e.name == "map" and len(e.args) == 1 and not e.kwargs \
             and isinstance(e.args[0], ir.Const) and isinstance(e.args[0].value, str) \
-            and e.args[0].value in _STR_FILTERS:
+            and e.args[0].value in _STR_FILTERS and e.args[0].value in jsonrt.MAP_FILTERS:
         return e.args[0].value
     return None
 

@@ -2276,7 +2276,10 @@ static struct P_v P_upper(struct P_out *o, struct P_v v)
 }
 """)
 
-for _name, _call in (("upper", "P_upper(o, P_jsv(o, s[i]))"), ("trim", "P_trim(P_jsv(o, s[i]))")):
+# The filters map translates (see analyze.map_filter): of a string s[i], the C.
+MAP_FILTERS = {"upper": "P_upper(o, P_jsv(o, s[i]))", "trim": "P_trim(P_jsv(o, s[i]))"}
+
+for _name, _call in MAP_FILTERS.items():
     _helper(f"jmap_{_name}", ("jtrue", "jlist", "valloc", "jsv", _name), r"""
 /* Jinja's map('NAME') of v as a list: NAME of Python's str of each item of
  * Python's list of v (see P_jlist), in scratch; of v false (none, 0, "",

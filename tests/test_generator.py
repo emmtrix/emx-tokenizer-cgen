@@ -3153,12 +3153,12 @@ def test_chat_upper_invalid_utf8(chat):
         assert render([("u", content), ("v", b"12")]) == "TrueTrue", content
 
 
-
 def test_chat_map_filter(chat):
     """map of a filter name (upper, trim) as a list: the filter of each
     item (Python's str of it first) of Python's iteration of the operand (a
     list's, an array's items, an object's keys, a string's characters; of
-    it false (none, undefined, 0, "") none; another number: Jinja's error)."""
+    it false (none, undefined, 0, "") no items; another number: Jinja's
+    error)."""
     from test_chat_differential import _reference
 
     tools = [{"type": "function", "function": {"name": "f", "parameters": {
@@ -3186,6 +3186,12 @@ def test_chat_map_filter(chat):
                      "{{ tools | map(attribute='x') | list }}", "{{ tools | map('upper') }}"):
         with pytest.raises(UnsupportedError):
             generate(_BYTES, chat_template=template)
+    # An item a method (its str: the render fails, see P_jsv), also where
+    # the list is never read (the set kept: it may fail)
+    for template in ("{% set d = {'a': 1} %}{{ [d.items, 'a'] | map('upper') | list }}",
+                     "{% set d = {'a': 1} %}{% set y = [d.items] | map('trim') | list %}ok"):
+        assert chat(template)([("u", "a")]) == -2, template
+
 
 def test_chat_unset_names(chat):
     # A name the template does not set (nor transformers passes) is
