@@ -5030,6 +5030,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         if (!(tok_field(st, &o, i0, 1).k == 2)) {
             tok_put(&o, "(parts)", 7);
         }
+        tok_put(&o, "(seq)", 5);
         f1 = tok_jfield(st, &o, i0, 4);
         s1 = tok_jfor(&o, f1);
         for (i1 = 0, c1 = s1 ? tok_jfirst(f1) : 0; i1 < s1; i1++, c1 = tok_jnext(f1, c1)) {
