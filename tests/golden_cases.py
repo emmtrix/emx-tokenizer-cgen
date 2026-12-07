@@ -414,9 +414,11 @@ _CHAT_TEMPLATE = """\
 {%- set count = namespace(n=0, sum=0) %}
 {%- set rv = namespace(s='') %}
 {%- for message in messages[::-1] %}{% if loop.first %}({{ message.role }} last){% endif %}
-    {%- set rv.s = rv.s + message.role[0] %}{{ loop.nextitem.role | d('^') }}
+    {%- set rv.s = rv.s + message.role[0] %}
+    {{- loop.nextitem.role if loop.nextitem is defined else '^' }}
 {%- endfor %}{{ rv.s }}
-{%- for m in messages if m.role != 'system' %}{{ loop.previtem.role | d('<') }}
+{%- for m in messages if m.role != 'system' %}
+    {{- loop.previtem.role if loop.previtem is defined else '<' }}
 {%- endfor %}{{ ['', 'one', 'two'][messages | length] }}
 {%- for i in range(messages | length - 1, -1, -1) if messages[i].role == 'user' %}
     {{- i }}{% if loop.last %}={{ loop.length }}{% endif %}
