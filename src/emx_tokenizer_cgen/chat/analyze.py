@@ -54,6 +54,9 @@ from .runtime import FIELDS, JSON_FIELDS
 
 _ROUNDS = 3  # rounds of a for's fixpoint before its ints widen
 
+# The filters of Jinja's string of their operand: Python's method of it.
+_STR_FILTERS: dict[str, Callable[[str], str]] = {"trim": str.strip, "upper": str.upper}
+
 # The state: per symbol its value; per (namespace symbol, attribute) the
 # attribute's.  None: not reached.
 Env = dict
@@ -614,17 +617,18 @@ class Analysis:
             if "json" in a.kinds:
                 self._whole(a, "filter list")
             return replace(of("list", err=a.err or bool(a.kinds & {"json", "none"})), md=a.md)
-        if e.name == "trim" and not e.args and not e.kwargs and a.kinds \
+        if e.name in _STR_FILTERS and not e.args and not e.kwargs and a.kinds \
                 and a.kinds <= {"str", "undefined", "none", "bool", "int"}:
-            # Python's str.strip of Jinja's string of it (undefined: "").
+            # Python's str.strip (str.upper) of Jinja's string of it
+            # (undefined: "").
             value = ANY
             if a.exact():
-                value = "" if a.kinds == {"undefined"} else str(a.value).strip()
+                value = _STR_FILTERS[e.name]("" if a.kinds == {"undefined"} else str(a.value))
             return of("str", value=value, err=a.err)
-        if e.name == "trim" and not e.args and not e.kwargs and a.kinds:
+        if e.name in _STR_FILTERS and not e.args and not e.kwargs and a.kinds:
             # of any other value too (Python's str of a value of the tools,
             # of a container its repr, see P_jsv; of a method an error)
-            self._repr(a, "filter trim")
+            self._repr(a, f"filter {e.name}")
             return of("str", err=True)
         if e.name in ("string", "safe") and not e.args and not e.kwargs and a.kinds \
                 and a.kinds <= {"str", "undefined", "none", "bool", "int"}:

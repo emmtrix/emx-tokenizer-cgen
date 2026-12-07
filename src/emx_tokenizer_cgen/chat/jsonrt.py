@@ -24,6 +24,8 @@ without the trailing zeros of the fraction).
 
 from __future__ import annotations
 
+from .case_data import UNICODE_VERSION, UPPER_RUNS, UPPER_SPECIAL
+
 # Per helper: the C text (P_ the prefix) and the helpers it calls.
 _C: dict[str, tuple[str, tuple[str, ...]]] = {}
 
@@ -2162,6 +2164,102 @@ static struct P_v P_grow(struct P_out *o, const struct P_v *a, size_t n)
             *s++ = a[i].p[j];
     r.n += m;
     return r;
+}
+""")
+
+
+def _c_bytes(s: str) -> str:
+    """The UTF-8 of *s* as escapes of a C string literal."""
+    return "".join(f"\\x{b:02X}" for b in s.encode())
+
+
+def _upper_tables() -> str:
+    """The C tables of Python's str.upper (see case_data)."""
+    runs = ",\n".join(f"    {{0x{f:04X}UL, 0x{la:04X}UL, {st}UL, {d}L}}"
+                      for f, la, st, d in UPPER_RUNS)
+    special = ",\n".join(f"    {{0x{cp:04X}UL, \"{_c_bytes(up)}\", {len(up.encode())}}}"
+                          for cp, up in UPPER_SPECIAL)
+    return (f"static const struct {{ unsigned long first, last, step; long delta; }} "
+            f"P_up_runs[{len(UPPER_RUNS)}] = {{\n{runs}\n}};\n"
+            f"static const struct {{ unsigned long c; const char *s; size_t n; }} "
+            f"P_up_special[{len(UPPER_SPECIAL)}] = {{\n{special}\n}};\n")
+
+
+_helper("upper", ("alloc", "utf8"), r"""
+/* Python's str.upper of Unicode """ + UNICODE_VERSION + r""" (the full case mapping: a code
+ * point of a run its delta added, a special one its string). */
+""" + _upper_tables() + r"""
+/* The upper of code point c: its UTF-8 in b (at most 12 bytes), its length. */
+static size_t P_upchar(unsigned long c, char *b)
+{
+    size_t lo = 0, hi = sizeof P_up_special / sizeof P_up_special[0], m, i;
+    while (lo < hi) {  /* (sorted by code point) */
+        m = lo + (hi - lo) / 2;
+        if (P_up_special[m].c < c)
+            lo = m + 1;
+        else
+            hi = m;
+    }
+    if (lo < sizeof P_up_special / sizeof P_up_special[0] && P_up_special[lo].c == c) {
+        for (i = 0; i < P_up_special[lo].n; i++)
+            b[i] = P_up_special[lo].s[i];
+        return P_up_special[lo].n;
+    }
+    lo = 0;
+    hi = sizeof P_up_runs / sizeof P_up_runs[0];
+    while (lo < hi) {  /* the first run past c */
+        m = lo + (hi - lo) / 2;
+        if (P_up_runs[m].first <= c)
+            lo = m + 1;
+        else
+            hi = m;
+    }
+    if (lo > 0 && c <= P_up_runs[lo - 1].last
+            && (c - P_up_runs[lo - 1].first) % P_up_runs[lo - 1].step == 0)
+        c = (unsigned long)((long)c + P_up_runs[lo - 1].delta);
+    return P_utf8(c, b);
+}
+
+/* The code point at p (valid UTF-8) in *c: its length. */
+static size_t P_updec(const char *p, unsigned long *c)
+{
+    unsigned char x = (unsigned char)p[0];
+    size_t k = x < 0x80 ? 1 : x < 0xE0 ? 2 : x < 0xF0 ? 3 : 4, i;
+    *c = k == 1 ? x : k == 2 ? x & 0x1FUL : k == 3 ? x & 0x0FUL : x & 0x07UL;
+    for (i = 1; i < k; i++)
+        *c = *c << 6 | ((unsigned char)p[i] & 0x3FUL);
+    return k;
+}
+
+/* Jinja's upper of the string v (valid UTF-8): Python's str.upper, in
+ * scratch (no code point changed: v itself). */
+static struct P_v P_upper(struct P_out *o, struct P_v v)
+{
+    char b[12], *s;
+    size_t i, j, k, w, n = 0;
+    unsigned long c;
+    bool same = true;
+    for (i = 0; i < v.n; i += k) {  /* its length */
+        k = P_updec(v.p + i, &c);
+        w = P_upchar(c, b);
+        for (j = 0; same && j < w; j++)
+            same = w == k && b[j] == v.p[i + j];
+        n += w;
+    }
+    if (same)
+        return v;
+    s = P_alloc(o, n);
+    if (s == NULL)
+        return v;
+    for (i = 0; i < v.n; i += k) {
+        k = P_updec(v.p + i, &c);
+        w = P_upchar(c, b);
+        for (j = 0; j < w; j++)
+            *s++ = b[j];
+    }
+    v.p = s - n;
+    v.n = n;
+    return v;
 }
 """)
 

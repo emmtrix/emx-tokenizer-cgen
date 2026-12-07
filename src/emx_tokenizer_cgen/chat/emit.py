@@ -1408,6 +1408,14 @@ class _Compiler:
                 raise TemplateUnsupported(f"filter trim of {t.kind}")
             self.helpers.add("trim")
             return _T("str", f"{self.p}_trim({t.c})")
+        if e.name == "upper" and not e.args and not e.kwargs:
+            t = self._string_filter(e.operand, "filter upper")  # (Python's str first)
+            if t.kind == "cat":  # (a string of parts: one, in scratch)
+                t = _T("str", self._joined(t))
+            if t.kind != "str":
+                raise TemplateUnsupported(f"filter upper of {t.kind}")
+            self.helpers.add("upper")
+            return _T("str", f"{self.p}_upper(&o, {t.c})", string=True)
         if e.name == "int" and self.values.get(e, TOP).kinds == {"int"}:
             # (of a known value: folded; its arguments known, fit do_int's)
             kinds = self.values.get(e.operand, TOP).kinds
