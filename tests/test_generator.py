@@ -3007,6 +3007,23 @@ def test_chat_namespace_places(chat):
                                        "{{ ns.a }}")
 
 
+def test_chat_for_split(chat):
+    """for over a string's split of a constant separator: its pieces (as
+    Python's str.split; of none, undefined Jinja's error)."""
+    from test_chat_differential import _reference
+
+    for template in ("{% for m in messages %}{% for p in m.content.split(',') %}"
+                     "[{{ p }}{{ loop.index }}{{ loop.length }}{{ loop.first }}{{ loop.last }}]"
+                     "{% endfor %}|{% endfor %}",
+                     "{% for p in messages[0].content.split('<|') %}{{ p | length }}"
+                     "{% if not loop.last %},{% endif %}{% endfor %}",
+                     "{% set ns = namespace(n=0) %}{% for p in messages[0].role.split('x') %}"
+                     "{% set ns.n = ns.n + p | length %}{% endfor %}{{ ns.n }}"):
+        for msgs in ([("user", "a,b,,c")], [("xux", "")], [("user", None)],
+                     [("u", "a<|<|b<|"), ("v", "<|")]):
+            assert chat(template)([*msgs]) == _reference(template, msgs, False), (template, msgs)
+
+
 def test_chat_unset_names(chat):
     # A name the template does not set (nor transformers passes) is
     # undefined, as in transformers' render (Llama 3's custom_tools,

@@ -2469,6 +2469,9 @@ class _Compiler:
         if it.kind == "str":
             self._str_for(s, it)
             return
+        if it.kind == "strs":
+            self._split_for(s, it)
+            return
         if it.kind != "msgs":
             raise TemplateUnsupported(f"for over {it.kind}")
         i = f"i{self.depth}"
@@ -2582,6 +2585,36 @@ class _Compiler:
                             "char": f"t{d}"}
         self._head(s, f"i{d} = 0, c{d} = f{d}.p; i{d} < s{d}; i{d}++, c{d} += t{d}.n",
                    [f"t{d} = {p}_char1(c{d}, f{d}.p + f{d}.n);"])
+        self.frames.append(_Frame(len(self.lines), indent=self.indent + 1))
+        self.block(s.body)
+        self.frames.pop()
+        del self.counters[s]
+        self.depth -= 1
+        self.emit("}")
+
+    def _split_for(self, s: ir.For, it: _T) -> None:
+        """A for over a split's pieces (kind strs; see :func:`P_nsplit`):
+        per depth d the string f{d}, its count of pieces s{d}, piece i{d}
+        t{d} at c{d} (see :func:`P_piece`; of none, undefined Jinja's
+        error)."""
+        p = self.p
+        for a in ir.walk(s.body):
+            if isinstance(a, ir.SetAttr) and (a.name, a.attr) in self.accs:
+                raise TemplateUnsupported("a growing string in a for over a split")
+        assert it.sep is not None
+        sep = f"{c_string(it.sep)}, {len(it.sep)}"
+        d = self.depth
+        self.depth += 1
+        self.loops = max(self.loops, self.depth)
+        self.jloops.add(d)  # (its C variables those of a for over the tools)
+        self.helpers.add("nsplit")
+        self.emit(f"f{d} = {it.c};")
+        self.emit(f"s{d} = {p}_nsplit(&o, f{d}, {sep});")
+        self.counters[s] = {"i": f"i{d}", "start": "0", "n": f"s{d}", "rev": False,
+                            "char": f"t{d}"}
+        self._head(s, f"i{d} = 0, c{d} = f{d}.p; i{d} < s{d}; "
+                      f"i{d}++, c{d} += t{d}.n + {len(it.sep)}",
+                   [f"t{d} = {p}_piece(c{d}, f{d}.p + f{d}.n, {sep});"])
         self.frames.append(_Frame(len(self.lines), indent=self.indent + 1))
         self.block(s.body)
         self.frames.pop()

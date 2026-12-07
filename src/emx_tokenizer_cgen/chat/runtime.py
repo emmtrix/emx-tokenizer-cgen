@@ -1377,6 +1377,48 @@ static size_t {p}_from(const struct {p}_chat *st, size_t start, long k)
     return (size_t)k < len ? start + (size_t)k : st->n;
 }}
 """)
+    if "nsplit" in used:
+        helpers.append(f"""
+/* The count of the pieces of v split at the n bytes s (Python's
+ * str.split: the separators, not overlapping, left to right, plus one);
+ * of none, undefined Jinja's error (the error flag, none). */
+static size_t {p}_nsplit(struct {p}_out *o, struct {p}_v v, const char *s, size_t n)
+{{
+    size_t i, j, next = 0, c = 1;
+    if (v.k != 2) {{
+        o->err = true;
+        return 0;
+    }}
+    for (i = 0; i + n <= v.n; i++) {{
+        if (i < next)
+            continue;
+        for (j = 0; j < n && v.p[i + j] == s[j]; j++)
+            ;
+        if (j == n) {{
+            c++;
+            next = i + n;
+        }}
+    }}
+    return c;
+}}
+
+/* The piece at c (of a string ending at e) up to the n bytes s (or e). */
+static struct {p}_v {p}_piece(const char *c, const char *e, const char *s, size_t n)
+{{
+    struct {p}_v u;
+    size_t i, j;
+    for (i = 0; c + i + n <= e; i++) {{
+        for (j = 0; j < n && c[i + j] == s[j]; j++)
+            ;
+        if (j == n)
+            break;
+    }}
+    u.p = c;
+    u.n = c + i + n <= e ? i : (size_t)(e - c);
+    u.k = 2;
+    return u;
+}}
+""")
     return helpers + jsonrt.helpers(p, used)
 
 
