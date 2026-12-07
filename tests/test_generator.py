@@ -2829,6 +2829,38 @@ def test_chat_iterable(chat):
     assert render([("u", "a")], agp=True) == "FalseFalseTrue"
 
 
+def test_chat_sequence(chat):
+    """is sequence (Jinja's: len() and __getitem__): a string, undefined,
+    the messages, a message, a list, a dict, a range, a value of the tools
+    (an array, an object, a string, undefined); not none, a bool, an int,
+    loop, a namespace; the operand evaluated."""
+    from test_chat_differential import _reference
+
+    tools = [{"a": [1], "o": {"k": 1}, "s": "x", "n": None, "i": 2, "b": True}]
+    for template in ("{% for m in messages %}{{ m.content is sequence }}{{ loop is sequence }}"
+                     "{{ m is sequence }}{{ m.get('content') is sequence }}{% endfor %}"
+                     "{{ messages is sequence }}{{ messages[3] is sequence }}"
+                     "{{ none is sequence }}{{ (messages | length) is sequence }}"
+                     "{{ true is sequence }}{{ [1] is sequence }}{{ {'a': 1} is sequence }}"
+                     "{{ range(2) is sequence }}{{ range(2) is iterable }}"
+                     "{% set ns = namespace(a=1) %}{{ ns is sequence }}"
+                     "{{ (messages[0].content ~ 'x') is sequence }}",
+                     "{% for k in ['a', 'o', 's', 'n', 'i', 'b', 'u'] %}"
+                     "{{ tools[0][k] is sequence }}{{ tools[0][k] is sequence"
+                     " and tools[0][k] is not string }},{% endfor %}",
+                     "{% macro f(x) %}{{ x is sequence }}{% endmacro %}{{ f(tools[0].a) }}"
+                     "{{ f(tools[0].i) }}",
+                     "{{ (tools[0].i if tools else 3) is sequence }}",
+                     "{% set x = messages | selectattr('role') | list %}{% if x is sequence %}"
+                     "{{ x | length }}{% else %}no{% endif %}{% set y = messages | list %}"
+                     "{{ y is sequence }}{{ (messages | selectattr('role')) is sequence }}"):
+        for msgs in ([("u", "a")], [("u", None)]):
+            for t in (tools, None):
+                assert chat(template)([*msgs], tools=t) == _reference(
+                    template, msgs, False, tools=t), (template, msgs, t)
+    assert chat("{{ (1 % (messages | length)) is sequence }}")([]) == -2  # % 0
+
+
 def test_chat_unset_names(chat):
     # A name the template does not set (nor transformers passes) is
     # undefined, as in transformers' render (Llama 3's custom_tools,

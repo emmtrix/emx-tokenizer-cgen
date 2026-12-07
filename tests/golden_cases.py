@@ -440,6 +440,7 @@ _CHAT_TEMPLATE = """\
     {%- if loop.last %}<{{ role[0] }}{{ role[-1] }}{{ role.text is defined }}>{% endif %}
     {%- if message['content'] is none and sep %}(none){% endif %}
     {%- if message['content'] is not string and message['content'] is iterable %}(parts){% endif %}
+    {%- if message['content'] is sequence and loop is not sequence %}(seq){% endif %}
     {%- for call in message.tool_calls %}{{ call | tojson }}{% endfor %}
     {%- for call in message.tool_calls %}{% for k, v in call.items() %}{{ k }}={{ v | tojson }}
     {%- endfor %}{% for k, v in call.function | items %}{{ k }}
