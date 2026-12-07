@@ -2829,6 +2829,33 @@ def test_chat_iterable(chat):
     assert render([("u", "a")], agp=True) == "FalseFalseTrue"
 
 
+def test_chat_json_kind_tests(chat):
+    """is boolean / integer / float of a value of the tools: Jinja's (a
+    JSON true / false; a number without fraction, not a bool; one with)."""
+    from test_chat_differential import _reference
+
+    tools = [{"t": True, "f": False, "i": 2, "m": -0, "d": 1.5, "z": 1.0, "s": "1",
+              "n": None, "a": [1], "o": {"k": True}}]
+    template = ("{% for k in ['t', 'f', 'i', 'm', 'd', 'z', 's', 'n', 'a', 'o', 'u'] %}"
+                "{{ tools[0][k] is boolean }}{{ tools[0][k] is integer }}"
+                "{{ tools[0][k] is float }}{{ tools[0][k] is not boolean }},{% endfor %}"
+                "{% for x in tools[0].a + [true] %}{{ x is boolean }}{{ x is integer }}{% endfor %}"
+                "{% macro f(x) %}{% if x is boolean %}b{% elif x is integer %}i"
+                "{% else %}?{% endif %}{% endmacro %}{{ f(tools[0].t) }}{{ f(tools[0].i) }}"
+                "{{ f(tools[0].d) }}")
+    msgs = [("user", "u")]
+    for t in (tools, None):
+        assert chat(template)([*msgs], tools=t) == _reference(template, msgs, False, tools=t), t
+    # is float of the template's values: none is one (an int, a bool, a string, undefined)
+    template = ("{% set x = 1 %}{{ x is float }}{{ 'a' is float }}{{ true is float }}"
+                "{{ u is float }}{{ messages[0].content is float }}"
+                "{{ (messages | length) is float }}{{ (tools[0].d if tools else 1) is float }}"
+                "{{ (tools[0].i if tools else 1) is float }}"
+                "{% if x is not float %}n{% endif %}")
+    for t in (tools, None):
+        assert chat(template)([*msgs], tools=t) == _reference(template, msgs, False, tools=t), t
+
+
 def test_chat_sequence(chat):
     """is sequence (Jinja's: len() and __getitem__): a string, undefined,
     the messages, a message, a list, a dict, a range, a value of the tools
@@ -3878,10 +3905,16 @@ def test_chat_int_maybe_undefined_per_symbol(chat):
             assert chat(template)(messages) == _reference(template, messages, False), template
 
 
-def test_chat_const_list_index_refused():
-    # An index of the tools (a JSON number: 1.0 no index): not translated.
-    src = generate(_BYTES, chat_template="{% if tools %}{{ ['a', 'b'][tools[0].x] }}{% endif %}")
-    assert "tools not translated" in src
+def test_chat_const_list_index_of_value(chat):
+    # An index of the tools: Python's of an int, a bool (1.0, a string, ...: undefined).
+    from test_chat_differential import _reference
+
+    template = ("{% if tools %}{{ ['a', 'b'][tools[0].x] }}{% endif %}"
+                "|{{ ['a', 'b'][tools[0].x] is defined }}")
+    for x in (1, 1.0, 0, -1, -2, 2, True, "1", None, 1.5, [1]):
+        t = [{"x": x}]
+        assert chat(template)([("u", "a")], tools=t) == _reference(
+            template, [("u", "a")], False, tools=t), x
 
 
 def test_chat_for_if_scratch(chat):

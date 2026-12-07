@@ -3075,9 +3075,21 @@ static bool tok_jtrue(struct tok_v v)
 
 /* Jinja's test of v: mapping (what 0: an object, a dict), iterable or
  * sequence (1, 2: an array, an object, a list, a dict, a string,
- * undefined), number (3: a number, a bool). */
+ * undefined), number (3: a number, a bool), boolean (4: true, false),
+ * integer (5: a number without fraction or exponent), float (6: one
+ * with). */
 static bool tok_jtest(struct tok_v v, int what)
 {
+    size_t i;
+    if (what >= 4) {
+        if (v.k != 3 || v.p[0] == '{' || v.p[0] == '[' || v.p[0] == 'n')
+            return false;
+        if (v.p[0] == 't' || v.p[0] == 'f')
+            return what == 4;
+        for (i = 0; i < v.n && v.p[i] != '.' && v.p[i] != 'e' && v.p[i] != 'E'; i++)
+            ;
+        return what == (i == v.n ? 5 : 6);
+    }
     if (what == 3)
         return v.k == 3 && v.p[0] != '{' && v.p[0] != '[' && v.p[0] != 'n';
     if (v.k >= 4)
@@ -4897,6 +4909,11 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             t1 = tok_jitem(&o, f1, c1);
             (void)t1;
             tok_jput(&o, t1);
+        }
+        if (tok_jtest(tok_jget(&o, t0, "strict", 6), 4)) {
+            tok_put(&o, "(b)", 3);
+        } else if (tok_jtest(tok_jget(&o, t0, "strict", 6), 5)) {
+            tok_put(&o, "(i)", 3);
         }
         tok_put_v(&o, ((void)(tok_jget(&o, t0, "function", 8)), (struct tok_v){"<", 1, 2}));
         tok_put_v(&o, tok_string(tok_join(&o, tok_jget(&o, t0, "function", 8), (struct tok_v){",", 1, 2})));

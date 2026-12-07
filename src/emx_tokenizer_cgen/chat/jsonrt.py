@@ -816,9 +816,21 @@ static bool P_jtrue(struct P_v v)
 _helper("jtest", (), r"""
 /* Jinja's test of v: mapping (what 0: an object, a dict), iterable or
  * sequence (1, 2: an array, an object, a list, a dict, a string,
- * undefined), number (3: a number, a bool). */
+ * undefined), number (3: a number, a bool), boolean (4: true, false),
+ * integer (5: a number without fraction or exponent), float (6: one
+ * with). */
 static bool P_jtest(struct P_v v, int what)
 {
+    size_t i;
+    if (what >= 4) {
+        if (v.k != 3 || v.p[0] == '{' || v.p[0] == '[' || v.p[0] == 'n')
+            return false;
+        if (v.p[0] == 't' || v.p[0] == 'f')
+            return what == 4;
+        for (i = 0; i < v.n && v.p[i] != '.' && v.p[i] != 'e' && v.p[i] != 'E'; i++)
+            ;
+        return what == (i == v.n ? 5 : 6);
+    }
     if (what == 3)
         return v.k == 3 && v.p[0] != '{' && v.p[0] != '[' && v.p[0] != 'n';
     if (v.k >= 4)
