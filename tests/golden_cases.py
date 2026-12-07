@@ -334,6 +334,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " for over range() (start, stop, a constant step);"
         " a get of the tools + an int;"
         " a get of the tools + a get (Python's + by kinds);"
+        " for k, v in x | dictsort of the tools;"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
         _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<|im_start|>", {}),
                                   ("<|im_end|>", {})]),
@@ -398,7 +399,8 @@ _CHAT_TEMPLATE = """\
     {{- d }}{% if d < 1 %}<{% endif %}
 {%- endmacro -%}
 {%- macro keys(v) %}<{{ v | join(',') }}{{ v }}>{% endmacro %}
-{%- for t in tools or [] %}{{ keys(t.function) }}{{ ['a', 'b'] | join(t.function.n) }}
+{%- for t in tools or [] %}{% for k, v in t.function | dictsort %}{{ k }}{% endfor %}
+    {{- keys(t.function) }}{{ ['a', 'b'] | join(t.function.n) }}
     {{- (t.type ~ t.function) | length }}
     {%- for k in t.function %}{{ t.function[k] is string }}{% endfor %}
     {%- for k in t.function.keys() %}{{ k }}{% endfor %}{{ t.function.values() | length }}

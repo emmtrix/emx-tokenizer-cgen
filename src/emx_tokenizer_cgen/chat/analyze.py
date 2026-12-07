@@ -641,6 +641,10 @@ class Analysis:
             # else fails), as the method items
             self._whole(a, "filter items")
             return of("json", err=True)
+        if e.name == "dictsort" and _jsonish(a):
+            # Jinja's dictsort: a mapping's members sorted (else fails)
+            self._whole(a, "filter dictsort")
+            return of("json", err=True)
         ascii_ = json_options(e)
         if e.name == "tojson" and ascii_ is not None and a.kinds \
                 and a.kinds <= {"str", "none", "int", "bool", "undefined"} \

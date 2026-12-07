@@ -79,6 +79,10 @@ def _reference(template: str, messages, agp: bool, tools=None):
         if "range" not in str(e):
             raise
         return -2
+    except AttributeError as e:  # dictsort's of a non-mapping (no items())
+        if "dictsort" not in template or not str(e).endswith(" has no attribute 'items'"):
+            raise
+        return -2
 
 
 class _Gen:
