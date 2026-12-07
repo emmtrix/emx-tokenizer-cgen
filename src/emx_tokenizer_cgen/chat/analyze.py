@@ -1239,7 +1239,7 @@ def string_method(e: ir.Method) -> str | None:
     translation knows with arguments it knows: startswith / endswith of a
     constant string; strip / lstrip / rstrip of none or of constant ASCII
     characters (UTF-8: never a part of another character); split of a
-    constant non-empty separator (strs: its pieces, only to be indexed)."""
+    constant non-empty separator (strs: its pieces, indexed or in a for)."""
     if e.kwargs or len(e.args) > 1:
         return None
     arg = e.args[0] if e.args else None

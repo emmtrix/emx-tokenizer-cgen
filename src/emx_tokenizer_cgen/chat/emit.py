@@ -1275,7 +1275,7 @@ class _Compiler:
             raise TemplateUnsupported(f"method {e.name} of {t.kind}")
         arg = e.args[0].value if e.args and isinstance(e.args[0], ir.Const) else None
         assert arg is None or isinstance(arg, str)  # (see string_method)
-        if e.name == "split":  # its pieces: only indexed (see _item)
+        if e.name == "split":  # its pieces: indexed (see _item), in a for (_split_for)
             assert arg is not None  # (one argument: see string_method)
             return _T("strs", t.c, sep=arg.encode("utf-8"))
         if e.name in ("startswith", "endswith"):
@@ -2612,8 +2612,8 @@ class _Compiler:
         self.emit(f"s{d} = {p}_nsplit(&o, f{d}, {sep});")
         self.counters[s] = {"i": f"i{d}", "start": "0", "n": f"s{d}", "rev": False,
                             "char": f"t{d}"}
-        self._head(s, f"i{d} = 0, c{d} = f{d}.p; i{d} < s{d}; "
-                      f"i{d}++, c{d} += t{d}.n + {len(it.sep)}",
+        self._head(s, f"i{d} = 0, c{d} = f{d}.p; i{d} < s{d}; "  # (past the last: c{d} kept)
+                      f"i{d}++, c{d} += i{d} < s{d} ? t{d}.n + {len(it.sep)} : 0",
                    [f"t{d} = {p}_piece(c{d}, f{d}.p + f{d}.n, {sep});"])
         self.frames.append(_Frame(len(self.lines), indent=self.indent + 1))
         self.block(s.body)

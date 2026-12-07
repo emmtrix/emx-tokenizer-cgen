@@ -13,7 +13,7 @@ Kinds:
 * ``msgs``: the messages (or a slice of them); ``msg``: one message;
 * ``loop``: a for's ``loop``; ``ns``: a namespace (its value: the symbol
   it is set to, whose attributes the analysis tracks);
-* ``strs``: a string's ``split`` (its pieces; exact: a tuple), only indexed;
+* ``strs``: a string's ``split`` (its pieces; exact: a tuple), indexed or in a ``for``;
 * ``slist``: a list of strings (none, undefined) built at render time (a
   literal, ``+``); ``list``: one of any items;
 * ``json``: a value of the tools, or a dict built at render time (its kind

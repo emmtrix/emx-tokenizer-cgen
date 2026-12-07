@@ -3018,9 +3018,16 @@ def test_chat_for_split(chat):
                      "{% for p in messages[0].content.split('<|') %}{{ p | length }}"
                      "{% if not loop.last %},{% endif %}{% endfor %}",
                      "{% set ns = namespace(n=0) %}{% for p in messages[0].role.split('x') %}"
-                     "{% set ns.n = ns.n + p | length %}{% endfor %}{{ ns.n }}"):
+                     "{% set ns.n = ns.n + p | length %}{% endfor %}{{ ns.n }}",
+                     "{% for p in messages[0].content.split(',') if p %}{{ p }}{{ loop.index }}"
+                     "{{ loop.revindex }}{{ loop.length }}{% endfor %}",
+                     "{% for p in messages[0].content.split(',') %}{% for q in p.split('<|') %}"
+                     "({{ q }}{{ loop.index }})"
+                     "{% endfor %}{{ loop.revindex0 }}{% endfor %}",
+                     "{% for p in messages[0].content.split('\u00e9') %}<{{ p }}>{% endfor %}",
+                     "{% for p in messages[5].content.split(',') %}{{ p }}{% endfor %}x"):
         for msgs in ([("user", "a,b,,c")], [("xux", "")], [("user", None)],
-                     [("u", "a<|<|b<|"), ("v", "<|")]):
+                     [("u", "a<|<|b<|"), ("v", "<|")], [("u", "a<|b,\u00e9c\u00e9")]):
             assert chat(template)([*msgs]) == _reference(template, msgs, False), (template, msgs)
 
 

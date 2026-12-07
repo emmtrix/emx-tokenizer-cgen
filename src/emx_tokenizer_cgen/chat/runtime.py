@@ -1395,26 +1395,31 @@ static size_t {p}_nsplit(struct {p}_out *o, struct {p}_v v, const char *s, size_
         for (j = 0; j < n && v.p[i + j] == s[j]; j++)
             ;
         if (j == n) {{
-            c++;
+            if (++c > 2147483647UL) {{  /* (a for's count: see the analysis) */
+                o->err = true;
+                return 0;
+            }}
             next = i + n;
         }}
     }}
     return c;
 }}
 
-/* The piece at c (of a string ending at e) up to the n bytes s (or e). */
+/* The piece at c (of a string ending at e) up to the n bytes s (or e); c
+ * the start of a piece (the string's, or past a separator P_nsplit counts:
+ * the next found from there is its next). */
 static struct {p}_v {p}_piece(const char *c, const char *e, const char *s, size_t n)
 {{
     struct {p}_v u;
-    size_t i, j;
-    for (i = 0; c + i + n <= e; i++) {{
+    size_t i, j, m = (size_t)(e - c);
+    for (i = 0; i + n <= m; i++) {{
         for (j = 0; j < n && c[i + j] == s[j]; j++)
             ;
         if (j == n)
             break;
     }}
     u.p = c;
-    u.n = c + i + n <= e ? i : (size_t)(e - c);
+    u.n = i + n <= m ? i : m;
     u.k = 2;
     return u;
 }}
