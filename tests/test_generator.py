@@ -1595,6 +1595,42 @@ def test_chat_items_filter_of_value(chat):
     assert chat(template)(msgs) == _reference(template, msgs, False)
 
 
+def test_chat_for_over_dictsort(chat):
+    """for k, v in x | dictsort: an object's (a dict's) members sorted by
+    key (lowered unless case_sensitive; equal keys in their order; reverse),
+    as Jinja's; of a non-mapping the render fails."""
+    from test_chat_differential import _reference
+
+    msgs = [("user", "u")]
+    tools = [{"o": {"b": 1, "B": 2, "a": [3], "C": "x", "_": None, "a\u00e9": 0},
+              "p": {"zeta": 1, "Alpha": {"q": 2}, "beta": "s"}, "e": {}, "l": [1], "n": None}]
+    for template in ("{% for k, v in tools[0].p | dictsort %}{{ k }}={{ v | tojson }};"
+                     "{{ loop.index }}/{{ loop.length }}{% endfor %}",
+                     "{% for k, v in tools[0].p | dictsort(reverse=true) %}{{ k }},{% endfor %}",
+                     "{% for k, v in tools[0].p | dictsort(true) %}{{ k }},{% endfor %}",
+                     "{% for k, v in tools[0].p | dictsort(case_sensitive=true, reverse=true) %}"
+                     "{{ k }},{% endfor %}",
+                     "{% for k, v in tools[0].o | dictsort(true) %}{{ k }}={{ v }},{% endfor %}",
+                     "{% for k, v in tools[0].o | dictsort %}{{ k }},{% endfor %}",
+                     "{% for k, v in tools[0].e | dictsort %}{{ k }}{% endfor %}x",
+                     "{% for k, v in tools[0].l | dictsort %}{{ k }}{% endfor %}x",
+                     "{% for k, v in tools[0].n | dictsort %}{{ k }}{% endfor %}x",
+                     "{% for k, v in tools[0].u | dictsort %}{{ k }}{% endfor %}x",
+                     "{% for k, v in {'b': 1, 'A': 2, 'a': 3} | dictsort %}{{ k }}{{ v }},"
+                     "{% endfor %}",
+                     "{% for k, v in tools[0].p | dictsort if k != 'beta' %}{{ k }}"
+                     "{% if loop.last %}!{% endif %}{% endfor %}",
+                     "{% for k, v in tools[0].p | dictsort %}{% for k2, v2 in tools[0].p"
+                     " | dictsort(reverse=true) %}{{ k[0] }}{{ k2[0] }} {% endfor %}{% endfor %}"):
+        for t in (tools, None):
+            assert chat(template)([*msgs], tools=t) == _reference(
+                template, msgs, False, tools=t), (template, t)
+    # keys first differing in a character not ASCII: lowered unknown, the render fails
+    template = "{% for k, v in tools[0] | dictsort %}{{ k }},{% endfor %}"
+    assert chat(template)([*msgs], tools=[{"\u00e9": 1, "\u00c9": 2}]) == -2
+    assert chat(template)([*msgs], tools=[{"x\u00e9": 1, "a\u00c9": 2}]) == "a\u00c9,x\u00e9,"
+
+
 def test_chat_add_of_values_maybe_ints(chat):
     """+ of operands each a value of the tools or an int (a bool, none):
     Python's + by their kinds at the render (ints, strings, lists; else the
