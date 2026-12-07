@@ -331,6 +331,8 @@ def _as_parts(stmts: list[ir.Stmt], top: bool = True) -> bool:
             if not all(_as_parts(b, False) for _, b in s.branches) \
                     or not _as_parts(s.orelse, False):
                 return False
+            if any(_statements_call(t) is not None for t, _ in s.branches):
+                return False  # (a test of a call of statements: see _Compiler._stmt_If)
         elif isinstance(s, ir.Set):
             if not top or isinstance(s.expr, ir.Namespace):
                 return False
@@ -2182,6 +2184,13 @@ class _Compiler:
             sets.append(frame.branches.pop())
 
         # Its branches known not taken are removed before (.fold).
+        if self._hoist(s.branches[0][0], lambda: self._stmt_If(s)):
+            return  # (the first test's call captured before the if)
+        for i, (test, _) in enumerate(s.branches[1:], 1):
+            if _statements_call(test) is not None:  # (its call evaluated where reached:
+                # in the else of the tests before it)
+                self._stmt_If(ir.If(s.branches[:i], [ir.If(s.branches[i:], s.orelse)]))
+                return
         else_ = s.orelse
         for i, (test, body) in enumerate(s.branches):
             c = self.truth(test)

@@ -204,7 +204,8 @@ class Folding:
                 break
             v = self.values.get(test)
             t = None if v is None else v.truth()
-            if t is not None and v is not None and v.err:  # decided where it does not fail
+            if t is not None and v is not None and (v.err or _acts(test)):
+                # decided where it does not fail (or kept for a call's effects)
                 branches.append((self.cond(test), self.block(body) if t else []))
                 if t:  # the rest is not taken
                     orelse = []
