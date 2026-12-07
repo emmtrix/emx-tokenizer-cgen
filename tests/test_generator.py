@@ -3068,6 +3068,23 @@ def test_chat_attr_grown_in_macro(chat):
             assert chat(template)([*msgs]) == _reference(template, msgs, False), (template, msgs)
 
 
+def test_chat_narrow_conditional(chat):
+    """A test of a if c else b (a get) narrows as of either branch where
+    its c holds: content not a string is none (its elif of a sequence not
+    taken, a for over it with get of its items not translated)."""
+    from test_chat_differential import _reference
+
+    for template in ("{% for m in messages %}{% if m.get('content') is string %}"
+                     "S{{ m.content }}{% elif m.get('content') is sequence %}"
+                     "{% for i in m.content %}{{ i.get('type') }}{% endfor %}"
+                     "{% else %}N{{ m.content is none }}{% endif %}{% endfor %}",
+                     "{% for m in messages %}{% if m.get('content', 1) is not string %}"
+                     "{{ m.get('content', 1) + 1 }}{% else %}{{ m.content }}{% endif %}"
+                     "{% endfor %}"):
+        for msgs in ([("user", "a")], [("user", None)], [("u", ""), ("v", None)]):
+            assert chat(template)([*msgs]) == _reference(template, msgs, False), (template, msgs)
+
+
 def test_chat_unset_names(chat):
     # A name the template does not set (nor transformers passes) is
     # undefined, as in transformers' render (Llama 3's custom_tools,

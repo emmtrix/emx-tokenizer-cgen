@@ -902,12 +902,32 @@ class Analysis:
         except KeyError:  # a test the analysis does not know
             return env
         x = test.operand
+        if isinstance(x, ir.CondExpr):  # (a get) as of either branch where its test holds
+            return self._narrow_cond(env, test, x, kinds, outcome)
         if isinstance(x, ir.Name):  # (evaluated: it did not fail)
             env[x.sym] = replace(self.read(x.sym, env).restrict(kinds), err=False)
         path = _path(x, self._field)
         if path is not None:
             env[path] = env.get(path, kinds) & kinds
         return env
+
+    def _narrow_cond(self, env: Env, test: ir.Test, x: ir.CondExpr, kinds: frozenset,
+                     outcome: bool) -> Env:
+        """*env* where *test* of ``a if c else b`` (*x*, just evaluated) has
+        *outcome*: where c holds and the test of a has it, or c does not and
+        the test of b has it (a branch whose value (as evaluated) has none
+        of *kinds* (passing it as *outcome*), or that c rules out: not
+        reached)."""
+        t = self.last.get(x.test, TOP).truth()
+        outs: list[Env | None] = []
+        for holds, y in ((True, x.then), (False, x.else_)):
+            v = self.last.get(y)
+            if t is (not holds) or v is not None and not v.fails() and not v.kinds & kinds:
+                continue
+            outs.append(self._narrow(self._narrow(env, x.test, holds),
+                                     replace(test, operand=y), outcome))
+        out = self._join(outs)
+        return env if out is None else out  # (neither: not reached, as before)
 
     def _stmt_For(self, s: ir.For, env: Env) -> Env | None:
         it = self.expr(s.iter, env)
