@@ -59,13 +59,15 @@ class Folding:
             return e if new == old else ir.Slice(*new)
         if v is None:
             return e
-        if not v.err and v.exact() and e not in self.keep:
+        if not v.err and v.exact() and e not in self.keep and not _acts(e):
             c = _constant(v)
             if c is not None:
                 self.values[c] = v
                 return c
         if isinstance(e, ir.CondExpr):
             t = self._decided(e.test)
+            if t is not None and _drops(e, e.test, e.then if t else e.else_):
+                t = None
             if t is not None:  # one branch taken
                 return self.expr(e.then if t else e.else_)
             w = self.values.get(e.test)
@@ -81,13 +83,16 @@ class Folding:
         if isinstance(e, ir.Let):  # without the temporary where no read of it is left
             value, body = self.expr(e.value), self.expr(e.body)
             if not any(isinstance(x, ir.Name) and x.sym is e.sym for x in _exprs(body)) \
-                    and (w := self.values.get(e.value)) is not None and not w.err:
+                    and (w := self.values.get(e.value)) is not None and not w.err \
+                    and not _drops(e, e.value, body):
                 return body
             new = ir.Let(e.sym, value, body)
             self.values[new] = v
             return new
         if isinstance(e, (ir.And, ir.Or)):
             t = self._decided(e.left)
+            if t is not None and t != isinstance(e, ir.Or) and _drops(e, e.left, e.right):
+                t = None
             if t is not None:  # the left operand decides, or the right is the value
                 return self.expr(e.left if t == isinstance(e, ir.Or) else e.right)
         if isinstance(e, ir.Filter) and e.name == "string" and not e.args and not e.kwargs:
@@ -109,7 +114,7 @@ class Folding:
         if e not in self.values:  # not reached (a short-circuit's right operand)
             return e
         if isinstance(e, (ir.And, ir.Or)) and self._decided(e.left) is None \
-                and self._decided(e.right) == isinstance(e, ir.And):
+                and self._decided(e.right) == isinstance(e, ir.And) and not _acts(e.right):
             return self.cond(e.left)
         if isinstance(e, (ir.And, ir.Or)) and self._decided(e.left) is None:
             new = type(e)(self.cond(e.left), self.cond(e.right))
@@ -301,6 +306,22 @@ def _read(syms: set[ir.Sym], sym: ir.Sym | None) -> None:
         sym = sym.outer
 
 
+def _drops(e: ir.Expr, dropped: ir.Expr, kept: ir.Expr) -> bool:
+    """Whether folding *e* to *kept* (its operand), *dropped* not evaluated,
+    changes the effects: *dropped* acts (see _acts), or a call of *kept*
+    acting would be the one evaluated first (see ir.first_call) where in *e*
+    it is not (the analysis evaluated the rest before its effects)."""
+    call = ir.first_call(kept)
+    return _acts(dropped) or call is not None and _effects(call.body) \
+        and ir.first_call(e) is not call
+
+
+def _acts(e: ir.Expr) -> bool:
+    """Evaluating *e* acts beyond its value: a macro call (a set block) in it
+    of a body with effects (see _effects; kept, not folded to its value)."""
+    return any(isinstance(x, ir.MacroCall) and _effects(x.body) for x in _exprs(e))
+
+
 def _effects(stmts: list[ir.Stmt]) -> bool:
     """*stmts* (a macro's or set block's body) act beyond their output: a
     namespace attribute set, a construct not translated (at any depth), a
@@ -338,7 +359,7 @@ class _DeadStores:
         effect: no macro call (a set block) in it with a statement acting
         beyond its value (setting a namespace attribute, break, continue,
         one not translated)."""
-        if any(isinstance(x, ir.MacroCall) and _effects(x.body) for x in _exprs(e)):
+        if _acts(e):
             return False
         if isinstance(e, ir.Namespace):
             return not e.bad and all(self._pure(x) for _, x in e.attrs)

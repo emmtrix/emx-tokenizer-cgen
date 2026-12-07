@@ -2926,6 +2926,56 @@ def test_chat_set_block(chat):
                                        "{% endset %}{{ b }}")
 
 
+def test_chat_macro_of_statements_in_expression(chat):
+    """A call of a macro whose body is not one expression (a for, a
+    namespace attribute set) where Jinja evaluates it first in an output's
+    or a set's expression, always (the operand of a filter, a test, an
+    attribute, a method; the left operand): captured before it (as a set
+    block, see _capture), the expression of its string."""
+    from test_chat_differential import _reference
+
+    f = "{% macro f(ms) %}{% for m in ms %} {{ m.role }} {% endfor %}{% endmacro %}"
+    g = ("{% set ns = namespace(c=0) %}{% macro g(n) %}{% for m in messages %}"
+         "{% set n.c = n.c + 1 %}{% endfor %}x{% endmacro %}")
+    d = ("{% macro d(t) %}{% for k, v in t['function'] | dictsort %}{{ k }}={{ v }} "
+         "{% endfor %}{% endmacro %}")
+    tools = [{"type": "function", "function": {"name": "w", "description": "d"}}]
+    for template in (f + "[{{ f(messages) | trim }}]",
+                     f + "[{{ f(messages) | upper ~ '!' }}]{{ f(messages) | length > 3 }}",
+                     f + "{% set x = f(messages) | trim %}<{{ x }}|{{ x }}>",
+                     f + "{% set n = namespace(s='') %}{% set n.s = f(messages) | trim %}"
+                         "{{ n.s }}",
+                     f + "{{ f(messages).strip() }}{{ (f(messages) | trim) is string }}",
+                     f + "{% for m in messages %}{{ f([m]) | trim }};{% endfor %}",
+                     g + "{{ g(ns) | length }}{{ ns.c }}{{ (g(ns) ~ ns.c) }}{{ ns.c }}",
+                     # (a test, a filter of it decided: the call kept, its effects)
+                     g + "{{ g(ns) is string }}{{ ns.c }}{{ g(ns) is defined }}{{ ns.c }}",
+                     g + "{% set x = g(ns) is string %}{{ x }}{{ ns.c }}",
+                     g + "{{ ['a', 'b'][g(ns)] }}{{ ns.c }}",
+                     d + "{% for t in tools %}<{{ d(t) | trim }}>{% endfor %}",
+                     f + "{{ f(messages) ~ '.' }}",
+                     "{% macro k(a) %}{% if a == 'user' %}{% set c = 1 %}{% endif %}{{ c }}"
+                     "{% endmacro %}{% for m in messages %}{{ k(m.role) ~ '.' }}{% endfor %}",
+                     # (in a macro's body: so is the macro)
+                     f + "{% macro h() %}<{{ f(messages) | trim }}>{% endmacro %}{{ h() }}"
+                         "{{ h() | length }}"):
+        for msgs in ([("user", "a")], [("system", "s"), ("assistant", None)], []):
+            assert chat(template)([*msgs], tools=tools) \
+                == _reference(template, msgs, False, tools=tools), (template, msgs)
+    # Not first (another operand before it), not always (a branch, and /
+    # or): not translated
+    for template in (f + "{{ 'a' ~ f(messages) }}",
+                     f + "{{ (f(messages) | trim) if messages else 'x' }}x",
+                     f + "{{ messages and f(messages) | trim }}",
+                     # (decided: the call not first all the same, its effects
+                     # after what is before it)
+                     g + "{{ true and (g(ns) ~ ns.c) }}",
+                     g + "{{ (g(ns) ~ ns.c) if true else 'y' }}",
+                     g + "{% set t = true %}{{ (g(ns) ~ ns.c) if t else 'y' }}"):
+        with pytest.raises(UnsupportedError, match="left after folding"):
+            generate(_BYTES, chat_template=template)
+
+
 def test_chat_set_block_statements(chat):
     """A set block (or a set of a macro's call) whose body is not one
     expression (a for, a namespace attribute set): its body run in place,
@@ -4331,10 +4381,7 @@ def test_chat_and_or_chain(chat):
     ("{% macro f(a) %}{{ a }}{% endmacro %}{{ f(b=2) }}",
      "macro f called with other arguments than its parameters"),
     ("{% macro f() %}{% for m in messages %}{{ m.role }}{% endfor %}{% endmacro %}"
-     "{{ f() ~ '.' }}", "macro f with a for left after folding"),
-    ("{% macro f(a) %}{% if a == 'a' %}{% set c = 1 %}{% endif %}{{ c }}{% endmacro %}"
-     "{% for m in messages %}{{ f(m.role) ~ '.' }}{% endfor %}",
-     "macro f with a set left after folding"),
+     "{{ '.' ~ f() }}", "macro f with a for left after folding"),
     ("{{ messages | first }}", "filter first"),
     # A dict's attribute (its method in Jinja), not a field.
     ("{% for m in messages %}{{ m.values }}{% endfor %}", "attribute values of a message"),

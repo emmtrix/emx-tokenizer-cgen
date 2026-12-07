@@ -337,6 +337,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " for k, v in x | dictsort of the tools;"
         " upper (Python's, its full case mapping);"
         " map('upper') / map('trim') | list;"
+        " a macro of a for in an expression (f(x) | trim: captured first);"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
         _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<|im_start|>", {}),
                                   ("<|im_end|>", {})]),
@@ -506,6 +507,8 @@ _CHAT_TEMPLATE = """\
 {%- if messages %}{{ flat(['f', [messages[0].role, ['g']]]) }}{% endif %}
 {%- if messages %}{{ (messages[-1].role ~ "\u00df") | upper }}{% endif %}
 {%- if messages %}{{ messages[0].role | map('upper') | list | join(',') }}{% endif %}
+{%- macro roles(ms) %}{% for m in ms %} {{ m.role }} {% endfor %}{% endmacro %}
+{%- if messages %}[{{ roles(messages) | trim }}]{% endif %}
 {%- if add_generation_prompt and messages[-1].role != 'assistant' %}
     {%- if messages | length > 2 %}(long) {% endif %}<|im_start|>assistant "??="
 {% endif %}
