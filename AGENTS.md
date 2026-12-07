@@ -27,6 +27,8 @@ src/emx_tokenizer_cgen/        # the package
     emit.py                    #   IR -> the body of the C render
     runtime.py                 #   the C API around it (state, helpers)
     num_data.py                #   Unicode 15.1 spaces / digits of Python's int
+    case_data.py               #   Unicode 15.1 str.upper (upper filter)
+    case.py                    #   that upper in Python (constant folding)
   nfc.py                       # NFC: Python reference and the C stage
   nfc_data.py                  # Unicode 9.0 tables (unicode_nfc.py), as tokenizers
   bert.py                      # BertNormalizer: Python reference and the C stage
@@ -59,6 +61,7 @@ tools/update_golden.py         # writes tests/golden/ (the `oracle` extra)
 tools/unicode_nfc.py           # writes nfc_data.py from the UCD 9.0 files
 tools/unicode_categories.py    # writes category_data.py from the UCD files
 tools/unicode_numbers.py       # writes chat/num_data.py (a Python of Unicode 15.1)
+tools/unicode_case.py          # writes chat/case_data.py (a Python of Unicode 15.1)
 ```
 
 ## Checks

@@ -24,6 +24,8 @@ without the trailing zeros of the fraction).
 
 from __future__ import annotations
 
+from .case_data import UNICODE_VERSION, UPPER_RUNS, UPPER_SPECIAL
+
 # Per helper: the C text (P_ the prefix) and the helpers it calls.
 _C: dict[str, tuple[str, tuple[str, ...]]] = {}
 
@@ -2162,6 +2164,115 @@ static struct P_v P_grow(struct P_out *o, const struct P_v *a, size_t n)
             *s++ = a[i].p[j];
     r.n += m;
     return r;
+}
+""")
+
+
+def _c_bytes(s: str) -> str:
+    """The UTF-8 of *s* as escapes of a C string literal."""
+    return "".join(f"\\x{b:02X}" for b in s.encode())
+
+
+def _upper_tables() -> str:
+    """The C tables of Python's str.upper (see case_data), struct of arrays."""
+    def arr(ctype: str, name: str, vals: list[str]) -> str:
+        rows = [", ".join(vals[i:i + 8]) for i in range(0, len(vals), 8)]
+        return (f"static const {ctype} {name}[{len(vals)}] = {{\n    "
+                + ",\n    ".join(rows) + "\n};\n")
+    offs = [0]
+    for _, up in UPPER_SPECIAL:
+        offs.append(offs[-1] + len(up.encode()))
+    assert offs[-1] < 1 << 16 and all(st < 256 for _, _, st, _ in UPPER_RUNS)
+    strs = "\n".join(f'    "{_c_bytes(up)}"' for _, up in UPPER_SPECIAL)
+    return (arr("uint32_t", "P_up_first", [f"0x{f:04X}" for f, _, _, _ in UPPER_RUNS])
+            + arr("uint32_t", "P_up_last", [f"0x{la:04X}" for _, la, _, _ in UPPER_RUNS])
+            + arr("uint8_t", "P_up_step", [str(st) for _, _, st, _ in UPPER_RUNS])
+            + arr("int32_t", "P_up_delta", [str(d) for _, _, _, d in UPPER_RUNS])
+            + arr("uint32_t", "P_up_sc", [f"0x{c:04X}" for c, _ in UPPER_SPECIAL])
+            + arr("uint16_t", "P_up_so", [str(o) for o in offs])
+            + f"static const char P_up_ss[{offs[-1] + 1}] =\n{strs};\n")
+
+
+_helper("upper", ("alloc", "utf8"), r"""
+/* Python's str.upper of Unicode """ + UNICODE_VERSION + r""" (the full case mapping: a code
+ * point of a run (first, first + step, ... last) its delta added, a special
+ * one (P_up_sc) its string, bytes P_up_so[i] to P_up_so[i + 1] of P_up_ss). */
+""" + _upper_tables() + r"""
+/* The last index of t[0..n) (sorted, n > 0) whose value is at most c (0 if
+ * none is): a branchless binary search, its trip count of n alone. */
+static size_t P_upfind(const uint32_t *t, size_t n, unsigned long c)
+{
+    size_t base = 0, half;
+    for (; n > 1; n -= half) {
+        half = n / 2;
+        base = t[base + half] <= c ? base + half : base;
+    }
+    return base;
+}
+
+/* The upper of code point c: its UTF-8 in b (at most 12 bytes), its length. */
+static size_t P_upchar(unsigned long c, char *b)
+{
+    size_t i = P_upfind(P_up_sc, sizeof P_up_sc / sizeof P_up_sc[0], c), j;
+    if (P_up_sc[i] == c) {
+        for (j = P_up_so[i]; j < P_up_so[i + 1]; j++)
+            b[j - P_up_so[i]] = P_up_ss[j];
+        return (size_t)(P_up_so[i + 1] - P_up_so[i]);
+    }
+    i = P_upfind(P_up_first, sizeof P_up_first / sizeof P_up_first[0], c);
+    if (P_up_first[i] <= c && c <= P_up_last[i] && (c - P_up_first[i]) % P_up_step[i] == 0)
+        c = (unsigned long)((long)c + P_up_delta[i]);
+    return P_utf8(c, b);
+}
+
+/* The upper of the code point at p (n > 0 bytes left, valid UTF-8) in b
+ * (at most 12 bytes), its length; *k the bytes it takes.  A lead byte whose
+ * code point the end cuts off, a continuation byte: itself (rule 8: no read
+ * past the end). */
+static size_t P_upone(const char *p, size_t n, char *b, size_t *k)
+{
+    unsigned char x = (unsigned char)p[0];
+    unsigned long c;
+    size_t i;
+    *k = x < 0x80 ? 1 : x < 0xE0 ? 2 : x < 0xF0 ? 3 : 4;
+    if (*k > n || (x & 0xC0) == 0x80) {
+        *k = 1;
+        b[0] = p[0];
+        return 1;
+    }
+    c = *k == 1 ? x : *k == 2 ? x & 0x1FUL : *k == 3 ? x & 0x0FUL : x & 0x07UL;
+    for (i = 1; i < *k; i++)
+        c = c << 6 | ((unsigned char)p[i] & 0x3FUL);
+    return P_upchar(c, b);
+}
+
+/* Jinja's upper of the string v (valid UTF-8): Python's str.upper, in
+ * scratch (no code point changed: v itself).  Serial (rule 9): a step per
+ * code point, of varying length in UTF-8 and in its upper. */
+static struct P_v P_upper(struct P_out *o, struct P_v v)
+{
+    char b[12], *s;
+    size_t i, j, k, w, n = 0;
+    bool same = true;
+    for (i = 0; i < v.n; i += k) {  /* its length */
+        w = P_upone(v.p + i, v.n - i, b, &k);
+        for (j = 0; same && j < w; j++)
+            same = w == k && b[j] == v.p[i + j];
+        n += w;
+    }
+    if (same)
+        return v;
+    s = P_alloc(o, n);
+    if (s == NULL)
+        return v;
+    for (i = 0; i < v.n; i += k) {
+        w = P_upone(v.p + i, v.n - i, b, &k);
+        for (j = 0; j < w; j++)
+            *s++ = b[j];
+    }
+    v.p = s - n;
+    v.n = n;
+    return v;
 }
 """)
 
