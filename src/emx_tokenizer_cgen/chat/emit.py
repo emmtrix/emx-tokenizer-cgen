@@ -2237,8 +2237,8 @@ class _Compiler:
         is never a value: no older one is read after).  Of a symbol once
         (one set of C variables: the branches of an if too); another symbol
         of its name (a macro's expanded at each call, a for body's) a
-        namespace of its own: C variables of its own, named name' (its
-        attributes never growing strings: see _append, as of the name)."""
+        namespace of its own: C variables of its own, named name' (a
+        growing string attribute of the name refused: see _append)."""
         name = sym.name
         nested = len(self.frames) > 1 or bool(self.frames[0].branches)
         if sym in self.ns_syms:
@@ -2251,6 +2251,10 @@ class _Compiler:
                                           "namespace in a for or if")
         self.ns_syms.add(sym)
         if name in self.ns:
+            for ns, key in sorted(self.accs):  # (growing strings: of the name, see _append)
+                if ns == name:
+                    raise TemplateUnsupported(f"growing namespace attribute {key} of a "
+                                              "namespace name set more than once")
             name = f"{name}'{len(self.ns)}"
             self.ns_names[name] = sym.name
         self.ns[name] = {}
