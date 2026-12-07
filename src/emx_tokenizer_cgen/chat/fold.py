@@ -326,6 +326,12 @@ class _DeadStores:
         for s in ir.walk(stmts):  # a kept SetAttr reads its namespace
             if isinstance(s, ir.SetAttr) and not self._dead(s):
                 _read(self.read, s.sym)
+            for e in _stmt_exprs(s):  # (one in a macro call's body: kept, see block)
+                for x in _exprs(e):
+                    if isinstance(x, ir.MacroCall):
+                        for a in ir.walk(x.body):
+                            if isinstance(a, ir.SetAttr) and a.sym is not None:
+                                _read(self.read, a.sym)
 
     def _pure(self, e: ir.Expr) -> bool:
         """Evaluating *e* cannot fail (known from the analysis) and has no

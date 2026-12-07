@@ -90,6 +90,10 @@ class Analysis:
         self.last: dict[ir.Expr, V] = {}  # per expression its value last evaluated
         self.any_safe = False  # a safe filter evaluated (see _of_safe)
         self.captures: list[list[V]] = []  # per macro call being analyzed: its values
+        # The state after the body of the macro call analyzed last (None: it
+        # fails): after a set of the call or an output of it (run in place,
+        # its namespace attribute sets as Jinja's, see _after_call).
+        self.macro_end: Env | None = None
         # Per macro function: its parameters' values (the join of the
         # arguments of its calls so far); those being analyzed, those whose
         # parameters changed meanwhile (analyzed again).
@@ -695,7 +699,7 @@ class Analysis:
         at the call: operands)."""
         args = [self.expr(x, env) for x in e.args]
         self.captures.append([])
-        end = self.block(e.body, dict(env))
+        end = self.macro_end = self.block(e.body, dict(env))
         seen = self.captures.pop()
         if self.captures:
             self.captures[-1] += seen
@@ -775,7 +779,15 @@ class Analysis:
     def _stmt_Out(self, s: ir.Out, env: Env) -> Env | None:
         v = self.expr(s.expr, env)
         self._repr(v, "output")
-        return None if v.fails() else env
+        return None if v.fails() else self._after_call(s.expr, env)
+
+    def _after_call(self, e: ir.Expr, env: Env) -> Env:
+        """The state after *e* (evaluated, not failing) in a statement: of
+        a macro call its body's end (a namespace attribute set in it holds
+        after it; the body's own symbols are its own, see lower)."""
+        if isinstance(e, ir.MacroCall) and self.macro_end is not None:
+            return dict(self.macro_end)
+        return env
 
     def _stmt_Raise(self, s: ir.Raise, env: Env) -> Env | None:
         if self.captures:  # a macro's call may fail
@@ -799,9 +811,10 @@ class Analysis:
                 kinds = (v.kinds - {"msg", "msgs"}) | {"json" if k == "msg" else "list"
                                                        for k in v.kinds & {"msg", "msgs"}}
                 v = replace(v, kinds=frozenset(kinds), value=ANY, md=max(v.md, 1))
-            env[s.sym] = v
-            if env[s.sym].fails():
+            if v.fails():
                 return None
+            env = self._after_call(s.expr, env)
+            env[s.sym] = v
         return env
 
     def _stmt_SetAttr(self, s: ir.SetAttr, env: Env) -> Env | None:

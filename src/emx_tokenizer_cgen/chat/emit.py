@@ -324,6 +324,11 @@ def _as_parts(stmts: list[ir.Stmt], top: bool = True) -> bool:
         elif isinstance(s, ir.Set):
             if not top or isinstance(s.expr, ir.Namespace):
                 return False
+            if isinstance(s.expr, ir.MacroCall) and not _as_parts(s.expr.body):
+                return False  # (a set block in it of statements: see _captured)
+        elif isinstance(s, ir.Out) and isinstance(s.expr, ir.MacroCall):
+            if not _as_parts(s.expr.body):  # (an output of a call of statements: in place)
+                return False
         elif not isinstance(s, (ir.Text, ir.Out, ir.UnsupportedStmt)):
             return False
     return True
@@ -378,6 +383,8 @@ class _Compiler:
         self.tools = False  # the template reads the tools
         self.uses: set[str] = set()  # of "date", "generation_prompt": the render reads it
         self.jloops: set[int] = set()  # the depths of a for over the tools
+        self.ocs = 0  # the captured outputs (set blocks: see _captured)
+        self.bodies = 0  # the macro bodies (set blocks) translated in place open here
         self.ploops: set[int] = set()  # of a for with a test (p: the items passed)
         self.mloops: set[int] = set()  # of those counting their items ahead (m)
         self.qloops: set[int] = set()  # of those reading loop.previtem (q, r)
@@ -928,9 +935,7 @@ class _Compiler:
         writes the call's output where the body would; an error fails the
         render all the same).  An argument that may fail is evaluated
         first (Jinja evaluates them at the call).  A namespace attribute
-        set in it is refused (the analysis keeps the caller's values)."""
-        if any(isinstance(s, ir.SetAttr) for s in ir.walk(e.body)):
-            raise TemplateUnsupported(f"{_named(e.name)} setting a namespace attribute")
+        set in it is set there (as in the analysis, see _after_call)."""
         for a in e.args:
             if self.values.get(a, TOP).err:
                 t = self.jexpr(a)  # (as in _expr_MacroCall)
@@ -942,8 +947,10 @@ class _Compiler:
         saved = [(sym, self.vars.get(sym), self.sure.get(sym)) for sym in sets]
         try:
             self.indent -= 1  # (block: one level in)
+            self.bodies += 1
             self.block(e.body)
         finally:
+            self.bodies -= 1
             self.indent += 1
             for sym, var, sure in reversed(saved):
                 if var is None:
@@ -2144,7 +2151,32 @@ class _Compiler:
         if isinstance(s.expr, ir.Namespace):
             self._namespace(sym, s.expr)
             return
-        t = self.jexpr(s.expr)
+        if isinstance(s.expr, ir.MacroCall) and not _as_parts(s.expr.body):
+            self._captured(s.sym, s.expr)
+            return
+        self._assign(sym, self.jexpr(s.expr))
+
+    def _captured(self, sym: ir.Sym, call: ir.MacroCall) -> None:
+        """``{% set x %}...{% endset %}`` (``set x = f(...)``) of a body not
+        one expression (see _as_parts): the body in place (_macro_out), its
+        output written to the rest of the output buffer (a shadowing o,
+        see P_capture_start), then copied to scratch (P_capture): x."""
+        if self.fn is not None:  # (P_fstr measures its output first: no buffer to capture in)
+            raise TemplateUnsupported(f"{_named(call.name)} of statements in a recursive macro")
+        p, oc = self.p, f"oc{self.ocs}"
+        self.ocs += 1
+        self.helpers.add("capture")
+        self.emit("{")
+        self.indent += 1
+        self.emit(f"struct {p}_out *{oc} = &o;")
+        self.emit(f"struct {p}_out o = {p}_capture_start({oc});  /* (the output's from here) */")
+        self._macro_out(call)
+        self._assign(sym, _T("str", f"{p}_capture({oc}, &o)"))
+        self.indent -= 1
+        self.emit("}")
+
+    def _assign(self, sym: ir.Sym, t: _T) -> None:
+        """Set *sym* to *t* (see _stmt_Set)."""
         if sym.name in self.mixed:  # (the messages as a value: see mixed_names)
             t = self._as_value(t)
         if sym.name in self.ropes:
@@ -2259,10 +2291,14 @@ class _Compiler:
     def _stmt_SetAttr(self, s: ir.SetAttr) -> None:
         """``{% set ns.a = x %}``: the attribute keeps its kind; an int not
         from the namespace itself (bounded as a count, see _add)."""
-        name, attr = s.name, s.attr
-        if name not in self.ns or s.sym is None or self._value(s.sym).kind != "ns":
-            raise TemplateUnsupported(f"set of an attribute of {name}, not a namespace")
+        ns = self._value(s.sym) if s.sym is not None else None
+        if ns is None or ns.kind != "ns" or ns.c not in self.ns:
+            raise TemplateUnsupported(f"set of an attribute of {s.name}, not a namespace")
+        name, attr = ns.c, s.attr  # (of a macro's parameter: the namespace bound to it)
         attrs = self.ns[name]
+        if self.bodies and (name, attr) in self.accs:  # (its parts: see _append)
+            raise TemplateUnsupported(f"growing namespace attribute {attr} set in a macro "
+                                      "or set block")
         if (name, attr) in self.accs and attr in attrs:
             self._append(name, attr, s.expr)
             return

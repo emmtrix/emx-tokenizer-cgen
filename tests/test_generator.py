@@ -2907,19 +2907,9 @@ def test_chat_set_block(chat):
                      "{% endif %}{{ m.role }}{% endfor %}{% endset %}A"):
         for msgs in ([("user", " a ")], [("user", None), ("assistant", "bcd")]):
             assert chat(template)([*msgs]) == _reference(template, msgs, False), (template, msgs)
-    # Setting a namespace attribute in it (an effect beyond the block): not translated
-    with pytest.raises(UnsupportedError, match="set block setting a namespace attribute"):
-        generate(_BYTES, chat_template="{% set ns = namespace(a=1) %}{% set b %}"
-                                       "{% set ns.a = 2 %}{% endset %}{{ ns.a }}")
-    # A block never read with an effect in it (also nested, of a macro, a break, a
-    # construct not translated): kept, so not translated (not dropped)
-    for template in ("{% set ns = namespace(a=1) %}{% set b %}{% set c %}{% set ns.a = 2 %}"
-                     "{% endset %}{% endset %}{{ ns.a }}",
-                     "{% macro f(n) %}{% set n.a = 2 %}{% endmacro %}"
-                     "{% set ns = namespace(a=1) %}{% set b %}{{ f(ns) }}{% endset %}{{ ns.a }}",
-                     "{% macro f(n) %}{% set n.a = 2 %}{% endmacro %}"
-                     "{% set ns = namespace(a=1) %}{% set b = f(ns) %}{{ ns.a }}",
-                     "{% for m in messages %}{% set b %}{% if m.role == 's' %}{% break %}"
+    # A block never read with an effect in it not translated (a break, a
+    # construct not translated): kept, so refused (not dropped)
+    for template in ("{% for m in messages %}{% set b %}{% if m.role == 's' %}{% break %}"
                      "{% endif %}{% endset %}{{ m.role }}{% endfor %}",
                      "{% set b %}{% set c | upper %}x{% endset %}{% endset %}y"):
         with pytest.raises(UnsupportedError):
@@ -2930,9 +2920,59 @@ def test_chat_set_block(chat):
         generate(_BYTES, chat_template="{% for m in messages %}{% set b %}{% break %}"
                                        "{% endset %}x{% endfor %}A")
     # A refusal names the set block (not a macro)
-    with pytest.raises(UnsupportedError, match="set block b with a for left after folding"):
-        generate(_BYTES, chat_template="{% set b %}{% for m in messages %}{{ m.role }}"
-                                       "{% endfor %}{% endset %}{{ b }}")
+    with pytest.raises(UnsupportedError, match="set block b set of msgs"):
+        generate(_BYTES, chat_template="{% set b %}{% set x = messages %}{{ x | length }}"
+                                       "{% endset %}{{ b }}")
+
+
+def test_chat_set_block_statements(chat):
+    """A set block (or a set of a macro's call) whose body is not one
+    expression (a for, a namespace attribute set): its body run in place,
+    its output captured (in the rest of the output buffer, then copied to
+    scratch); its effects as Jinja's (once, at the set)."""
+    from test_chat_differential import _reference
+
+    for template in ("{% set b %}{% set n = namespace(a=1) %}{% set n.a = 2 %}{{ n.a }}"
+                     "{% endset %}{{ b }}",
+                     "{% set ns = namespace(c=0) %}{% for m in messages %}{% set b %}"
+                     "{% set ns.c = ns.c + 1 %}<{{ m.role }}>{% endset %}{{ b }}{% endfor %}"
+                     "{{ ns.c }}",
+                     "{% set b %}{% for m in messages %}{{ m.role }},{% endfor %}{% endset %}"
+                     "[{{ b }}]{{ b | length }}{{ b ~ b }}",
+                     "{% set ns = namespace(a=1) %}{% set b %}{% set ns.a = 2 %}{% endset %}"
+                     "{{ ns.a }}",
+                     "{% set ns = namespace(a=1) %}{% set b %}{% set c %}{% set ns.a = 2 %}"
+                     "{% endset %}{% endset %}{{ ns.a }}",
+                     "{% macro f(ms) %}{% for m in ms %}({{ m.role }}){% endfor %}{% endmacro %}"
+                     "{% set b = f(messages) %}{{ b | trim }}|{{ b }}",
+                     "{% set ns = namespace(s='') %}{% set b %}{% for m in messages %}"
+                     "{% if m.content %}{% set ns.s = m.content | trim %}{% endif %}{% endfor %}"
+                     "{% endset %}{{ ns.s }}",
+                     "{% macro f(n) %}{% set n.a = 2 %}{% endmacro %}"
+                     "{% set ns = namespace(a=1) %}{% set b %}{{ f(ns) }}{% endset %}{{ ns.a }}",
+                     "{% macro f(n) %}{% set n.a = 2 %}{% endmacro %}"
+                     "{% set ns = namespace(a=1) %}{% set b = f(ns) %}{{ ns.a }}",
+                     "{% macro f(n, r) %}{% set n.a = n.a + 1 %}[{{ r }}]{% endmacro %}"
+                     "{% set ns = namespace(a=0) %}{% for m in messages %}{{ f(ns, m.role) }}"
+                     "{% endfor %}{{ ns.a }}"):
+        for msgs in ([("user", " a ")], [("user", None), ("assistant", "bcd")], []):
+            assert chat(template)([*msgs]) == _reference(template, msgs, False), (template, msgs)
+    # A growing string attribute (see _append) set in it: not translated
+    with pytest.raises(UnsupportedError, match="growing namespace attribute s set in a macro"):
+        generate(_BYTES, chat_template="{% set ns = namespace(s='') %}{% for m in messages %}"
+                                       "{% set ns.s = ns.s + m.role %}{% endfor %}{% set b %}"
+                                       "{% set ns.s = ns.s + 'x' %}{% endset %}{{ ns.s }}")
+    # In a macro translated as a C function (recursive): not translated (its
+    # output measured first, see P_fstr: no output buffer to capture in)
+    with pytest.raises(UnsupportedError, match="set block b of statements in a recursive macro"):
+        generate(_BYTES, chat_template="{% macro f(n) %}{% set b %}{% for m in messages %}"
+                                       "{{ m.role }}{% endfor %}{% endset %}{{ b }}{% if n > 0 %}"
+                                       "{{ f(n - 1) }}{% endif %}{% endmacro %}{{ f(1) ~ '.' }}")
+    # Its output not fitting the rest of the output buffer: too small (-1)
+    render = chat("{% set b %}{% for m in messages %}{{ m.content }}{% endfor %}{% endset %}"
+                  "{{ b | length }}")
+    assert render([("u", "abcdef")], cap=8) == "6"
+    assert render([("u", "abcdefghij")], cap=8) == -1
 
 
 def test_chat_unset_names(chat):
@@ -4077,11 +4117,9 @@ def test_chat_and_or_chain(chat):
     ("{% macro f(a) %}{% if a == 'a' %}{% set c = 1 %}{% endif %}{{ c }}{% endmacro %}"
      "{% for m in messages %}{{ f(m.role) ~ '.' }}{% endfor %}",
      "macro f with a set left after folding"),
-    ("{% set ns = namespace(n=0) %}{% macro f(ns) %}{% set ns.n = 5 %}{% endmacro %}"
-     "{{ f(ns) }}[{{ ns.n }}]", "macro f setting a namespace attribute"),
     ("{% set ns = namespace(s='') %}{% macro f(ns) %}{% for m in messages %}"
      "{% set ns.s = ns.s ~ m.role %}{% endfor %}{% endmacro %}{{ f(ns) }}{{ ns.s }}",
-     "macro f setting a namespace attribute"),
+     "namespace attribute s set to str and cat"),
     ("{{ messages | first }}", "filter first"),
     # A dict's attribute (its method in Jinja), not a field.
     ("{% for m in messages %}{{ m.values }}{% endfor %}", "attribute values of a message"),
