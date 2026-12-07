@@ -98,7 +98,7 @@ class Analysis:
         # fails): after a set of the call or an output of it (run in place,
         # its namespace attribute sets as Jinja's, see _first).
         self.macro_end: Env | None = None
-        # the values of the calls evaluated before their expression (see _first)
+        # the values of the calls evaluated before their expression, while it is (see _first)
         self.first: dict[int, V] = {}
         # Per macro function: its parameters' values (the join of the
         # arguments of its calls so far); those being analyzed, those whose
@@ -794,27 +794,30 @@ class Analysis:
         return env
 
     def _stmt_Out(self, s: ir.Out, env: Env) -> Env | None:
-        after = self._first(s.expr, env)
+        after, v = self._first(s.expr, env)
         if after is None:
             return None
-        v = self.expr(s.expr, after)
         self._repr(v, "output")
         return None if v.fails() else after
 
-    def _first(self, e: ir.Expr, env: Env) -> Env | None:
-        """The state after the macro call Jinja evaluates first in *e* (see
-        ir.first_call), the rest of *e* evaluated in it: its body's end (a
-        namespace attribute set in it holds after it; the body's own
-        symbols are its own, see lower); None: it fails.  (No call: *env*.)"""
+    def _first(self, e: ir.Expr, env: Env) -> tuple[Env | None, V]:
+        """*e* evaluated, the macro call Jinja evaluates in it first (see
+        ir.first_call) before the rest, the rest in the state after it: its
+        body's end (a namespace attribute set in it holds after it; the
+        body's own symbols are its own, see lower); the state after *e*
+        (None: the call fails), its value."""
         call = ir.first_call(e)
         if call is None:
-            return env
-        self.first.pop(id(call), None)
+            return env, self.expr(e, env)
         v = self.expr(call, env)
         if v.fails() or self.macro_end is None:
-            return None
+            return None, v
+        after = dict(self.macro_end)
         self.first[id(call)] = v
-        return dict(self.macro_end)
+        try:
+            return after, self.expr(e, after)
+        finally:
+            del self.first[id(call)]
 
     def _stmt_Raise(self, s: ir.Raise, env: Env) -> Env | None:
         if self.captures:  # a macro's call may fail
@@ -831,11 +834,10 @@ class Analysis:
                 env[(s.sym, key)] = self.expr(x, env)
             self.values[s.expr] = env[s.sym] = of("ns", value=s.sym)
         else:
-            after = self._first(s.expr, env)
+            after, v = self._first(s.expr, env)
             if after is None:
                 return None
             env = after
-            v = self.expr(s.expr, env)
             if s.sym.name in self.as_values and v.kinds & {"msg", "msgs"}:
                 # (a dict of its fields, a list of theirs)
                 self._escape(v)
@@ -851,11 +853,8 @@ class Analysis:
         ns = self.read(s.sym, env) if s.sym is not None else TOP
         old = self.values.get(s)
         self.values[s] = ns if old is None else old.join(ns)  # what it sets in
-        first = self._first(s.expr, env)
-        if first is None:
-            return None
-        value = self.expr(s.expr, first)
-        if value.fails():
+        first, value = self._first(s.expr, env)
+        if first is None or value.fails():
             return None
         env = dict(first)
         if ns.kinds == {"ns"} and ns.value is not ANY:

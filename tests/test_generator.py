@@ -2948,6 +2948,9 @@ def test_chat_macro_of_statements_in_expression(chat):
                      f + "{{ f(messages).strip() }}{{ (f(messages) | trim) is string }}",
                      f + "{% for m in messages %}{{ f([m]) | trim }};{% endfor %}",
                      g + "{{ g(ns) | length }}{{ ns.c }}{{ (g(ns) ~ ns.c) }}{{ ns.c }}",
+                     # (a test, a filter of it decided: the call kept, its effects)
+                     g + "{{ g(ns) is string }}{{ ns.c }}{{ g(ns) is defined }}{{ ns.c }}",
+                     g + "{% set x = g(ns) is string %}{{ x }}{{ ns.c }}",
                      d + "{% for t in tools %}<{{ d(t) | trim }}>{% endfor %}",
                      f + "{{ f(messages) ~ '.' }}",
                      "{% macro k(a) %}{% if a == 'user' %}{% set c = 1 %}{% endif %}{{ c }}"
@@ -2962,7 +2965,12 @@ def test_chat_macro_of_statements_in_expression(chat):
     # or): not translated
     for template in (f + "{{ 'a' ~ f(messages) }}",
                      f + "{{ (f(messages) | trim) if messages else 'x' }}x",
-                     f + "{{ messages and f(messages) | trim }}"):
+                     f + "{{ messages and f(messages) | trim }}",
+                     # (decided: the call not first all the same, its effects
+                     # after what is before it)
+                     g + "{{ true and (g(ns) ~ ns.c) }}",
+                     g + "{{ (g(ns) ~ ns.c) if true else 'y' }}",
+                     g + "{% set t = true %}{{ (g(ns) ~ ns.c) if t else 'y' }}"):
         with pytest.raises(UnsupportedError, match="left after folding"):
             generate(_BYTES, chat_template=template)
 
