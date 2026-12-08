@@ -4200,6 +4200,26 @@ def test_chat_index_names_cover_python():
         assert {n for n in dir(typ) if not n.startswith("_")} <= set(names), typ
 
 
+def test_chat_macro_message_argument_maybe_failing(chat):
+    """A macro of a message argument that may fail (GLM-5.3:
+    render_tool_response(messages[ns.mk[k]])): evaluated at the call (its
+    index; the error flag its only effect), its output alone or a part of
+    an expression; outputs: jinja2's."""
+    from test_chat_differential import _reference
+
+    tools = [{"i": 0}, {"i": -1}, {"i": 5}, {"i": "x"}, {"i": None}]
+    for template in (
+            "{% macro r(m) %}{% if m is defined %}{{ m.role }}{% else %}-{% endif %}"
+            "{% endmacro %}{% for t in tools %}{{ r(messages[t.i]) }};{% endfor %}",
+            "{% macro r(m) %}{{ m.content if m is defined else '-' }}{% endmacro %}"
+            "{% for t in tools %}{{ r(messages[t.i]) ~ '!' }}{% endfor %}"):
+        for msgs in ([("user", "x"), ("assistant", "y")], [("u", "z")]):
+            assert chat(template)(msgs, tools=tools) \
+                == _reference(template, msgs, False, tools=tools), (template, msgs)
+        # (a list method's name: not translated, the render fails)
+        assert chat(template)([("u", "z")], tools=[{"i": "count"}]) == -2
+
+
 def test_chat_unset_names(chat):
     # A name the template does not set (nor transformers passes) is
     # undefined, as in transformers' render (Llama 3's custom_tools,
