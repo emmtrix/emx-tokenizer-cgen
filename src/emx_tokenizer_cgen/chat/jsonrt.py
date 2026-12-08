@@ -1880,6 +1880,46 @@ static struct P_v P_jlist(struct P_out *o, struct P_v v)
 }
 """)
 
+_helper("junique", ("jlist", "vitems", "valloc", "jeq", "lower"), r"""
+/* Jinja's unique of v as a list (case sensitive cs): the items of Python's
+ * list of v (see P_jlist) whose key no item before had, as Python's set
+ * (P_jeq: 1, 1.0, True one key); without cs a string's key its lower
+ * (P_lower).  An unhashable item (a list, a dict, an array, an object):
+ * Python's error (the error flag).  In scratch; a comparison per pair of
+ * items. */
+static struct P_v P_junique(struct P_out *o, struct P_v v, bool cs)
+{
+    struct P_v l = P_jlist(o, v), r = {0, 0, 4}, k, *keys, *items;
+    const struct P_v *a;
+    size_t i, j, n = 0;
+    if (l.k != 4 || l.n == 0)
+        return l;
+    a = P_vitems(l);
+    keys = P_valloc(o, l.n);
+    items = P_valloc(o, l.n);
+    if (keys == NULL || items == NULL)  /* (scratch full) */
+        return r;
+    for (i = 0; i < l.n; i++) {
+        k = a[i];
+        if (k.k >= 4 || (k.k == 3 && (k.p[0] == '[' || k.p[0] == '{'))) {
+            o->err = true;  /* (unhashable) */
+            return r;
+        }
+        if (!cs && k.k == 2)
+            k = P_lower(o, k);
+        for (j = 0; j < n && !P_jeq(o, keys[j], k); j++)
+            ;
+        if (j == n) {
+            keys[n] = k;
+            items[n++] = a[i];
+        }
+    }
+    r.p = (const char *)(const void *)items;
+    r.n = n;
+    return r;
+}
+""")
+
 _helper("jobj", ("jitems",), r"""
 /* v itself, Python's error unless an object, a dict (see P_jitems): v.keys()
  * where its keys are read as v's (in). */

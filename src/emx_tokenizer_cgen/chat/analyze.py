@@ -689,6 +689,13 @@ class Analysis:
             # only (see emit).
             self._repr(a, "filter map")
             return of("list", err=a.err or bool(a.kinds & {"json", "list"}))
+        if unique_case(e) is not None and a.kinds and (_jsonish(a) or _chars(a.kinds)):
+            # Jinja's unique: the items of Python's iteration of it (as
+            # list) whose key (without case_sensitive a string's lower) no
+            # item before had (Python's set: an unhashable item fails); a
+            # generator, translated as a list only (see emit).
+            self._whole(a, "filter unique")
+            return replace(of("list", err=True), md=a.md)
         if e.name in _STR_FILTERS and not e.args and not e.kwargs and a.kinds \
                 and a.kinds <= {"str", "undefined", "none", "bool", "int"}:
             # Python's str.strip (str.upper, ...) of Jinja's string of it
@@ -1496,6 +1503,18 @@ def map_filter(e: ir.Filter) -> str | None:
             and e.args[0].value in _STR_FILTERS and e.args[0].value in jsonrt.MAP_FILTERS:
         return e.args[0].value
     return None
+
+
+def unique_case(e: ir.Filter) -> bool | None:
+    """Of ``x | unique(case_sensitive=c)`` (c a constant: its truth;
+    positional too; no attribute) whether case sensitive, else None."""
+    if e.name != "unique" or len(e.args) > 1 or set(e.kwargs) - {"case_sensitive"} \
+            or e.args and e.kwargs:
+        return None
+    c = e.args[0] if e.args else e.kwargs.get("case_sensitive", ir.Const(False))
+    if not isinstance(c, ir.Const) or type(c.value) not in (str, int, bool, type(None)):
+        return None
+    return bool(c.value)
 
 
 def map_attribute(e: ir.Filter) -> tuple[list[str | int], ir.Expr | None] | None:

@@ -348,6 +348,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " map('upper') / map('trim') | list;"
         " a macro of a for in an expression (f(x) | trim: captured first), in an if's, elif's test;"
         " such a call the first argument of a call (g(f(x)));"
+        " unique (case_sensitive) | list;"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
         _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<|im_start|>", {}),
                                   ("<|im_end|>", {})]),
@@ -427,6 +428,7 @@ _CHAT_TEMPLATE = """\
     {{- (t.type ~ t.function) | length }}
     {%- for k in t.function %}{{ t.function[k] is string }}{% endfor %}
     {%- for k in t.function.keys() %}{{ k }}{% endfor %}{{ t.function.values() | length }}
+    {{- [t.type, t.type | upper, 1, true] | unique | list }}{{ t.function | unique(true) | list }}
     {{- 'name' in t.function.keys() }}{{ (t.function.keys() | length) * loop.index * 3 }}
     {{- loop.first * 7 + loop.last }}{{ loop.index in t.function.values() }}
     {%- endfor %}
