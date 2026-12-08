@@ -1363,7 +1363,16 @@ def test_chat_macro_in_if(chat):
             ("{% if messages %}{% macro f() %}a{% endmacro %}{% else %}{{ f() }}{% endif %}",
              "macro f maybe not defined"),
             ("{% for m in messages %}{% macro f() %}a{% endmacro %}{{ f() }}{% endfor %}",
-             "macro f not defined at the top level")):
+             "macro f not defined at the top level"),
+            # A macro calling itself (one function for all its calls) calling
+            # one defined in an if: its definition per call's branch.
+            ("{% macro r(n) %}{% if n > 0 %}{{ r(n - 1) }}{% else %}{{ j() }}{% endif %}"
+             "{% endmacro %}{% if messages | length == 1 %}{% macro j() %}A{% endmacro %}"
+             "{{ r(1) }}{% else %}{% macro j() %}B{% endmacro %}{{ r(1) }}{% endif %}",
+             "macro j maybe not defined"),
+            ("{% macro r(n) %}{% if n > 0 %}{{ r(n - 1) }}{% else %}{{ j() }}{% endif %}"
+             "{% endmacro %}{% if messages %}{% macro j() %}A{% endmacro %}{{ r(1) }}"
+             "{% endif %}{{ r(1) }}", "macro j maybe not defined")):
         with pytest.raises(UnsupportedError, match=reason):
             chat(t)
 

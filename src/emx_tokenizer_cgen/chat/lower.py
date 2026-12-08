@@ -670,7 +670,10 @@ class Lowering:
         if fn is None:
             fn = self.functions[name] = ir.Macro(name)
             scope = _Scope({})
+            # (its body for all calls: a macro it calls as at the top level,
+            # one defined in an if there maybe not defined)
             saved, self.scopes = self.scopes, [scope]
+            branch, self.branch = self.branch, ()
             self.expanding.append(name)
             for i, n in enumerate(names):
                 fn.params.append(ir.Sym(n, initial=ir.Param(fn, i)))
@@ -680,5 +683,5 @@ class Lowering:
                     scope.syms[n] = self._local(n, scope)
             fn.body = self.block(macro.body)
             self.expanding.pop()
-            self.scopes = saved
+            self.scopes, self.branch = saved, branch
         return ir.FnCall(fn, args)
