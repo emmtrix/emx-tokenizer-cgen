@@ -35,7 +35,7 @@ import math
 import re
 from collections.abc import Callable
 from collections.abc import Set as AbstractSet
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from typing import TypeGuard
 
 from jinja2.sandbox import modifies_known_mutable
@@ -54,7 +54,7 @@ from .analyze import (
     values_add,
 )
 from .domain import SCALARS, TOP
-from .fold import _effects
+from .fold import _acts
 from .ir import TemplateUnsupported
 from .runtime import LITERAL_MAX, c_string
 
@@ -80,6 +80,26 @@ _NOT_MAPPING = SCALARS | {"msgs", "strs", "slist", "list", "range"}
 _NUMBER_ATTRS = frozenset({"as_integer_ratio", "bit_count", "bit_length", "conjugate",
                            "denominator", "from_bytes", "fromhex", "hex", "imag",
                            "is_integer", "numerator", "real", "to_bytes"})
+
+
+def _arg_calls(e: ir.Expr):
+    """The macro calls in *e* and in their arguments, not in their bodies
+    (unlike ir.exprs)."""
+    if isinstance(e, ir.MacroCall):
+        yield e
+        for a in e.args:
+            yield from _arg_calls(a)
+        return
+    for f in fields(e):
+        x = getattr(e, f.name)
+        if isinstance(x, ir.Expr):
+            yield from _arg_calls(x)
+        elif isinstance(x, list):
+            for a in x:
+                yield from _arg_calls(a[1] if isinstance(a, tuple) else a)
+        elif isinstance(x, dict):
+            for a in x.values():
+                yield from _arg_calls(a)
 
 
 def _named(name: str) -> str:
@@ -987,13 +1007,15 @@ class _Compiler:
 
     def _acting_args(self, e: ir.MacroCall) -> None:
         """Refuse call *e* of an argument with a call in it acting (a
-        namespace attribute set; see fold._effects) not captured before
-        (see _hoist): Jinja acts at the call, the body reads an argument
-        where (if) it is used."""
+        namespace attribute set, in its body or a call of it; see
+        fold._acts) other than those evaluated first (ir.first_calls: in
+        order, captured before or in place): Jinja acts at the call, the
+        body reads an argument where (if) it is used.  The bodies of the
+        calls evaluated first act where Jinja evaluates them."""
+        first = {id(c) for c in ir.first_calls(e)}
         for a in e.args:
-            for x in ir.exprs(a):
-                if isinstance(x, ir.MacroCall) and id(x) not in self.hoisted \
-                        and _effects(x.body):
+            for x in _arg_calls(a):
+                if id(x) not in first and _acts(x):
                     raise TemplateUnsupported(f"{_named(e.name)} of an argument acting")
 
     def _macro_out(self, e: ir.MacroCall) -> None:

@@ -3027,6 +3027,12 @@ def test_chat_macro_of_statements_in_expression(chat):
                      # (after constants: evaluated first all the same)
                      f + w + "{{ w(u='-', t=f(messages)) }}{{ w('a', f(messages)) }}",
                      g + w + "{{ w(g(ns)) }}{{ ns.c }}{{ w(g(ns) ~ ns.c) }}{{ ns.c }}",
+                     # (a call acting in the body of the first, hoisted or in
+                     # place: in order, where Jinja evaluates it)
+                     g + w + "{% macro g2(n) %}{% for m in messages %}{{ g(n) }}"
+                             "{% endfor %}y{% endmacro %}{{ w(g2(ns)) }}{{ ns.c }}",
+                     g + w + "{% macro k(n) %}<{{ g(n) }}>{% endmacro %}"
+                             "{{ w(k(ns)) }}{{ ns.c }}",
                      "{%- macro vt(content) -%}{%- if content is string -%}{{- content }}"
                      "{%- elif content is iterable and content is not mapping -%}"
                      "{%- for item in content -%}{%- if item is mapping and item.type == 'text' -%}"
@@ -3057,9 +3063,12 @@ def test_chat_macro_of_statements_in_expression(chat):
     # A call acting (a namespace attribute set) in an argument not captured
     # first: Jinja's effects at the call, not where (if) the body reads it.
     h = ("{% set ns = namespace(c=0) %}{% macro h(n) %}{% set n.c = n.c + 1 %}a{% endmacro %}"
-         "{% macro wn(u, t) %}<{{ u }}{{ t }}>{% endmacro %}")
+         "{% macro wn(u, t) %}<{{ u }}{{ t }}>{% endmacro %}"
+         "{% macro kh(n) %}<{{ h(n) }}>{% endmacro %}")
     for expr in ("wn(h(ns), 'a' | default(h(ns)))", "wn(h(ns), h(ns) is string)",
-                 "wn(1, 'a' | default(h(ns)))", "wn('a' | default(h(ns)), 1)"):
+                 "wn(1, 'a' | default(h(ns)))", "wn('a' | default(h(ns)), 1)",
+                 # (acting in the body of a call not first)
+                 "wn(kh(ns), kh(ns))", "wn(h(ns), kh(ns))"):
         with pytest.raises(UnsupportedError, match="argument acting"):
             generate(_BYTES, chat_template=h + "{{ " + expr + " }}{{ ns.c }}")
 
