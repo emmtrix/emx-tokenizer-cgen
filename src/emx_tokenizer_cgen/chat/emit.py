@@ -2458,7 +2458,8 @@ class _Compiler:
         ctypes = {"str": (f"struct {self.p}_v", "{0, 0, 0}"), "bool": ("bool", "false"),
                   "int": ("long", "0"), "iu": ("long", _UNDEF_INT),
                   "msgs": ("size_t", "0"), "msg": ("size_t", "0"),
-                  "sel": ("size_t", "0"), "jv": (f"struct {self.p}_v", "{0, 0, 0}")}
+                  "sel": ("size_t", "0"), "jv": (f"struct {self.p}_v", "{0, 0, 0}"),
+                  "strs": (f"struct {self.p}_v", "{0, 0, 0}")}  # (a split: its string)
         if t.kind not in ctypes:
             raise TemplateUnsupported(f"set of {t.kind}")
         if t.kind == "sel" and not t.listed:  # (Jinja's generator: its first use consumes it)
@@ -2472,7 +2473,8 @@ class _Compiler:
             # Zero (str: undefined) from the start: never read indeterminate.
             ctype, zero = ctypes[t.kind]
             self.decls.append(f"{ctype} {c} = {zero};")
-            var = self.vars[sym] = _T(t.kind, c, spec=t.spec, listed=t.listed)  # (sel: its test)
+            var = self.vars[sym] = _T(t.kind, c, spec=t.spec, listed=t.listed,  # (sel: its test)
+                                      sep=t.sep)  # (strs: its separator)
             if outer is not None and t.kind == "iu" and _undefined_or_int(outer):
                 init = f"{c} = {self._as_iu(outer).c};"
             elif outer is not None and outer.kind == t.kind:
@@ -2489,9 +2491,12 @@ class _Compiler:
             t = self._as_iu(t)
         elif var.kind == "jv" and t.kind == "str":
             pass  # (a string a value too)
-        elif var.kind != t.kind or (var.spec, var.listed) != (t.spec, t.listed):
+        elif var.kind != t.kind or (var.spec, var.listed, var.sep) != (t.spec, t.listed, t.sep):
             raise TemplateUnsupported(f"variable {sym.name} set to {var.kind} and {t.kind}")
         self.emit(f"{var.c} = {t.c};")
+        if t.kind == "strs":  # a split of none, undefined: Jinja's error at the set
+            self.emit(f"if ({var.c}.k != 2)")
+            self.emit(f"    {self._fail()}")
         self._set_here(sym)
 
     @staticmethod

@@ -3925,6 +3925,33 @@ def test_chat_str_methods(chat):
         chat("{% for m in messages %}{{ m.content.join('a') }}{% endfor %}")
 
 
+def test_chat_set_split(chat):
+    # A split's pieces set to a variable (MiniCPM: content_parts =
+    # content.split('<tool_sep>')): read as the split itself (indexed,
+    # length, a for, joined); set again to a split of the same separator
+    # (in a for, an if); of none Jinja's error.
+    from test_chat_differential import _reference
+    template = ("{% set top = 'a|b' .split('|') %}{{ top[1] }}"
+                "{% for m in messages %}{% set parts = m.content.split('<s>') %}"
+                "{% if m.role == 'x' %}{% set parts = m.role.split('<s>') %}{% endif %}"
+                "{{ parts[0] }};{{ parts | length }};{{ parts[-1] }};{{ parts | length - 1 }};"
+                "{% for p in parts %}<{{ p }}>{% endfor %}"
+                "{% for i in range(1, parts | length) %}[{{ parts[i] }}]{% endfor %}|"
+                "{% endfor %}")
+    render = chat(template)
+    for msgs in ([("u", "a<s>b<s>")], [("u", ""), ("x", "q<s>r")], [("a", "\u00e9<s><s>z")]):
+        assert render(msgs) == _reference(template, msgs, False)
+    assert render([("u", None)]) == _reference(template, [("u", None)], False) == -2
+    # Of none: the set fails, read or not.
+    t = "{% for m in messages %}{% set q = m.content.split('x') %}{{ m.role }}{% endfor %}"
+    assert chat(t)([("u", None)]) == _reference(t, [("u", None)], False) == -2
+    assert chat(t)([("u", "a")]) == _reference(t, [("u", "a")], False) == "u"
+    # Set to splits of different separators: not translated.
+    with pytest.raises(UnsupportedError, match="variable p set to"):
+        chat("{% for m in messages %}{% set p = m.content.split('a') %}"
+             "{% if m.role %}{% set p = m.content.split('b') %}{% endif %}{{ p[0] }}{% endfor %}")
+
+
 def test_chat_str_split(chat):
     # A string's split of a constant separator, indexed: piece k (from the
     # end if negative; separators not overlapping), a view into the string;
