@@ -624,32 +624,45 @@ class Lowering:
         not translated: it reads no variable of the template."""
         if any(n in self.functions for n in self.expanding):
             return ir.Out(ir.Unsupported(f"macro {name} maybe not defined"))
+        if name in self.expanding:  # (not seen by _recursive: its callees surely defined)
+            return ir.Out(ir.Unsupported(f"macro {name} calling itself through one maybe"
+                                         " not defined"))
         branches: list[tuple[ir.Expr, list[ir.Stmt]]] = []
         defs = self.macros[name]
         assert isinstance(defs, list)
         for b, macro in defs:
             if _exclusive(b, self.branch):
                 continue
-            saved, self.branch = self.branch, b
-            call = self._macro_call(name, node, macro)
-            self.branch = saved
+            call = self._macro_call(name, node, macro, b)
             branches.append((ir.Name(self.defined[id(macro)]), [ir.Out(call)]))
         return ir.If(branches, [ir.Raise()]) if branches else ir.Raise()
 
     def _macro_call(self, name: str, node: nodes.Call,
-                    macro: nodes.Macro | str | None = None) -> ir.Expr:
+                    macro: nodes.Macro | str | None = None,
+                    branch: _Branch | None = None) -> ir.Expr:
         """A call of macro *name* (*macro*: its definition, else the one
-        defined here): expanded (see the module)."""
+        defined here): expanded (see the module); its arguments lowered
+        here, its body in *branch* (else here)."""
         if macro is None:
             macro = self._macro(name)
         if isinstance(macro, str):
             return ir.Unsupported(macro)
+        saved = self.branch
+        try:
+            return self._expand(name, node, macro, branch)
+        finally:
+            self.branch = saved
+
+    def _expand(self, name: str, node: nodes.Call, macro: nodes.Macro,
+                branch: _Branch | None) -> ir.Expr:
         names = [a.name for a in macro.args]
         if node.dyn_args is not None or node.dyn_kwargs is not None or len(node.args) > len(names) \
                 or any(k.key not in names[len(node.args):] for k in node.kwargs):
             return ir.Unsupported(f"macro {name} called with other arguments than its parameters")
         given = dict(zip(names, (self.expr(a) for a in node.args)))
         given.update((k.key, self.expr(k.value)) for k in node.kwargs)
+        if branch is not None:
+            self.branch = branch
         if (name in self.functions or self._recursive(name)) and len(self.macros[name]) > 1:
             return ir.Unsupported(f"macro {name} defined twice")  # (one function per name)
         if name in self.functions or self._recursive(name):

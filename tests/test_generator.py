@@ -1350,11 +1350,13 @@ def test_chat_recursive_macro_in_if(chat):
         assert render([("u", "x")], tools=None if tools is None else json.dumps(tools)) \
             == _reference(template, [("u", "x")], False, tools), tools
     # Not translated: one of it maybe not defined (in a branch in its if; a
-    # function reads no variable of the template, see _guarded_call).
-    with pytest.raises(UnsupportedError, match="macro w maybe not defined"):
-        chat("{% if messages %}{% macro r(n) %}{% if n > 0 %}{{ r(n - 1) }}{{ w() }}{% endif %}"
-             "{% endmacro %}{% if messages[0].content %}{% macro w() %}a{% endmacro %}"
-             "{% endif %}{{ r(1) }}{% endif %}")
+    # function reads no variable of the template, see _guarded_call), called
+    # in that branch or after it.
+    for end in ("{{ r(1) }}{% endif %}{% endif %}", "{% endif %}{{ r(1) }}{% endif %}"):
+        with pytest.raises(UnsupportedError, match="macro w maybe not defined"):
+            chat("{% if messages %}{% macro r(n) %}{% if n > 0 %}{{ r(n - 1) }}{{ w() }}"
+                 "{% endif %}{% endmacro %}{% if messages[0].content %}"
+                 "{% macro w() %}a{% endmacro %}" + end)
 
 
 def test_chat_macro_in_if(chat):
@@ -1434,8 +1436,16 @@ def test_chat_macro_maybe_defined(chat):
             for tools in (None, [], [{"name": "a"}, {"name": "b"}]):
                 assert render(msgs, tools=None if tools is None else json.dumps(tools)) \
                     == _reference(template, msgs, False, tools), (template, msgs, tools)
+    # The arguments as at the call (a macro defined in its branch), the
+    # body as at the definition.
+    template = ("{% if messages %}{% macro f(a) %}{{ a }}{% endmacro %}{% endif %}"
+                "{% if tools %}{% macro h() %}H{% endmacro %}{{ f(h()) }}{% endif %}")
+    for msgs in ([], [("u", "x")]):
+        for tools in (None, [{"name": "a"}]):
+            assert chat(template)(msgs, tools=None if tools is None else json.dumps(tools)) \
+                == _reference(template, msgs, False, tools), (msgs, tools)
     # Not translated: a call before the definition ran (Jinja: undefined),
-    # one not in an output.
+    # one not in an output, two such macros calling each other.
     for t, reason in (("{% macro g() %}{{ f() }}{% endmacro %}{{ g() }}"
                        "{% if messages %}{% macro f() %}a{% endmacro %}{% endif %}",
                        "expression Call"),
@@ -1443,6 +1453,15 @@ def test_chat_macro_maybe_defined(chat):
                        "{{ f() | upper }}", "macro f maybe not defined")):
         with pytest.raises(UnsupportedError, match=reason):
             chat(t)
+    # Two calling each other (where both maybe defined: the tools' render
+    # not translated, the render fails; without tools g is undefined).
+    template = ("{% if messages %}{% macro f(n) %}{% if n %}{{ g(n - 1) }}{% endif %}"
+                "{% endmacro %}{% endif %}{% if tools %}{% macro g(n) %}{{ f(n) }}"
+                "{% endmacro %}{% endif %}{{ f(3) }}")
+    assert "tools not translated: macro f calling itself through one maybe not defined" \
+        in generate(_BYTES, chat_template=template)
+    for msgs in ([], [("u", "x")]):
+        assert chat(template)(msgs) == _reference(template, msgs, False), msgs
 
 
 def test_chat_default_filter(chat):
