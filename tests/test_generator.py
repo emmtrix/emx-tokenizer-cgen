@@ -4243,6 +4243,10 @@ def test_chat_add_maybe_list(chat):
             v + "{{ v + v }};{{ (v + v) | length }}",
             v + "{{ '<' + v }}",
             v + "{{ v + ['b'] }}",
+            # Neither surely a list nor surely a string, no value of the
+            # tools (P_jadd): a length, a for.
+            "{% set w = ['a'] if messages[0].role == 'tool' else 'q' %}"
+            "{{ (w + w) | length }};{% for x in w + w %}{{ x }},{% endfor %}",
             "{% macro tr(t) %}{{ '<' + t + '>' }}{% endmacro %}" + m
             + "{% if m.content is string %}{{ tr(m.content) }}{% endif %}"):
         for msgs in ([("user", "x"), ("tool", "y")], [("tool", "é")], [("user", "")]):

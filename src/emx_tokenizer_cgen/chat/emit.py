@@ -711,7 +711,9 @@ class _Compiler:
 
     def _add(self, e: ir.BinOp) -> _T:
         """``a + b``: of ints their sum; of strings a "cat" of their parts,
-        each checked to be a string (else Jinja's error: the error flag)."""
+        each checked to be a string (else Jinja's error: the error flag); of
+        lists a value (P_lcat), of operands maybe lists, none surely a
+        string, a value by Python's + at the render (P_jadd)."""
         operands = _operands(e)
         values = [self._sum_value(x) for x in operands] if self._values_sum(e) else []
         if values and all(t.kind == "jv" for t in values):
@@ -723,7 +725,7 @@ class _Compiler:
                 c = f"{self.p}_jadd(&o, {c}, {t.c})"
             return _T("jv", c)
         ks = [self.values.get(x, TOP).kinds for x in operands]
-        sure = any(k <= {"slist", "list", "msgs"} for k in ks)
+        sure = any(k and k <= {"slist", "list", "msgs"} for k in ks)
         if any(k & {"slist", "list"} for k in ks) and (
                 sure or all(k != {"str"} for k in ks)):
             # Lists (Python's +; of a value of the tools: an array, else
