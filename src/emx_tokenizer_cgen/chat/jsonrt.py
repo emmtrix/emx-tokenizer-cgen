@@ -1366,6 +1366,82 @@ static struct P_v P_ldec(struct P_out *o, long x)
 }
 """)
 
+# The attributes Jinja's getattr finds on a list, a string (those not
+# starting with _: these the sandbox's undefined; see P_jmidx). Fixed (not
+# dir(): the C the same of every Python), those of Python 3.13: a superset
+# of earlier ones' (a name an earlier Python lacks: not translated).
+_LIST_NAMES = ["append", "clear", "copy", "count", "extend", "index", "insert", "pop",
+               "remove", "reverse", "sort"]
+_STR_NAMES = [
+    "capitalize", "casefold", "center", "count", "encode", "endswith", "expandtabs", "find",
+    "format", "format_map", "index", "isalnum", "isalpha", "isascii", "isdecimal", "isdigit",
+    "isidentifier", "islower", "isnumeric", "isprintable", "isspace", "istitle", "isupper",
+    "join", "ljust", "lower", "lstrip", "maketrans", "partition", "removeprefix",
+    "removesuffix", "replace", "rfind", "rindex", "rjust", "rpartition", "rsplit", "rstrip",
+    "split", "splitlines", "startswith", "strip", "swapcase", "title", "translate", "upper",
+    "zfill"]
+
+
+def _names(tag: str, names: list[str]) -> str:
+    """A C table of names: each its bytes, its length."""
+    vals = ", ".join(f'{{"{n}", {len(n)}}}' for n in names)
+    return f"static const struct P_name P_{tag}names[{len(names)}] = {{{vals}}};"
+
+
+_helper("jmidx", (), r"""
+/* A name: its bytes, its length. */
+struct P_name {
+    const char *s;
+    size_t n;
+};
+
+""" + _names("list", _LIST_NAMES) + "\n" + _names("str", _STR_NAMES) + r"""
+
+/* v (a template value of the tools) as an index of the messages (str: of a
+ * string) by Jinja's getitem of a list (a string): an int (a bool 1 or 0)
+ * its value; a decimal (Python's float), none, undefined, a list, a dict,
+ * an array, an object, a method (Python's TypeError: Jinja's undefined) and
+ * an int beyond [-2147483647, 2147483647] (out of range) -2147483647 - 1
+ * (out of range: undefined, see P_at, P_char); a string Jinja's getattr: a
+ * name the list (the string) lacks -2147483647 - 1 (undefined), else (a
+ * method; a name starting with _, the sandbox's) not translated, the error
+ * flag. */
+static long P_jmidx(struct P_out *o, struct P_v v, bool str)
+{
+    const struct P_name *t = str ? P_strnames : P_listnames;
+    size_t m = str ? sizeof P_strnames / sizeof *P_strnames
+                   : sizeof P_listnames / sizeof *P_listnames;
+    size_t i, j;
+    long x = 0;
+    bool neg;
+    if (v.k == 2) {
+        if (v.n > 0 && v.p[0] == '_')
+            o->err = true;
+        /* Each name compared on its own (independent; the inner compare a
+         * byte loop to the first difference: Serial (rule 9), at most
+         * v.n + 1 bytes a name). */
+        for (i = 0; i < m; i++) {
+            for (j = 0; j < v.n && j < t[i].n && v.p[j] == t[i].s[j]; j++)
+                ;
+            if (j == v.n && j == t[i].n)
+                o->err = true;
+        }
+        return -2147483647L - 1;
+    }
+    if (v.k != 3 || v.n == 0)
+        return -2147483647L - 1;
+    if (v.p[0] == 't' || v.p[0] == 'f')
+        return v.p[0] == 't';
+    neg = v.p[0] == '-';
+    for (i = neg; i < v.n; i++) {
+        if (v.p[i] < '0' || v.p[i] > '9' || x > (2147483647L - (v.p[i] - '0')) / 10)
+            return -2147483647L - 1;  /* (a decimal, an exponent: not an int; beyond) */
+        x = x * 10 + (v.p[i] - '0');
+    }
+    return i == (size_t)neg ? -2147483647L - 1 : neg ? -x : x;
+}
+""")
+
 _helper("jint", (), r"""
 /* v (a template value of the tools) where Python adds an int: an int (a
  * bool 1 or 0) its value; a decimal (Python's float) or an int beyond

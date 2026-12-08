@@ -3658,6 +3658,59 @@ static struct tok_v tok_ldec(struct tok_out *o, long x)
     return v;
 }
 
+/* A name: its bytes, its length. */
+struct tok_name {
+    const char *s;
+    size_t n;
+};
+
+static const struct tok_name tok_listnames[11] = {{"append", 6}, {"clear", 5}, {"copy", 4}, {"count", 5}, {"extend", 6}, {"index", 5}, {"insert", 6}, {"pop", 3}, {"remove", 6}, {"reverse", 7}, {"sort", 4}};
+static const struct tok_name tok_strnames[47] = {{"capitalize", 10}, {"casefold", 8}, {"center", 6}, {"count", 5}, {"encode", 6}, {"endswith", 8}, {"expandtabs", 10}, {"find", 4}, {"format", 6}, {"format_map", 10}, {"index", 5}, {"isalnum", 7}, {"isalpha", 7}, {"isascii", 7}, {"isdecimal", 9}, {"isdigit", 7}, {"isidentifier", 12}, {"islower", 7}, {"isnumeric", 9}, {"isprintable", 11}, {"isspace", 7}, {"istitle", 7}, {"isupper", 7}, {"join", 4}, {"ljust", 5}, {"lower", 5}, {"lstrip", 6}, {"maketrans", 9}, {"partition", 9}, {"removeprefix", 12}, {"removesuffix", 12}, {"replace", 7}, {"rfind", 5}, {"rindex", 6}, {"rjust", 5}, {"rpartition", 10}, {"rsplit", 6}, {"rstrip", 6}, {"split", 5}, {"splitlines", 10}, {"startswith", 10}, {"strip", 5}, {"swapcase", 8}, {"title", 5}, {"translate", 9}, {"upper", 5}, {"zfill", 5}};
+
+/* v (a template value of the tools) as an index of the messages (str: of a
+ * string) by Jinja's getitem of a list (a string): an int (a bool 1 or 0)
+ * its value; a decimal (Python's float), none, undefined, a list, a dict,
+ * an array, an object, a method (Python's TypeError: Jinja's undefined) and
+ * an int beyond [-2147483647, 2147483647] (out of range) -2147483647 - 1
+ * (out of range: undefined, see tok_at, tok_char); a string Jinja's getattr: a
+ * name the list (the string) lacks -2147483647 - 1 (undefined), else (a
+ * method; a name starting with _, the sandbox's) not translated, the error
+ * flag. */
+static long tok_jmidx(struct tok_out *o, struct tok_v v, bool str)
+{
+    const struct tok_name *t = str ? tok_strnames : tok_listnames;
+    size_t m = str ? sizeof tok_strnames / sizeof *tok_strnames
+                   : sizeof tok_listnames / sizeof *tok_listnames;
+    size_t i, j;
+    long x = 0;
+    bool neg;
+    if (v.k == 2) {
+        if (v.n > 0 && v.p[0] == '_')
+            o->err = true;
+        /* Each name compared on its own (independent; the inner compare a
+         * byte loop to the first difference: Serial (rule 9), at most
+         * v.n + 1 bytes a name). */
+        for (i = 0; i < m; i++) {
+            for (j = 0; j < v.n && j < t[i].n && v.p[j] == t[i].s[j]; j++)
+                ;
+            if (j == v.n && j == t[i].n)
+                o->err = true;
+        }
+        return -2147483647L - 1;
+    }
+    if (v.k != 3 || v.n == 0)
+        return -2147483647L - 1;
+    if (v.p[0] == 't' || v.p[0] == 'f')
+        return v.p[0] == 't';
+    neg = v.p[0] == '-';
+    for (i = neg; i < v.n; i++) {
+        if (v.p[i] < '0' || v.p[i] > '9' || x > (2147483647L - (v.p[i] - '0')) / 10)
+            return -2147483647L - 1;  /* (a decimal, an exponent: not an int; beyond) */
+        x = x * 10 + (v.p[i] - '0');
+    }
+    return i == (size_t)neg ? -2147483647L - 1 : neg ? -x : x;
+}
+
 /* v (a template value of the tools) where Python adds an int: an int (a
  * bool 1 or 0) its value; a decimal (Python's float) or an int beyond
  * [-2147483647, 2147483647] not translated, another value Python's error:
@@ -6595,6 +6648,8 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_jput(&o, tok_junique(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_jget(&o, t0, "type", 4), tok_upper(&o, tok_jsv(&o, tok_jget(&o, t0, "type", 4))), (struct tok_v){"1", 1, 3}, ((true) ? (struct tok_v){"true", 4, 3} : (struct tok_v){"false", 5, 3})}), 4, 4), false));
         tok_jput(&o, tok_junique(&o, tok_jget(&o, t0, "function", 8), true));
         tok_jput(&o, tok_jsort(&o, tok_jget(&o, t0, "function", 8), true, false, (const struct tok_mpart *)0, 0));
+        tok_put_v(&o, tok_char(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0), tok_jmidx(&o, tok_jget(&o, tok_jget(&o, t0, "function", 8), "n", 1), true)));
+        if (tok_at(st, 0, tok_jmidx(&o, tok_jget(&o, tok_jget(&o, t0, "function", 8), "n", 1), false)) < st->n) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
         tok_jput(&o, tok_jmapattr(&o, tok_jsort(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"k", 1, 2}, tok_jget(&o, t0, "type", 4), (struct tok_v){"i", 1, 2}, (struct tok_v){"1", 1, 3}}), 2, 5), tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"k", 1, 2}, (struct tok_v){"F", 1, 2}, (struct tok_v){"i", 1, 2}, (struct tok_v){"2", 1, 3}}), 2, 5)}), 2, 4), false, false, (const struct tok_mpart[]){{"k", 1, 0L, 0u}}, 1), (const struct tok_mpart[]){{"i", 1, 0L, 0u}}, 1, (struct tok_v){0, 0, 0}, false));
         if (tok_jhas(&o, tok_jobj(&o, tok_jget(&o, t0, "function", 8)), "name", 4)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
         v29 = tok_mul(&o, tok_mul(&o, (long)tok_jitems(&o, tok_jget(&o, t0, "function", 8)), (long)(i0 - 0 + 1)), 3L);

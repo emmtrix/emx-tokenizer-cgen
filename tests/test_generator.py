@@ -4087,6 +4087,52 @@ def test_chat_sort(chat):
             generate(_BYTES, chat_template=template)
 
 
+def test_chat_messages_index_value(chat):
+    """messages[k], s[k] of a string of a value (of the tools, an item of a list): Jinja's
+    getitem: an int, a bool its index (out of range undefined); a
+    decimal, none, undefined, a list, a dict undefined (Python's
+    TypeError); a string Jinja's getattr: a name the list (the string)
+    lacks undefined, else not translated (a method, a name starting with
+    _: the render fails)."""
+    from test_chat_differential import _reference
+
+    tools = [{"i": 1}, {"i": -1}, {"i": True}, {"i": 7}, {"i": 1.0}, {"i": None}, {},
+             {"i": [0]}, {"i": {"a": 0}}, {"i": -2147483648}, {"i": 10**20}, {"i": False},
+             {"i": "x"}, {"i": ""}, {"i": "role"}, {"i": "countx"}, {"i": "coun"}]
+    for template in (
+            "{% for t in tools %}{% if messages[t.i] is defined %}{{ messages[t.i].role }}"
+            "{% endif %}{{ messages[t.i] is defined }};"
+            "{{ messages[0].role[t.i] }}{{ messages[0].role[t.i] is defined }};{% endfor %}",
+            "{% set ns = namespace(mk=[]) %}{% for m in messages %}"
+            "{% set ns.mk = ns.mk + [loop.index0] %}{% endfor %}"
+            "{% for k in ns.mk | sort(true) %}{{ messages[ns.mk[k]].content }}{% endfor %}"
+            "{{ messages[[2, 0][0]].role }}"):
+        for msgs in ([("user", "x"), ("assistant", "y"), ("user", "z")], [("u", None)]):
+            assert chat(template)([*msgs], tools=tools) \
+                == _reference(template, msgs, False, tools=tools), (template, msgs)
+    for template in ("{% for t in tools %}{{ messages[t.i] is defined }}{% endfor %}",
+                     "{% for t in tools %}{{ messages[0].role[t.i] is defined }}{% endfor %}"):
+        for i in ("count", "_x", "__len__"):
+            assert chat(template)([("u", "x")], tools=[{"i": i}]) == -2, (template, i)
+    template = "{% for t in tools %}{{ messages[0].role[t.i] is defined }}{% endfor %}"
+    assert chat(template)([("u", "x")], tools=[{"i": "upper"}]) == -2
+    for template, i in (("{% for t in tools %}{{ messages[t.i] is defined }}{% endfor %}", "upper"),
+                        ("{% for t in tools %}{{ messages[0].role[t.i] }}"
+                         "{{ messages[0].role[t.i] is defined }}{% endfor %}", "append")):
+        assert chat(template)([("u", "x")], tools=[{"i": i}]) \
+            == _reference(template, [("u", "x")], False, tools=[{"i": i}]), (template, i)
+
+
+def test_chat_index_names_cover_python():
+    """The fixed attribute names of P_jmidx: every public name of the
+    running Python's list, str (a name missing: a method read as
+    undefined)."""
+    from emx_tokenizer_cgen.chat.jsonrt import _LIST_NAMES, _STR_NAMES
+
+    for typ, names in ((list, _LIST_NAMES), (str, _STR_NAMES)):
+        assert {n for n in dir(typ) if not n.startswith("_")} <= set(names), typ
+
+
 def test_chat_unset_names(chat):
     # A name the template does not set (nor transformers passes) is
     # undefined, as in transformers' render (Llama 3's custom_tools,

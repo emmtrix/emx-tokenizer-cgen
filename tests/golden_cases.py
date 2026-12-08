@@ -351,6 +351,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " a string set over a value of the tools (v = v | tojson);"
         " unique (case_sensitive) | list;"
         " sort (reverse, case_sensitive, attribute);"
+        " messages[k], a string's [k] of a value of the tools (Jinja's getitem);"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
         _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<|im_start|>", {}),
                                   ("<|im_end|>", {})]),
@@ -434,6 +435,7 @@ _CHAT_TEMPLATE = """\
         {{- k + '=' + v }};{% endfor %}
     {{- [t.type, t.type | upper, 1, true] | unique | list }}{{ t.function | unique(true) | list }}
     {{- t.function | sort(true) }}
+    {{- messages[0].role[t.function.n] }}{{ messages[t.function.n] is defined }}
     {{- [{'k': t.type, 'i': 1}, {'k': 'F', 'i': 2}] | sort(attribute='k')
         | map(attribute='i') | list }}
     {{- 'name' in t.function.keys() }}{{ (t.function.keys() | length) * loop.index * 3 }}

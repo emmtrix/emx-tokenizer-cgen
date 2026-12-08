@@ -1231,7 +1231,10 @@ class _Compiler:
             self.helpers.add("slice")
             return _T("str", f"{self.p}_slice(&o, {obj.c}, {', '.join(bounds)})")
         if obj.kind == "str" and arg is not None and key is None:
-            k = self.expr(arg)
+            k = self.jexpr(arg)
+            if k.kind == "jv":  # (a value: Jinja's getitem, see P_jmidx)
+                self.helpers.add("jmidx")
+                k = _T("int", f"{self.p}_jmidx(&o, {k.c}, true)")
             if k.kind == "int":  # its code point k (from the end if negative)
                 self.helpers.add("char")
                 return _T("str", f"{self.p}_char(&o, {obj.c}, {k.c})")
@@ -1341,7 +1344,7 @@ class _Compiler:
 
     def _msgs_item(self, obj: _T, arg: ir.Expr) -> _T:
         """``messages[k]`` (a message: its index, st->n when out of range,
-        undefined in Jinja) and ``messages[k:]`` (k < 0: from the end)."""
+        undefined in Jinja; k a value: see P_jmidx) and ``messages[k:]`` (k < 0: from the end)."""
         def const(e):  # an int constant (-k: Neg(k))
             sign = ""
             if isinstance(e, ir.Neg):
@@ -1371,7 +1374,10 @@ class _Compiler:
             if self.values.get(arg, TOP).kinds == {"bool"}:
                 t = _T("int", f"({self.truth(arg)} ? 1L : 0L)")
             else:
-                t = self.expr(arg)
+                t = self.jexpr(arg)
+            if t.kind == "jv":  # (a value: Jinja's getitem, see P_jmidx)
+                self.helpers.add("jmidx")
+                t = _T("int", f"{self.p}_jmidx(&o, {t.c}, false)")
             if t.kind not in ("int", "iu"):
                 raise TemplateUnsupported(f"index of the messages of {t.kind}")
             k = t.c  # (iu: undefined _UNDEF_INT out of range: Jinja's undefined)
