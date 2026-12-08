@@ -142,3 +142,10 @@ def test_regressions_of_chat_models():
         old, new, 19, 7, [("c/y", "❌ 6 of 7"), ("c/z", "✅ 7 of 7")]) == [
         "c/y: chat template ✅ 7 of 7 → ❌ 6 of 7"]
     assert support_status.regressions(old, new, 19, 8, [("c/y", "❌ 6 of 8")]) == []
+
+
+def test_report_text_one_blank_line():
+    # A section without a table (no reasons) is followed by the next one
+    # after one blank line, not two.
+    assert support_status.report_text(["## A (0)", "", "", "## B", "", "x"]) == \
+        "## A (0)\n\n## B\n\nx\n"

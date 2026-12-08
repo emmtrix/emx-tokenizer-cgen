@@ -37,32 +37,40 @@ REVISIONS = {**CHAT_MODELS, **MODELS}
 CACHE_DIR = ROOT / "tests" / "data" / "hf_tokenizers"
 
 
+def _path(model: str, suffix: str) -> Path:
+    """The local file of *model* at its pinned revision with *suffix* (the
+    name may hold dots of its own: no ``with_suffix``)."""
+    return CACHE_DIR / f"{model.replace('/', '__')}@{REVISIONS[model][:12]}{suffix}"
+
+
 def tokenizer_path(model: str) -> Path:
-    """The local file of *model*'s ``tokenizer.json`` at its pinned revision."""
-    return CACHE_DIR / f"{model.replace('/', '__')}@{REVISIONS[model][:12]}.json"
+    """The local file of *model*'s ``tokenizer.json`` at its pinned revision;
+    a model of ``models.py`` only (KeyError otherwise)."""
+    MODELS[model]
+    return _path(model, ".json")
 
 
 def config_path(model: str) -> Path:
     """The local file of *model*'s ``tokenizer_config.json`` (``null`` when
     the model has none) at its pinned revision."""
-    return tokenizer_path(model).with_suffix(".config.json")
+    return _path(model, ".config.json")
 
 
 def template_path(model: str) -> Path:
     """The local file of *model*'s ``chat_template.jinja`` (empty when the
     model has none) at its pinned revision."""
-    return tokenizer_path(model).with_suffix(".chat.jinja")
+    return _path(model, ".chat.jinja")
 
 
 def extra_list_path(model: str) -> Path:
     """The local file listing the names of *model*'s
     ``additional_chat_templates/*.jinja`` (JSON) at its pinned revision."""
-    return tokenizer_path(model).with_suffix(".chat_extra.json")
+    return _path(model, ".chat_extra.json")
 
 
 def extra_template_path(model: str, name: str) -> Path:
     """The local file of *model*'s ``additional_chat_templates/<name>.jinja``."""
-    return tokenizer_path(model).with_suffix(f".chat.{name}.jinja")
+    return _path(model, f".chat.{name}.jinja")
 
 
 def extra_templates(model: str) -> dict[str, str]:
@@ -79,8 +87,9 @@ def fetch(model: str) -> Path:
     """Download *model*'s ``tokenizer.json``, ``tokenizer_config.json``,
     ``chat_template.jinja`` and additional chat templates; the path of the
     first."""
+    path = tokenizer_path(model)
     fetch_chat(model)
-    return _download(model, "tokenizer.json", tokenizer_path(model))
+    return _download(model, "tokenizer.json", path)
 
 
 def fetch_chat(model: str) -> None:

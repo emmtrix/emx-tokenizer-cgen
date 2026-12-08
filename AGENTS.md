@@ -261,7 +261,8 @@ pipeline components it uses, and why it is not supported yet.
    tests of its semantics, with small inputs built in the test.
 3. **CI keeps the report and the goldens current.**  The `test` job
    regenerates `tests/golden/` (before pytest) and, with the
-   `tokenizer.json` files downloaded (cached by `models.py`), the report.
+   files of `models.py` and `chat_models.py` downloaded (cached by both),
+   the report.
    In a pull request it commits both to the PR branch ("Regenerate goldens
    and support status"): pull before pushing again.  On `main` the job
    fails when regenerating changes any file.  A model not supported never

@@ -76,9 +76,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 
 ## Not supported (0)
 
-
 ## Chat template not supported (0)
-
 
 ## Chat templates of further models (60 of 71)
 

@@ -42,6 +42,7 @@ import json
 import shutil
 import sys
 import tempfile
+import traceback
 from pathlib import Path
 from typing import Any
 
@@ -105,6 +106,24 @@ class _FixedDate(datetime.datetime):
         return DATE
 
 
+def _in_template(exc: BaseException) -> bool:
+    """Whether *exc* was raised while a Jinja template ran: a frame of its
+    traceback is the template's (Jinja rewrites them to its file name,
+    ``<template>`` for a template of a string)."""
+    return any(frame.f_code.co_filename == "<template>"
+               for frame, _ in traceback.walk_tb(exc.__traceback__))
+
+
+def chat_model(model: str) -> dict[str, Any]:
+    """The oracle entry of a model of ``chat_models.py``: its revision and
+    the prompts of its template (ValueError without one: it is there for
+    its template)."""
+    rendered = chat(model)
+    if rendered is None:
+        raise ValueError(f"{model}: no chat template at {CHAT_MODELS[model]}")
+    return {"revision": CHAT_MODELS[model], "chat": rendered}
+
+
 def chat(model: str) -> list | None:
     """The prompt text of every conversation of the chat corpus, or
     ``{"error": message}`` where the template rejects it itself
@@ -142,6 +161,10 @@ def chat(model: str) -> list | None:
             # raise_exception raises exactly TemplateError; its subclasses
             # (UndefinedError, ...) and Python's errors in the template (a
             # str and a dict added) mean the template cannot render the input.
+            # Python's errors elsewhere (transformers' own) are no property
+            # of the template.
+            if not isinstance(exc, jinja2.TemplateError) and not _in_template(exc):
+                raise
             kind = "error" if type(exc) is jinja2.TemplateError else "unsupported"
             out.append({kind: f"{type(exc).__name__}: {exc}"})
     return out
@@ -179,8 +202,7 @@ def main() -> None:
         rendered = chat(model)
         if rendered is not None:
             models[model]["chat"] = rendered
-    chat_models: dict[str, dict[str, Any]] = {model: {"revision": revision, "chat": chat(model)}
-                   for model, revision in CHAT_MODELS.items()}
+    chat_models = {model: chat_model(model) for model in CHAT_MODELS}
     result = {"tokenizers": tokenizers.__version__, "transformers": transformers.__version__,
               "texts": TEXTS, "chats": CHATS, "date": DATE.isoformat(), "models": models,
               "chat_models": chat_models}

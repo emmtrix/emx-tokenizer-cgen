@@ -49,3 +49,32 @@ def test_chat_python_error(tmp_path, monkeypatch):
     fetch_tokenizers.extra_list_path(model).write_text("[]")
     assert record_oracle.chat(model)[0] == {
         "unsupported": 'TypeError: can only concatenate str (not "dict") to str'}
+
+
+def test_chat_tooling_error_raises(tmp_path, monkeypatch):
+    # A Python error of transformers' own (outside the template) is no
+    # property of the template: it is raised, not recorded as unsupported.
+    monkeypatch.setattr(fetch_tokenizers, "CACHE_DIR", tmp_path)
+    model = next(iter(fetch_tokenizers.CHAT_MODELS))
+    fetch_tokenizers.config_path(model).write_text(json.dumps({"chat_template": "x"}))
+    fetch_tokenizers.template_path(model).write_text("")
+    fetch_tokenizers.extra_list_path(model).write_text("[]")
+
+    def broken(*args, **kwargs):
+        raise ValueError("tools of the wrong format")
+
+    monkeypatch.setattr(record_oracle.PreTrainedTokenizerFast, "apply_chat_template", broken)
+    with pytest.raises(ValueError, match="wrong format"):
+        record_oracle.chat(model)
+
+
+def test_chat_model_without_template(tmp_path, monkeypatch):
+    # A model of chat_models.py is there for its template: none at its
+    # revision is an error naming it, not a "chat": null entry.
+    monkeypatch.setattr(fetch_tokenizers, "CACHE_DIR", tmp_path)
+    model = next(iter(fetch_tokenizers.CHAT_MODELS))
+    fetch_tokenizers.config_path(model).write_text(json.dumps({"bos_token": "<s>"}))
+    fetch_tokenizers.template_path(model).write_text("")
+    fetch_tokenizers.extra_list_path(model).write_text("[]")
+    with pytest.raises(ValueError, match=f"{model}.*no chat template"):
+        record_oracle.chat_model(model)

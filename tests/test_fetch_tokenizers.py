@@ -60,13 +60,26 @@ def test_fetch_chat_model(tmp_path, monkeypatch):
                    f"api/models/{model}/tree/{revision}/additional_chat_templates",
                    f"{model}/resolve/{revision}/additional_chat_templates/tool_use.jinja"]
     assert fetch_tokenizers.extra_templates(model) == {"tool_use": "{{ x }}"}
-    assert not fetch_tokenizers.tokenizer_path(model).exists()
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(
+        fetch_tokenizers.config_path(model).name.replace(".config.json", s)
+        for s in (".config.json", ".chat.jinja", ".chat.tool_use.jinja", ".chat_extra.json"))
     assert fetch_tokenizers.config_path(model).name.endswith(f"@{revision[:12]}.config.json")
 
 
 def test_models_disjoint():
     # A model is checked either with its tokenizer or for its template only.
     assert not set(fetch_tokenizers.MODELS) & set(fetch_tokenizers.CHAT_MODELS)
+
+
+def test_tokenizer_path_of_chat_model():
+    # A chat model has no tokenizer.json of its own: asking for it is a
+    # mistake (KeyError), its template files have their paths all the same.
+    model = next(iter(fetch_tokenizers.CHAT_MODELS))
+    with pytest.raises(KeyError):
+        fetch_tokenizers.tokenizer_path(model)
+    with pytest.raises(KeyError):
+        fetch_tokenizers.fetch(model)
+    assert fetch_tokenizers.config_path(model).name.endswith(".config.json")
 
 
 def test_stub_tokenizer():

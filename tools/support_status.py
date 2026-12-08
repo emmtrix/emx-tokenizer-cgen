@@ -422,6 +422,13 @@ def _model_status(model: str, texts: list[str], chats: list[dict], entry: dict,
     return _status(model, texts, entry), _chat_status(model, chats, entry, date)
 
 
+def report_text(md: list[str]) -> str:
+    """The report of the lines *md*: runs of blank lines (a section without
+    a table before the next heading) collapsed to one."""
+    kept = [line for i, line in enumerate(md) if line or i == 0 or md[i - 1]]
+    return "\n".join(kept) + "\n"
+
+
 def main() -> None:
     oracle = json.loads(ORACLE.read_text(encoding="utf-8"))
     texts = oracle["texts"]
@@ -433,13 +440,13 @@ def main() -> None:
         futures = {model: pool.submit(_model_status, model, texts, oracle["chats"], entry,
                                       oracle["date"])
                    for model, entry in oracle["models"].items()}
-        both = {model: f.result() for model, f in futures.items()}
         chat_futures = {model: pool.submit(_chat_status, model, oracle["chats"], entry,
                                            oracle["date"])
                         for model, entry in oracle.get("chat_models", {}).items()}
-        chat_rows = [(model, f.result()[0]) for model, f in chat_futures.items()]
-        further_reasons = Counter(f.result()[1] for f in chat_futures.values()
-                                  if f.result()[1])
+        both = {model: f.result() for model, f in futures.items()}
+        further = {model: f.result() for model, f in chat_futures.items()}
+    chat_rows = [(model, cell) for model, (cell, _) in further.items()]
+    further_reasons = Counter(reason for _, reason in further.values() if reason)
     statuses = {model: b[0] for model, b in both.items()}
     chat_statuses = {model: b[1] for model, b in both.items()}
     chat_reasons: Counter[str] = Counter()
@@ -553,7 +560,7 @@ def main() -> None:
     by_section = sorted(components.items(), key=lambda x: (order[x[0][0]], -x[1], x[0][1]))
     for (section, t), n in by_section:
         md.append(f"| {section} | {t} | {n} |")
-    OUT.write_text("\n".join(md) + "\n", encoding="utf-8")
+    OUT.write_text(report_text(md), encoding="utf-8")
     # Support lost against the base's report (this one written all the
     # same): a failure, unless accepted (a model's support dropped on purpose).
     parser = argparse.ArgumentParser(description="Write tests/data/support_status.md.")
