@@ -280,6 +280,22 @@ def _simple(c: str) -> bool:
     return re.fullmatch(r"[A-Za-z_]\w*|-?\d+L|\(-?\d+L\)", c) is not None
 
 
+def _cond(c: str) -> str:
+    """C expression *c* as an if's condition: without parentheses around
+    all of it (``if ((a == b))``: clang's -Wparentheses-equality).  (With a
+    C literal in it, a parenthesis maybe in the literal: as is.)"""
+    while c.startswith("(") and c.endswith(")") and '"' not in c and "'" not in c:
+        depth = 0
+        for i, ch in enumerate(c):  # where the first parenthesis closes
+            depth += {"(": 1, ")": -1}.get(ch, 0)
+            if depth == 0:
+                break
+        if i != len(c) - 1:  # (a) && (b): not around all of it
+            break
+        c = c[1:-1]
+    return c
+
+
 def _is_add(e: ir.Expr) -> TypeGuard[ir.BinOp]:
     return isinstance(e, ir.BinOp) and e.op == "add"
 
@@ -2192,7 +2208,7 @@ class _Compiler:
                 return
         else_ = s.orelse
         for i, (test, body) in enumerate(s.branches):
-            c = self.truth(test)
+            c = _cond(self.truth(test))
             self.emit(f"if ({c}) {{" if i == 0 else f"}} else if ({c}) {{")
             branch(body)
         if else_:
@@ -2625,7 +2641,7 @@ class _Compiler:
             self.emit(f"m{d} = 0;")
             open_()
             self.indent += 1
-            self.emit(f"if ({self.truth(s.test)})")
+            self.emit(f"if ({_cond(self.truth(s.test))})")
             self.emit(f"    m{d}++;")
             self.indent -= 1
             self.emit("}")

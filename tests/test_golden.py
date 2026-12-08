@@ -74,6 +74,14 @@ int main(void)
 """
 
 
+@pytest.mark.skipif(shutil.which("clang") is None, reason="needs clang")
+@pytest.mark.parametrize("name", CASES)
+def test_golden_clang(name):
+    """The C code compiles with clang (its warnings errors) too: a second
+    compiler's warnings (e.g. -Wparentheses-equality, not gcc's)."""
+    subprocess.run(["clang", *CFLAGS, "-fsyntax-only", str(GOLDEN / f"{name}.c")], check=True)
+
+
 @pytest.mark.skipif(shutil.which("gcc") is None, reason="needs gcc")
 @pytest.mark.parametrize("name", CASES)
 def test_golden_encodes(name, tmp_path):
