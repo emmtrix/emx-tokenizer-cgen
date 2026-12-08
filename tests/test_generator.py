@@ -3496,6 +3496,21 @@ def test_chat_replace_method(chat):
         for msgs in ([("a", "abab \u4e2da\u4e2d\U0001f600ab"), ("b", "")],
                      [("ab", "ab"), ("v", None), ("\u4e2d", "None\u4e2d\u4e2d")]):
             assert chat(template)([*msgs]) == _reference(template, msgs, False), (template, msgs)
+    # (arguments values of the tools: a string, an int, a bool, as Python's)
+    for template in (
+            "{% for t in tools %}{{ 'xfuncx'.replace(t['type'], t['function']['name']) }}"
+            "{{ 'aaa'.replace('a', 'b', t['function']['parameters']['n']) }}"
+            "{{ 'aaa'.replace('a', 'b', t['function']['parameters']['b']) }}{% endfor %}",
+            "{% for t in tools %}{{ 'a'.replace(t['function']['parameters']['n'], 'b') }}"
+            "{% endfor %}",
+            "{% for t in tools %}{{ 'a'.replace('a', 'b', t['type']) }}{% endfor %}",
+            "{% for t in tools %}{{ 'a'.replace('a', 'b', t['function']['parameters']['f']) }}"
+            "{% endfor %}"):
+        tools = [{"type": "func", "function": {"name": "g", "parameters": {
+            "n": 2, "b": True, "f": 1.5}}}]
+        msgs = [("u", "x")]
+        assert chat(template)([*msgs], tools=tools) \
+            == _reference(template, msgs, False, tools=tools), template
 
 
 def test_chat_map_filter(chat):

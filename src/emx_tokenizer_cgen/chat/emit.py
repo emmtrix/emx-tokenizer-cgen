@@ -1349,11 +1349,14 @@ class _Compiler:
 
     def _replace_method(self, e: ir.Method, t: _T) -> _T:
         """``s.replace(old, new[, count])`` (see analyze): of strings (also
-        of parts: joined), a count an int or a bool; of none, undefined (s,
-        old, new) the render fails (P_mreplace)."""
-        strs = [self.expr(x) for x in e.args[:2]]
+        of parts: joined; old, new also values of the tools: a string's
+        kind is a string's), a count an int or a bool (a value of the
+        tools: Python's int of it, see P_jint); of none, undefined (s, old,
+        new; a value of the tools not a string) the render fails
+        (P_mreplace)."""
+        strs = [self.jexpr(x) for x in e.args[:2]]
         strs = [_T("str", self._joined(x)) if x.kind == "cat" else x for x in [t, *strs]]
-        if any(x.kind != "str" for x in strs):
+        if any(x.kind not in ("str", "jv") for x in strs):
             raise TemplateUnsupported("method replace of "
                                       + "/".join(sorted({x.kind for x in strs} - {"str"})))
         count = "-1L"
@@ -1363,6 +1366,11 @@ class _Compiler:
                 count = f"({self.truth(e.args[2])} ? 1L : 0L)"
             elif kinds == {"int"} and (n := self.expr(e.args[2])).kind == "int":
                 count = n.c
+            elif kinds and kinds <= {"int", "bool", "json", "none", "undefined"}:
+                # (as a value, its kind at the render: none, undefined,
+                # another value Python's TypeError)
+                self.helpers.add("jint")
+                count = f"{self.p}_jint(&o, {self._as_jv(self.jexpr(e.args[2]), 'count')})"
             else:
                 raise TemplateUnsupported("method replace with a count not an int")
         self.helpers.add("mreplace")

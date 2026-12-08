@@ -731,11 +731,12 @@ class Analysis:
             return FAILS
         if e.name == "replace":
             # Python's str.replace: old, new strings, count an int (a bool
-            # as one), else Python's TypeError.
+            # as one), else Python's TypeError (a value of the tools: by
+            # its kind at the render).
             wants = [{"str"}, {"str"}, {"int", "bool"}][:len(args)]
-            if any(not x.kinds & k for x, k in zip(args, wants)):
+            if any(not x.kinds & (k | {"json"}) for x, k in zip(args, wants)):
                 return FAILS
-            if any(x.kinds - k - {"none", "undefined"} for x, k in zip(args, wants)):
+            if any(x.kinds - k - {"none", "undefined", "json"} for x, k in zip(args, wants)):
                 return TOP  # (see emit)
             err = a.err or a.kinds != {"str"} \
                 or any(x.err or x.kinds != k and not x.kinds < k for x, k in zip(args, wants))
