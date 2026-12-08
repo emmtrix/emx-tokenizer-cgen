@@ -1234,7 +1234,7 @@ class _Compiler:
             k = self.jexpr(arg)
             if k.kind == "jv":  # (a value: Jinja's getitem, see P_jmidx)
                 self.helpers.add("jmidx")
-                k = _T("int", f"{self.p}_jmidx(&o, {k.c})")
+                k = _T("int", f"{self.p}_jmidx(&o, {k.c}, true)")
             if k.kind == "int":  # its code point k (from the end if negative)
                 self.helpers.add("char")
                 return _T("str", f"{self.p}_char(&o, {obj.c}, {k.c})")
@@ -1377,7 +1377,7 @@ class _Compiler:
                 t = self.jexpr(arg)
             if t.kind == "jv":  # (a value: Jinja's getitem, see P_jmidx)
                 self.helpers.add("jmidx")
-                t = _T("int", f"{self.p}_jmidx(&o, {t.c})")
+                t = _T("int", f"{self.p}_jmidx(&o, {t.c}, false)")
             if t.kind not in ("int", "iu"):
                 raise TemplateUnsupported(f"index of the messages of {t.kind}")
             k = t.c  # (iu: undefined _UNDEF_INT out of range: Jinja's undefined)

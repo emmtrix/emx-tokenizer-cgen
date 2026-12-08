@@ -4091,12 +4091,14 @@ def test_chat_messages_index_value(chat):
     """messages[k], s[k] of a string of a value (of the tools, an item of a list): Jinja's
     getitem: an int, a bool its index (out of range undefined); a
     decimal, none, undefined, a list, a dict undefined (Python's
-    TypeError); a string not translated (it may name a list method: the
-    render fails)."""
+    TypeError); a string Jinja's getattr: a name the list (the string)
+    lacks undefined, else not translated (a method, a name starting with
+    _: the render fails)."""
     from test_chat_differential import _reference
 
     tools = [{"i": 1}, {"i": -1}, {"i": True}, {"i": 7}, {"i": 1.0}, {"i": None}, {},
-             {"i": [0]}, {"i": {"a": 0}}, {"i": -2147483648}, {"i": 10**20}, {"i": False}]
+             {"i": [0]}, {"i": {"a": 0}}, {"i": -2147483648}, {"i": 10**20}, {"i": False},
+             {"i": "x"}, {"i": ""}, {"i": "role"}, {"i": "countx"}, {"i": "coun"}]
     for template in (
             "{% for t in tools %}{% if messages[t.i] is defined %}{{ messages[t.i].role }}"
             "{% endif %}{{ messages[t.i] is defined }};"
@@ -4110,7 +4112,13 @@ def test_chat_messages_index_value(chat):
                 == _reference(template, msgs, False, tools=tools), (template, msgs)
     for template in ("{% for t in tools %}{{ messages[t.i] is defined }}{% endfor %}",
                      "{% for t in tools %}{{ messages[0].role[t.i] is defined }}{% endfor %}"):
-        assert chat(template)([("u", "x")], tools=[{"i": "count"}]) == -2, template
+        for i in ("count", "_x", "__len__"):
+            assert chat(template)([("u", "x")], tools=[{"i": i}]) == -2, (template, i)
+    template = "{% for t in tools %}{{ messages[0].role[t.i] is defined }}{% endfor %}"
+    assert chat(template)([("u", "x")], tools=[{"i": "upper"}]) == -2
+    template = "{% for t in tools %}{{ messages[t.i] is defined }}{% endfor %}"
+    assert chat(template)([("u", "x")], tools=[{"i": "upper"}]) \
+        == _reference(template, [("u", "x")], False, tools=[{"i": "upper"}])
 
 
 def test_chat_unset_names(chat):

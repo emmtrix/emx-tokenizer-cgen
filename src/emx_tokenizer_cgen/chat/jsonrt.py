@@ -1366,22 +1366,54 @@ static struct P_v P_ldec(struct P_out *o, long x)
 }
 """)
 
+# The attributes Jinja's getattr finds on a list, a string (those not
+# starting with _: these the sandbox's undefined; see P_jmidx).
+_LIST_NAMES = sorted(n for n in dir(list) if not n.startswith("_"))
+_STR_NAMES = sorted(n for n in dir(str) if not n.startswith("_"))
+
+
+def _names(tag: str, names: list[str]) -> str:
+    """A C table of names: each its bytes, its length."""
+    vals = ", ".join(f'{{"{n}", {len(n)}}}' for n in names)
+    return f"static const struct P_name P_{tag}names[{len(names)}] = {{{vals}}};"
+
+
 _helper("jmidx", (), r"""
-/* v (a template value of the tools) as an index of the messages (Jinja's
- * getitem of a list): an int (a bool 1 or 0) its value; a decimal (Python's
- * float), none, undefined, a list, a dict, an array, an object, a method
- * (Python's TypeError: Jinja's undefined) and an int beyond
- * [-2147483647, 2147483647] (out of range) -2147483647 - 1 (out of range:
- * undefined, see P_at); a string not translated (Jinja's getattr: it may
- * name a method of a list): the error flag. */
-static long P_jmidx(struct P_out *o, struct P_v v)
+/* A name: its bytes, its length. */
+struct P_name {
+    const char *s;
+    size_t n;
+};
+
+""" + _names("list", _LIST_NAMES) + "\n" + _names("str", _STR_NAMES) + r"""
+
+/* v (a template value of the tools) as an index of the messages (str: of a
+ * string) by Jinja's getitem of a list (a string): an int (a bool 1 or 0)
+ * its value; a decimal (Python's float), none, undefined, a list, a dict,
+ * an array, an object, a method (Python's TypeError: Jinja's undefined) and
+ * an int beyond [-2147483647, 2147483647] (out of range) -2147483647 - 1
+ * (out of range: undefined, see P_at, P_char); a string Jinja's getattr: a
+ * name the list (the string) lacks -2147483647 - 1 (undefined), else (a
+ * method; a name starting with _, the sandbox's) not translated, the error
+ * flag. */
+static long P_jmidx(struct P_out *o, struct P_v v, bool str)
 {
-    size_t i;
+    const struct P_name *t = str ? P_strnames : P_listnames;
+    size_t m = str ? sizeof P_strnames / sizeof *P_strnames
+                   : sizeof P_listnames / sizeof *P_listnames;
+    size_t i, j;
     long x = 0;
     bool neg;
     if (v.k == 2) {
-        o->err = true;
-        return 0;
+        if (v.n > 0 && v.p[0] == '_')
+            o->err = true;
+        for (i = 0; i < m; i++) {
+            for (j = 0; j < v.n && j < t[i].n && v.p[j] == t[i].s[j]; j++)
+                ;
+            if (j == v.n && j == t[i].n)
+                o->err = true;
+        }
+        return -2147483647L - 1;
     }
     if (v.k != 3 || v.n == 0)
         return -2147483647L - 1;
