@@ -10,6 +10,7 @@ t5-base: 100 000 random strings of characters with grapheme properties
 from __future__ import annotations
 
 import base64
+import os
 import random
 import shutil
 import struct
@@ -24,6 +25,10 @@ from emx_tokenizer_cgen import generator, precompiled
 CFLAGS = ["-std=c99", "-O1", "-Wall", "-Wextra", "-Wshadow", "-pedantic", "-Werror"]
 T5 = (Path(__file__).parent / "data" / "hf_tokenizers"
       / "google-t5__t5-base@a9723ea7f1b3.json")
+# Skipped without tools/fetch_tokenizers.py, but not in CI (which fetches
+# first): a test there fails when the file is missing.
+NO_T5 = pytest.mark.skipif(not T5.exists() and not os.environ.get("CI"),
+                           reason="needs tools/fetch_tokenizers.py")
 
 # Recorded from tokenizers 0.23.3 (normalize_str) with MAP: a grapheme of
 # less than 6 bytes is replaced by the value of the shortest key it starts
@@ -60,7 +65,7 @@ def test_reference_facts(text, expected):
     assert precompiled.Charsmap.of(charsmap(MAP)).normalize(text) == expected
 
 
-@pytest.mark.skipif(not T5.exists(), reason="needs tools/fetch_tokenizers.py")
+@NO_T5
 def test_reference_t5_facts():
     import json  # noqa: PLC0415
 
@@ -184,7 +189,7 @@ def test_c_stage_matches_reference(tmp_path):
         cm.normalize(line).encode() for line in lines]
 
 
-@pytest.mark.skipif(not T5.exists(), reason="needs tools/fetch_tokenizers.py")
+@NO_T5
 def test_c_stage_t5(tmp_path):
     import json  # noqa: PLC0415
 

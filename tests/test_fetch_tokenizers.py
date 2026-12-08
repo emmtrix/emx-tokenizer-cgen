@@ -35,4 +35,5 @@ def test_ci_fetches_before_the_tests():
     # The tests of the pinned models' files (tests/test_precompiled.py) skip
     # without them: CI downloads them before it runs the tests.
     ci = (Path(__file__).parents[1] / ".github" / "workflows" / "ci.yml").read_text()
-    assert ci.index("python tools/fetch_tokenizers.py") < ci.index("pytest -n")
+    assert ci.index("\n      - run: python tools/fetch_tokenizers.py\n") \
+        < ci.index("\n      - run: pytest -n")
