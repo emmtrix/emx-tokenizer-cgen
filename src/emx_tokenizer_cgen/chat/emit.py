@@ -1509,6 +1509,28 @@ class _Compiler:
         return _T("jv", f"{p}_jmapattr(&o, {t.c}, {pts}, {len(specs)}, {d}, "
                         f"{'true' if default is not None else 'false'})")
 
+    def _min_max(self, e: ir.Filter) -> _T:
+        """``[a, b, ...] | min`` (max): Python's min (max) of ints, the
+        first of equal ones (P_imin, P_imax); of an empty list undefined
+        (Jinja's).  Of other items, other operands, with arguments
+        (case_sensitive, attribute) not translated."""
+        if e.args or e.kwargs:
+            raise TemplateUnsupported(f"filter {e.name} with arguments")
+        if not isinstance(e.operand, ir.List):
+            raise TemplateUnsupported(f"filter {e.name} of {_jinja_type(e.operand)}")
+        if not e.operand.items:
+            return self._undefined()
+        items = [self.expr(x) for x in e.operand.items]
+        for t in items:
+            if t.kind != "int":
+                raise TemplateUnsupported(f"filter {e.name} of {t.kind}")
+        name = "imin" if e.name == "min" else "imax"
+        self.helpers.add(name)
+        c = items[0].c
+        for t in items[1:]:
+            c = f"{self.p}_{name}({c}, {t.c})"
+        return _T("int", c)
+
     def _expr_Filter(self, e: ir.Filter) -> _T:
         if e.name == "list" and not e.args and not e.kwargs \
                 and isinstance(e.operand, ir.Filter) and map_filter(e.operand) is not None:
@@ -1525,6 +1547,8 @@ class _Compiler:
                 raise TemplateUnsupported(f"filter list of {t.kind}")
             self.helpers.add("jlist")
             return _T("jv", f"{self.p}_jlist(&o, {t.c})")
+        if e.name in ("min", "max"):
+            return self._min_max(e)
         if e.name in ("selectattr", "rejectattr", "list"):
             return self._selection(e)
         if e.name == "length" and not e.args and not e.kwargs:
