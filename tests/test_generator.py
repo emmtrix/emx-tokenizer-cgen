@@ -6186,6 +6186,30 @@ def test_chat_list_dict_tojson(chat):
     assert render([("a", "x")]) == -2
 
 
+def test_chat_tojson_separators(chat):
+    # transformers' tojson(separators=(item, key)) (Kimi K2): json.dumps'
+    # separators, a constant tuple or list of two strings (written as they
+    # are), of a value of the tools, a list or dict built at render time,
+    # also with indent (item separator, then the new line) and
+    # ensure_ascii; of a scalar no effect; outputs: transformers'.
+    from test_chat_differential import _reference
+    template = ("{{ tools | tojson(separators=(',', ':')) }}|"
+                "{{ tools | tojson(separators=[' ;', '=\u00e9'], indent=1) }}|"
+                "{% set l = [messages[0].role, {'k': tools, 'n': none}] %}"
+                "{{ l | tojson(separators=('', '')) }}|"
+                "{{ (l | tojson(separators=(',', ':'), ensure_ascii=true)) ~ '' }}|"
+                "{{ messages[0].role | tojson(separators=(',', ':')) }}")
+    render = chat(template)
+    msgs = [("u\u00e9", "x")]
+    for tools in (None, [], [{"type": "function", "function": {"name": "f\u00e9",
+                                                             "parameters": {"a": [1, {}]}}}]):
+        assert render(msgs, tools=None if tools is None else json.dumps(tools)) \
+            == _reference(template, msgs, False, tools), tools
+    for bad in ("(',',)", "(',', 1)", "sep"):  # (not two string constants)
+        with pytest.raises(UnsupportedError):
+            chat("{{ tools | tojson(separators=%s) }}" % bad)
+
+
 def test_chat_message_values(chat):
     # A message as a value: a dict of its fields set (left out: no key),
     # in a list, + of the messages and a list, a conditional with a dict

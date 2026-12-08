@@ -508,6 +508,7 @@ _CHAT_TEMPLATE = """\
 {%- set dl = namespace(l=[]) %}{% for m in messages %}
     {%- set dl.l = dl.l + [{'r': m.role, 'n': 1}] %}{% endfor %}
 {%- for d in dl.l %}<{{ d.r }}{{ d['n'] }}{{ 'r' in d }}>{% endfor %}{{ dl.l | tojson }}
+{{- dl.l | tojson(separators=(',', ':')) }}
 {%- set dl = namespace(n=messages | length) %}{{ dl.n }}{{ dl.l is defined }}
 {%- set gs = namespace(s='') %}{% for t in tools or [] %}{% set gs.s = gs.s + t.type %}
 {%- endfor %}{{ gs.s }}

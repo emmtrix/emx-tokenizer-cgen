@@ -46,6 +46,7 @@ from .analyze import (
     absent,
     attr_test,
     json_options,
+    json_separators,
     map_attribute,
     map_filter,
     no_attribute,
@@ -240,7 +241,8 @@ class _T:
     string: bool = False  # kind "str": surely a string (its text known at the render only)
     sep: bytes | None = None  # kind "strs" (a split's pieces of string c): the separator
     segs: list[str] | None = None  # kind "segs": its segments (see _seg_list)
-    opts: tuple[int, bool] | None = None  # kind "json" of a jv: tojson's indent, ensure_ascii
+    opts: tuple[int, bool, str] | None = None  # kind "json" of a jv: tojson's indent,
+    # ensure_ascii, separators (C)
     spec: str | None = None  # kind "sel" (of the messages from c on): its test (see _selection)
     listed: bool = False  # kind "sel": a list (indexed), not a generator
 
@@ -1310,9 +1312,10 @@ class _Compiler:
             return _T("str", f"{self.p}_js(&o, {t.c})")
         return t
 
-    def _json_opts(self, e: ir.Filter) -> tuple[int, bool]:
-        """tojson's indent (none: -1) and ensure_ascii of a value of the
-        tools."""
+    def _json_opts(self, e: ir.Filter) -> tuple[int, bool, str]:
+        """tojson's indent (none: -1), ensure_ascii and separators (C: an
+        array of the item and the key separator, NULL: json.dumps' default)
+        of a value of the tools."""
         ascii_ = json_options(e)
         if ascii_ is None:
             raise TemplateUnsupported("filter tojson with options not known")
@@ -1323,7 +1326,15 @@ class _Compiler:
         k = indent.value if isinstance(indent, ir.Const) else None
         if isinstance(k, int) and k > 4096:  # (its spaces per line: a constant bound)
             raise TemplateUnsupported(f"filter tojson with indent {k}")
-        return (max(k, 0) if isinstance(k, int) else -1), ascii_
+        seps = json_separators(e)
+        sep = "NULL"
+        if seps is not None:
+            a, b = (x.encode("utf-8") for x in seps)
+            if len(a) + len(b) > LITERAL_MAX:
+                raise TemplateUnsupported("filter tojson with separators longer than 4000 bytes")
+            sep = f"(const struct {self.p}_v[]){{{{{c_string(a)}, {len(a)}, 2}}, " \
+                  f"{{{c_string(b)}, {len(b)}, 2}}}}"
+        return (max(k, 0) if isinstance(k, int) else -1), ascii_, sep
 
     def _msgs_item(self, obj: _T, arg: ir.Expr) -> _T:
         """``messages[k]`` (a message: its index, st->n when out of range,
@@ -1599,10 +1610,10 @@ class _Compiler:
         if e.name == "tojson" and json_options(e) is not None:
             t = self.jexpr(e.operand)
             if t.kind == "jv":  # written to scratch
-                indent, ascii_ = self._json_opts(e)
+                indent, ascii_, sep = self._json_opts(e)
                 self.helpers.add("jdumps")
                 return _T("str", f"{self.p}_jdumps(&o, {t.c}, {indent}L, "
-                                 f"{'true' if ascii_ else 'false'})")
+                                 f"{'true' if ascii_ else 'false'}, {sep})")
         if e.name == "tojson" and not e.args and set(e.kwargs) <= {"indent"}:
             t = self.expr(e.operand)
             if t.kind == "str" and t.known == 1:
@@ -2312,14 +2323,15 @@ class _Compiler:
             return _T("json", "", parts=[t])
         raise TemplateUnsupported(f"filter tojson of {t.kind}")
 
-    def _put_json(self, t: _T, opts: tuple[int, bool] | None = None) -> None:
+    def _put_json(self, t: _T, opts: tuple[int, bool, str] | None = None) -> None:
         """Write transformers' tojson of *t* (a string, none, undefined, a
-        bool, a value of the tools: *opts* indent and ensure_ascii)."""
+        bool, a value of the tools: *opts* indent, ensure_ascii and
+        separators)."""
         if t.kind == "jv":
             assert opts is not None
             self.helpers.add("jdump")
             self.emit(f"{self.p}_jdump(&o, &o, {t.c}, {opts[0]}L, "
-                      f"{'true' if opts[1] else 'false'});")
+                      f"{'true' if opts[1] else 'false'}, {opts[2]});")
         elif t.kind == "bool":
             self.helpers.add("put")
             self.emit(f'if ({_cond(t.c)}) {self.p}_put(&o, "true", 4); '

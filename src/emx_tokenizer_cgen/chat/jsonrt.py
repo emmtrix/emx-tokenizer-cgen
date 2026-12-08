@@ -1518,11 +1518,12 @@ static void P_jnl(struct P_out *w, long ind, long d)
 }
 
 /* transformers' tojson of v (json.dumps: indent ind, negative none;
- * ensure_ascii) written to w, at depth d (of a list or dict built at render
+ * ensure_ascii; separators sep[0] between items, sep[1] after a key, written
+ * as they are) written to w, at depth d (of a list or dict built at render
  * time its items in turn); of undefined Jinja's error, of a method Python's
  * (o's error flag). */
 static void P_jdumpd(struct P_out *w, struct P_out *o, struct P_v v, long ind, bool ascii,
-                     long d)
+                     const struct P_v *sep, long d)
 {
     const char *s = v.p, *e = v.p + v.n, *t;
     const struct P_v *it;
@@ -1536,14 +1537,14 @@ static void P_jdumpd(struct P_out *w, struct P_out *o, struct P_v v, long ind, b
         P_put(w, v.k == 5 ? "{" : "[", 1);
         for (i = 0; i < v.n; i++) {
             if (i > 0)
-                P_put(w, ", ", ind < 0 ? 2 : 1);
+                P_put(w, sep[0].p, sep[0].n);
             P_jnl(w, ind, d + 1);
             if (v.k == 5) {
                 P_jesc(w, it->p, it->n, ascii, false);
-                P_put(w, ": ", 2);
+                P_put(w, sep[1].p, sep[1].n);
                 it++;
             }
-            P_jdumpd(w, o, *it++, ind, ascii, d + 1);
+            P_jdumpd(w, o, *it++, ind, ascii, sep, d + 1);
         }
         if (v.n > 0)
             P_jnl(w, ind, d);
@@ -1579,15 +1580,12 @@ static void P_jdumpd(struct P_out *w, struct P_out *o, struct P_v v, long ind, b
             s = P_jsp(s + 1, e);
             break;
         case ',':
-            P_put(w, ",", 1);
-            if (ind < 0)
-                P_put(w, " ", 1);
-            else
-                P_jnl(w, ind, d);
+            P_put(w, sep[0].p, sep[0].n);
+            P_jnl(w, ind, d);
             s = P_jsp(s + 1, e);
             break;
         case ':':
-            P_put(w, ": ", 2);
+            P_put(w, sep[1].p, sep[1].n);
             s = P_jsp(s + 1, e);
             break;
         case '"':
@@ -1605,20 +1603,25 @@ static void P_jdumpd(struct P_out *w, struct P_out *o, struct P_v v, long ind, b
         }
 }
 
-/* P_jdumpd at depth 0. */
-static void P_jdump(struct P_out *w, struct P_out *o, struct P_v v, long ind, bool ascii)
+/* P_jdumpd at depth 0; sep NULL: json.dumps' default, (", ", ": ") (with
+ * an indent (",", ": ")). */
+static void P_jdump(struct P_out *w, struct P_out *o, struct P_v v, long ind, bool ascii,
+                    const struct P_v *sep)
 {
-    P_jdumpd(w, o, v, ind, ascii, 0);
+    static const struct P_v flat[2] = {{", ", 2, 2}, {": ", 2, 2}};
+    static const struct P_v lines[2] = {{",", 1, 2}, {": ", 2, 2}};
+    P_jdumpd(w, o, v, ind, ascii, sep != NULL ? sep : ind < 0 ? flat : lines, 0);
 }
 """)
 
 _helper("jdumps", ("jdump", "alloc"), r"""
 /* transformers' tojson of v as a string (in scratch). */
-static struct P_v P_jdumps(struct P_out *o, struct P_v v, long ind, bool ascii)
+static struct P_v P_jdumps(struct P_out *o, struct P_v v, long ind, bool ascii,
+                           const struct P_v *sep)
 {
     struct P_out w = {0, 0, 0, false, 0, 0, 0, 0};
     struct P_v r = {0, 0, 2};
-    P_jdump(&w, o, v, ind, ascii);
+    P_jdump(&w, o, v, ind, ascii, sep);
     r.p = P_alloc(o, w.n);
     if (!r.p)
         return r;
@@ -1626,7 +1629,7 @@ static struct P_v P_jdumps(struct P_out *o, struct P_v v, long ind, bool ascii)
     w.p = (char *)r.p;
     w.cap = w.n;
     w.n = 0;
-    P_jdump(&w, o, v, ind, ascii);
+    P_jdump(&w, o, v, ind, ascii, sep);
     return r;
 }
 """)

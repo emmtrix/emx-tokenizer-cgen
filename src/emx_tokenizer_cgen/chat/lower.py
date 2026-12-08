@@ -507,6 +507,9 @@ class Lowering:
             return self._default(node)
         args = self._call_args(node)
         assert args is not None
+        for k in node.kwargs:  # tojson's separators a tuple: as json.dumps, a list
+            if node.name == "tojson" and k.key == "separators" and isinstance(k.value, nodes.Tuple):
+                args[1]["separators"] = ir.List([self.expr(x) for x in k.value.items])
         return ir.Filter(node.name, self.expr(node.node), *args)
 
     def _default(self, node: nodes.Filter) -> ir.Expr:
