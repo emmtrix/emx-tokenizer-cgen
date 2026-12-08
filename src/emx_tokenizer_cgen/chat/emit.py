@@ -1002,8 +1002,9 @@ class _Compiler:
         an ``if`` a conditional of its branches' (else refused).  An
         argument that may fail is evaluated with the first part (Jinja
         evaluates the arguments at the call; the error flag their only
-        effect).  The bindings of its ``set`` statements end with the call (it is
-        translated again where a parameter bound to it is read)."""
+        effect; of a message its index).  The bindings of its ``set``
+        statements end with the call (it is translated again where a
+        parameter bound to it is read)."""
         if id(e) in self.hoisted:  # (captured before: see _hoist)
             return self.hoisted[id(e)]
         self._acting_args(e)
@@ -1047,13 +1048,13 @@ class _Compiler:
         :meth:`_body_parts`): its body in place, as statements (Jinja
         writes the call's output where the body would; an error fails the
         render all the same).  An argument that may fail is evaluated
-        first (Jinja evaluates them at the call).  A namespace attribute
+        first (Jinja evaluates them at the call; a message: its index).  A namespace attribute
         set in it is set there (as in the analysis, see _first)."""
         self._acting_args(e)
         for a in e.args:
             if self.values.get(a, TOP).err:
                 t = self.jexpr(a)  # (as in _expr_MacroCall)
-                if t.kind not in ("str", "jv", "cat", "int", "bool", "msg"):
+                if t.kind not in ("str", "jv", "cat", "int", "bool", "msg"):  # (as there)
                     raise TemplateUnsupported(f"{_named(e.name)} of an argument maybe failing")
                 for x in (t.pieces() if t.kind == "cat" else [t]):
                     self.emit(f"(void)({x.c});")

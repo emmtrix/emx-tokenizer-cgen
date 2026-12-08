@@ -4212,7 +4212,11 @@ def test_chat_macro_message_argument_maybe_failing(chat):
             "{% macro r(m) %}{% if m is defined %}{{ m.role }}{% else %}-{% endif %}"
             "{% endmacro %}{% for t in tools %}{{ r(messages[t.i]) }};{% endfor %}",
             "{% macro r(m) %}{{ m.content if m is defined else '-' }}{% endmacro %}"
-            "{% for t in tools %}{{ r(messages[t.i]) ~ '!' }}{% endfor %}"):
+            "{% for t in tools %}{{ r(messages[t.i]) ~ '!' }}{% endfor %}",
+            # (a body of statements: the call's output in place)
+            "{% macro r(m) %}{% for c in ['a', 'b'] %}{{ c }}{% endfor %}"
+            "{% if m is defined %}{{ m.role }}{% endif %}{% endmacro %}"
+            "{% for t in tools %}{{ r(messages[t.i]) }};{% endfor %}"):
         for msgs in ([("user", "x"), ("assistant", "y")], [("u", "z")]):
             assert chat(template)(msgs, tools=tools) \
                 == _reference(template, msgs, False, tools=tools), (template, msgs)
