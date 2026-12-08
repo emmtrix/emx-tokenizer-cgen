@@ -52,6 +52,7 @@ from .analyze import (
     no_attribute,
     replace_args,
     string_method,
+    unique_case,
     values_add,
 )
 from .domain import SCALARS, TOP
@@ -1510,6 +1511,19 @@ class _Compiler:
         self.helpers.add(f"jmap_{name}")
         return _T("jv", f"{self.p}_jmap_{name}(&o, {t.c})")
 
+    def _unique(self, e: ir.Filter) -> _T:
+        """``x | unique(case_sensitive=c) | list`` (*e* the unique, see
+        unique_case): the items of Python's list of x (see P_jlist) whose
+        key no item before had, in scratch (P_junique)."""
+        cs = unique_case(e)
+        t = self._viewed(e.operand)
+        if t.kind == "cat":  # (a string of parts: one)
+            t = _T("str", self._joined(t))
+        if t.kind not in ("jv", "str"):
+            raise TemplateUnsupported(f"filter unique of {t.kind}")
+        self.helpers.add("junique")
+        return _T("jv", f"{self.p}_junique(&o, {t.c}, {'true' if cs else 'false'})")
+
     def _mapped_attribute(self, e: ir.Filter) -> _T:
         """``x | map(attribute=..., default=d) | list`` (*e* the map, see
         map_attribute): per item of Python's list of x (see P_jlist) Jinja's
@@ -1570,6 +1584,9 @@ class _Compiler:
         if e.name == "list" and not e.args and not e.kwargs \
                 and isinstance(e.operand, ir.Filter) and map_attribute(e.operand) is not None:
             return self._mapped_attribute(e.operand)
+        if e.name == "list" and not e.args and not e.kwargs \
+                and isinstance(e.operand, ir.Filter) and unique_case(e.operand) is not None:
+            return self._unique(e.operand)
         if e.name == "list" and not e.args and not e.kwargs \
                 and not self.values.get(e.operand, TOP).kinds <= {"sel", "msgs"}:
             t = self._viewed(e.operand)  # (a value: see P_jlist; a string one too)

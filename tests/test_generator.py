@@ -3991,6 +3991,50 @@ def test_chat_map_filter(chat):
         assert chat(template)([("u", "a")]) == -2, template
 
 
+def test_chat_unique(chat):
+    """unique as a list: the items of Python's iteration of the operand
+    whose key no item before had (Python's == of a set: 1, 1.0, True one);
+    without case_sensitive a string's key its str.lower; an unhashable item
+    (a list, a dict): Jinja's error."""
+    from test_chat_differential import _reference
+
+    tools = [{"type": "function", "function": {"name": "f", "parameters": {
+        "a": ["b", "B", "b", 1, 1.0, True, None, None, 0, False, "\u03a3", "\u03c3", "\u00df",
+              "SS", "ss", "", ""],
+        "o": {"K": 1, "k": 2}, "s": "aAbBa", "l": [[1], 1], "d": [{"x": 1}], "e": []}}}]
+    for template in (
+            "{% for t in tools %}{% set p = t['function']['parameters'] %}"
+            "{{ p['a'] | unique | list }}{{ p['a'] | unique(case_sensitive=true) | list }}"
+            "{{ p['a'] | unique(true) | list | length }}{{ p['o'] | unique | list }}"
+            "{{ p['s'] | unique | list }}{{ p['s'] | unique(case_sensitive=1) | list }}"
+            "{{ p['x'] | unique | list }}{{ p['e'] | unique | list }}"
+            "{{ (p['a'] | unique | list)[3] }}{% endfor %}",
+            "{% for t in tools %}{{ t['function']['parameters']['l'] | unique | list }}"
+            "{% endfor %}",
+            "{% for t in tools %}{{ t['function']['parameters']['d'] | unique | list }}"
+            "{% endfor %}",
+            "{% set ns = namespace(r=[]) %}{% for m in messages %}"
+            "{% set ns.r = ns.r + [m.role] %}{% endfor %}"
+            "{{ ns.r | unique(case_sensitive=true) | list | length != ns.r | length }}"
+            "{{ ns.r | unique | list }}{{ messages[0].content | unique | list }}"):
+        for msgs in ([("user", "Aa\u00df"), ("User", "x"), ("user", None)], [("u", None)]):
+            assert chat(template)([*msgs], tools=tools, text_cap=20000) \
+                == _reference(template, msgs, False, tools=tools), (template, msgs)
+    # With case_sensitive the kept items are the keys (no array of keys:
+    # a scratch of 5000 bytes holds 100 items of the list and the result)
+    template = "{% for t in tools %}{{ t['a'] | unique(true) | list | length }}{% endfor %}"
+    assert chat(template)([("u", "x")], tools=json.dumps([{"a": list(range(100))}]),
+                          text_cap=5000) == "100"
+    # Two methods: not translated (a method holds no identity, as in ==)
+    template = "{% for t in tools %}{{ [t.keys, t.keys] | unique | list | length }}{% endfor %}"
+    assert chat(template)([("u", "x")], tools=tools) == -2
+    # With an attribute, not as a list (a generator): not translated
+    for template in ("{{ tools | unique(attribute='x') | list }}", "{{ tools | unique }}",
+                     "{{ tools | unique(false, 'x') | list }}"):
+        with pytest.raises(UnsupportedError):
+            generate(_BYTES, chat_template=template)
+
+
 def test_chat_unset_names(chat):
     # A name the template does not set (nor transformers passes) is
     # undefined, as in transformers' render (Llama 3's custom_tools,
