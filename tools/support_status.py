@@ -3,7 +3,7 @@
 
 Usage:
     python tools/fetch_tokenizers.py
-    python tools/support_status.py
+    python tools/support_status.py [--base REF] [--accept-regressions]
 
 A model is supported when the generated tokenizer encodes every text of
 ``tests/data/corpus.py`` to the token ids that Hugging Face ``tokenizers``
@@ -11,11 +11,17 @@ recorded in ``tests/data/oracle_results.json`` (``tools/record_oracle.py``).
 Next to the result the report lists the pipeline components of every model
 (the work still to do) and whether emx-regex-cgen compiles its regexes.
 CI regenerates the report: it is committed to a pull request and fails a
-push to main when stale.
+push to main when stale.  A model supported in the report of git *REF*
+(default ``origin/main``: the base, where this branch left it), or its
+chat template rendering all
+chats, and not any more: the report is written and the run fails (unless
+``--accept-regressions``; CI: the pull request's label
+``accept-regressions``).
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import shutil
 import subprocess
@@ -287,6 +293,63 @@ def _cell(types: list[str]) -> str:
 ModelRow = tuple[str, str, dict[str, list[str]], int, int, int, str, str, str, str]
 
 
+def _tables(md: str) -> list[list[dict[str, str]]]:
+    """The tables of report *md*: per table its rows, each by column header."""
+    tables, lines = [], [*md.splitlines(), ""]
+    start = None
+    for k, line in enumerate(lines):
+        if line.startswith("|") and start is None:
+            start = k
+        elif not line.startswith("|") and start is not None:
+            cells = [[c.strip() for c in row.strip().strip("|").split("|")]
+                     for row in lines[start:k]]
+            tables.append([dict(zip(cells[0], row, strict=False)) for row in cells[2:]])
+            start = None
+    return tables
+
+
+def regressions(old: str, rows: list[ModelRow], n_texts: int, n_chats: int) -> list[str]:
+    """What *rows* (the models' results now, of *n_texts* texts and
+    *n_chats* chats) lose against *old* (the base's report): a model
+    supported, or its chat template rendering all chats (✅), there and not
+    in *rows*.  Models new or gone are none; a column is compared only when
+    the texts (the chats) it is of are as many as in *old* (a data change,
+    AGENTS.md: data first, is no loss)."""
+    before: dict[str, dict[str, str]] = {}
+    same_texts = same_chats = False
+    for table in _tables(old):
+        for row in table:
+            if "Model" in row and "Supported" in row:
+                before[row["Model"]] = row
+            elif "Texts" in row and "Chats" in row:
+                same_texts = row["Texts"] == str(n_texts)
+                same_chats = row["Chats"] == str(n_chats)
+    lost = []
+    for r in rows:
+        row = before.get(r[0], {})
+        status, chat = row.get("Supported", ""), row.get("Chat template", "")
+        if same_texts and status == "✅" and r[-1] != "✅":
+            lost.append(f"{r[0]}: supported {status} → {r[-1]}")
+        if same_chats and chat.startswith("✅") and not r[-2].startswith("✅"):
+            lost.append(f"{r[0]}: chat template {chat} → {r[-2]}")
+    return lost
+
+
+def base_report(ref: str) -> str:
+    """The report committed where this branch left git *ref* (their merge
+    base: what the base gained since is no loss of the branch); "": none
+    there, or no git."""
+    def git(*args: str) -> str | None:
+        try:
+            out = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, check=False)
+        except OSError:
+            return None
+        return out.stdout.decode("utf-8") if out.returncode == 0 else None
+
+    base = (git("merge-base", "HEAD", ref) or "").strip()
+    return git("show", f"{base}:tests/data/support_status.md") or "" if base else ""
+
+
 def model_table(rows: list[ModelRow], n_texts: int) -> list[str]:
     """The table of the models (*rows*: per model its results and
     components, *n_texts* the texts of the round trip): the results right
@@ -452,6 +515,23 @@ def main() -> None:
     for (section, t), n in by_section:
         md.append(f"| {section} | {t} | {n} |")
     OUT.write_text("\n".join(md) + "\n", encoding="utf-8")
+    # Support lost against the base's report (this one written all the
+    # same): a failure, unless accepted (a model's support dropped on purpose).
+    parser = argparse.ArgumentParser(description="Write tests/data/support_status.md.")
+    parser.add_argument("--base", default="origin/main",
+                        help="the git ref whose report support is not lost against")
+    parser.add_argument("--accept-regressions", action="store_true",
+                        help="support lost on purpose: no failure")
+    args = parser.parse_args()
+    ref = args.base
+    base = base_report(ref)
+    if not base:  # (a clone without the ref: fetch it, or --base)
+        print(f"warning: no report at {ref}: support lost not checked", file=sys.stderr)
+    lost = regressions(base, rows, len(texts), len(oracle["chats"]))
+    if lost and not args.accept_regressions:
+        print(f"support lost against {ref} (tests/data/support_status.md; "
+              "--accept-regressions to accept):", *lost, sep="\n  ", file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

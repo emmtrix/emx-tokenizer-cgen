@@ -261,14 +261,22 @@ pipeline components it uses, and why it is not supported yet.
    `tokenizer.json` files downloaded (cached by `models.py`), the report.
    In a pull request it commits both to the PR branch ("Regenerate goldens
    and support status"): pull before pushing again.  On `main` the job
-   fails when regenerating changes any file.  An unsupported model never
-   fails CI.
+   fails when regenerating changes any file.  A model not supported never
+   fails CI; support lost does: a model ✅ (or its chat template ✅) in the
+   report of the base (`origin/main`, `--base`; where the branch left it)
+   and not any more, the report committed all the same.  A column is
+   compared only with as many texts (chats) as the base's: a data PR
+   (rule 1) loses nothing, which is why data goes in its own PR, never
+   with a change to `src/`.  A drop
+   on purpose: the pull request's label `accept-regressions`
+   (`--accept-regressions` locally), named in its description.
 4. **Every change regenerates the report and you must check it.**  After
    any change to `src/` or the emx-regex-cgen version, run
    `python tools/support_status.py` and read
    `git diff tests/data/support_status.md` before committing:
    - no model may go from ✅ to ❌ and no reason may get worse; if one
-     does, it is a regression: fix it, do not commit the report as is;
+     does, it is a regression: fix it, do not commit the report as is
+     (the run fails for a ✅ lost, rule 3);
    - every ❌ → ✅ must be one the change is meant to fix;
    - commit the regenerated report with the change; the PR description
      quotes the before/after numbers and names the models that changed.

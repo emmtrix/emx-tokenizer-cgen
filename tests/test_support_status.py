@@ -36,3 +36,91 @@ def test_model_table_results_first():
         "| org/m | ✅ | ✅ 7 of 7 | 18 of 19 | 1 of 2 | BPE | NFC | ByteLevel | – "
         "| ByteLevel | bos; 1 | – |",
     ]
+
+
+
+_SECTIONS = {"normalizer": [], "pre_tokenizer": [], "post_processor": [], "decoder": []}
+
+
+def _row(model, chat, status):
+    return (model, "BPE", _SECTIONS, 0, 0, 19, "–", "–", chat, status)
+
+
+def _report(rows, texts=19, chats=7):
+    # A report as main() writes it: the summary table, the model table, a
+    # table after it (keys no model's).
+    return "\n".join([
+        "# Tokenizer support status", "",
+        "| Oracle | emx-regex-cgen | Texts | Chats | Supported | Chat templates | Models |",
+        "|---|---|---:|---:|---:|---:|---:|",
+        f"| `tokenizers 0.23.3` | ✅ | {texts} | {chats} | 1 | 1 of 1 | 1 |", "",
+        "## Models", "", *support_status.model_table(rows, texts), "",
+        "## Components", "", "| Section | Type | Models |", "|---|---|---:|",
+        "| a/w | ✅ | ✅ |", ""])
+
+
+def test_regressions():
+    # A model supported (its chat template rendering all chats) in the
+    # base's report and not any more: a loss.  A model new, gone, newly
+    # supported, without a chat template is none; nor a row of another table.
+    old = _report([_row("a/x", "✅ 7 of 7", "✅"), _row("a/y", "✅ 7 of 7", "✅"),
+                   _row("a/z", "❌ 6 of 7", "❌"), _row("a/gone", "✅ 7 of 7", "✅"),
+                   _row("a/t", "–", "✅")])
+    new = [_row("a/x", "✅ 7 of 7", "✅"), _row("a/y", "❌ 6 of 7", "❌"),
+           _row("a/z", "✅ 7 of 7", "✅"), _row("a/new", "❌ 0 of 7", "❌"),
+           _row("a/t", "–", "✅"), _row("a/w", "❌ 1 of 7", "❌")]
+    assert support_status.regressions(old, new, 19, 7) == [
+        "a/y: supported ✅ → ❌", "a/y: chat template ✅ 7 of 7 → ❌ 6 of 7"]
+    assert support_status.regressions("", new, 19, 7) == []  # no base report
+
+
+def test_regressions_of_new_data():
+    # A text or a chat more (data first, AGENTS.md): the column it decides
+    # not compared; the other one is.
+    old = _report([_row("a/x", "✅ 7 of 7", "✅"), _row("a/y", "✅ 7 of 7", "✅")])
+    new = [_row("a/x", "❌ 7 of 8", "✅"), _row("a/y", "✅ 8 of 8", "❌")]
+    assert support_status.regressions(old, new, 19, 8) == ["a/y: supported ✅ → ❌"]
+    assert support_status.regressions(old, new, 20, 7) == [
+        "a/x: chat template ✅ 7 of 7 → ❌ 7 of 8"]
+
+
+def test_regressions_columns_by_name():
+    # The model table's columns found by their header (an order changed).
+    old = "\n".join(["| Model | Chat template | Supported |", "|---|---|---|",
+                     "| a/x | ✅ 7 of 7 | ✅ |", "",
+                     "| Oracle | emx-regex-cgen | Texts | Chats |", "|---|---|---|---|",
+                     "| o | ✅ | 19 | 7 |"])
+    assert support_status.regressions(old, [_row("a/x", "✅ 7 of 7", "❌")], 19, 7) == [
+        "a/x: supported ✅ → ❌"]
+
+
+def test_base_report_of_the_merge_base(tmp_path, monkeypatch):
+    # The base's report where the branch left it (git merge-base), not the
+    # base's tip: support the base gained since is no loss of the branch.
+    import os  # noqa: PLC0415
+    import subprocess  # noqa: PLC0415
+
+    # (a git of its own: no signing, hooks or repository of the caller's)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    for k in [k for k in os.environ if k.startswith("GIT_")]:
+        monkeypatch.delenv(k)
+
+    def git(*args):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t",
+                        "-c", "commit.gpgsign=false", "-c", f"core.hooksPath={os.devnull}",
+                        *args], cwd=tmp_path, check=True, capture_output=True, env=env)
+
+    report = tmp_path / "tests" / "data" / "support_status.md"
+    report.parent.mkdir(parents=True)
+    git("init", "-q", "-b", "main")
+    report.write_text("then\n")
+    git("add", ".")
+    git("commit", "-q", "-m", "a")
+    git("checkout", "-q", "-b", "pr")
+    git("checkout", "-q", "main")
+    report.write_text("now\n")
+    git("commit", "-q", "-am", "b")
+    git("checkout", "-q", "pr")
+    monkeypatch.setattr(support_status, "ROOT", tmp_path)
+    assert support_status.base_report("main") == "then\n"
+    assert support_status.base_report("nothing") == ""
