@@ -3513,6 +3513,22 @@ def test_chat_replace_method(chat):
             == _reference(template, msgs, False, tools=tools), template
 
 
+def test_chat_split_length(chat):
+    """``s.split(sep) | length``: the count of its pieces (Python's: the
+    separators, not overlapping, plus one); of none, undefined Jinja's
+    error."""
+    from test_chat_differential import _reference
+
+    for template in (
+            "{% for m in messages %}[{{ m.content.split(',') | length }}"
+            "{{ m.content.split('aa') | length }}{{ m.content.split('\u4e2d') | length }}"
+            "{% if m.content.split(', ') | length > 1 %}+{% endif %}]{% endfor %}",
+            "{{ messages[1].content.split(',') | length }}"):
+        for msgs in ([("a", "a,b,,c"), ("b", "aaaaa"), ("\u4e2d", ",\u4e2d,")],
+                     [("ab", ""), ("v", None)]):
+            assert chat(template)([*msgs]) == _reference(template, msgs, False), (template, msgs)
+
+
 def test_chat_map_filter(chat):
     """map of a filter name (upper, lower, capitalize, title, trim) as a list: the filter of each
     item (Python's str of it first) of Python's iteration of the operand (a
