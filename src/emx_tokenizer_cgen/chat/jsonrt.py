@@ -2561,6 +2561,80 @@ static struct P_v P_title(struct P_out *o, struct P_v v)
 }
 """)
 
+_helper("rcount", ("jint",), r"""
+/* v (an int, a bool or none) as replace's count: none -1 (all), a bool 1
+ * or 0, an int its value (see P_jint). */
+static long P_rcount(struct P_out *o, struct P_v v)
+{
+    return v.k == 1 ? -1L : P_jint(o, v);
+}
+""")
+
+_helper("replace", ("alloc",), r"""
+/* n + w, at most (size_t)-1 (beyond: P_alloc of it fails). */
+#define P_ADDSAT(n, w) ((n) <= (size_t)-1 - (w) ? (n) + (w) : (size_t)-1)
+
+/* The places Python's s.replace(a, b, count) replaces (count < 0: all; of
+ * an empty a each place between code points and both ends: UTF-8, a byte
+ * not a continuation byte starts one), up to count: *k of them; d (NULL:
+ * none) gets the result; its length.  A comparison of a at each place of s:
+ * of a's length times s's.  Serial (rule 9). */
+static size_t P_replaces(struct P_v s, struct P_v a, struct P_v b, long count, char *d,
+                         size_t *k)
+{
+    size_t i = 0, j, n = 0;
+    *k = 0;
+    while ((count < 0 || *k < (unsigned long)count) && (a.n == 0 ? i <= s.n : i + a.n <= s.n)) {
+        for (j = 0; j < a.n && s.p[i + j] == a.p[j]; j++)
+            ;
+        if (j == a.n) {  /* a at i: b for it */
+            for (j = 0; d != NULL && j < b.n; j++)
+                d[n + j] = b.p[j];
+            n = P_ADDSAT(n, b.n);
+            ++*k;
+            i += a.n;
+            if (a.n > 0)
+                continue;
+            if (i == s.n)
+                break;
+        }
+        do {  /* a byte (of an empty a: a code point) kept */
+            if (d != NULL)
+                d[n] = s.p[i];
+            n = P_ADDSAT(n, 1);
+            i++;
+        } while (a.n == 0 && i < s.n && ((unsigned char)s.p[i] & 0xC0) == 0x80);
+    }
+    for (; i < s.n; i++) {  /* the rest */
+        if (d != NULL)
+            d[n] = s.p[i];
+        n = P_ADDSAT(n, 1);
+    }
+    return n;
+}
+
+/* Jinja's replace of the string s (old a, new b, count; see P_replaces), in
+ * scratch (none replaced: s itself; too small: the render fails). */
+static struct P_v P_replace(struct P_out *o, struct P_v s, struct P_v a, struct P_v b,
+                            long count)
+{
+    size_t n, k;
+    char *d;
+    if (count == 0 || a.n > s.n)
+        return s;
+    n = P_replaces(s, a, b, count, NULL, &k);
+    if (k == 0)
+        return s;
+    d = P_alloc(o, n);
+    if (d == NULL)
+        return s;
+    P_replaces(s, a, b, count, d, &k);
+    s.p = d;
+    s.n = n;
+    return s;
+}
+""")
+
 # The filters map translates (see analyze.map_filter): of a string s[i], the C.
 MAP_FILTERS = {"upper": "P_upper(o, P_jsv(o, s[i]))", "lower": "P_lower(o, P_jsv(o, s[i]))",
                "capitalize": "P_capitalize(o, P_jsv(o, s[i]))",
