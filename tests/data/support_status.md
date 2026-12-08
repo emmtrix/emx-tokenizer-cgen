@@ -78,7 +78,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 
 ## Chat template not supported (0)
 
-## Chat templates of further models (60 of 71)
+## Chat templates of further models (61 of 71)
 
 The models of [`chat_models.py`](chat_models.py): one per distinct chat
 template of the most downloaded text-generation models, checked for its
@@ -152,7 +152,7 @@ chat template only (as *Chat template* above, with a stub
 | tencent/Hy3-preview | ❌ 6 of 7 |
 | TinyLlama/TinyLlama-1.1B-Chat-v1.0 | ✅ 7 of 7 |
 | trl-internal-testing/tiny-Qwen3ForCausalLM | ✅ 7 of 7 |
-| webAI-Official/TwIL-LM3 | ❌ 6 of 7 |
+| webAI-Official/TwIL-LM3 | ✅ 7 of 7 |
 | YuYu1015/Huihui-Qwen3-30B-A3B-Instruct-2507-abliterated-NVFP4 | ✅ 7 of 7 |
 | zai-org/GLM-4.7-Flash | ✅ 7 of 7 |
 | zai-org/GLM-5 | ✅ 7 of 7 |
@@ -161,7 +161,7 @@ chat template only (as *Chat template* above, with a stub
 
 | Reason | Models |
 |---|---:|
-| `renders other prompts` | 11 |
+| `renders other prompts` | 10 |
 
 ## Components
 
