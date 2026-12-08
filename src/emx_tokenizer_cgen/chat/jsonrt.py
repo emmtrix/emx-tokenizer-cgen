@@ -24,7 +24,15 @@ without the trailing zeros of the fraction).
 
 from __future__ import annotations
 
-from .case_data import UNICODE_VERSION, UPPER_RUNS, UPPER_SPECIAL
+from .case_data import (
+    CASE_IGNORABLE,
+    CASED,
+    LOWER_RUNS,
+    LOWER_SPECIAL,
+    UNICODE_VERSION,
+    UPPER_RUNS,
+    UPPER_SPECIAL,
+)
 
 # Per helper: the C text (P_ the prefix) and the helpers it calls.
 _C: dict[str, tuple[str, tuple[str, ...]]] = {}
@@ -2173,31 +2181,38 @@ def _c_bytes(s: str) -> str:
     return "".join(f"\\x{b:02X}" for b in s.encode())
 
 
-def _upper_tables() -> str:
-    """The C tables of Python's str.upper (see case_data), struct of arrays."""
-    def arr(ctype: str, name: str, vals: list[str]) -> str:
-        rows = [", ".join(vals[i:i + 8]) for i in range(0, len(vals), 8)]
-        return (f"static const {ctype} {name}[{len(vals)}] = {{\n    "
-                + ",\n    ".join(rows) + "\n};\n")
+def _arr(ctype: str, name: str, vals: list[str]) -> str:
+    """A static const C array of *vals*."""
+    rows = [", ".join(vals[i:i + 8]) for i in range(0, len(vals), 8)]
+    return f"static const {ctype} {name}[{len(vals)}] = {{\n    " + ",\n    ".join(rows) + "\n};\n"
+
+
+def _case_tables(tag: str, runs: tuple[tuple[int, int, int, int], ...],
+                 special: tuple[tuple[int, str], ...]) -> str:
+    """The C tables P_<tag>_* of a case mapping (see case_data), struct of
+    arrays: runs (first, last, step, delta), specials (code point, bytes
+    so[i] to so[i + 1] of ss)."""
     offs = [0]
-    for _, up in UPPER_SPECIAL:
-        offs.append(offs[-1] + len(up.encode()))
-    assert offs[-1] < 1 << 16 and all(st < 256 for _, _, st, _ in UPPER_RUNS)
-    strs = "\n".join(f'    "{_c_bytes(up)}"' for _, up in UPPER_SPECIAL)
-    return (arr("uint32_t", "P_up_first", [f"0x{f:04X}" for f, _, _, _ in UPPER_RUNS])
-            + arr("uint32_t", "P_up_last", [f"0x{la:04X}" for _, la, _, _ in UPPER_RUNS])
-            + arr("uint8_t", "P_up_step", [str(st) for _, _, st, _ in UPPER_RUNS])
-            + arr("int32_t", "P_up_delta", [str(d) for _, _, _, d in UPPER_RUNS])
-            + arr("uint32_t", "P_up_sc", [f"0x{c:04X}" for c, _ in UPPER_SPECIAL])
-            + arr("uint16_t", "P_up_so", [str(o) for o in offs])
-            + f"static const char P_up_ss[{offs[-1] + 1}] =\n{strs};\n")
+    for _, to in special:
+        offs.append(offs[-1] + len(to.encode()))
+    assert offs[-1] < 1 << 16 and all(st < 256 for _, _, st, _ in runs)
+    strs = "\n".join(f'    "{_c_bytes(to)}"' for _, to in special)
+    return (_arr("uint32_t", f"P_{tag}_first", [f"0x{f:04X}" for f, _, _, _ in runs])
+            + _arr("uint32_t", f"P_{tag}_last", [f"0x{la:04X}" for _, la, _, _ in runs])
+            + _arr("uint8_t", f"P_{tag}_step", [str(st) for _, _, st, _ in runs])
+            + _arr("int32_t", f"P_{tag}_delta", [str(d) for _, _, _, d in runs])
+            + _arr("uint32_t", f"P_{tag}_sc", [f"0x{c:04X}" for c, _ in special])
+            + _arr("uint16_t", f"P_{tag}_so", [str(o) for o in offs])
+            + f"static const char P_{tag}_ss[{offs[-1] + 1}] =\n{strs};\n")
 
 
-_helper("upper", ("alloc", "utf8"), r"""
-/* Python's str.upper of Unicode """ + UNICODE_VERSION + r""" (the full case mapping: a code
- * point of a run (first, first + step, ... last) its delta added, a special
- * one (P_up_sc) its string, bytes P_up_so[i] to P_up_so[i + 1] of P_up_ss). */
-""" + _upper_tables() + r"""
+def _range_table(name: str, ranges: tuple[tuple[int, int], ...]) -> str:
+    """The C tables P_<name>_first / _last of code point ranges."""
+    return (_arr("uint32_t", f"P_{name}_first", [f"0x{f:04X}" for f, _ in ranges])
+            + _arr("uint32_t", f"P_{name}_last", [f"0x{la:04X}" for _, la in ranges]))
+
+
+_helper("casemap", ("utf8",), r"""
 /* The last index of t[0..n) (sorted, n > 0) whose value is at most c (0 if
  * none is): a branchless binary search, its trip count of n alone. */
 static size_t P_upfind(const uint32_t *t, size_t n, unsigned long c)
@@ -2210,40 +2225,68 @@ static size_t P_upfind(const uint32_t *t, size_t n, unsigned long c)
     return base;
 }
 
-/* The upper of code point c: its UTF-8 in b (at most 12 bytes), its length. */
-static size_t P_upchar(unsigned long c, char *b)
-{
-    size_t i = P_upfind(P_up_sc, sizeof P_up_sc / sizeof P_up_sc[0], c), j;
-    if (P_up_sc[i] == c) {
-        for (j = P_up_so[i]; j < P_up_so[i + 1]; j++)
-            b[j - P_up_so[i]] = P_up_ss[j];
-        return (size_t)(P_up_so[i + 1] - P_up_so[i]);
-    }
-    i = P_upfind(P_up_first, sizeof P_up_first / sizeof P_up_first[0], c);
-    if (P_up_first[i] <= c && c <= P_up_last[i] && (c - P_up_first[i]) % P_up_step[i] == 0)
-        c = (unsigned long)((long)c + P_up_delta[i]);
-    return P_utf8(c, b);
-}
-
-/* The upper of the code point at p (n > 0 bytes left, valid UTF-8) in b
- * (at most 12 bytes), its length; *k the bytes it takes.  A lead byte whose
- * code point the end cuts off, a continuation byte: itself (rule 8: no read
- * past the end). */
-static size_t P_upone(const char *p, size_t n, char *b, size_t *k)
+/* The code point at p (n > 0 bytes left) in *c, *k the bytes it takes;
+ * false (*k 1) of a byte not starting one: a continuation byte, a lead byte
+ * whose code point the end cuts off or a byte not continuing breaks (rule
+ * 8: no read past the end). */
+static bool P_cpdec(const char *p, size_t n, unsigned long *c, size_t *k)
 {
     unsigned char x = (unsigned char)p[0];
-    unsigned long c;
     size_t i;
     *k = x < 0x80 ? 1 : x < 0xE0 ? 2 : x < 0xF0 ? 3 : 4;
+    *c = *k == 1 ? x : *k == 2 ? x & 0x1FUL : *k == 3 ? x & 0x0FUL : x & 0x07UL;
     if (*k > n || (x & 0xC0) == 0x80) {
         *k = 1;
+        return false;
+    }
+    for (i = 1; i < *k; i++) {
+        if (((unsigned char)p[i] & 0xC0) != 0x80) {
+            *k = 1;
+            return false;
+        }
+        *c = *c << 6 | ((unsigned char)p[i] & 0x3FUL);
+    }
+    return true;
+}
+
+/* Code point c in the case mapping of runs (first, last, step, delta: n of
+ * them) and specials (sc, so, ss: m of them): its UTF-8 in b (at most 12
+ * bytes), its length. */
+static size_t P_casechar(unsigned long c, char *b, const uint32_t *first, const uint32_t *last,
+                         const uint8_t *step, const int32_t *delta, size_t n,
+                         const uint32_t *sc, const uint16_t *so, const char *ss, size_t m)
+{
+    size_t i = P_upfind(sc, m, c), j;
+    if (sc[i] == c) {
+        for (j = so[i]; j < so[i + 1]; j++)
+            b[j - so[i]] = ss[j];
+        return (size_t)(so[i + 1] - so[i]);
+    }
+    i = P_upfind(first, n, c);
+    if (first[i] <= c && c <= last[i] && (c - first[i]) % step[i] == 0)
+        c = (unsigned long)((long)c + delta[i]);
+    return P_utf8(c, b);
+}
+""")
+
+_helper("upper", ("alloc", "casemap"), r"""
+/* Python's str.upper of Unicode """ + UNICODE_VERSION + r""" (the full case mapping: a code
+ * point of a run (first, first + step, ... last) its delta added, a special
+ * one (P_up_sc) its string, bytes P_up_so[i] to P_up_so[i + 1] of P_up_ss). */
+""" + _case_tables("up", UPPER_RUNS, UPPER_SPECIAL) + r"""
+/* The upper of the code point at p (n > 0 bytes left, valid UTF-8) in b
+ * (at most 12 bytes), its length; *k the bytes it takes.  A byte not
+ * starting a code point (see P_cpdec): itself. */
+static size_t P_upone(const char *p, size_t n, char *b, size_t *k)
+{
+    unsigned long c;
+    if (!P_cpdec(p, n, &c, k)) {
         b[0] = p[0];
         return 1;
     }
-    c = *k == 1 ? x : *k == 2 ? x & 0x1FUL : *k == 3 ? x & 0x0FUL : x & 0x07UL;
-    for (i = 1; i < *k; i++)
-        c = c << 6 | ((unsigned char)p[i] & 0x3FUL);
-    return P_upchar(c, b);
+    return P_casechar(c, b, P_up_first, P_up_last, P_up_step, P_up_delta,
+                      sizeof P_up_first / sizeof P_up_first[0], P_up_sc, P_up_so, P_up_ss,
+                      sizeof P_up_sc / sizeof P_up_sc[0]);
 }
 
 /* Jinja's upper of the string v (valid UTF-8): Python's str.upper, in
@@ -2276,8 +2319,107 @@ static struct P_v P_upper(struct P_out *o, struct P_v v)
 }
 """)
 
+_helper("lower", ("alloc", "casemap"), r"""
+/* Python's str.lower of Unicode """ + UNICODE_VERSION + r""" (the full case mapping, as
+ * upper's: P_lo_*; the capital sigma not in it, see P_loone); the cased
+ * code points (P_cased_*) and the case-ignorable ones (P_ign_*, cased or
+ * not) its final sigma reads, ranges (first, last). */
+""" + _case_tables("lo", LOWER_RUNS, LOWER_SPECIAL) + _range_table("cased", CASED)
+    + _range_table("ign", CASE_IGNORABLE) + r"""
+/* Code point c is in the ranges first[i]..last[i] (n > 0 of them). */
+static bool P_inranges(const uint32_t *first, const uint32_t *last, size_t n, unsigned long c)
+{
+    size_t i = P_upfind(first, n, c);
+    return first[i] <= c && c <= last[i];
+}
+
+#define P_LOIGN(c) P_inranges(P_ign_first, P_ign_last, \
+                              sizeof P_ign_first / sizeof P_ign_first[0], c)
+#define P_LOCASED(c) P_inranges(P_cased_first, P_cased_last, \
+                                sizeof P_cased_first / sizeof P_cased_first[0], c)
+
+/* The capital sigma at p[i..i + 2) of p[0..n) is final: a cased code point
+ * before it, none after it, case-ignorable ones between skipped (CPython's
+ * handle_capital_sigma); a byte not of a code point (see P_cpdec) neither.
+ * Each scan stops at a code point not case-ignorable (a sigma too): of the
+ * string's sigmas, its code points read at most twice. */
+static bool P_lofinal(const char *p, size_t n, size_t i)
+{
+    unsigned long c = 0;
+    size_t j = i, m, k;
+    bool cased = false;
+    while (j > 0) {  /* back: the code point ending at j */
+        for (m = j - 1; m > 0 && j - m < 4 && ((unsigned char)p[m] & 0xC0) == 0x80; m--)
+            ;
+        if (!P_cpdec(p + m, j - m, &c, &k) || k != j - m)
+            return false;
+        if (!P_LOIGN(c)) {
+            cased = P_LOCASED(c);
+            break;
+        }
+        j = m;
+    }
+    if (!cased)
+        return false;
+    for (j = i + 2; j < n; j += k) {
+        if (!P_cpdec(p + j, n - j, &c, &k))
+            return true;
+        if (!P_LOIGN(c))
+            return !P_LOCASED(c);
+    }
+    return true;
+}
+
+/* The lower of the code point at p[i] (of p[0..n), i < n, valid UTF-8) in
+ * b (at most 12 bytes), its length; *k the bytes it takes.  A byte not
+ * starting a code point (see P_cpdec): itself. */
+static size_t P_loone(const char *p, size_t n, size_t i, char *b, size_t *k)
+{
+    unsigned long c;
+    if (!P_cpdec(p + i, n - i, &c, k)) {
+        b[0] = p[i];
+        return 1;
+    }
+    if (c == 0x3A3)  /* the capital sigma: final or small */
+        return P_utf8(P_lofinal(p, n, i) ? 0x3C2 : 0x3C3, b);
+    return P_casechar(c, b, P_lo_first, P_lo_last, P_lo_step, P_lo_delta,
+                      sizeof P_lo_first / sizeof P_lo_first[0], P_lo_sc, P_lo_so, P_lo_ss,
+                      sizeof P_lo_sc / sizeof P_lo_sc[0]);
+}
+
+/* Jinja's lower of the string v (valid UTF-8): Python's str.lower, in
+ * scratch (no code point changed: v itself).  Serial (rule 9): a step per
+ * code point, of varying length in UTF-8 and in its lower. */
+static struct P_v P_lower(struct P_out *o, struct P_v v)
+{
+    char b[12], *s;
+    size_t i, j, k, w, n = 0;
+    bool same = true;
+    for (i = 0; i < v.n; i += k) {  /* its length */
+        w = P_loone(v.p, v.n, i, b, &k);
+        for (j = 0; same && j < w; j++)
+            same = w == k && b[j] == v.p[i + j];
+        n += w;
+    }
+    if (same)
+        return v;
+    s = P_alloc(o, n);
+    if (s == NULL)
+        return v;
+    for (i = 0; i < v.n; i += k) {
+        w = P_loone(v.p, v.n, i, b, &k);
+        for (j = 0; j < w; j++)
+            *s++ = b[j];
+    }
+    v.p = s - n;
+    v.n = n;
+    return v;
+}
+""")
+
 # The filters map translates (see analyze.map_filter): of a string s[i], the C.
-MAP_FILTERS = {"upper": "P_upper(o, P_jsv(o, s[i]))", "trim": "P_trim(P_jsv(o, s[i]))"}
+MAP_FILTERS = {"upper": "P_upper(o, P_jsv(o, s[i]))", "lower": "P_lower(o, P_jsv(o, s[i]))",
+               "trim": "P_trim(P_jsv(o, s[i]))"}
 
 for _name, _call in MAP_FILTERS.items():
     _helper(f"jmap_{_name}", ("jtrue", "jlist", "valloc", "jsv", _name), r"""
