@@ -2886,6 +2886,34 @@ def test_chat_acc_in_tools_for(chat):
     assert render([("u", "x")], tools=tools, cap=100000, text_cap=200) == -1
 
 
+def test_chat_acc_reset(chat):
+    # A growing string set again (Granite 4.1: ns.tools_system_message = ''
+    # in the else of the if appending in a for over the tools): its value
+    # from there on (at the top level, also in an if's branch: of the
+    # branch run); outputs: jinja2's.
+    from test_chat_differential import _reference
+    template = ("{%- set ns = namespace(s='<', t='x') %}"
+                "{%- if tools %}{% for tool in tools %}{% set ns.s = ns.s + (tool.n | string) %}"
+                "{% endfor %}{% set ns.s = ns.s + '>' %}{% else %}{% set ns.s = '' %}{% endif %}"
+                "{{ ns.s }}|{% if ns.s %}T{% endif %}{% if ns.s == '' %}E{% endif %}|"
+                "{%- for m in messages %}{% set ns.t = ns.t + m.role %}{% endfor %}"
+                "{%- if messages | length > 1 %}{% set ns.t = 'r' ~ messages[0].role %}{% endif %}"
+                "{%- set ns.t = ns.t + '.' %}{{ ns.t }}{% set ns.t = '' %}{{ ns.t }}|"
+                "{%- for m in messages %}{% set ns.t = ns.t + m.role %}{% endfor %}{{ ns.t }}|"
+                "{%- if messages[-1].content is string %}{% set ns.t = messages[-1].content %}"
+                "{% endif %}{{ ns.t }}|"
+                # (a value reading the string itself: before its set)
+                "{%- set ns.t = 'y' if ns.t else 'n' %}{{ ns.t }}"
+                # (in of it after a set in a branch: its cleared parts empty strings)
+                "{%- set ns.s = ns.s + 'q' %}{% if messages %}{% set ns.s = 'xb' %}{% endif %}"
+                "{{ 'b' in ns.s }}{{ ns.s in 'zxbz' }}")
+    render = chat(template)
+    for msgs in ([("u", "x")], [("u", "x"), ("a", "y")], [("u", "x"), ("a", None)]):
+        for tools in (None, [], [{"n": "a"}, {"n": "b"}]):
+            assert render(msgs, tools=None if tools is None else json.dumps(tools)) \
+                == _reference(template, msgs, False, tools), (msgs, tools)
+
+
 def test_chat_acc_cond(chat):
     # a if c else b with a growing namespace string: its segments where its
     # branch is taken; written, compared, a truth value, a part of a + b.
@@ -5042,8 +5070,10 @@ def test_chat_and_or_chain(chat):
     ("{% if messages %}{% set ns = namespace(a=1) %}{% else %}{% set ns = namespace(a=2) %}"
      "{% endif %}{{ ns.a }}", "namespace ns set in more than one place"),
     ("{% set ns = namespace({'a': 1}) %}{{ ns.a }}", "namespace ns with arguments"),
-    ("{% set ns = namespace(s='') %}{% set ns.s = ns.s + 'a' %}{% set ns.s = 'b' %}",
-     "growing namespace attribute s set other than by appending"),
+    ("{% set ns = namespace(s='') %}{% for m in messages %}{% set ns.s = ns.s + 'a' %}"
+     "{% set ns.s = 'b' %}{% endfor %}", "growing namespace attribute s set in a for"),
+    ("{% set ns = namespace(s='') %}{% set ns.s = ns.s + 'a' %}{% set ns.s = 1 %}",
+     "growing namespace attribute s set to int"),
     ("{% set ns = namespace(s=none) %}{% set ns.s = ns.s + 'a' %}",
      "growing namespace attribute s starting other than with a string"),
     ("{% set ns = namespace(n=0) %}{% for m in messages %}{% set ns.n = ns.n + m.content %}"

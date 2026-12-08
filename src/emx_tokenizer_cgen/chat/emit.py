@@ -436,6 +436,7 @@ class _Compiler:
         # that only grows (set ns.a = ns.a + ...), see _append.
         self.ns: dict[str, dict[str, _T]] = {}
         self.accs: set[tuple[str, str]] = set()  # (namespace, attribute) of kind acc
+        self.resets: set[tuple[str, str]] = set()  # of them the ones set again (see _reset)
         self.ius: set[tuple[str, str]] = set()  # (namespace, attribute) set to undefined
         self.ns_syms: set[ir.Sym] = set()  # the symbols set to a namespace()
         self.ns_names: dict[str, str] = {}  # per namespace of a name taken before: the name
@@ -2372,7 +2373,8 @@ class _Compiler:
         if t.kind != "acc":
             return [f"{{{self._literal_array(t)}, {len(t.pieces())}, 0, 0}}"]
         assert t.parts is not None
-        segs = [f"{{{self._literal_array(_T('cat', '', parts=t.parts))}, {len(t.parts)}, 0, 0}}"]
+        segs = [f"{{{self._literal_array(_T('cat', '', parts=t.parts))}, {len(t.parts)}, 0, 0}}"
+                ] if t.parts else []  # (none: of one set again, see _new_attr)
         for seg in self.segments.get(tuple(t.c.split(".")), []):
             if seg[0] == "local":
                 segs.append(f"{{{seg[1]}, {seg[2]}, 0, 0}}")
@@ -2601,6 +2603,10 @@ class _Compiler:
             if t.data is None:
                 raise TemplateUnsupported(f"growing namespace attribute {key} "
                                           "starting other than with a string")
+            if (name, key) in self.resets:  # (its start cleared where set again)
+                self.ns[name][key] = _T("acc", f"{name}.{key}", parts=[])
+                self._local_seg((name, key), [t])
+                return
             self.ns[name][key] = _T("acc", f"{name}.{key}", parts=[t])
             return
         if (self.ns_names.get(name, name), key) in self.ius and _undefined_or_int(t):
@@ -2645,7 +2651,10 @@ class _Compiler:
             raise TemplateUnsupported(f"growing namespace attribute {attr} set in a macro "
                                       "or set block")
         if (name, attr) in self.accs and attr in attrs:
-            self._append(name, attr, s.expr)
+            if self._appends(name, attr, s.expr):
+                self._append(name, attr, s.expr)
+            else:
+                self._reset(name, attr, s.expr)
             return
         if attr not in attrs:
             # Set after namespace(): at the top level only (outside any for
@@ -2692,13 +2701,7 @@ class _Compiler:
         parts = self._string_parts([self.expr(op) for op in _operands(value)[1:]])
         segs = self.segments.setdefault(key, [])
         if self.depth == 0:
-            c = f"v{len(self.decls)}"
-            self.decls.append(c)
-            self.parts[c] = len(parts)
-            segs.append(("local", c, len(parts)))
-            self.helpers.add("cat")
-            new = self._array(_T("cat", "", parts=parts))
-            self.emit(f"{self.p}_cat({c}, {len(parts)}, {new});")
+            self._local_seg(key, parts)
             return
         if self.item_segs is not None:  # (a for over a value of the tools)
             seg = self.item_segs[key]
@@ -2714,6 +2717,52 @@ class _Compiler:
         segs[-1][2].extend(cols)  # the loop's segment, from _stmt_For
         for col, part in zip(cols, parts):
             self.emit(f"st->msgs[i0].r[{col}] = {part.c};")
+
+    def _local_seg(self, key: tuple[str, str], parts: list[_T]) -> None:
+        """A segment of growing string *key*: *parts* (at the top level,
+        run at most once) in a C array."""
+        c = f"v{len(self.decls)}"
+        self.decls.append(c)
+        self.parts[c] = len(parts)
+        self.segments.setdefault(key, []).append(("local", c, len(parts)))
+        self.helpers.add("cat")
+        new = self._array(_T("cat", "", parts=parts))
+        self.emit(f"{self.p}_cat({c}, {len(parts)}, {new});")
+
+    def _reset(self, name: str, attr: str, value: ir.Expr) -> None:
+        """``{% set ns.a = x %}`` of a growing string (x a string): its
+        value x from here on (at the top level; its start a segment, see
+        _new_attr): x a segment of its own (evaluated first), the parts of
+        its segments before cleared."""
+        key = (name, attr)
+        if self.depth or len(self.frames) > 1:
+            raise TemplateUnsupported(f"growing namespace attribute {attr} set in a for")
+        t = self.expr(value)
+        sure = self.values.get(value, TOP).kinds == {"str"}  # (a test narrowing it)
+        if t.kind not in ("str", "cat") or t.kind == "str" and t.data is None \
+                and not t.string and not sure:
+            kind = t.kind if t.kind not in ("str", "cat") else "a value maybe not a string"
+            raise TemplateUnsupported(f"growing namespace attribute {attr} set to {kind}")
+        p = self.p
+        old = list(self.segments.get(key, []))
+        # (x first: it may read the string itself)
+        self._local_seg(key, self._string_parts([t]))
+        cols = []
+        empty = f'(struct {p}_v){{"", 0, 2}}'  # (a string: not undefined, see P_in_acc)
+        for seg in old:
+            if seg[0] == "local":
+                for k in range(seg[2]):
+                    self.emit(f"{seg[1]}[{k}] = {empty};")
+            elif seg[0] == "items":
+                self.emit(f"{seg[3]} = 0;")
+            else:  # (its loop translated: its columns known)
+                cols += seg[2]
+        if cols:
+            self.j = True
+            self.emit("for (j = 0; j < st->n; j++) {")
+            for col in cols:
+                self.emit(f"    st->msgs[j].r[{col}] = {empty};")
+            self.emit("}")
 
     def _init(self, init: str | None) -> None:
         """Insert *init* at the start of the scope (a for body: every
@@ -3162,6 +3211,9 @@ class _Compiler:
                     kinds = self.values.get(a, TOP).kinds
                     if isinstance(a, ir.Name) and kinds in ({"int", "undefined"}, TOP.kinds):
                         self._iu_sym(a.sym)
+        self.resets = {(s.name, s.attr) for s in ir.walk(stmts) if isinstance(s, ir.SetAttr)
+                       and (s.name, s.attr) in self.accs
+                       and not self._appends(s.name, s.attr, s.expr)}
         for s in stmts:
             self.stmt(s)
         return self._source()
