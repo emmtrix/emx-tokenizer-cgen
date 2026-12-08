@@ -352,6 +352,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " unique (case_sensitive) | list;"
         " sort (reverse, case_sensitive, attribute);"
         " messages[k], a string's [k] of a value of the tools (Jinja's getitem);"
+        " a call of a macro defined in an if where it maybe did not run (Jinja's binding);"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
         _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<|im_start|>", {}),
                                   ("<|im_end|>", {})]),
@@ -441,6 +442,8 @@ _CHAT_TEMPLATE = """\
     {{- 'name' in t.function.keys() }}{{ (t.function.keys() | length) * loop.index * 3 }}
     {{- loop.first * 7 + loop.last }}{{ loop.index in t.function.values() }}
     {%- endfor %}
+{%- if tools %}{% macro gt(t) %}[{{ t.type }}]{% endmacro %}{% endif %}
+{%- for t in tools or [] %}{{ gt(t) }}{% endfor %}
 {%- set ns = namespace(roles='') %}
 {%- set ns.user = false %}
 {%- set users = messages | selectattr('role', 'equalto', 'user') | list %}

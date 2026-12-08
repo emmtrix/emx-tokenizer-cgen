@@ -1349,11 +1349,12 @@ def test_chat_recursive_macro_in_if(chat):
     for tools in (None, [], [{"n": 2}, {"n": 0}]):
         assert render([("u", "x")], tools=None if tools is None else json.dumps(tools)) \
             == _reference(template, [("u", "x")], False, tools), tools
-    # Not translated: one of it maybe not defined (in a branch in its if).
+    # Not translated: one of it maybe not defined (in a branch in its if; a
+    # function reads no variable of the template, see _guarded_call).
     with pytest.raises(UnsupportedError, match="macro w maybe not defined"):
         chat("{% if messages %}{% macro r(n) %}{% if n > 0 %}{{ r(n - 1) }}{{ w() }}{% endif %}"
              "{% endmacro %}{% if messages[0].content %}{% macro w() %}a{% endmacro %}"
-             "{{ r(1) }}{% endif %}{% endif %}")
+             "{% endif %}{{ r(1) }}{% endif %}")
 
 
 def test_chat_macro_in_if(chat):
@@ -1375,17 +1376,21 @@ def test_chat_macro_in_if(chat):
                         ([("u", "x")], [{"name": "a"}, {"name": ""}])):
         assert render(msgs, tools=None if tools is None else json.dumps(tools)) \
             == _reference(template, msgs, False, tools)
-    # Not translated: a call where the branch maybe did not run (Jinja: an
-    # undefined there, its call failing), a macro defined in a for.
+    # A call where the branch maybe did not run: the expansion where it
+    # ran, else the render fails (Jinja: undefined called; see
+    # test_chat_macro_maybe_defined).
+    for template in (
+            "{% if messages %}{% macro f() %}a{% endmacro %}{% endif %}{{ f() }}",
+            "{% if messages %}{% macro f() %}a{% endmacro %}{% else %}{{ f() }}{% endif %}"):
+        render = chat(template)
+        for msgs in ([], [("u", "x")]):
+            assert render(msgs) == _reference(template, msgs, False), (template, msgs)
+    # Not translated: a macro defined in a for; in a macro calling itself (one
+    # function for all its calls, reading no variable of the template) a
+    # call of one maybe not defined.
     for t, reason in (
-            ("{% if messages %}{% macro f() %}a{% endmacro %}{% endif %}{{ f() }}",
-             "macro f maybe not defined"),
-            ("{% if messages %}{% macro f() %}a{% endmacro %}{% else %}{{ f() }}{% endif %}",
-             "macro f maybe not defined"),
             ("{% for m in messages %}{% macro f() %}a{% endmacro %}{{ f() }}{% endfor %}",
              "macro f not defined at the top level"),
-            # A macro calling itself (one function for all its calls) calling
-            # one defined in an if: its definition per call's branch.
             ("{% macro r(n) %}{% if n > 0 %}{{ r(n - 1) }}{% else %}{{ j() }}{% endif %}"
              "{% endmacro %}{% if messages | length == 1 %}{% macro j() %}A{% endmacro %}"
              "{{ r(1) }}{% else %}{% macro j() %}B{% endmacro %}{{ r(1) }}{% endif %}",
@@ -1393,6 +1398,49 @@ def test_chat_macro_in_if(chat):
             ("{% macro r(n) %}{% if n > 0 %}{{ r(n - 1) }}{% else %}{{ j() }}{% endif %}"
              "{% endmacro %}{% if messages %}{% macro j() %}A{% endmacro %}{{ r(1) }}"
              "{% endif %}{{ r(1) }}", "macro j maybe not defined")):
+        with pytest.raises(UnsupportedError, match=reason):
+            chat(t)
+
+
+def test_chat_macro_maybe_defined(chat):
+    # A macro defined in an if, called (in an output) where that branch
+    # maybe did not run (GLM-5.3: tool_references_to_response in
+    # {% if tools %}, called in a macro defined after the if): Jinja binds
+    # the name when the definition runs, a call reads it then (also in a
+    # macro defined before the definition), so the call is the macro's
+    # expansion where its definition ran, else the render fails (calling
+    # undefined); outputs: jinja2's.
+    from test_chat_differential import _reference
+    f = ("{% macro f(n) %}{% for t in tools %}{% if t.name == n %}<{{ t.name }}>{% endif %}"
+         "{% endfor %}{% endmacro %}")
+    for template in (
+            "{% if messages | length > 1 %}{% macro f(x) %}<{{ x }}>{% endmacro %}{% endif %}"
+            "[{{ f(messages[0].role) }}]",
+            "{% if tools %}" + f + "{% endif %}"
+            "{% macro g(m) %}{% if m.role == 'tool' %}{{ f(m.content) }}{% else %}{{ m.role }}"
+            "{% endif %}{% endmacro %}{% for m in messages %}{{ g(m) }};{% endfor %}",
+            "{% macro g(m) %}{% if m.role == 'tool' %}{{ f(m.content) }}{% else %}{{ m.role }}"
+            "{% endif %}{% endmacro %}{% if tools %}" + f + "{% endif %}"
+            "{% for m in messages %}{{ g(m) }};{% endfor %}",
+            "{% if tools %}{% macro f() %}A{% endmacro %}{% else %}{% macro f() %}B"
+            "{% endmacro %}{% endif %}{% macro g() %}{{ f() }}{% endmacro %}{{ g() }}{{ f() }}",
+            "{% if tools %}{% macro f() %}A{% endmacro %}{% elif messages | length > 1 %}"
+            "{% macro f() %}B{% endmacro %}{% endif %}{{ messages[0].role }}{{ f() }}",
+            "{% if tools %}{% macro f() %}A{% endmacro %}{% endif %}"
+            "{% for m in messages %}{% if m.role == 'tool' %}{{- f() -}}{% endif %}"
+            "{{ m.role }}{% endfor %}"):
+        render = chat(template)
+        for msgs in ([("user", "x"), ("tool", "a")], [("user", "x")]):
+            for tools in (None, [], [{"name": "a"}, {"name": "b"}]):
+                assert render(msgs, tools=None if tools is None else json.dumps(tools)) \
+                    == _reference(template, msgs, False, tools), (template, msgs, tools)
+    # Not translated: a call before the definition ran (Jinja: undefined),
+    # one not in an output.
+    for t, reason in (("{% macro g() %}{{ f() }}{% endmacro %}{{ g() }}"
+                       "{% if messages %}{% macro f() %}a{% endmacro %}{% endif %}",
+                       "expression Call"),
+                      ("{% if messages %}{% macro f() %}a{% endmacro %}{% endif %}"
+                       "{{ f() | upper }}", "macro f maybe not defined")):
         with pytest.raises(UnsupportedError, match=reason):
             chat(t)
 
@@ -5312,7 +5360,7 @@ def test_chat_and_or_chain(chat):
     ("{% set x = 'a' %}{% macro f() %}{{ x }}{% endmacro %}{{ f() }}",
      "macro f reading variable x"),
     ("{% macro f() %}{{ caller() }}{% endmacro %}{{ f() }}", "macro f reading caller"),
-    ("{% if messages %}{% macro f() %}a{% endmacro %}{% endif %}{{ f() }}",
+    ("{% if messages %}{% macro f() %}a{% endmacro %}{% endif %}{{ f() | upper }}",
      "macro f maybe not defined"),
     ("{% macro raise_exception(m) %}[{{ m }}]{% endmacro %}{{ raise_exception('a') }}",
      "macro raise_exception of a name also set or global"),
