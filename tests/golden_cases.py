@@ -511,7 +511,7 @@ _CHAT_TEMPLATE = """\
 {%- if messages %}{{ (messages[-1].role ~ "\u03a3 \u03a3") | lower }}
     {{- messages[0].role | capitalize }}{{ (messages[0].role ~ '-x yZ') | title }}
     {{- messages[0].role | replace('s', 'S', 1) }}{{ (messages[0].role ~ ',x').split(',')[1] }}
-    {{- messages[0].role.replace('e', 'E') }}{{ messages[0].role.split('s') | length }}
+    {{- messages[0].role.replace('e', 'E', 1) }}{{ messages[0].role.split('s') | length }}
     {%- endif %}
 {%- macro roles(ms) %}{% for m in ms %} {{ m.role }} {% endfor %}{% endmacro %}
 {%- if messages %}[{{ roles(messages) | trim }}]{% endif %}
