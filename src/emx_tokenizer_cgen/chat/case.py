@@ -1,23 +1,66 @@
-"""Python's str.upper of the Unicode of case_data, whatever the Unicode of
-the running Python: what the C of the upper filter computes, so the
-constant folding agrees with it."""
+"""Python's str.upper and str.lower of the Unicode of case_data, whatever the
+Unicode of the running Python: what the C of the upper and lower filters
+computes, so the constant folding agrees with it."""
 
 from __future__ import annotations
 
 from functools import cache
 
-from .case_data import UPPER_RUNS, UPPER_SPECIAL
+from .case_data import CASE_IGNORABLE, CASED, LOWER_RUNS, LOWER_SPECIAL, UPPER_RUNS, UPPER_SPECIAL
+
+_SIGMA = 0x3A3
+
+
+def _build(runs: tuple[tuple[int, int, int, int], ...],
+           special: tuple[tuple[int, str], ...]) -> dict[int, str]:
+    table = {c: chr(c + d) for f, la, st, d in runs for c in range(f, la + 1, st)}
+    table.update(dict(special))
+    return table
 
 
 @cache
 def _table() -> dict[int, str]:
     """Code point to its upper, of every code point upper changes."""
-    table = {c: chr(c + d) for f, la, st, d in UPPER_RUNS for c in range(f, la + 1, st)}
-    table.update(dict(UPPER_SPECIAL))
-    return table
+    return _build(UPPER_RUNS, UPPER_SPECIAL)
+
+
+@cache
+def _lower_table() -> dict[int, str]:
+    """Code point to its lower, of every code point lower changes (the
+    capital sigma: see lower)."""
+    return _build(LOWER_RUNS, LOWER_SPECIAL)
+
+
+@cache
+def _sets() -> tuple[frozenset[int], frozenset[int]]:
+    """The case-ignorable code points, the cased ones."""
+    return (frozenset(c for f, la in CASE_IGNORABLE for c in range(f, la + 1)),
+            frozenset(c for f, la in CASED for c in range(f, la + 1)))
 
 
 def upper(s: str) -> str:
     """Python's ``s.upper()`` of Unicode ``case_data.UNICODE_VERSION``."""
     table = _table()
     return "".join(table.get(ord(ch), ch) for ch in s)
+
+
+def _final(s: str, i: int) -> bool:
+    """The capital sigma at s[i] is final: a cased code point before it, none
+    after it (case-ignorable ones skipped), as CPython's handle_capital_sigma."""
+    ignorable, cased = _sets()
+    j = i - 1
+    while j >= 0 and ord(s[j]) in ignorable:
+        j -= 1
+    if j < 0 or ord(s[j]) not in cased:
+        return False
+    j = i + 1
+    while j < len(s) and ord(s[j]) in ignorable:
+        j += 1
+    return j == len(s) or ord(s[j]) not in cased
+
+
+def lower(s: str) -> str:
+    """Python's ``s.lower()`` of Unicode ``case_data.UNICODE_VERSION``."""
+    table = _lower_table()
+    return "".join(("ς" if _final(s, i) else "σ") if ord(ch) == _SIGMA
+                   else table.get(ord(ch), ch) for i, ch in enumerate(s))

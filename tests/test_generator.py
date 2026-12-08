@@ -3279,6 +3279,83 @@ def test_chat_upper_invalid_utf8(chat):
         assert render([("u", content), ("v", b"12")]) == "TrueTrue", content
 
 
+def test_chat_lower(chat):
+    """lower: Python's str.lower (its full Unicode case mapping, e.g. U+0130
+    to i and a combining dot; a capital sigma final (a cased letter before
+    it, none after it, case-ignorable ones between skipped): a final sigma)
+    of Python's str of the operand (none "none", undefined "", a value of
+    the tools: its str, a dict's repr)."""
+    from test_chat_differential import _reference
+
+    text = ("ABC xyz \u00c0\u00dd\u0130 \u01c5\u01c4 \u03a3 A\u03a3 \u03a3A A\u03a3. A\u03a3A "
+            "A'\u03a3'' A\u03a3\u0345 A\u03a3'B \u03a3\u03a3 A\u03a3\u03a3 \u1e9e \u2c62 "
+            "\U00010400 \U0001e900 \u4e2d \U0001f600 OD\u03a3S\u0388\u03a3")
+    for template in ("{% for m in messages %}[{{ m.content | lower }}]{% endfor %}",
+                     "{{ (messages[0].role ~ '\u0130\u03a3') | lower }}"
+                     "{{ messages[9].role | lower }}{{ none | lower }}{{ True | lower }}"
+                     "{{ messages[0].content | lower | length }}",
+                     "{% for t in tools %}{{ t['type'] | lower }}"
+                     "{{ t['function']['name'] | lower }}{{ t['function']['parameters'] | lower }}"
+                     "{{ t['x'] | lower }}"
+                     "{{ t['function']['parameters']['a'] | map('lower') | list }}"
+                     "{% endfor %}"):
+        for msgs in ([("USER", text)], [("\u00c9\u03a3", ""), ("V", None)]):
+            tools = [{"type": "FUNCTION", "function": {"name": "GET_\u0130\u03a3", "parameters": {
+                "a": [1, None, True, "A\u03a3", "\u03a3"]}}}]
+            assert chat(template)([*msgs], tools=tools) \
+                == _reference(template, msgs, False, tools=tools), (template, msgs)
+    # Every code point lower changes, every one the sigma's context reads:
+    # the C as the data's lower (case.lower, whatever the Unicode of this
+    # Python), that one as Python's of its Unicode (where it is the data's).
+    from emx_tokenizer_cgen.chat.case import lower
+    from emx_tokenizer_cgen.chat.case_data import (
+        CASE_IGNORABLE,
+        CASED,
+        LOWER_RUNS,
+        LOWER_SPECIAL,
+        UNICODE_VERSION,
+    )
+
+    changed = [c for f, la, st, _ in LOWER_RUNS for c in range(f, la + 1, st)]
+    changed += [c for c, _ in LOWER_SPECIAL]
+    ignorable = [c for f, la in CASE_IGNORABLE for c in range(f, la + 1)]
+    cased = [c for f, la in CASED for c in range(f, la + 1)]
+    if unicodedata.unidata_version == UNICODE_VERSION:
+        every = [c for c in range(0x110000) if not 0xD800 <= c < 0xE000]
+        assert sorted(changed) == [c for c in every if c != 0x3A3 and chr(c).lower() != chr(c)]
+        assert all(lower(chr(c)) == chr(c).lower() for c in changed)
+        for c in every:  # (before, after the sigma: skipped, cased, neither)
+            s = "A" + chr(c) + "\u03a3 " + "A\u03a3" + chr(c)
+            assert lower(s) == s.lower(), hex(c)
+    assert lower("A\u03a3 \u03a3") == "a\u03c2 \u03c3"
+    render = chat("{{ messages[0].content | lower }}")
+    for cps in (sorted(changed), ignorable, cased):
+        for i in range(0, len(cps), 150):  # (the test's main: 4096 bytes a message, an output)
+            part = cps[i:i + 150]
+            for text in ("".join(map(chr, part)),
+                         "".join("A" + chr(c) + "\u03a3" for c in part[:60]),
+                         "".join("A\u03a3" + chr(c) + " " for c in part[:60])):
+                assert render([("u", text)]) == lower(text), i
+
+
+def test_chat_lower_invalid_utf8(chat):
+    """lower of invalid UTF-8: no read past the string (a lead byte whose
+    code point its end cuts off, a continuation byte, stays as it is; next
+    to a capital sigma neither cased nor case-ignorable)."""
+    render = chat("{% for m in messages %}{{ (m.content | lower) == m.content }}{% endfor %}")
+    for content in (b"\xf0", b"1\xe2\x82", b"\xc3", b"\xf0\x9f\x98", b"\x80", b"a\x80b"):
+        assert render([("u", content)]) == "True", content
+        assert render([("u", content), ("v", b"12")]) == "TrueTrue", content
+    render = chat("{% for m in messages %}{{ '\u03c2' in (m.content | lower) }}"
+                  "{{ '\u03c3' in (m.content | lower) }}{% endfor %}")
+    sigma = "\u03a3".encode()
+    for content, want in ((b"A" + sigma + b"\x80", "TrueFalse"), (b"A\x80" + sigma, "FalseTrue"),
+                          (b"\xe2\x82" + sigma, "FalseTrue"),
+                          (b"A" + sigma + b"\xe2\x82", "TrueFalse"),
+                          (b"A" + sigma + b"\xc3", "TrueFalse")):
+        assert render([("u", content)]) == want, content
+
+
 def test_chat_map_filter(chat):
     """map of a filter name (upper, trim) as a list: the filter of each
     item (Python's str of it first) of Python's iteration of the operand (a
@@ -3308,7 +3385,7 @@ def test_chat_map_filter(chat):
                 == _reference(template, msgs, False, tools=tools), (template, msgs)
     # Of another filter, with arguments, not as a list (a generator): not
     # translated
-    for template in ("{{ tools | map('lower') | list }}", "{{ tools | map('upper', 1) | list }}",
+    for template in ("{{ tools | map('title') | list }}", "{{ tools | map('upper', 1) | list }}",
                      "{{ tools | map(attribute='x') | list }}", "{{ tools | map('upper') }}"):
         with pytest.raises(UnsupportedError):
             generate(_BYTES, chat_template=template)
