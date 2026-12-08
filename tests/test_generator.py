@@ -3550,6 +3550,50 @@ def test_chat_method_of_concat(chat):
         assert chat(template)([*msgs]) == _reference(template, msgs, False), msgs
 
 
+def test_chat_map_attribute(chat):
+    """``x | map(attribute='a.b', default=d) | list``: per item Jinja's
+    getitem of each part (digits: an int index) of the item, undefined
+    (with a default: the default, per part) where missing; of undefined
+    Jinja's error; of x false no items."""
+    from test_chat_differential import _reference
+
+    fs = [{"type": "function", "function": {"name": "f", "parameters": {"p": [1, 2]}}},
+          {"type": "function", "function": {"name": "g", "description": "dg"}}]
+    for tools, template in (
+            (fs, "{{ tools | map(attribute='type') | list | join(',') }}"),
+            (fs, "{{ tools | map(attribute='function.name') | list | tojson }}"),
+            (fs, "{{ tools | map(attribute='function.description', default='-') | list"
+                 " | join(',') }}"),
+            (fs, "{{ tools | map(attribute='function.name.x') | list | join(',') }}"),
+            (fs, "{{ tools[0]['function']['parameters']['p'] | map(attribute='x') | list"
+                 " | length }}"),
+            (fs, "{{ [{'a': 1}, {'b': 2}] | map(attribute='a', default=0) | list | tojson }}"),
+            (fs, "{{ none | map(attribute='a') | list | length }}"),
+            (fs, "{{ tools | map(attribute='function.parameters.p.1', default=7) | list"
+                 " | tojson }}"),
+            (fs, "{{ tools | map(attribute='function.parameters.p.1') | list | tojson }}"),
+            (fs + [{"type": "x"}], "{{ tools | map(attribute='type') | list | join(',') }}"
+                                   "{{ tools | map(attribute='function.name') | list | length }}"),
+            (fs + [{"type": "x"}],
+             "{{ tools | map(attribute='function.name', default='d') | list | join(',') }}"),
+            # (a key starting with _: the member, else undefined (the
+            # sandbox's attribute); an index with leading zeros)
+            ([{"_m": "x"}, {"_n": 1}, "s"], "{{ tools | map(attribute='_m') | list | length }}"
+                                            "{{ tools | map(attribute='_m', default='-') | list"
+                                            " | join(',') }}"),
+            (fs, "{{ tools | map(attribute='function.parameters.p.0000000001', default=0) | list"
+                 " | tojson }}")):
+        msgs = [("u", "x")]
+        assert chat(template)([*msgs], tools=tools) \
+            == _reference(template, msgs, False, tools=tools), template
+    # (an index beyond 32 bits)
+    # (of more digits than Python's int reads, also zeros: Jinja's ValueError)
+    for digits in ("2147483648", "1" * 5000, "0" * 5000):
+        with pytest.raises(UnsupportedError):
+            generate(_BYTES, chat_template="{{ tools | map(attribute='a." + digits
+                     + "') | list }}")
+
+
 def test_chat_map_filter(chat):
     """map of a filter name (upper, lower, capitalize, title, trim) as a list: the filter of each
     item (Python's str of it first) of Python's iteration of the operand (a
@@ -3580,7 +3624,7 @@ def test_chat_map_filter(chat):
     # Of another filter, with arguments, not as a list (a generator): not
     # translated
     for template in ("{{ tools | map('center') | list }}", "{{ tools | map('upper', 1) | list }}",
-                     "{{ tools | map(attribute='x') | list }}", "{{ tools | map('upper') }}"):
+                     "{{ tools | map(attribute='x') }}", "{{ tools | map('upper') }}"):
         with pytest.raises(UnsupportedError):
             generate(_BYTES, chat_template=template)
     # An item a method (its str: the render fails, see P_jsv), also where

@@ -653,6 +653,15 @@ class Analysis:
             if "json" in a.kinds:
                 self._whole(a, "filter list")
             return replace(of("list", err=a.err or bool(a.kinds & {"json", "none"})), md=a.md)
+        if map_attribute(e) is not None and a.kinds \
+                and (_jsonish(a) or a.kinds <= {"str", "none", "undefined"}):
+            # Jinja's map of an attribute: per item of Python's iteration of
+            # it (as list; of it false no items) Jinja's getitem of each
+            # part (missing: undefined, with a default the default; of
+            # undefined Jinja's error); a generator, translated as a list
+            # only (see emit).
+            self._whole(a, "filter map")
+            return of("list", err=True)
         if map_filter(e) is not None and a.kinds and (_jsonish(a) or _chars(a.kinds)):
             # Jinja's map of a filter name: the filter of (Python's str of)
             # each item of Python's iteration of it (as list; of it false
@@ -1449,6 +1458,33 @@ def map_filter(e: ir.Filter) -> str | None:
             and e.args[0].value in _STR_FILTERS and e.args[0].value in jsonrt.MAP_FILTERS:
         return e.args[0].value
     return None
+
+
+def map_attribute(e: ir.Filter) -> tuple[list[str | int], ir.Expr | None] | None:
+    """Of ``x | map(attribute='a.b', default=d)`` (a constant attribute
+    path, as Jinja's make_attrgetter: its parts, of ASCII digits an int; d
+    a constant, none: no default) its parts and default, else None."""
+    if e.name != "map" or e.args or not e.kwargs or set(e.kwargs) - {"attribute", "default"}:
+        return None
+    attr, default = e.kwargs.get("attribute"), e.kwargs.get("default")
+    if not isinstance(attr, ir.Const) or type(attr.value) is not str:
+        return None
+    if default is not None and not (isinstance(default, ir.Const)
+                                    and type(default.value) in (str, int, bool, type(None))):
+        return None
+    parts: list[str | int] = []
+    for part in attr.value.split("."):
+        if part.isdigit() and not (part.isascii() and len(part) <= 4300
+                                   and len(part.lstrip("0")) <= 10 and int(part) <= 2**31 - 1):
+            # (Python's int of other digits, beyond 32 bits; of more digits
+            # than Python's int reads: Jinja's ValueError)
+            return None
+        if "\0" in part:
+            return None
+        parts.append(int(part) if part.isdigit() else part)
+    if default is not None and isinstance(default, ir.Const) and default.value is None:
+        default = None
+    return parts, default
 
 
 def _jsonish(v: V) -> bool:
