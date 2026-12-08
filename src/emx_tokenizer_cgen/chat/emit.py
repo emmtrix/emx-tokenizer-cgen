@@ -181,6 +181,7 @@ jsonrt._helper("jgetk", ("jattr", "jget", "jidx"), _jgetk_text())
 
 _SEG = "\0seg "  # a line: the read of a segment of a growing string (see _put_acc)
 _COLS = "\0cols "  # in a line: the columns of a segment, up to a NUL (see _segments)
+_WIDTH = "\0width "  # in a line: the parts per item of a segment, up to a NUL (see _items)
 
 _JINJA_BINOPS = {"add": "Add", "sub": "Sub", "mul": "Mul", "div": "Div",
                  "floordiv": "FloorDiv", "mod": "Mod", "pow": "Pow"}
@@ -447,8 +448,13 @@ class _Compiler:
         # ("local", C array, parts) of an append at the top level, ("slots",
         # loop, columns, rev) of the appends in a for over the messages (per
         # message i, msgs[i].r[column]; rev: a reversed for's, read from the
-        # last message down).
+        # last message down), ("items", columns, array, count) of the appends
+        # in a for over a value of the tools (per item its columns, in
+        # scratch: see _items).
         self.segments: dict[tuple[str, str], list] = {}
+        # of the for over a value of the tools translated (at the top level):
+        # per growing string appended in it its segment
+        self.item_segs: dict[tuple[str, str], tuple] | None = None
         self.slots = 0  # columns r[] of a message (K)
         self.loop_id = 0  # the for loop over the messages at the top level
         self.j = False  # the counter j is used
@@ -2330,6 +2336,12 @@ class _Compiler:
             if seg[0] == "local":
                 self._put_parts([_T("str", f"{seg[1]}[{k}]") for k in range(seg[2])])
                 continue
+            if seg[0] == "items":
+                self.j = True
+                self.helpers.add("put_v")
+                self.emit(f"for (j = 0; j < {seg[3]}; j++)")
+                self.emit(f"    {self.p}_put_v(&o, {seg[2]}p[j]);")
+                continue
             # Its columns are known once its loop is translated (an append
             # after this read): a marker, expanded by _source.
             self.j = True
@@ -2364,6 +2376,8 @@ class _Compiler:
         for seg in self.segments.get(tuple(t.c.split(".")), []):
             if seg[0] == "local":
                 segs.append(f"{{{seg[1]}, {seg[2]}, 0, 0}}")
+            elif seg[0] == "items":
+                segs.append(f"{{{seg[2]}p, {seg[3]}, 0, 0}}")
             else:
                 self.markers[id(seg)] = seg
                 segs.append(f"{{0, {_COLS}{id(seg)}\0, {int(seg[3])}}}")
@@ -2686,6 +2700,14 @@ class _Compiler:
             new = self._array(_T("cat", "", parts=parts))
             self.emit(f"{self.p}_cat({c}, {len(parts)}, {new});")
             return
+        if self.item_segs is not None:  # (a for over a value of the tools)
+            seg = self.item_segs[key]
+            width = f"{_WIDTH}{id(seg)}\0"
+            for part in parts:
+                self.emit(f"if ({seg[3]})")
+                self.emit(f"    {seg[2]}p[i0 * {width} + {len(seg[1])}] = {part.c};")
+                seg[1].append(len(seg[1]))
+            return
         cols = list(range(self.slots, self.slots + len(parts)))
         self.slots += len(parts)
         self.j = True  # clears the columns
@@ -2984,9 +3006,10 @@ class _Compiler:
         if s.else_ or s.filtered or s.tuple_target and not items:
             raise TemplateUnsupported("for over a value of the tools with else, recursive "
                                       "or a tuple")
-        for a in ir.walk(s.body):
-            if isinstance(a, ir.SetAttr) and (a.name, a.attr) in self.accs:
-                raise TemplateUnsupported("a growing string in a for over the tools")
+        grown = list(dict.fromkeys((a.name, a.attr) for a in ir.walk(s.body)
+                                   if isinstance(a, ir.SetAttr) and (a.name, a.attr) in self.accs))
+        if grown and self.depth:
+            raise TemplateUnsupported("a growing string in a for over the tools in a for")
         d = self.depth
         self.depth += 1
         self.loops = max(self.loops, self.depth)
@@ -3001,6 +3024,9 @@ class _Compiler:
             self.helpers.add("jtrue")
             count = f"{p}_jtrue(f{d}) ? {count} : 0"
         self.emit(f"s{d} = {count};")
+        outer_segs = self.item_segs  # (of an outer for: kept past an inner one)
+        if grown:
+            self.item_segs = {key: self._items(key, f"s{d}") for key in grown}
         self.counters[s] = {"i": f"i{d}", "start": "0", "n": f"s{d}", "rev": False,
                             "item": f"t{d}"}
         if items:
@@ -3018,9 +3044,39 @@ class _Compiler:
         self.frames.append(_Frame(len(self.lines), indent=self.indent + 1))
         self.block(s.body)
         self.frames.pop()
+        self.item_segs = outer_segs
         del self.counters[s]
         self.depth -= 1
         self.emit("}")
+
+    def _items(self, key: tuple[str, str], n: str) -> tuple:
+        """A segment of growing string *key* appended in a for over a value
+        of the tools (its *n* items; the loop at the top level, run at most
+        once): an array in scratch of the parts per item (its columns:
+        known once the loop is translated, a marker), cleared; its count
+        0 where scratch is too small (the render returns (size_t)-1) or
+        the loop did not run."""
+        p = self.p
+        a, m = f"v{len(self.decls)}", f"v{len(self.decls) + 1}"
+        self.decls += [f"struct {p}_v {a}[1] = {{{{0, 0, 0}}}}, *{a}p = {a};",
+                       f"size_t {m} = 0;"]
+        self.helpers.add("valloc")
+        self.j = True
+        seg = ("items", [], a, m)
+        width = f"{_WIDTH}{id(seg)}\0"
+        self.markers[id(seg)] = seg
+        self.emit(f"if ({n} <= (size_t)-1 / {width}"
+                  f" && ({a}p = {p}_valloc(&o, {n} * {width})) != NULL) {{")
+        self.emit(f"    {m} = {n} * {width};")
+        self.emit(f"    for (j = 0; j < {m}; j++)")
+        self.emit(f"        {a}p[j] = (struct {p}_v){{0, 0, 0}};")
+        self.emit("} else {  /* (too many parts for size_t: as scratch too small) */")
+        self.emit(f"    {a}p = {a};")
+        self.emit(f"    if ({n} != 0)")
+        self.emit("        o.n = (size_t)-1;")
+        self.emit("}")
+        self.segments.setdefault(key, []).append(seg)
+        return seg
 
     def _range_for(self, s: ir.For, r: ir.Range) -> None:
         """A for over range(...) (its arguments ints: see P_jint of a value
@@ -3153,9 +3209,13 @@ class _Compiler:
             c = self.markers[int(m.group(1))][2]
             return f"{len(c)}, (const int[]){{{', '.join(map(str, c or [0]))}}}"
 
+        def width(m: re.Match) -> str:  # a segment's parts per item (none: 1)
+            return str(len(self.markers[int(m.group(1))][1]) or 1)
+
         lines = []
         for line in self.lines:
             line = re.sub(re.escape(_COLS) + r"(\d+)\0", seg_cols, line)
+            line = re.sub(re.escape(_WIDTH) + r"(\d+)\0", width, line)
             pad, _, mark = line.partition(_SEG)
             if not mark:
                 lines.append(line)
