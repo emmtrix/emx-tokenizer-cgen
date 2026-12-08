@@ -206,7 +206,7 @@ static long {p}_mod(struct {p}_out *o, long a, long b)
     return r;
 }}
 """)
-    if used & {"trim", "trimpart", "strip"}:
+    if used & {"trim", "trimpart", "strip", "title"}:
         helpers.append(f"""
 /* The length of the whitespace character (Python's str.isspace: ASCII's,
  * U+001C..U+001F, U+0085, U+00A0, U+1680, U+2000..U+200A, U+2028, U+2029,

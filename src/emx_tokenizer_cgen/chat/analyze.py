@@ -55,10 +55,11 @@ from .runtime import FIELDS, JSON_FIELDS
 _ROUNDS = 3  # rounds of a for's fixpoint before its ints widen
 
 # The filters of Jinja's string of their operand: Python's method of it (upper,
-# lower, capitalize: of the Unicode of its C, case_data).
+# lower, capitalize, title (Jinja's): of the Unicode of its C, case_data).
 _STR_FILTERS: dict[str, Callable[[str], str]] = {"trim": str.strip, "upper": case.upper,
                                                  "lower": case.lower,
-                                                 "capitalize": case.capitalize}
+                                                 "capitalize": case.capitalize,
+                                                 "title": case.title}
 
 # The state: per symbol its value; per (namespace symbol, attribute) the
 # attribute's.  None: not reached.

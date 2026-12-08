@@ -5214,6 +5214,73 @@ static struct tok_v tok_capitalize(struct tok_out *o, struct tok_v v)
     return v;
 }
 
+/* A code point of Jinja's title's word separators at s[0, n) (n > 0):
+ * whitespace (tok_space: str.isspace, re's \s), '-', '(', '{', '[', '<'; its
+ * length, else 0. */
+static size_t tok_titlesep(const char *s, size_t n)
+{
+    return *s == '-' || *s == '(' || *s == '{' || *s == '[' || *s == '<' ? 1 : tok_space(s, n);
+}
+
+/* One step of Jinja's title of v at v.p[*i] (i < v.n): the code point's
+ * bytes in t (at most 12), their length; *i past it; *word the end of the
+ * word it is in (a separator (tok_titlesep): itself, *word *i; a word's first
+ * code point: its upper (tok_upone), *word its end; the rest of a word: its
+ * lower (tok_loone) in v.p[start of the rest, *word) alone, a capital sigma's
+ * context too, as do_title's item[1:].lower()). */
+static size_t tok_titleone(struct tok_v v, size_t *i, size_t *word, size_t *rest, char *t)
+{
+    size_t k, w = tok_titlesep(v.p + *i, v.n - *i);
+    if (w > 0) {  /* a separator: itself */
+        for (k = 0; k < w; k++)
+            t[k] = v.p[*i + k];
+        *i += w;
+        *word = *i;
+        return w;
+    }
+    if (*i >= *word) {  /* a word's first code point */
+        w = tok_upone(v.p + *i, v.n - *i, t, &k);
+        *i += k;
+        for (*word = *i; *word < v.n && tok_titlesep(v.p + *word, v.n - *word) == 0; ++*word)
+            ;  /* (a separator starts at a byte < 0x80 or a lead byte) */
+        *rest = *i;
+        return w;
+    }
+    w = tok_loone(v.p + *rest, *word - *rest, *i - *rest, t, &k);
+    *i += k;
+    return w;
+}
+
+/* Jinja's title of the string v (valid UTF-8): do_title, in scratch (no
+ * code point changed: v itself).  Serial (rule 9): a step per code point,
+ * of varying length in UTF-8 and in its title. */
+static struct tok_v tok_title(struct tok_out *o, struct tok_v v)
+{
+    char t[12], *s;
+    size_t i, j, k, w, word = 0, rest = 0, n = 0;
+    bool same = true;
+    for (i = 0; i < v.n;) {  /* its length */
+        k = i;
+        w = tok_titleone(v, &i, &word, &rest, t);
+        for (j = 0; same && j < w; j++)
+            same = w == i - k && t[j] == v.p[k + j];
+        n += w;
+    }
+    if (same)
+        return v;
+    s = tok_alloc(o, n);
+    if (s == NULL)
+        return v;
+    for (i = 0, word = 0; i < v.n;) {
+        w = tok_titleone(v, &i, &word, &rest, t);
+        for (j = 0; j < w; j++)
+            *s++ = t[j];
+    }
+    v.p = s - n;
+    v.n = n;
+    return v;
+}
+
 /* Jinja's map('upper') of v as a list: upper of Python's str of each item of
  * Python's list of v (see tok_jlist), in scratch; of v false (none, 0, "",
  * empty) an empty list, as Jinja's. */
@@ -6406,6 +6473,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     if (st->n > 0) {
         tok_put_v(&o, tok_lower(&o, tok_join(&o, (struct tok_v){(const char *)(const void *)(const struct tok_v[]){tok_string(tok_s(&o, tok_string(tok_field(st, &o, tok_at(st, 0, -1L), 0)))), (struct tok_v){"\316\243 \316\243", 5, 2}}, 2, 4}, (struct tok_v){"", 0, 2})));
         tok_put_v(&o, tok_capitalize(&o, tok_string(tok_field(st, &o, tok_at(st, 0, 0L), 0))));
+        tok_put_v(&o, tok_title(&o, tok_join(&o, (struct tok_v){(const char *)(const void *)(const struct tok_v[]){tok_string(tok_s(&o, tok_string(tok_field(st, &o, tok_at(st, 0, 0L), 0)))), (struct tok_v){"-x yZ", 5, 2}}, 2, 4}, (struct tok_v){"", 0, 2})));
     }
     if (st->n > 0) {
         tok_put(&o, "[", 1);
