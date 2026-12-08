@@ -3151,7 +3151,11 @@ def test_chat_namespace_set_again(chat):
             "{% set ns = namespace(a=ns.a + 1, b=ns.a) %}{{ ns.a }}{{ ns.b }}",
             # (in a for: a symbol of the for body's, a namespace of its own)
             "{% set ns = namespace(a=1) %}{% for m in messages %}{{ ns.a }}"
-            "{% set ns = namespace(a=2) %}{{ ns.a }}{% endfor %}{{ ns.a }}"):
+            "{% set ns = namespace(a=2) %}{{ ns.a }}{% endfor %}{{ ns.a }}",
+            # (the old one held by another variable: still the old one)
+            "{% set ns = namespace(a=1) %}{% set old = ns %}{% set ns = namespace(a=2) %}"
+            "{{ old.a }}{% if old.a == 1 %}one{% else %}two{% endif %}{{ ns.a }}"
+            "{% set ns = namespace(b=2) %}{{ old.a }}{{ ns.a is defined }}"):
         for msgs in ([("system", "s"), ("user", "a"), ("assistant", "b"), ("user", "c")],
                      [("user", "a")], [("assistant", "b")], []):
             if not msgs and "messages[0]" in template:
