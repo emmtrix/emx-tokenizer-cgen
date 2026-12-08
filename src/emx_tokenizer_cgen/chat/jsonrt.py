@@ -2273,6 +2273,39 @@ def closure(used: set[str]) -> set[str]:
     return out
 
 
+_helper("segs_str", ("alloc",), r"""
+/* The string of the segments s[0, ns) of a growing string (see P_seg,
+ * P_seg_v) as one, copied to scratch (it may be set again or grow
+ * later); an empty one where scratch is too small (the render returns
+ * (size_t)-1). */
+static struct P_v P_segs_str(struct P_out *o, const struct P_chat *st,
+                             const struct P_seg *s, size_t ns)
+{
+    size_t n = P_seg_n(st, s, ns), t, j, m = 0;
+    struct P_v v, r = {"", 0, 2};
+    char *d;
+    for (t = 0; t < n; t++) {
+        v = P_seg_v(st, s, ns, t);
+        if (v.n > (size_t)-1 - m) {
+            o->n = (size_t)-1;
+            return r;
+        }
+        m += v.n;
+    }
+    d = P_alloc(o, m);
+    if (d == NULL)
+        return r;
+    r.p = d;
+    r.n = m;
+    for (t = 0; t < n; t++) {
+        v = P_seg_v(st, s, ns, t);
+        for (j = 0; j < v.n; j++)
+            *d++ = v.p[j];
+    }
+    return r;
+}
+""")
+
 _helper("grow", ("join", "alloc"), r"""
 /* The string of the n strings at a (a + b of them) as one: in scratch
  * past a[0] where a[0] ends at the bottom of scratch (what was allocated

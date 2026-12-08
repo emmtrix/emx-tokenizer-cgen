@@ -806,11 +806,20 @@ class _Compiler:
         cond = self._split(e)
         return self.jexpr(e) if cond is None else self._cond_segs(cond, checked=True)
 
+    def _copied(self, t: _T) -> _T:
+        """*t*, a growing string (or a + of one) its string as of here: a
+        copy in scratch (it may be set again or grow later)."""
+        if t.kind not in ("acc", "segs"):
+            return t
+        self.helpers.add("segs_str")
+        return _T("str", f"{self.p}_segs_str(&o, st, {self._segments(t)})", string=True)
+
     def _string_parts(self, typed: list[_T]) -> list[_T]:
         """The parts of the operands of a ``+`` of strings, the first part
         of each checked to be a string."""
         parts = []
         for t in typed:
+            t = self._copied(t)
             if t.kind not in ("str", "cat"):
                 raise TemplateUnsupported(f"+ of {t.kind}")
             first, *rest = t.pieces()
@@ -2492,6 +2501,7 @@ class _Compiler:
 
     def _assign(self, sym: ir.Sym, t: _T) -> None:
         """Set *sym* to *t* (see _stmt_Set)."""
+        t = self._copied(t)
         if sym.name in self.mixed:  # (the messages as a value: see mixed_names)
             t = self._as_value(t)
         if sym.name in self.ropes:
@@ -2609,6 +2619,7 @@ class _Compiler:
                 return
             self.ns[name][key] = _T("acc", f"{name}.{key}", parts=[t])
             return
+        t = self._copied(t)
         if (self.ns_names.get(name, name), key) in self.ius and _undefined_or_int(t):
             # (set to undefined somewhere)
             t = self._as_iu(t)
@@ -2668,7 +2679,7 @@ class _Compiler:
             self._new_attr(name, attr, self._attr_value(name, attr, s.expr))
             return
         var = attrs[attr]
-        t = self._attr_value(name, attr, s.expr)
+        t = self._copied(self._attr_value(name, attr, s.expr))
         if var.kind == "iu" and _undefined_or_int(t):
             t = self._as_iu(t)
         if var.kind == "str" and t.kind == "cat":  # (not growing, see translate: a new one)
@@ -2739,9 +2750,9 @@ class _Compiler:
             raise TemplateUnsupported(f"growing namespace attribute {attr} set in a for")
         t = self.expr(value)
         sure = self.values.get(value, TOP).kinds == {"str"}  # (a test narrowing it)
-        if t.kind not in ("str", "cat") or t.kind == "str" and t.data is None \
+        if t.kind not in ("str", "cat", "acc", "segs") or t.kind == "str" and t.data is None \
                 and not t.string and not sure:
-            kind = t.kind if t.kind not in ("str", "cat") else "a value maybe not a string"
+            kind = t.kind if t.kind != "str" else "a value maybe not a string"
             raise TemplateUnsupported(f"growing namespace attribute {attr} set to {kind}")
         p = self.p
         old = list(self.segments.get(key, []))

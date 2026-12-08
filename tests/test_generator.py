@@ -2914,6 +2914,46 @@ def test_chat_acc_reset(chat):
                 == _reference(template, msgs, False, tools), (msgs, tools)
 
 
+def test_chat_acc_part(chat):
+    # A growing string a part of another one's append or set (Granite 4.1:
+    # ns.system_message + '\\n\\n' + ns.tools_system_message): its string as
+    # of there (a copy in scratch: it may be set again or grow later);
+    # outputs: jinja2's.
+    from test_chat_differential import _reference
+    template = ("{%- set ns = namespace(a='<', b='', c='') %}"
+                "{%- for tool in tools %}{% set ns.a = ns.a + (tool.n | string) %}{% endfor %}"
+                "{%- for m in messages %}{% set ns.b = ns.b + m.role %}"
+                "{% set ns.c = ns.c + ns.b + ';' %}{% endfor %}"
+                "{%- if tools %}{% set ns.b = ns.b + '|' + ns.a %}{% else %}"
+                "{% set ns.b = ns.a %}{% endif %}"
+                "{%- set ns.c = ns.c + ns.b %}{% set ns.a = 'x' %}{% set ns.a = ns.a + ns.c %}"
+                "{{ ns.a }}#{{ ns.b }}#{{ ns.c }}"
+                "{%- set ns.b = ns.c + '!' + ns.a %}{{ ns.b }}")
+    render = chat(template)
+    for msgs in ([("u", "x")], [("u", "x"), ("a", "y")]):
+        for tools in (None, [], [{"n": "p"}, {"n": "q"}]):
+            assert render(msgs, tools=None if tools is None else json.dumps(tools)) \
+                == _reference(template, msgs, False, tools), (msgs, tools)
+    # Scratch too small for the copy: the render returns -1.
+    assert render([("u", "x")] * 30, tools=json.dumps([{"n": "p" * 40}] * 30),
+                  text_cap=600) == -1
+
+
+def test_chat_acc_copy(chat):
+    # A growing string set to a variable or a namespace attribute not
+    # growing (also a part of its + and of a macro's argument): its string
+    # as of there, as for test_chat_acc_part; outputs: jinja2's.
+    from test_chat_differential import _reference
+    template = ("{%- set ns = namespace(a='<', x='') %}"
+                "{%- for m in messages %}{% set ns.a = ns.a + m.role %}{% endfor %}"
+                "{%- set x = '[' + ns.a + ']' %}{% set y = ns.a %}{% set ns.x = '(' + ns.a %}"
+                "{%- set ns.a = ns.a + '>' %}{{ x }}{{ y }}{{ ns.x }}{{ ns.a }}"
+                "{%- for m in messages %}{% set z = ns.a + m.role %}{{ z }}{% endfor %}")
+    render = chat(template)
+    for msgs in ([("u", "x")], [("u", "x"), ("a", "y")]):
+        assert render(msgs) == _reference(template, msgs, False, None), msgs
+
+
 def test_chat_acc_cond(chat):
     # a if c else b with a growing namespace string: its segments where its
     # branch is taken; written, compared, a truth value, a part of a + b.

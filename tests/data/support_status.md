@@ -78,7 +78,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 
 ## Chat template not supported (0)
 
-## Chat templates of further models (66 of 71)
+## Chat templates of further models (67 of 71)
 
 The models of [`chat_models.py`](chat_models.py): one per distinct chat
 template of the most downloaded text-generation models, checked for its
@@ -107,7 +107,7 @@ chat template only (as *Chat template* above, with a stub
 | h2oai/h2o-danube3-500m-chat | ✅ 7 of 7 |
 | hugging-quants/gemma-2-9b-it-AWQ-INT4 | ✅ 7 of 7 |
 | HuggingFaceTB/SmolLM2-135M-Instruct | ✅ 7 of 7 |
-| ibm-granite/granite-4.1-30b-fp8 | ❌ 6 of 7 |
+| ibm-granite/granite-4.1-30b-fp8 | ✅ 7 of 7 |
 | katuni4ka/tiny-random-deepseek-v3 | ✅ 7 of 7 |
 | katuni4ka/tiny-random-phi3 | ✅ 7 of 7 |
 | kindlingai/glm-5.3-exlr8-k2-k3-k4 | ✅ 7 of 7 |
@@ -161,7 +161,7 @@ chat template only (as *Chat template* above, with a stub
 
 | Reason | Models |
 |---|---:|
-| `renders other prompts` | 5 |
+| `renders other prompts` | 4 |
 
 ## Components
 
