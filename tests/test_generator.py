@@ -1276,6 +1276,47 @@ def test_chat_json_items(chat):
         assert render(msgs) == _reference(template, msgs, False) == -2
 
 
+def test_chat_json_slice(chat):
+    # x[a:b:c] of a value of the tools (Python's subscript, not Jinja's
+    # getitem): of an array, a list the list of its items (Python's
+    # slice.indices: bounds negative from the end, clamped; a step, also
+    # negative); of a string its code points a to b; of another value
+    # (an object, a number, none) and a step 0 Python's error, of
+    # undefined Jinja's.  TwIL-LM3: for t in xml_tools[:].
+    from test_chat_differential import _reference
+    template = ("{% for t in tools[:] %}{{ t.n }};{% endfor %}|{{ tools[1:] | length }}|"
+                "{% if tools %}{{ tools[0].l[1:-1] | tojson }}{{ tools[0].l[::-1] | tojson }}"
+                "{{ tools[0].l[-2::-2] | tojson }}{{ tools[0].l[5:] | tojson }}"
+                "{{ tools[0].l[:-9] | tojson }}{{ tools[0].s[1:3] }}{{ tools[0].s[-2:] }}"
+                "{{ (tools[0].l[1:] + [9]) | tojson }}{% for x in tools[0].l[::2] %}"
+                "{{ x }}{{ loop.length }}{% endfor %}{% endif %}")
+    render = chat(template)
+    tools = [{"n": "a", "l": [1, [2], {"k": 3}, "x"], "s": "a\u00e9\U0001F600z"},
+             {"n": "b"}]
+    for t in (tools, [tools[0]], []):
+        assert render([], tools=t) == _reference(template, [], False, tools=t)
+    a = 2
+    for x, b in ((a, 3), (-1, None), (None, -1), (7, 1)):
+        t = ("{% set l = tools[0].l %}{{ l[" + ("" if x is None else str(x)) + ":"
+             + ("" if b is None else str(b)) + "] | tojson }}")
+        assert chat(t)([], tools=tools) == _reference(t, [], False, tools=tools)
+    # A step of a string's code points (forward, back), an inner array.
+    t = ("{{ tools[0].s[::-1] }}|{{ tools[0].s[::2] }}|{{ tools[0].s[-1:0:-2] }}|"
+         "{{ tools[0].s[5::-3] }}|{{ tools[0].l[1][:] | tojson }}|{{ tools[0].l[1][::-1] }}")
+    assert chat(t)([], tools=tools) == _reference(t, [], False, tools=tools)
+    for t in ("{{ tools[0].s[::-1] }}", "{{ tools[0].l[::2] | length }}"):  # scratch too small
+        assert chat(t)([], tools=tools, text_cap=3) == -1
+        assert chat(t)([], tools=tools) == _reference(t, [], False, tools=tools)
+    for bad in ("{{ tools[0][1:] }}", "{{ tools[0].n.x[1:] }}", "{{ tools[0].l[::0] }}",
+                "{{ tools[0].l[0][:] }}", "{{ tools[0].s[::0] }}"):
+        # an object, undefined, a step 0, a number
+        assert chat(bad)([], tools=tools) == _reference(bad, [], False, tools=tools) == -2
+    for v in (None, 1, {"a": 1}):
+        t = [{"l": v}]
+        assert chat("{{ tools[0].l[1:] }}")([], tools=t) \
+            == _reference("{{ tools[0].l[1:] }}", [], False, tools=t) == -2
+
+
 def test_chat_default_filter(chat):
     # x | default(d) (d alias; d '' if not given): x unless undefined (none
     # kept); with boolean true: x unless false. Of the messages' fields,

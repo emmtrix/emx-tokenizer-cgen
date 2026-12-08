@@ -75,8 +75,13 @@ def _reference(template: str, messages, agp: bool, tools=None):
                                                 tools=tools, documents=None)
     except (jinja2.TemplateError, TypeError, ZeroDivisionError):  # the render's error
         return -2
-    except (ValueError, OverflowError) as e:  # range's (step 0, more than MAX_RANGE)
-        if "range" not in str(e):
+    except (ValueError, OverflowError) as e:  # range's (step 0, more than MAX_RANGE), a
+        # slice's step 0
+        if "range" not in str(e) and str(e) != "slice step cannot be zero":
+            raise
+        return -2
+    except KeyError as e:  # a slice of a dict (hashable since Python 3.12)
+        if not e.args or not isinstance(e.args[0], slice):
             raise
         return -2
     except AttributeError as e:  # dictsort's of a non-mapping (no items())

@@ -1241,7 +1241,19 @@ class _Compiler:
                 self.helpers.add("jgetk")
                 return _T("jv", f"{p}_jgetk(&o, {obj.c}, {k.c})")
             raise TemplateUnsupported(f"item of a value of the tools by {k.kind}")
-        raise TemplateUnsupported("slice of a value of the tools")
+        if isinstance(arg, ir.Slice):  # Python's subscript (see P_jslice)
+            bounds = []
+            for x in (arg.start, arg.stop, arg.step):
+                if x is None or absent(x):
+                    bounds += ["0L", "0"]
+                    continue
+                t = self.expr(x)
+                if t.kind != "int":
+                    raise TemplateUnsupported(f"slice of a value of the tools by {t.kind}")
+                bounds += [t.c, "1"]
+            self.helpers.add("jslice")
+            return _T("jv", f"{p}_jslice(&o, {obj.c}, {', '.join(bounds)})")
+        raise TemplateUnsupported("item of a value of the tools")
 
     def _string_filter(self, x: ir.Expr, what: str) -> _T:
         """Jinja's string of *x* (*what* of it): of a value of the tools, of
