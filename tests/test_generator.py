@@ -2849,6 +2849,33 @@ def test_chat_acc_concat(chat):
     assert render([("a", "")]) == "Z"
 
 
+def test_chat_acc_in_tools_for(chat):
+    # A growing string appended in a for over the tools (Granite 4.1: the
+    # tools' JSON per tool): per tool its parts (in scratch, as many as the
+    # tools), read after the loop, in it (later tools' parts empty yet),
+    # compared, a truth value; also a for over items(), an append in an if,
+    # break; outputs: jinja2's.
+    from test_chat_differential import _reference
+    template = ("{%- set ns = namespace(s='<', t='') %}"
+                "{%- for tool in tools %}{% set ns.s = ns.s + '\\n' + (tool | tojson) %}"
+                "{% if tool.n %}{% set ns.t = ns.t + (tool.n | string) + ',' %}{% endif %}"
+                "[{{ ns.t }}]{% if ns.t == 'a,' %}=a{% endif %}"
+                "{% if tool.stop %}{% break %}{% endif %}{% endfor %}"
+                "{%- set ns.s = ns.s + '>' %}{{ ns.s }}|{{ ns.t }}"
+                "{% if ns.t %}T{% endif %}"
+                "{%- for k, v in (tools or [{}])[0].items() %}{% set ns.t = ns.t + k %}"
+                "{% endfor %}{{ ns.t }}"
+                "{%- for m in messages %}{{ m.role }}{% endfor %}")
+    render = chat(template)
+    for tools in (None, [], [{"n": "a"}], [{"n": "a", "x": [1, "<&>"]}, {}, {"n": "b"}],
+                  [{"n": "a", "stop": True}, {"n": "b"}], [{"n": 1}]):
+        assert render([("u", "x")], tools=None if tools is None else json.dumps(tools)) \
+            == _reference(template, [("u", "x")], False, tools), tools
+    # Scratch too small for the parts: the render returns -1.
+    tools = json.dumps([{"n": "a" * 50}] * 40)
+    assert render([("u", "x")], tools=tools, cap=100000, text_cap=200) == -1
+
+
 def test_chat_acc_cond(chat):
     # a if c else b with a growing namespace string: its segments where its
     # branch is taken; written, compared, a truth value, a part of a + b.
