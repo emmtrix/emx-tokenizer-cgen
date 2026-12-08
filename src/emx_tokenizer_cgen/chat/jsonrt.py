@@ -2650,6 +2650,52 @@ static struct P_v P_mreplace(struct P_out *o, struct P_v s, struct P_v a, struct
 }
 """)
 
+_helper("jmapattr", ("jtrue", "jlist", "valloc", "jattr", "jidx"), r"""
+/* A part of an attribute path: a key (k, kn bytes; codes: its attribute's,
+ * see P_jattr) or (k NULL) an int index i. */
+struct P_mpart {
+    const char *k;
+    size_t kn;
+    long i;
+    unsigned codes;
+};
+
+/* Jinja's map(attribute=..., default=d) of v as a list: per item of
+ * Python's list of v (see P_jlist) Jinja's getitem of each of the np parts
+ * pt (undefined: d where dflt, after each part; of undefined Jinja's
+ * error), in scratch; of v false (none, 0, "", empty) an empty list. */
+static struct P_v P_jmapattr(struct P_out *o, struct P_v v, const struct P_mpart *pt,
+                             size_t np, struct P_v d, bool dflt)
+{
+    struct P_v l = {0, 0, 4}, *items, x;
+    const struct P_v *s;
+    size_t i, j;
+    if (!P_jtrue(v))
+        return l;
+    l = P_jlist(o, v);
+    s = (const struct P_v *)(const void *)l.p;
+    if (l.n == 0)
+        return l;
+    items = P_valloc(o, l.n);
+    if (items == NULL) {  /* (scratch full) */
+        l.n = 0;
+        return l;
+    }
+    for (i = 0; i < l.n; i++) {
+        x = s[i];
+        for (j = 0; j < np; j++) {
+            x = pt[j].k == NULL ? P_jidx(o, x, pt[j].i)
+                                : P_jattr(o, x, pt[j].k, pt[j].kn, true, pt[j].codes);
+            if (dflt && x.k == 0)
+                x = d;
+        }
+        items[i] = x;
+    }
+    l.p = (const char *)(const void *)items;
+    return l;
+}
+""")
+
 # The filters map translates (see analyze.map_filter): of a string s[i], the C.
 MAP_FILTERS = {"upper": "P_upper(o, P_jsv(o, s[i]))", "lower": "P_lower(o, P_jsv(o, s[i]))",
                "capitalize": "P_capitalize(o, P_jsv(o, s[i]))",

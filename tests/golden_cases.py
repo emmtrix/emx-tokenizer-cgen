@@ -337,6 +337,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " for k, v in x | dictsort of the tools;"
         " upper (Python's, its full case mapping); lower (a final sigma); capitalize; title;"
         " replace (a count); a method of a ~ b (split); the replace method; split | length;"
+        " map(attribute=, default=) | list;"
         " map('upper') / map('trim') | list;"
         " a macro of a for in an expression (f(x) | trim: captured first), in an if's, elif's test;"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
@@ -512,6 +513,7 @@ _CHAT_TEMPLATE = """\
     {{- messages[0].role | capitalize }}{{ (messages[0].role ~ '-x yZ') | title }}
     {{- messages[0].role | replace('s', 'S', 1) }}{{ (messages[0].role ~ ',x').split(',')[1] }}
     {{- messages[0].role.replace('e', 'E', 1) }}{{ messages[0].role.split('s') | length }}
+    {{- [{'a': messages[0].role}, {}] | map(attribute='a', default='-') | list | join(',') }}
     {%- endif %}
 {%- macro roles(ms) %}{% for m in ms %} {{ m.role }} {% endfor %}{% endmacro %}
 {%- if messages %}[{{ roles(messages) | trim }}]{% endif %}

@@ -5383,6 +5383,50 @@ static struct tok_v tok_mreplace(struct tok_out *o, struct tok_v s, struct tok_v
     return tok_replace(o, s, a, b, count);
 }
 
+/* A part of an attribute path: a key (k, kn bytes; codes: its attribute's,
+ * see tok_jattr) or (k NULL) an int index i. */
+struct tok_mpart {
+    const char *k;
+    size_t kn;
+    long i;
+    unsigned codes;
+};
+
+/* Jinja's map(attribute=..., default=d) of v as a list: per item of
+ * Python's list of v (see tok_jlist) Jinja's getitem of each of the np parts
+ * pt (undefined: d where dflt, after each part; of undefined Jinja's
+ * error), in scratch; of v false (none, 0, "", empty) an empty list. */
+static struct tok_v tok_jmapattr(struct tok_out *o, struct tok_v v, const struct tok_mpart *pt,
+                             size_t np, struct tok_v d, bool dflt)
+{
+    struct tok_v l = {0, 0, 4}, *items, x;
+    const struct tok_v *s;
+    size_t i, j;
+    if (!tok_jtrue(v))
+        return l;
+    l = tok_jlist(o, v);
+    s = (const struct tok_v *)(const void *)l.p;
+    if (l.n == 0)
+        return l;
+    items = tok_valloc(o, l.n);
+    if (items == NULL) {  /* (scratch full) */
+        l.n = 0;
+        return l;
+    }
+    for (i = 0; i < l.n; i++) {
+        x = s[i];
+        for (j = 0; j < np; j++) {
+            x = pt[j].k == NULL ? tok_jidx(o, x, pt[j].i)
+                                : tok_jattr(o, x, pt[j].k, pt[j].kn, true, pt[j].codes);
+            if (dflt && x.k == 0)
+                x = d;
+        }
+        items[i] = x;
+    }
+    l.p = (const char *)(const void *)items;
+    return l;
+}
+
 /* Jinja's map('upper') of v as a list: upper of Python's str of each item of
  * Python's list of v (see tok_jlist), in scratch; of v false (none, 0, "",
  * empty) an empty list, as Jinja's. */
@@ -6592,6 +6636,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_digit(v53, 100UL));
         tok_put_v(&o, tok_digit(v53, 10UL));
         tok_put_v(&o, tok_digit(v53, 1UL));
+        tok_put_v(&o, tok_join(&o, tok_jmapattr(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"a", 1, 2}, tok_field(st, &o, tok_at(st, 0, 0L), 0)}), 1, 5), (struct tok_v){0, 0, 5}}), 2, 4), (const struct tok_mpart[]){{"a", 1, 0L, 0u}}, 1, (struct tok_v){"-", 1, 2}, true), (struct tok_v){",", 1, 2}));
     }
     if (st->n > 0) {
         tok_put(&o, "[", 1);

@@ -46,6 +46,7 @@ from .analyze import (
     absent,
     attr_test,
     json_options,
+    map_attribute,
     map_filter,
     no_attribute,
     replace_args,
@@ -1425,10 +1426,41 @@ class _Compiler:
         self.helpers.add(f"jmap_{name}")
         return _T("jv", f"{self.p}_jmap_{name}(&o, {t.c})")
 
+    def _mapped_attribute(self, e: ir.Filter) -> _T:
+        """``x | map(attribute=..., default=d) | list`` (*e* the map, see
+        map_attribute): per item of Python's list of x (see P_jlist) Jinja's
+        getitem of each part (see P_jattr, P_jidx), undefined: d (where
+        given), in scratch (P_jmapattr)."""
+        bound = map_attribute(e)
+        assert bound is not None
+        parts, default = bound
+        t = self._viewed(e.operand)
+        if t.kind == "cat":  # (a string of parts: one)
+            t = _T("str", self._joined(t))
+        if t.kind not in ("jv", "str"):  # (a string: its characters; none: no items)
+            raise TemplateUnsupported(f"filter map of {t.kind}")
+        p = self.p
+        specs = []
+        for part in parts:
+            if isinstance(part, int):
+                specs.append(f"{{0, 0, {part}L, 0u}}")
+            else:
+                data = part.encode("utf-8")
+                specs.append(f"{{{c_string(data)}, {len(data)}, 0L, {_method_codes(part)}u}}")
+        d = f"(struct {p}_v){{0, 0, 0}}" if default is None \
+            else self._as_jv(self.expr(default), "default")
+        self.helpers.add("jmapattr")
+        pts = f"(const struct {p}_mpart[]){{{', '.join(specs)}}}"
+        return _T("jv", f"{p}_jmapattr(&o, {t.c}, {pts}, {len(specs)}, {d}, "
+                        f"{'true' if default is not None else 'false'})")
+
     def _expr_Filter(self, e: ir.Filter) -> _T:
         if e.name == "list" and not e.args and not e.kwargs \
                 and isinstance(e.operand, ir.Filter) and map_filter(e.operand) is not None:
             return self._mapped(e.operand)
+        if e.name == "list" and not e.args and not e.kwargs \
+                and isinstance(e.operand, ir.Filter) and map_attribute(e.operand) is not None:
+            return self._mapped_attribute(e.operand)
         if e.name == "list" and not e.args and not e.kwargs \
                 and not self.values.get(e.operand, TOP).kinds <= {"sel", "msgs"}:
             t = self._viewed(e.operand)  # (a value: see P_jlist; a string one too)
