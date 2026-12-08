@@ -51,6 +51,7 @@ from .analyze import (
     map_filter,
     no_attribute,
     replace_args,
+    sort_options,
     string_method,
     unique_case,
     values_add,
@@ -1538,6 +1539,18 @@ class _Compiler:
         if t.kind not in ("jv", "str"):  # (a string: its characters; none: no items)
             raise TemplateUnsupported(f"filter map of {t.kind}")
         p = self.p
+        d = f"(struct {p}_v){{0, 0, 0}}" if default is None \
+            else self._as_jv(self.expr(default), "default")
+        self.helpers.add("jmapattr")
+        return _T("jv", f"{p}_jmapattr(&o, {t.c}, {self._mparts(parts)}, {len(parts)}, {d}, "
+                        f"{'true' if default is not None else 'false'})")
+
+    def _mparts(self, parts: list[str | int]) -> str:
+        """The C array of an attribute path's parts (struct P_mpart; none:
+        a null pointer)."""
+        p = self.p
+        if not parts:
+            return f"(const struct {p}_mpart *)0"
         specs = []
         for part in parts:
             if isinstance(part, int):
@@ -1548,12 +1561,25 @@ class _Compiler:
                 # sandbox's attribute)
                 codes = 0 if part.startswith("_") else _method_codes(part)
                 specs.append(f"{{{c_string(data)}, {len(data)}, 0L, {codes}u}}")
-        d = f"(struct {p}_v){{0, 0, 0}}" if default is None \
-            else self._as_jv(self.expr(default), "default")
-        self.helpers.add("jmapattr")
-        pts = f"(const struct {p}_mpart[]){{{', '.join(specs)}}}"
-        return _T("jv", f"{p}_jmapattr(&o, {t.c}, {pts}, {len(specs)}, {d}, "
-                        f"{'true' if default is not None else 'false'})")
+        return f"(const struct {p}_mpart[]){{{', '.join(specs)}}}"
+
+    def _sort(self, e: ir.Filter) -> _T:
+        """``x | sort(reverse, case_sensitive, attribute)`` (see
+        sort_options): Python's sorted of Python's list of x (see P_jlist)
+        by the key, in scratch (P_jsort)."""
+        options = sort_options(e)
+        if options is None:
+            raise TemplateUnsupported("filter sort of other arguments")
+        rev, cs, parts = options
+        t = self._viewed(e.operand)
+        if t.kind == "cat":  # (a string of parts: one)
+            t = _T("str", self._joined(t))
+        if t.kind not in ("jv", "str"):
+            raise TemplateUnsupported(f"filter sort of {t.kind}")
+        self.helpers.add("jsort")
+        flags = ", ".join("true" if x else "false" for x in (rev, cs))
+        return _T("jv", f"{self.p}_jsort(&o, {t.c}, {flags}, {self._mparts(parts)}, "
+                        f"{len(parts)})")
 
     def _min_max(self, e: ir.Filter) -> _T:
         """``[a, b, ...] | min`` (max): Python's min (max) of ints, the
@@ -1598,6 +1624,8 @@ class _Compiler:
             return _T("jv", f"{self.p}_jlist(&o, {t.c})")
         if e.name in ("min", "max"):
             return self._min_max(e)
+        if e.name == "sort":
+            return self._sort(e)
         if e.name in ("selectattr", "rejectattr", "list"):
             return self._selection(e)
         if e.name == "length" and not e.args and not e.kwargs:

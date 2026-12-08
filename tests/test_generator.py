@@ -4035,6 +4035,54 @@ def test_chat_unique(chat):
             generate(_BYTES, chat_template=template)
 
 
+def test_chat_sort(chat):
+    """sort (reverse, case_sensitive, attribute): Python's sorted of the
+    operand's items by the key (Jinja's getitem of the attribute path;
+    without case_sensitive a string's lower), stable, also reversed; keys
+    Python cannot order (a string and a number, none and a number, two
+    unequal dicts): Jinja's error."""
+    from test_chat_differential import _reference
+
+    tools = [{"type": "function", "function": {"name": "f", "parameters": {
+        "a": ["b", "B", "a", "\u00e9", "A", "", "\u03a3", "\u03c3"],
+        "n": [3, -1, 2.5, True, 0, -0.5, 10, 1, False, 1.0, -12, 100000000000000000000],
+        "d": [{"id": "b", "i": 2}, {"id": "A", "i": 0}, {"id": "a", "i": 1},
+              {"id": "B", "i": 3, "x": {"y": [5, 4]}}],
+        "o": {"K": 1, "k": 2, "a": 0}, "s": "cBa", "m": [1, "a"], "z": [None, None],
+        "u": [None, 1], "e": []}}}]
+    for template in (
+            "{% for t in tools %}{% set p = t['function']['parameters'] %}"
+            "{{ p['a'] | sort }}{{ p['a'] | sort(case_sensitive=true) }}"
+            "{{ p['a'] | sort(true) }}{{ p['a'] | sort(reverse=true, case_sensitive=true) }}"
+            "{{ p['n'] | sort }}{{ p['n'] | sort(true) }}{{ p['o'] | sort }}{{ p['s'] | sort }}"
+            "{{ p['z'] | sort }}{{ p['x'] | sort }}{{ p['e'] | sort }}"
+            "{{ p['d'] | sort(attribute='id') }}{{ p['d'] | sort(attribute='id', reverse=true) }}"
+            "{{ p['d'] | sort(attribute='id', case_sensitive=true) | map(attribute='i') | list }}"
+            "{{ p['d'] | sort(false, false, 'i') | map(attribute='id') | list }}"
+            "{% for x in p['d'] | sort(attribute='i', reverse=true) %}{{ x.id }}{% endfor %}"
+            "{{ (p['n'] | sort)[0] }}{{ p['n'] | sort | length }}{% endfor %}",
+            "{% for t in tools %}{{ t['function']['parameters']['m'] | sort }}{% endfor %}",
+            "{% for t in tools %}{{ t['function']['parameters']['u'] | sort }}{% endfor %}",
+            "{% for t in tools %}{{ t['function']['parameters']['d'] | sort(attribute='x') }}"
+            "{% endfor %}",
+            "{% for t in tools %}{{ t['function']['parameters']['d'] | sort(attribute='x.y.0') }}"
+            "{% endfor %}",
+            "{% set ns = namespace(r=[]) %}{% for m in messages %}"
+            "{% set ns.r = ns.r + [{'id': m.role, 'p': loop.index0}] %}{% endfor %}"
+            "{% set ns.r = ns.r | sort(attribute='id', case_sensitive=true) %}"
+            "{% for x in ns.r %}{{ x.p }}{{ x.id }}{% endfor %}"
+            "{{ ['b', messages[0].role, 'a'] | sort }}"):
+        for msgs in ([("user", "x"), ("User", "y"), ("assistant", None), ("user", "z")],
+                     [("u", None)]):
+            assert chat(template)([*msgs], tools=tools, text_cap=20000) \
+                == _reference(template, msgs, False, tools=tools), (template, msgs)
+    # An attribute of several (a comma), not a constant: not translated
+    for template in ("{{ tools | sort(attribute='a,b') }}", "{{ tools | sort(attribute=x) }}",
+                     "{{ tools | sort(reverse=x) }}", "{{ tools | sort(1, 2, 3, 4) }}"):
+        with pytest.raises(UnsupportedError):
+            generate(_BYTES, chat_template=template)
+
+
 def test_chat_unset_names(chat):
     # A name the template does not set (nor transformers passes) is
     # undefined, as in transformers' render (Llama 3's custom_tools,

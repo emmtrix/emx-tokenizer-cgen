@@ -350,6 +350,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " such a call the first argument of a call (g(f(x)));"
         " a string set over a value of the tools (v = v | tojson);"
         " unique (case_sensitive) | list;"
+        " sort (reverse, case_sensitive, attribute);"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
         _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<|im_start|>", {}),
                                   ("<|im_end|>", {})]),
@@ -432,6 +433,9 @@ _CHAT_TEMPLATE = """\
     {%- for k, v in t.function.items() %}{% if v is not string %}{% set v = v | tojson %}{% endif %}
         {{- k + '=' + v }};{% endfor %}
     {{- [t.type, t.type | upper, 1, true] | unique | list }}{{ t.function | unique(true) | list }}
+    {{- t.function | sort(true) }}
+    {{- [{'k': t.type, 'i': 1}, {'k': 'F', 'i': 2}] | sort(attribute='k')
+        | map(attribute='i') | list }}
     {{- 'name' in t.function.keys() }}{{ (t.function.keys() | length) * loop.index * 3 }}
     {{- loop.first * 7 + loop.last }}{{ loop.index in t.function.values() }}
     {%- endfor %}

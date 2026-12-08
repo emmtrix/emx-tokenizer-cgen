@@ -689,6 +689,13 @@ class Analysis:
             # only (see emit).
             self._repr(a, "filter map")
             return of("list", err=a.err or bool(a.kinds & {"json", "list"}))
+        if sort_options(e) is not None and a.kinds and (_jsonish(a) or _chars(a.kinds)):
+            # Jinja's sort: Python's sorted of the items of its iteration
+            # by the key (the attribute path's getitem; without
+            # case_sensitive a string lowered): keys Python cannot order
+            # fail (see P_jsort); a list.
+            self._whole(a, "filter sort")
+            return of("list", err=True)
         if unique_case(e) is not None and a.kinds and (_jsonish(a) or _chars(a.kinds)):
             # Jinja's unique: the items of Python's iteration of it (as
             # list) whose key (without case_sensitive a string's lower) no
@@ -1529,8 +1536,20 @@ def map_attribute(e: ir.Filter) -> tuple[list[str | int], ir.Expr | None] | None
     if default is not None and not (isinstance(default, ir.Const)
                                     and type(default.value) in (str, int, bool, type(None))):
         return None
+    parts = attribute_parts(attr.value)
+    if parts is None:
+        return None
+    if default is not None and isinstance(default, ir.Const) and default.value is None:
+        default = None
+    return parts, default
+
+
+def attribute_parts(path: str) -> list[str | int] | None:
+    """The parts of a constant attribute path (Jinja's
+    _prepare_attribute_parts: split at dots, of ASCII digits an int), None
+    where not translated."""
     parts: list[str | int] = []
-    for part in attr.value.split("."):
+    for part in path.split("."):
         if part.isdigit() and not (part.isascii() and len(part) <= 4300
                                    and len(part.lstrip("0")) <= 10 and int(part) <= 2**31 - 1):
             # (Python's int of other digits, beyond 32 bits; of more digits
@@ -1539,9 +1558,36 @@ def map_attribute(e: ir.Filter) -> tuple[list[str | int], ir.Expr | None] | None
         if "\0" in part:
             return None
         parts.append(int(part) if part.isdigit() else part)
-    if default is not None and isinstance(default, ir.Const) and default.value is None:
-        default = None
-    return parts, default
+    return parts
+
+
+def sort_options(e: ir.Filter) -> tuple[bool, bool, list[str | int]] | None:
+    """Of ``x | sort(reverse, case_sensitive, attribute)`` (constants,
+    positional or keywords; reverse, case_sensitive their truth; attribute
+    a path without a comma, an int, none) its reverse, case_sensitive and
+    attribute parts (none: no parts, the item itself), else None."""
+    names = ("reverse", "case_sensitive", "attribute")
+    if e.name != "sort" or len(e.args) > len(names) or set(e.kwargs) - set(names) \
+            or set(e.kwargs) & set(names[:len(e.args)]):
+        return None
+    options = dict(zip(names, e.args, strict=False)) | e.kwargs
+    values = {}
+    for name in names:
+        c = options.get(name, ir.Const(None if name == "attribute" else False))
+        if not isinstance(c, ir.Const) or type(c.value) not in (str, int, bool, type(None)):
+            return None
+        values[name] = c.value
+    attr = values["attribute"]
+    parts: list[str | int] | None = None
+    if attr is None:
+        parts = []
+    elif type(attr) is int and 0 <= attr <= 2**31 - 1:
+        parts = [attr]
+    elif isinstance(attr, str) and "," not in attr:
+        parts = attribute_parts(attr)
+    if parts is None:
+        return None
+    return bool(values["reverse"]), bool(values["case_sensitive"]), parts
 
 
 def _jsonish(v: V) -> bool:
