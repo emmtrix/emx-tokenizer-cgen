@@ -3455,6 +3455,20 @@ def test_chat_replace(chat):
                 "n": 1, "s": "it's"}}}]
             assert chat(template)([*msgs], tools=tools) \
                 == _reference(template, msgs, False, tools=tools), (template, msgs)
+    # (a count of mixed kinds: none (all), a bool, an int, at run time)
+    template = ("{% for m in messages %}{{ m.content | replace('a', '.', "
+                "(loop.index0 if m.role == 'n' else none) if m.role != 'b' else m.role == 'b') }}"
+                "|{% endfor %}")
+    msgs = [("n", "aaa"), ("u", "aaa"), ("n", "aaa"), ("b", "aaa")]
+    assert chat(template)(msgs) == _reference(template, msgs, False)
+    # (of plain operands the result cannot fail: no failure path)
+    from emx_tokenizer_cgen.chat import _ENV
+    from emx_tokenizer_cgen.chat.analyze import analyze
+    from emx_tokenizer_cgen.chat.lower import Lowering
+    stmts = Lowering(None).lower(_ENV.parse(
+        "{% for m in messages %}{{ m.role | replace('s', 'S', loop.index) }}{% endfor %}"))
+    values, _ = analyze(stmts, ("role",))
+    assert [v.err for e, v in values.items() if getattr(e, "name", None) == "replace"] == [False]
     # (the scratch: too small, the render fails (size_t)-1)
     render = chat("{{ messages[0].content | replace('a', 'xxxxxxxx') }}")
     assert render([("u", "a" * 600)], text_cap=1200) == -1

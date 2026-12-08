@@ -608,7 +608,12 @@ class Analysis:
                 n = c.value if c is not None and isinstance(c.value, int) else -1  # (a bool too)
                 return of("str", value=strs[0].replace(strs[1], strs[2], n),
                           err=any(x.err for x in vals) or c is not None and c.err)
-            return of("str", err=True)
+            # (fails of an operand that fails, of a container (see _repr:
+            # a message's keys, a method), of a count of mixed kinds beyond
+            # C's int range (see emit: P_rcount))
+            return of("str", err=any(x.err or x.kinds - plain for x in vals)
+                      or c is not None and (c.err or len(c.kinds) > 1 and "int" in c.kinds
+                                            and (c.lo < -2**31 + 1 or c.hi > 2**31 - 1)))
         if e.name == "length" and _jsonish(a) and not e.args and not e.kwargs:
             if "json" in a.kinds:  # (maybe a dict)
                 self._whole(a, "filter length")

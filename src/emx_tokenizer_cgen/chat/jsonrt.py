@@ -2561,6 +2561,15 @@ static struct P_v P_title(struct P_out *o, struct P_v v)
 }
 """)
 
+_helper("rcount", ("jint",), r"""
+/* v (an int, a bool or none) as replace's count: none -1 (all), a bool 1
+ * or 0, an int its value (see P_jint). */
+static long P_rcount(struct P_out *o, struct P_v v)
+{
+    return v.k == 1 ? -1L : P_jint(o, v);
+}
+""")
+
 _helper("replace", ("alloc",), r"""
 /* n + w, at most (size_t)-1 (beyond: P_alloc of it fails). */
 #define P_ADDSAT(n, w) ((n) <= (size_t)-1 - (w) ? (n) + (w) : (size_t)-1)

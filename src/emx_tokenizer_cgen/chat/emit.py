@@ -1480,12 +1480,16 @@ class _Compiler:
                 raise TemplateUnsupported("filter replace of "
                                           + "/".join(sorted({x.kind for x in strs} - {"str"})))
             kinds = TOP.kinds if bound[2] is None else self.values.get(bound[2], TOP).kinds
-            if bound[2] is None or kinds == {"none"}:
+            if bound[2] is None or isinstance(bound[2], ir.Const) and bound[2].value is None:
                 count = "-1L"
             elif kinds == {"bool"}:
                 count = f"({self.truth(bound[2])} ? 1L : 0L)"
             elif kinds == {"int"} and (n := self.expr(bound[2])).kind == "int":
                 count = n.c
+            elif kinds and kinds <= {"int", "bool", "none"}:
+                # (of mixed kinds, none too: as a value, its kind at the render)
+                self.helpers.add("rcount")
+                count = f"{self.p}_rcount(&o, {self._as_jv(self.jexpr(bound[2]), 'count')})"
             else:
                 raise TemplateUnsupported("filter replace with a count not an int")
             self.helpers.add("replace")
