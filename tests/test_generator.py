@@ -6275,6 +6275,21 @@ def test_chat_tojson_separators(chat):
             chat("{{ tools | tojson(separators=%s) }}" % bad)
 
 
+def test_chat_set_str_over_value(chat):
+    # A variable holding a value of the tools (a for's target) set again to
+    # a string in a branch (Hy3: {% set value = value | tojson %} where not
+    # a string): a string a value too, read after it as either; outputs:
+    # jinja2's.
+    from test_chat_differential import _reference
+    template = ("{% for t in tools %}{% for k, v in t.items() %}"
+                "{% if v is not string %}{% set v = v | tojson %}{% endif %}"
+                "{{ k + '=' + v }};{% endfor %}{% endfor %}")
+    render = chat(template)
+    for tools in (None, [], [{"a": "x", "b": 1, "c": [1, "\u00e9"], "d": None}]):
+        assert render([("u", "x")], tools=None if tools is None else json.dumps(tools)) \
+            == _reference(template, [("u", "x")], False, tools), tools
+
+
 def test_chat_message_values(chat):
     # A message as a value: a dict of its fields set (left out: no key),
     # in a list, + of the messages and a list, a conditional with a dict
