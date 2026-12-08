@@ -12,7 +12,8 @@ Next to the result the report lists the pipeline components of every model
 (the work still to do) and whether emx-regex-cgen compiles its regexes.
 CI regenerates the report: it is committed to a pull request and fails a
 push to main when stale.  A model supported in the report of git *REF*
-(default ``origin/main``: the base), or its chat template rendering all
+(default ``origin/main``: the base, where this branch left it), or its
+chat template rendering all
 chats, and not any more: the report is written and the run fails (unless
 ``--accept-regressions``; CI: the pull request's label
 ``accept-regressions``).
@@ -20,6 +21,7 @@ chats, and not any more: the report is written and the run fails (unless
 
 from __future__ import annotations
 
+import argparse
 import json
 import shutil
 import subprocess
@@ -334,13 +336,18 @@ def regressions(old: str, rows: list[ModelRow], n_texts: int, n_chats: int) -> l
 
 
 def base_report(ref: str) -> str:
-    """The report committed at git *ref* ("": none there, or no git)."""
-    try:
-        out = subprocess.run(["git", "show", f"{ref}:tests/data/support_status.md"],
-                             cwd=ROOT, capture_output=True, check=False)
-    except OSError:
-        return ""
-    return out.stdout.decode("utf-8") if out.returncode == 0 else ""
+    """The report committed where this branch left git *ref* (their merge
+    base: what the base gained since is no loss of the branch); "": none
+    there, or no git."""
+    def git(*args: str) -> str | None:
+        try:
+            out = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, check=False)
+        except OSError:
+            return None
+        return out.stdout.decode("utf-8") if out.returncode == 0 else None
+
+    base = (git("merge-base", "HEAD", ref) or "").strip()
+    return git("show", f"{base}:tests/data/support_status.md") or "" if base else ""
 
 
 def model_table(rows: list[ModelRow], n_texts: int) -> list[str]:
@@ -510,13 +517,18 @@ def main() -> None:
     OUT.write_text("\n".join(md) + "\n", encoding="utf-8")
     # Support lost against the base's report (this one written all the
     # same): a failure, unless accepted (a model's support dropped on purpose).
-    args = sys.argv[1:]
-    ref = args[args.index("--base") + 1] if "--base" in args else "origin/main"
+    parser = argparse.ArgumentParser(description="Write tests/data/support_status.md.")
+    parser.add_argument("--base", default="origin/main",
+                        help="the git ref whose report support is not lost against")
+    parser.add_argument("--accept-regressions", action="store_true",
+                        help="support lost on purpose: no failure")
+    args = parser.parse_args()
+    ref = args.base
     base = base_report(ref)
     if not base:  # (a clone without the ref: fetch it, or --base)
         print(f"warning: no report at {ref}: support lost not checked", file=sys.stderr)
     lost = regressions(base, rows, len(texts), len(oracle["chats"]))
-    if lost and "--accept-regressions" not in args:
+    if lost and not args.accept_regressions:
         print(f"support lost against {ref} (tests/data/support_status.md; "
               "--accept-regressions to accept):", *lost, sep="\n  ", file=sys.stderr)
         sys.exit(1)

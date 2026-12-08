@@ -92,3 +92,28 @@ def test_regressions_columns_by_name():
                      "| o | ✅ | 19 | 7 |"])
     assert support_status.regressions(old, [_row("a/x", "✅ 7 of 7", "❌")], 19, 7) == [
         "a/x: supported ✅ → ❌"]
+
+
+def test_base_report_of_the_merge_base(tmp_path, monkeypatch):
+    # The base's report where the branch left it (git merge-base), not the
+    # base's tip: support the base gained since is no loss of the branch.
+    import subprocess  # noqa: PLC0415
+
+    def git(*args):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                       cwd=tmp_path, check=True, capture_output=True)
+
+    report = tmp_path / "tests" / "data" / "support_status.md"
+    report.parent.mkdir(parents=True)
+    git("init", "-q", "-b", "main")
+    report.write_text("then\n")
+    git("add", ".")
+    git("commit", "-q", "-m", "a")
+    git("checkout", "-q", "-b", "pr")
+    git("checkout", "-q", "main")
+    report.write_text("now\n")
+    git("commit", "-q", "-am", "b")
+    git("checkout", "-q", "pr")
+    monkeypatch.setattr(support_status, "ROOT", tmp_path)
+    assert support_status.base_report("main") == "then\n"
+    assert support_status.base_report("nothing") == ""

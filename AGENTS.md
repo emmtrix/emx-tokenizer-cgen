@@ -263,9 +263,11 @@ pipeline components it uses, and why it is not supported yet.
    and support status"): pull before pushing again.  On `main` the job
    fails when regenerating changes any file.  A model not supported never
    fails CI; support lost does: a model ✅ (or its chat template ✅) in the
-   report of the base (`origin/main`, `--base`) and not any more, the
-   report committed all the same.  A column is compared only with as many
-   texts (chats) as the base's: a data PR (rule 1) loses nothing.  A drop
+   report of the base (`origin/main`, `--base`; where the branch left it)
+   and not any more, the report committed all the same.  A column is
+   compared only with as many texts (chats) as the base's: a data PR
+   (rule 1) loses nothing, which is why data goes in its own PR, never
+   with a change to `src/`.  A drop
    on purpose: the pull request's label `accept-regressions`
    (`--accept-regressions` locally), named in its description.
 4. **Every change regenerates the report and you must check it.**  After
