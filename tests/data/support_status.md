@@ -80,6 +80,91 @@ render counts as rendered); ✅ all of them.  It does not count for
 ## Chat template not supported (0)
 
 
+## Chat templates of further models (60 of 71)
+
+The models of [`chat_models.py`](chat_models.py): one per distinct chat
+template of the most downloaded text-generation models, checked for its
+chat template only (as *Chat template* above, with a stub
+`tokenizer.json`: byte-level, the special tokens of the config).
+
+| Model | Chat template |
+|---|---|
+| 0bserverx/Qwen3.8-27B-Heretic-Abliterated-Uncensored-GGUF | ✅ 7 of 7 |
+| abenzerps/Spark-X2.5-4B-GGUF | ✅ 7 of 7 |
+| AEON-7/Gemma-4-12B-it-AEON-Abliterated-K4-BF16 | ✅ 7 of 7 |
+| AEON-7/Gemma-4-26B-A4B-it-Uncensored-NVFP4 | ✅ 7 of 7 |
+| AEON-7/Gemma-4-31B-it-DECKARD-HERETIC-Uncensored-NVFP4 | ✅ 7 of 7 |
+| AEON-7/Gemma-4-E4B-DECKARD-HERETIC-NVFP4 | ✅ 7 of 7 |
+| AEON-7/Gemma-4-E4B-it-Uncensored-NVFP4 | ✅ 7 of 7 |
+| AEON-7/supergemma4-26b-abliterated-multimodal-nvfp4 | ✅ 7 of 7 |
+| bloomer010/Ling-3.0-tiny-GGUF | ✅ 7 of 7 |
+| cyankiwi/MiniCPM-SALA-AWQ-8bit | ❌ 6 of 7 |
+| deepseek-ai/DeepSeek-R1 | ✅ 7 of 7 |
+| deepseek-ai/DeepSeek-R1-0528-Qwen3-8B | ✅ 7 of 7 |
+| deepseek-ai/DeepSeek-R1-Distill-Qwen-32B | ✅ 7 of 7 |
+| dphn/dolphin-2.9.1-yi-1.5-34b | ✅ 7 of 7 |
+| farbodtavakkoli/OTel-2.0-Decision-26B-A4B-4bit | ✅ 7 of 7 |
+| farbodtavakkoli/OTel-2.0-LLM-31B-IT | ✅ 7 of 7 |
+| farbodtavakkoli/OTel-LLM-32B-IT | ✅ 7 of 7 |
+| h2oai/h2o-danube3-500m-chat | ✅ 7 of 7 |
+| hugging-quants/gemma-2-9b-it-AWQ-INT4 | ✅ 7 of 7 |
+| HuggingFaceTB/SmolLM2-135M-Instruct | ✅ 7 of 7 |
+| ibm-granite/granite-4.1-30b-fp8 | ❌ 6 of 7 |
+| katuni4ka/tiny-random-deepseek-v3 | ✅ 7 of 7 |
+| katuni4ka/tiny-random-phi3 | ✅ 7 of 7 |
+| kindlingai/glm-5.3-exlr8-k2-k3-k4 | ❌ 6 of 7 |
+| LGAI-EXAONE/EXAONE-3.5-7.8B-Instruct | ✅ 7 of 7 |
+| llamafactory/tiny-random-Llama-3 | ✅ 7 of 7 |
+| lmstudio-community/KAT-Dev-MLX-8bit | ✅ 7 of 7 |
+| microsoft/Phi-4-mini-instruct | ✅ 7 of 7 |
+| mlx-community/Qwen2.5-Coder-7B-Instruct-4bit | ✅ 7 of 7 |
+| moonshotai/Kimi-K2-Instruct | ❌ 6 of 7 |
+| NousResearch/Hermes-3-Llama-3.1-8B | ❌ 6 of 7 |
+| nvidia/Gemma-4-26B-A4B-NVFP4 | ✅ 7 of 7 |
+| nvidia/Nemotron-Labs-Diffusion-8B | ✅ 7 of 7 |
+| nvidia/Nemotron-Mini-4B-Instruct | ✅ 7 of 7 |
+| nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-NVFP4 | ✅ 7 of 7 |
+| nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-BF16 | ✅ 7 of 7 |
+| nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B-BF16 | ✅ 7 of 7 |
+| nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-NVFP4 | ✅ 7 of 7 |
+| nvidia/Qwen2.5-VL-7B-Instruct-NVFP4 | ✅ 7 of 7 |
+| nvidia/Qwen3.6-35B-A3B-NVFP4 | ✅ 7 of 7 |
+| OBLITERATUS/Qwen3.8-27B-OBLITERATED | ✅ 7 of 7 |
+| openbmb/MiniCPM5-1B | ❌ 6 of 7 |
+| openbmb/MiniCPM5-2B | ✅ 7 of 7 |
+| openbmb/MiniCPM5-2B-MLX | ❌ 6 of 7 |
+| ornith-ai/Ornith-1.0-35B | ✅ 7 of 7 |
+| ornith-ai/Ornith-1.0-397B-FP8 | ✅ 7 of 7 |
+| ornith-ai/Ornith-1.0-9B | ✅ 7 of 7 |
+| ornith-ai/Ornith-1.5-9B-NVFP4 | ✅ 7 of 7 |
+| peculiar-ragdoll/Sharp-Spark-X2.5-4B-GGUF | ✅ 7 of 7 |
+| PhillyLabs/KAT-Coder-V2.5-Dev-35B-A3B-ABLITERATED-UNCENSORED-PHILADELPHIA-CLASS | ✅ 7 of 7 |
+| Qwen/Qwen2-7B | ✅ 7 of 7 |
+| Qwen/Qwen2-7B-Instruct | ✅ 7 of 7 |
+| Qwen/Qwen2.5-0.5B | ✅ 7 of 7 |
+| Qwen/Qwen2.5-Math-1.5B-Instruct | ✅ 7 of 7 |
+| Qwen/Qwen3-4B-Instruct-2507 | ✅ 7 of 7 |
+| Qwen/Qwen3-4B-Thinking-2507 | ✅ 7 of 7 |
+| Qwen/Qwen3-8B-Base | ✅ 7 of 7 |
+| Qwen/Qwen3-Coder-30B-A3B-Instruct | ✅ 7 of 7 |
+| Qwen/Qwen3-Coder-Next-FP8 | ✅ 7 of 7 |
+| rapid-mlx/Ling-3.0-tiny-MLX-4bit | ✅ 7 of 7 |
+| Salesforce/Llama-xLAM-2-8b-fc-r | ✅ 7 of 7 |
+| stepfun-ai/Step-3.5-Flash | ✅ 7 of 7 |
+| tencent/Hy3-preview | ❌ 6 of 7 |
+| TinyLlama/TinyLlama-1.1B-Chat-v1.0 | ✅ 7 of 7 |
+| trl-internal-testing/tiny-Qwen3ForCausalLM | ✅ 7 of 7 |
+| webAI-Official/TwIL-LM3 | ❌ 6 of 7 |
+| YuYu1015/Huihui-Qwen3-30B-A3B-Instruct-2507-abliterated-NVFP4 | ✅ 7 of 7 |
+| zai-org/GLM-4.7-Flash | ✅ 7 of 7 |
+| zai-org/GLM-5 | ✅ 7 of 7 |
+| zai-org/GLM-5.2 | ❌ 6 of 7 |
+| zai-org/GLM-5.3 | ❌ 6 of 7 |
+
+| Reason | Models |
+|---|---:|
+| `renders other prompts` | 11 |
+
 ## Components
 
 How many models use each component type.

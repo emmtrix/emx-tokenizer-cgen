@@ -27,6 +27,9 @@ A model with a chat template (``tokenizer_config.json`` or
 ``tests/data/chat_corpus.py`` (``chat``), ``{"error": ...}`` where the
 template rejects it (``raise_exception``), ``{"unsupported": ...}`` where it
 cannot render it; ``strftime_now`` returns the corpus's ``DATE``.
+A model of ``tests/data/chat_models.py`` gets its revision and ``chat``
+alone (``chat_models``): rendered with a stub ``tokenizer.json``
+(``fetch_tokenizers.stub_tokenizer``), the special tokens of its config.
 ``tools/support_status.py`` checks the generator against them; neither it
 nor the tests need ``tokenizers`` or ``transformers``.
 """
@@ -55,10 +58,13 @@ sys.path.insert(0, str(ROOT / "tools"))
 from chat_corpus import CHATS, DATE  # noqa: E402
 from corpus import TEXTS  # noqa: E402
 from fetch_tokenizers import (  # noqa: E402
+    CHAT_MODELS,
     config_path,
     extra_template_path,
     extra_templates,
     fetch,
+    fetch_chat,
+    stub_tokenizer,
     template_path,
 )
 from models import MODELS  # noqa: E402
@@ -104,9 +110,15 @@ def chat(model: str) -> list | None:
     ``{"error": message}`` where the template rejects it itself
     (``raise_exception``), ``{"unsupported": message}`` where rendering fails
     otherwise (e.g. a message format the template does not expect); ``None``
-    without a chat template."""
+    without a chat template.  A model of ``chat_models.py``: with the stub
+    tokenizer (transformers' fast tokenizer: its own class may need files
+    it does not have; the special tokens are the config's all the same)."""
     with tempfile.TemporaryDirectory() as tmp:
-        shutil.copy(fetch(model), f"{tmp}/tokenizer.json")
+        if model in CHAT_MODELS:
+            fetch_chat(model)
+            Path(tmp, "tokenizer.json").write_text(json.dumps(stub_tokenizer()))
+        else:
+            shutil.copy(fetch(model), f"{tmp}/tokenizer.json")
         if json.loads(config_path(model).read_text(encoding="utf-8")) is not None:
             shutil.copy(config_path(model), f"{tmp}/tokenizer_config.json")
         if template_path(model).read_bytes():
@@ -115,7 +127,8 @@ def chat(model: str) -> list | None:
             Path(tmp, "additional_chat_templates").mkdir(exist_ok=True)
             shutil.copy(extra_template_path(model, name),
                         f"{tmp}/additional_chat_templates/{name}.jinja")
-        hf = AutoTokenizer.from_pretrained(tmp)
+        hf = (PreTrainedTokenizerFast if model in CHAT_MODELS
+              else AutoTokenizer).from_pretrained(tmp)
     if hf is None or not hf.chat_template:
         return None
     out = []
@@ -124,9 +137,11 @@ def chat(model: str) -> list | None:
             out.append(hf.apply_chat_template(
                 copy.deepcopy(conv["messages"]), tools=conv.get("tools"), tokenize=False,
                 add_generation_prompt=conv["add_generation_prompt"]))
-        except jinja2.TemplateError as exc:
+        except (jinja2.TemplateError, TypeError, ValueError, KeyError, IndexError,
+                AttributeError) as exc:
             # raise_exception raises exactly TemplateError; its subclasses
-            # (UndefinedError, ...) mean the template cannot render the input.
+            # (UndefinedError, ...) and Python's errors in the template (a
+            # str and a dict added) mean the template cannot render the input.
             kind = "error" if type(exc) is jinja2.TemplateError else "unsupported"
             out.append({kind: f"{type(exc).__name__}: {exc}"})
     return out
@@ -164,8 +179,11 @@ def main() -> None:
         rendered = chat(model)
         if rendered is not None:
             models[model]["chat"] = rendered
+    chat_models: dict[str, dict[str, Any]] = {model: {"revision": revision, "chat": chat(model)}
+                   for model, revision in CHAT_MODELS.items()}
     result = {"tokenizers": tokenizers.__version__, "transformers": transformers.__version__,
-              "texts": TEXTS, "chats": CHATS, "date": DATE.isoformat(), "models": models}
+              "texts": TEXTS, "chats": CHATS, "date": DATE.isoformat(), "models": models,
+              "chat_models": chat_models}
     # One line per model and text keeps the diff of a re-recording readable.
     lines = ["{", f'  "tokenizers": {json.dumps(result["tokenizers"])},',
              f'  "transformers": {json.dumps(result["transformers"])},', '  "texts": [']
@@ -188,6 +206,15 @@ def main() -> None:
             lines[-1] = lines[-1].rstrip(",")
             lines.append("      ]" + ("," if key != keys[-1] else ""))
         lines.append("    }" + ("," if i < len(models) - 1 else ""))
+    lines += ["  },", '  "chat_models": {']
+    for i, (model, entry) in enumerate(chat_models.items()):
+        lines.append(f"    {json.dumps(model)}: {{")
+        lines.append(f'      "revision": {json.dumps(entry["revision"])},')
+        lines.append('      "chat": [')
+        lines += [f"        {json.dumps(x, ensure_ascii=False)}," for x in entry["chat"]]
+        lines[-1] = lines[-1].rstrip(",")
+        lines.append("      ]")
+        lines.append("    }" + ("," if i < len(chat_models) - 1 else ""))
     lines += ["  }", "}"]
     OUT.write_text("\n".join(lines) + "\n", encoding="utf-8")
     assert json.loads(OUT.read_text(encoding="utf-8")) == result

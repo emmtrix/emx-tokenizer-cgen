@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 from pathlib import Path
 
 import pytest
@@ -37,3 +38,44 @@ def test_ci_fetches_before_the_tests():
     ci = (Path(__file__).parents[1] / ".github" / "workflows" / "ci.yml").read_text()
     assert ci.index("\n      - run: python tools/fetch_tokenizers.py\n") \
         < ci.index("\n      - run: pytest -n")
+
+
+def test_fetch_chat_model(tmp_path, monkeypatch):
+    # A model of chat_models.py: its config, chat template and additional
+    # templates at its pinned revision, no tokenizer.json.
+    monkeypatch.setattr(fetch_tokenizers, "CACHE_DIR", tmp_path)
+    model, revision = next(iter(fetch_tokenizers.CHAT_MODELS.items()))
+    got = []
+
+    def get(path, missing=None):
+        got.append(path)
+        if path.startswith("api/"):
+            return b'[{"type": "file", "path": "additional_chat_templates/tool_use.jinja"}]'
+        return b"{}" if path.endswith(".json") else b"{{ x }}"
+
+    monkeypatch.setattr(fetch_tokenizers, "_get", get)
+    fetch_tokenizers.fetch_chat(model)
+    assert got == [f"{model}/resolve/{revision}/tokenizer_config.json",
+                   f"{model}/resolve/{revision}/chat_template.jinja",
+                   f"api/models/{model}/tree/{revision}/additional_chat_templates",
+                   f"{model}/resolve/{revision}/additional_chat_templates/tool_use.jinja"]
+    assert fetch_tokenizers.extra_templates(model) == {"tool_use": "{{ x }}"}
+    assert not fetch_tokenizers.tokenizer_path(model).exists()
+    assert fetch_tokenizers.config_path(model).name.endswith(f"@{revision[:12]}.config.json")
+
+
+def test_models_disjoint():
+    # A model is checked either with its tokenizer or for its template only.
+    assert not set(fetch_tokenizers.MODELS) & set(fetch_tokenizers.CHAT_MODELS)
+
+
+def test_stub_tokenizer():
+    # The tokenizer.json of a chat model (its template checked alone): one
+    # tokenizers loads and the generator supports.
+    import tokenizers  # noqa: PLC0415
+
+    from emx_tokenizer_cgen import generate  # noqa: PLC0415
+
+    stub = fetch_tokenizers.stub_tokenizer()
+    assert tokenizers.Tokenizer.from_str(json.dumps(stub)).encode("añ").ids == [97, 195, 177]
+    assert "chat_render" in generate(stub, chat_template="{{ messages[0].role }}")

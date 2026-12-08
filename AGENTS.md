@@ -43,6 +43,7 @@ tests/golden/                  # its <name>.json, generated <name>.c and the
 tests/test_chat_differential.py # random chat templates: the generated C
                                # against jinja2's render
 tests/data/models.py           # models checked, each pinned to a revision
+tests/data/chat_models.py      # models checked for their chat template only
 tests/data/corpus.py           # texts every model encodes
 tests/data/chat_corpus.py      # conversations every chat template renders
 tests/data/oracle_results.json # ids, decoded texts and special token ids
@@ -240,7 +241,9 @@ pipeline components it uses, and why it is not supported yet.
 
 1. **Data first, in its own PR.**  A new model goes into
    `tests/data/models.py` with its pinned revision (the commit of its HF
-   repository; public models only, CI has no HF token), a new text into
+   repository; public models only, CI has no HF token), a model checked
+   for its chat template only into `tests/data/chat_models.py` (one per
+   distinct template, none of `models.py`'s), a new text into
    `tests/data/corpus.py`, a new conversation into
    `tests/data/chat_corpus.py`; then re-record the oracle and regenerate (needs
    network and `pip install -e ".[oracle]"`):
