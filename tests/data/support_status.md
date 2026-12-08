@@ -78,7 +78,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 
 ## Chat template not supported (0)
 
-## Chat templates of further models (61 of 71)
+## Chat templates of further models (64 of 71)
 
 The models of [`chat_models.py`](chat_models.py): one per distinct chat
 template of the most downloaded text-generation models, checked for its
@@ -96,7 +96,7 @@ chat template only (as *Chat template* above, with a stub
 | AEON-7/Gemma-4-E4B-it-Uncensored-NVFP4 | ✅ 7 of 7 |
 | AEON-7/supergemma4-26b-abliterated-multimodal-nvfp4 | ✅ 7 of 7 |
 | bloomer010/Ling-3.0-tiny-GGUF | ✅ 7 of 7 |
-| cyankiwi/MiniCPM-SALA-AWQ-8bit | ❌ 6 of 7 |
+| cyankiwi/MiniCPM-SALA-AWQ-8bit | ✅ 7 of 7 |
 | deepseek-ai/DeepSeek-R1 | ✅ 7 of 7 |
 | deepseek-ai/DeepSeek-R1-0528-Qwen3-8B | ✅ 7 of 7 |
 | deepseek-ai/DeepSeek-R1-Distill-Qwen-32B | ✅ 7 of 7 |
@@ -128,9 +128,9 @@ chat template only (as *Chat template* above, with a stub
 | nvidia/Qwen2.5-VL-7B-Instruct-NVFP4 | ✅ 7 of 7 |
 | nvidia/Qwen3.6-35B-A3B-NVFP4 | ✅ 7 of 7 |
 | OBLITERATUS/Qwen3.8-27B-OBLITERATED | ✅ 7 of 7 |
-| openbmb/MiniCPM5-1B | ❌ 6 of 7 |
+| openbmb/MiniCPM5-1B | ✅ 7 of 7 |
 | openbmb/MiniCPM5-2B | ✅ 7 of 7 |
-| openbmb/MiniCPM5-2B-MLX | ❌ 6 of 7 |
+| openbmb/MiniCPM5-2B-MLX | ✅ 7 of 7 |
 | ornith-ai/Ornith-1.0-35B | ✅ 7 of 7 |
 | ornith-ai/Ornith-1.0-397B-FP8 | ✅ 7 of 7 |
 | ornith-ai/Ornith-1.0-9B | ✅ 7 of 7 |
@@ -161,7 +161,7 @@ chat template only (as *Chat template* above, with a stub
 
 | Reason | Models |
 |---|---:|
-| `renders other prompts` | 10 |
+| `renders other prompts` | 7 |
 
 ## Components
 
