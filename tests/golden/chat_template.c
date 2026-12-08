@@ -5281,6 +5281,69 @@ static struct tok_v tok_title(struct tok_out *o, struct tok_v v)
     return v;
 }
 
+/* n + w, at most (size_t)-1 (beyond: tok_alloc of it fails). */
+#define tok_ADDSAT(n, w) ((n) <= (size_t)-1 - (w) ? (n) + (w) : (size_t)-1)
+
+/* The places Python's s.replace(a, b, count) replaces (count < 0: all; of
+ * an empty a each place between code points and both ends: UTF-8, a byte
+ * not a continuation byte starts one), up to count: *k of them; d (NULL:
+ * none) gets the result; its length.  A comparison of a at each place of s:
+ * of a's length times s's.  Serial (rule 9). */
+static size_t tok_replaces(struct tok_v s, struct tok_v a, struct tok_v b, long count, char *d,
+                         size_t *k)
+{
+    size_t i = 0, j, n = 0;
+    *k = 0;
+    while ((count < 0 || *k < (unsigned long)count) && (a.n == 0 ? i <= s.n : i + a.n <= s.n)) {
+        for (j = 0; j < a.n && s.p[i + j] == a.p[j]; j++)
+            ;
+        if (j == a.n) {  /* a at i: b for it */
+            for (j = 0; d != NULL && j < b.n; j++)
+                d[n + j] = b.p[j];
+            n = tok_ADDSAT(n, b.n);
+            ++*k;
+            i += a.n;
+            if (a.n > 0)
+                continue;
+            if (i == s.n)
+                break;
+        }
+        do {  /* a byte (of an empty a: a code point) kept */
+            if (d != NULL)
+                d[n] = s.p[i];
+            n = tok_ADDSAT(n, 1);
+            i++;
+        } while (a.n == 0 && i < s.n && ((unsigned char)s.p[i] & 0xC0) == 0x80);
+    }
+    for (; i < s.n; i++) {  /* the rest */
+        if (d != NULL)
+            d[n] = s.p[i];
+        n = tok_ADDSAT(n, 1);
+    }
+    return n;
+}
+
+/* Jinja's replace of the string s (old a, new b, count; see tok_replaces), in
+ * scratch (none replaced: s itself; too small: the render fails). */
+static struct tok_v tok_replace(struct tok_out *o, struct tok_v s, struct tok_v a, struct tok_v b,
+                            long count)
+{
+    size_t n, k;
+    char *d;
+    if (count == 0 || a.n > s.n)
+        return s;
+    n = tok_replaces(s, a, b, count, NULL, &k);
+    if (k == 0)
+        return s;
+    d = tok_alloc(o, n);
+    if (d == NULL)
+        return s;
+    tok_replaces(s, a, b, count, d, &k);
+    s.p = d;
+    s.n = n;
+    return s;
+}
+
 /* Jinja's map('upper') of v as a list: upper of Python's str of each item of
  * Python's list of v (see tok_jlist), in scratch; of v false (none, 0, "",
  * empty) an empty list, as Jinja's. */
@@ -6474,6 +6537,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_lower(&o, tok_join(&o, (struct tok_v){(const char *)(const void *)(const struct tok_v[]){tok_string(tok_s(&o, tok_string(tok_field(st, &o, tok_at(st, 0, -1L), 0)))), (struct tok_v){"\316\243 \316\243", 5, 2}}, 2, 4}, (struct tok_v){"", 0, 2})));
         tok_put_v(&o, tok_capitalize(&o, tok_string(tok_field(st, &o, tok_at(st, 0, 0L), 0))));
         tok_put_v(&o, tok_title(&o, tok_join(&o, (struct tok_v){(const char *)(const void *)(const struct tok_v[]){tok_string(tok_s(&o, tok_string(tok_field(st, &o, tok_at(st, 0, 0L), 0)))), (struct tok_v){"-x yZ", 5, 2}}, 2, 4}, (struct tok_v){"", 0, 2})));
+        tok_put_v(&o, tok_replace(&o, tok_string(tok_field(st, &o, tok_at(st, 0, 0L), 0)), (struct tok_v){"s", 1, 2}, (struct tok_v){"S", 1, 2}, 1L));
     }
     if (st->n > 0) {
         tok_put(&o, "[", 1);

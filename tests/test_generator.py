@@ -3430,6 +3430,37 @@ def test_chat_title(chat):
         assert render([("u", text)]) == title(text), text
 
 
+def test_chat_replace(chat):
+    """replace: Python's str.replace of Python's str of the operand, old,
+    new (as | string: a value of the tools its str), count (an int; none,
+    left out: all; < 0: all; of an empty old each place between code points
+    and at both ends)."""
+    from test_chat_differential import _reference
+
+    for template in (
+            "{% for m in messages %}[{{ m.content | replace('ab', 'X') }}"
+            "{{ m.content | replace('', '.') }}{{ m.content | replace('', '.', 2) }}"
+            "{{ m.content | replace('a', m.role, count=1) }}{{ m.content | replace('b', '', 0) }}"
+            "{{ m.content | replace(m.role, '\u00df') }}{{ m.content | replace('a', 'aa', -1) }}"
+            "{{ m.content | replace('\u4e2d', 'Z', loop.index0) }}]{% endfor %}",
+            "{{ messages[9].role | replace('', 'u') }}{{ none | replace('o', '0') }}"
+            "{{ True | replace('ue', 1) }}{{ 'aaa' | replace('aa', 'b') }}"
+            "{{ messages[0].content | replace(none, 'N') | length }}",
+            "{% for t in tools %}{{ t['type'] | replace('f', 'F') }}"
+            "{{ t['function']['parameters'] | replace(\"'\", '\"') }}"
+            "{{ 'x1y' | replace(t['function']['parameters']['n'], t['type']) }}{% endfor %}"):
+        for msgs in ([("a", "abab \u4e2da\u4e2d\U0001f600ab"), ("b", "")],
+                     [("ab", "ab"), ("v", None), ("\u4e2d", "None\u4e2d\u4e2d")]):
+            tools = [{"type": "func", "function": {"name": "g", "parameters": {
+                "n": 1, "s": "it's"}}}]
+            assert chat(template)([*msgs], tools=tools) \
+                == _reference(template, msgs, False, tools=tools), (template, msgs)
+    # (the scratch: too small, the render fails (size_t)-1)
+    render = chat("{{ messages[0].content | replace('a', 'xxxxxxxx') }}")
+    assert render([("u", "a" * 600)], text_cap=1200) == -1
+    assert render([("u", "a" * 100)], text_cap=1200) == "xxxxxxxx" * 100
+
+
 def test_chat_map_filter(chat):
     """map of a filter name (upper, lower, capitalize, title, trim) as a list: the filter of each
     item (Python's str of it first) of Python's iteration of the operand (a

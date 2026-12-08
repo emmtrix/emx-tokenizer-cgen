@@ -48,6 +48,7 @@ from .analyze import (
     json_options,
     map_filter,
     no_attribute,
+    replace_args,
     string_method,
     values_add,
 )
@@ -1470,6 +1471,26 @@ class _Compiler:
                 raise TemplateUnsupported(f"filter trim of {t.kind}")
             self.helpers.add("trim")
             return _T("str", f"{self.p}_trim({t.c})")
+        if e.name == "replace" and (bound := replace_args(e)) is not None:
+            # (Python's str of each: see analyze)
+            t, old, new = (self._string_filter(x, "filter replace")
+                           for x in (e.operand, bound[0], bound[1]))
+            strs = [_T("str", self._joined(x)) if x.kind == "cat" else x for x in (t, old, new)]
+            if any(x.kind != "str" for x in strs):
+                raise TemplateUnsupported("filter replace of "
+                                          + "/".join(sorted({x.kind for x in strs} - {"str"})))
+            kinds = TOP.kinds if bound[2] is None else self.values.get(bound[2], TOP).kinds
+            if bound[2] is None or kinds == {"none"}:
+                count = "-1L"
+            elif kinds == {"bool"}:
+                count = f"({self.truth(bound[2])} ? 1L : 0L)"
+            elif kinds == {"int"} and (n := self.expr(bound[2])).kind == "int":
+                count = n.c
+            else:
+                raise TemplateUnsupported("filter replace with a count not an int")
+            self.helpers.add("replace")
+            return _T("str", f"{self.p}_replace(&o, {strs[0].c}, {strs[1].c}, {strs[2].c}, "
+                             f"{count})", string=True)
         if e.name in ("upper", "lower", "capitalize", "title") and not e.args \
                 and not e.kwargs:
             t = self._string_filter(e.operand, f"filter {e.name}")  # (Python's str first)

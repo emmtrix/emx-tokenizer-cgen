@@ -590,6 +590,25 @@ class Analysis:
                 self._repr(x, "separator of join")
             return of("str", err=a.err or a.kinds != {"slist"} or any(
                 x.err or x.kinds - {"str", "undefined", "none", "bool", "int"} for x in args))
+        bound = replace_args(e) if e.name == "replace" else None
+        if bound is not None and a.kinds and all(self.last[x].kinds for x in bound[:2]) \
+                and (bound[2] is None or self.last[bound[2]].kinds <= {"int", "bool", "none"}):
+            # Jinja's replace: Python's str.replace of Python's str of the
+            # operand, old and new (as | string: of a value of the tools its
+            # str, a container's repr; of a method fails), count an int (a
+            # bool as one; none: all).
+            vals = [a, self.last[bound[0]], self.last[bound[1]]]
+            for x in vals:
+                self._repr(x, "filter replace")
+            c = None if bound[2] is None else self.last[bound[2]]
+            plain = {"str", "undefined", "none", "bool", "int"}
+            if all(x.exact() and x.kinds <= plain for x in vals) \
+                    and (c is None or c.exact() and c.kinds <= {"int", "bool", "none"}):
+                strs = ["" if x.kinds == {"undefined"} else str(x.value) for x in vals]
+                n = c.value if c is not None and isinstance(c.value, int) else -1  # (a bool too)
+                return of("str", value=strs[0].replace(strs[1], strs[2], n),
+                          err=any(x.err for x in vals) or c is not None and c.err)
+            return of("str", err=True)
         if e.name == "length" and _jsonish(a) and not e.args and not e.kwargs:
             if "json" in a.kinds:  # (maybe a dict)
                 self._whole(a, "filter length")
@@ -1286,6 +1305,18 @@ def _mod(a: V, b: V, err: bool) -> V:
     if b.hi < 0:  # in (b, 0]
         return interval(b.lo + 1 if a.hi > 0 else max(a.lo, b.lo + 1), 0, err)
     return interval(min(0, b.lo + 1), max(0, b.hi - 1), True)  # b maybe 0
+
+
+def replace_args(e: ir.Filter) -> tuple[ir.Expr, ir.Expr, ir.Expr | None] | None:
+    """The arguments of Jinja's replace filter *e* bound as its signature
+    binds them (old, new, count=None), else None."""
+    names = ("old", "new", "count")
+    if len(e.args) > 3 or any(k not in names[len(e.args):] for k in e.kwargs):
+        return None
+    bound = dict(zip(names, e.args)) | e.kwargs
+    if "old" not in bound or "new" not in bound:
+        return None
+    return bound["old"], bound["new"], bound.get("count")
 
 
 def json_options(e: ir.Filter) -> bool | None:
