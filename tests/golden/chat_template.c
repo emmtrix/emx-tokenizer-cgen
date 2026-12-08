@@ -3687,6 +3687,9 @@ static long tok_jmidx(struct tok_out *o, struct tok_v v, bool str)
     if (v.k == 2) {
         if (v.n > 0 && v.p[0] == '_')
             o->err = true;
+        /* Each name compared on its own (independent; the inner compare a
+         * byte loop to the first difference: Serial (rule 9), at most
+         * v.n + 1 bytes a name). */
         for (i = 0; i < m; i++) {
             for (j = 0; j < v.n && j < t[i].n && v.p[j] == t[i].s[j]; j++)
                 ;
