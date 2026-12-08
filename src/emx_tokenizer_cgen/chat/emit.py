@@ -1327,7 +1327,9 @@ class _Compiler:
             self.helpers.add("fail")
             return _T("jv", f"{self.p}_fail(&o)")
         t = self.expr(e.obj)
-        if e.name == "replace" and string_method(e) is not None and t.kind in ("str", "cat"):
+        if t.kind == "cat" and string_method(e) is not None:  # (a + b of strings: one)
+            t = _T("str", self._joined(t))
+        if e.name == "replace" and string_method(e) is not None and t.kind == "str":
             return self._replace_method(e, t)
         if string_method(e) is None or t.kind != "str":
             raise TemplateUnsupported(f"method {e.name} of {t.kind}")
