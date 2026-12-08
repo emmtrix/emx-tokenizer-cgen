@@ -1446,7 +1446,10 @@ class _Compiler:
                 specs.append(f"{{0, 0, {part}L, 0u}}")
             else:
                 data = part.encode("utf-8")
-                specs.append(f"{{{c_string(data)}, {len(data)}, 0L, {_method_codes(part)}u}}")
+                # (of a name starting with _ the member, else undefined: the
+                # sandbox's attribute)
+                codes = 0 if part.startswith("_") else _method_codes(part)
+                specs.append(f"{{{c_string(data)}, {len(data)}, 0L, {codes}u}}")
         d = f"(struct {p}_v){{0, 0, 0}}" if default is None \
             else self._as_jv(self.expr(default), "default")
         self.helpers.add("jmapattr")

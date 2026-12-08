@@ -3575,7 +3575,14 @@ def test_chat_map_attribute(chat):
             (fs + [{"type": "x"}], "{{ tools | map(attribute='type') | list | join(',') }}"
                                    "{{ tools | map(attribute='function.name') | list | length }}"),
             (fs + [{"type": "x"}],
-             "{{ tools | map(attribute='function.name', default='d') | list | join(',') }}")):
+             "{{ tools | map(attribute='function.name', default='d') | list | join(',') }}"),
+            # (a key starting with _: the member, else undefined (the
+            # sandbox's attribute); an index with leading zeros)
+            ([{"_m": "x"}, {"_n": 1}, "s"], "{{ tools | map(attribute='_m') | list | length }}"
+                                            "{{ tools | map(attribute='_m', default='-') | list"
+                                            " | join(',') }}"),
+            (fs, "{{ tools | map(attribute='function.parameters.p.0000000001', default=0) | list"
+                 " | tojson }}")):
         msgs = [("u", "x")]
         assert chat(template)([*msgs], tools=tools) \
             == _reference(template, msgs, False, tools=tools), template
