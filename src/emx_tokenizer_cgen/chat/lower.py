@@ -11,8 +11,10 @@ or none; ``documents``: none, the C API has none), else undefined if the
 template sets it somewhere (a read before its set, outside the body that
 sets it), else unknown.
 
-A macro (defined at the top level) is expanded inline at each call after
-its definition: a :class:`~.ir.MacroCall`, its body lowered per call in a
+A macro (defined at the top level, also in an if there) is expanded inline
+at each call after its definition where it is surely defined (the call in
+the branch defining it; one defined in exclusive branches each, the one of
+the call's branch): a :class:`~.ir.MacroCall`, its body lowered per call in a
 scope of its own (its parameters and the names it sets; else the
 globals).  It reads no template variable (its value would be the one at
 the call) and no ``caller``.  One calling itself (directly or through
@@ -51,6 +53,18 @@ ENV_GLOBALS = ("cycler", "dict", "joiner", "lipsum", "namespace", "range", "self
 _BINOPS: dict[type[nodes.Node], str] = {
     nodes.Add: "add", nodes.Sub: "sub", nodes.Mul: "mul", nodes.Div: "div",
     nodes.FloorDiv: "floordiv", nodes.Mod: "mod", nodes.Pow: "pow"}
+
+
+_Branch = tuple[tuple[int, int], ...]  # per if (outermost first): its node's id, the branch
+
+
+def _exclusive(a: _Branch, b: _Branch) -> bool:
+    """Whether code in branches *a* and code in *b* never both run: in
+    different branches of one if."""
+    for x, y in zip(a, b):
+        if x != y:
+            return x[0] == y[0]
+    return False
 
 
 def _sets(body: list[nodes.Node]) -> list[str]:
@@ -162,11 +176,13 @@ class Lowering:
             if isinstance(value, str):
                 self.globals[var] = ir.Const(value)
         self.scopes: list[_Scope] = []
-        self.macros: dict[str, nodes.Macro | str] = {}  # defined so far (a str: refused, why)
+        # defined so far: per name its definitions with the if branches they
+        # are in (a str: refused, why)
+        self.macros: dict[str, list[tuple[_Branch, nodes.Macro]] | str] = {}
         self.expanding: list[str] = []  # the macros being expanded (innermost last)
         self.functions: dict[str, ir.Macro] = {}  # the macros calling themselves
         self.template_names: set[str] = set()  # the names the template sets
-        self.ifs = 0  # in an if
+        self.branch: _Branch = ()  # the if branches lowered in (outermost first)
 
     def lower(self, template: nodes.Template) -> list[ir.Stmt]:
         self.scopes = []
@@ -276,26 +292,46 @@ class Lowering:
         return [ir.Set(sym, ir.MacroCall(f"set block {node.target.name}", [], [], body))]
 
     def _stmt_If(self, node: nodes.If) -> list[ir.Stmt]:
-        self.ifs += 1
-        branches = [(self.expr(node.test), self.block(node.body))]
-        branches += [(self.expr(e.test), self.block(e.body)) for e in node.elif_]
+        outer = self.branch
+        branches = []
+        for i, (test, body) in enumerate([(node.test, node.body),
+                                          *((e.test, e.body) for e in node.elif_)]):
+            cond = self.expr(test)
+            self.branch = (*outer, (id(node), i))
+            branches.append((cond, self.block(body)))
+            self.branch = outer
+        self.branch = (*outer, (id(node), len(branches)))
         orelse = self.block(node.else_)
-        self.ifs -= 1
+        self.branch = outer
         return [ir.If(branches, orelse)]
 
     def _stmt_Macro(self, node: nodes.Macro) -> list[ir.Stmt]:
         """A definition: no output; its calls after it are expanded (one in
-        a for, an if or a macro, of a name also set or global: refused)."""
+        a for or a macro, of a name also set or global, defined again where
+        the other may be defined: refused)."""
         name = node.name
-        if len(self.scopes) > 1 or self.ifs or self.expanding:
+        defs = self.macros.get(name, [])
+        if len(self.scopes) > 1 or self.expanding:
             self.macros[name] = f"macro {name} not defined at the top level"
-        elif name in self.macros:
+        elif isinstance(defs, str):
+            pass
+        elif any(not _exclusive(b, self.branch) for b, _ in defs):
             self.macros[name] = f"macro {name} defined twice"
         elif name in self.template_names or name in self.globals or name in ENV_GLOBALS:
             self.macros[name] = f"macro {name} of a name also set or global"
         else:
-            self.macros[name] = node
+            self.macros[name] = [*defs, (self.branch, node)]
         return []
+
+    def _macro(self, name: str) -> nodes.Macro | str:
+        """Macro *name* (defined so far) as called here: the definition in
+        the branches of the call (else maybe not defined; a str: refused,
+        why)."""
+        defs = self.macros[name]
+        if isinstance(defs, str):
+            return defs
+        node = next((m for b, m in defs if self.branch[:len(b)] == b), None)
+        return f"macro {name} maybe not defined" if node is None else node
 
     def _stmt_For(self, node: nodes.For) -> list[ir.Stmt]:
         iter_, test = node.iter, node.test
@@ -559,7 +595,7 @@ class Lowering:
 
     def _macro_call(self, name: str, node: nodes.Call) -> ir.Expr:
         """A call of macro *name*: expanded (see the module)."""
-        macro = self.macros[name]
+        macro = self._macro(name)
         if isinstance(macro, str):
             return ir.Unsupported(macro)
         names = [a.name for a in macro.args]
@@ -568,6 +604,8 @@ class Lowering:
             return ir.Unsupported(f"macro {name} called with other arguments than its parameters")
         given = dict(zip(names, (self.expr(a) for a in node.args)))
         given.update((k.key, self.expr(k.value)) for k in node.kwargs)
+        if (name in self.functions or self._recursive(name)) and len(self.macros[name]) > 1:
+            return ir.Unsupported(f"macro {name} defined twice")  # (one function per name)
         if name in self.functions or self._recursive(name):
             return self._fn_call(name, macro, given)
         scope = _Scope({})
@@ -599,7 +637,8 @@ class Lowering:
         (defined so far) a call of it."""
         seen, todo = {name}, [name]
         while todo:
-            macro = self.macros.get(todo.pop())
+            at = todo.pop()
+            macro = self._macro(at) if at in self.macros else None
             if not isinstance(macro, nodes.Macro):
                 continue
             for call in macro.find_all(nodes.Call):

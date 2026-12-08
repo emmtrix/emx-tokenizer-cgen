@@ -1336,6 +1336,38 @@ def test_chat_min_max(chat):
             chat(t)
 
 
+def test_chat_macro_in_if(chat):
+    # A macro defined in an if (GLM 5: tool_to_json in {% if tools %}):
+    # defined where that branch ran, so a call in the branch after it, also
+    # in a nested if / for or another macro's body called there, is its
+    # expansion; outputs: jinja2's.
+    from test_chat_differential import _reference
+    template = ("{%- macro top(t) %}{{ j(t) }}!{% endmacro %}"
+                "{%- if tools %}{% macro j(t) %}<{{ t.name }}>{% endmacro %}"
+                "{% macro k(t) %}[{{ j(t) }}]{% endmacro %}"
+                "{% for t in tools %}{% if t.name %}{{ j(t) }}{% endif %}{{ k(t) }}{{ top(t) }}"
+                "{% endfor %}"
+                "{% elif messages %}{% macro j(t) %}({{ t }}){% endmacro %}{{ j(1) }}"
+                "{% else %}-{% endif %}"
+                "{% for m in messages %}{{ m.role }}{% endfor %}")
+    render = chat(template)
+    for msgs, tools in (([("u", "x")], None), ([], None), ([("u", "x")], []),
+                        ([("u", "x")], [{"name": "a"}, {"name": ""}])):
+        assert render(msgs, tools=None if tools is None else json.dumps(tools)) \
+            == _reference(template, msgs, False, tools)
+    # Not translated: a call where the branch maybe did not run (Jinja: an
+    # undefined there, its call failing), a macro defined in a for.
+    for t, reason in (
+            ("{% if messages %}{% macro f() %}a{% endmacro %}{% endif %}{{ f() }}",
+             "macro f maybe not defined"),
+            ("{% if messages %}{% macro f() %}a{% endmacro %}{% else %}{{ f() }}{% endif %}",
+             "macro f maybe not defined"),
+            ("{% for m in messages %}{% macro f() %}a{% endmacro %}{{ f() }}{% endfor %}",
+             "macro f not defined at the top level")):
+        with pytest.raises(UnsupportedError, match=reason):
+            chat(t)
+
+
 def test_chat_default_filter(chat):
     # x | default(d) (d alias; d '' if not given): x unless undefined (none
     # kept); with boolean true: x unless false. Of the messages' fields,
@@ -5003,7 +5035,7 @@ def test_chat_and_or_chain(chat):
      "macro f reading variable x"),
     ("{% macro f() %}{{ caller() }}{% endmacro %}{{ f() }}", "macro f reading caller"),
     ("{% if messages %}{% macro f() %}a{% endmacro %}{% endif %}{{ f() }}",
-     "macro f not defined at the top level"),
+     "macro f maybe not defined"),
     ("{% macro raise_exception(m) %}[{{ m }}]{% endmacro %}{{ raise_exception('a') }}",
      "macro raise_exception of a name also set or global"),
     ("{% macro f() %}a{% endmacro %}{% macro f() %}b{% endmacro %}{{ f() }}",

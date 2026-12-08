@@ -78,7 +78,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 
 ## Chat template not supported (0)
 
-## Chat templates of further models (64 of 71)
+## Chat templates of further models (66 of 71)
 
 The models of [`chat_models.py`](chat_models.py): one per distinct chat
 template of the most downloaded text-generation models, checked for its
@@ -110,7 +110,7 @@ chat template only (as *Chat template* above, with a stub
 | ibm-granite/granite-4.1-30b-fp8 | ❌ 6 of 7 |
 | katuni4ka/tiny-random-deepseek-v3 | ✅ 7 of 7 |
 | katuni4ka/tiny-random-phi3 | ✅ 7 of 7 |
-| kindlingai/glm-5.3-exlr8-k2-k3-k4 | ❌ 6 of 7 |
+| kindlingai/glm-5.3-exlr8-k2-k3-k4 | ✅ 7 of 7 |
 | LGAI-EXAONE/EXAONE-3.5-7.8B-Instruct | ✅ 7 of 7 |
 | llamafactory/tiny-random-Llama-3 | ✅ 7 of 7 |
 | lmstudio-community/KAT-Dev-MLX-8bit | ✅ 7 of 7 |
@@ -156,12 +156,12 @@ chat template only (as *Chat template* above, with a stub
 | YuYu1015/Huihui-Qwen3-30B-A3B-Instruct-2507-abliterated-NVFP4 | ✅ 7 of 7 |
 | zai-org/GLM-4.7-Flash | ✅ 7 of 7 |
 | zai-org/GLM-5 | ✅ 7 of 7 |
-| zai-org/GLM-5.2 | ❌ 6 of 7 |
+| zai-org/GLM-5.2 | ✅ 7 of 7 |
 | zai-org/GLM-5.3 | ❌ 6 of 7 |
 
 | Reason | Models |
 |---|---:|
-| `renders other prompts` | 7 |
+| `renders other prompts` | 5 |
 
 ## Components
 
