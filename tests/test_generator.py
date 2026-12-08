@@ -3398,8 +3398,40 @@ def test_chat_capitalize(chat):
         assert render([("u", text)]) == capitalize(text), hex(c)
 
 
+def test_chat_title(chat):
+    """title: Jinja's do_title (its words, split at runs of whitespace (str.
+    isspace), "-", "(", "{", "[", "<": a word's first code point's upper, the
+    rest's lower (its final sigma of the rest alone)) of Python's str of the
+    operand (as lower's)."""
+    from test_chat_differential import _reference
+
+    text = ("hELLO wORLD-foo(bar{baz[qux<x \u00dfa \u01c6x a\u03a3 \u03a3\u03a3 xa\u03a3 "
+            "a\u3000b\u2028c\x85d\x1ce  --  'quote' a.b o'neil \u0130X \U00010428\U00010428")
+    for template in ("{% for m in messages %}[{{ m.content | title }}]{% endfor %}",
+                     "{{ (messages[0].role ~ ' x\u03a3') | title }}{{ messages[9].role | title }}"
+                     "{{ none | title }}{{ True | title }}"
+                     "{{ messages[0].content | title | length }}",
+                     "{% for t in tools %}{{ t['type'] | title }}"
+                     "{{ t['function']['parameters'] | title }}"
+                     "{{ t['function']['parameters']['a'] | map('title') | list }}"
+                     "{% endfor %}"):
+        for msgs in ([("uSER x", text)], [("\u00dfa-b", ""), ("v", None)],
+                     [("", "  "), ("-", "\u03a3")]):
+            tools = [{"type": "fUNCTION oNE", "function": {"name": "g", "parameters": {
+                "a": [1, None, True, "a\u03a3 b", "\u03a3", "x-\u0149X"]}}}]
+            assert chat(template)([*msgs], tools=tools) \
+                == _reference(template, msgs, False, tools=tools), (template, msgs)
+    from emx_tokenizer_cgen.chat.case import title
+
+    assert title("x\u03a3a \u00df-\u01c6") == "X\u03c3a SS-\u01c4"
+    render = chat("{{ messages[0].content | title }}")
+    for text in ("", " ", "a", "\u03a3", " \u03a3\u03a3 ", "ab\u03a3 c", "\xa0x\u205fy",
+                 "\U0001e922\U0001e922(\u1f80\u1f80"):
+        assert render([("u", text)]) == title(text), text
+
+
 def test_chat_map_filter(chat):
-    """map of a filter name (upper, lower, capitalize, trim) as a list: the filter of each
+    """map of a filter name (upper, lower, capitalize, title, trim) as a list: the filter of each
     item (Python's str of it first) of Python's iteration of the operand (a
     list's, an array's items, an object's keys, a string's characters; of
     it false (none, undefined, 0, "") no items; another number: Jinja's
@@ -3427,7 +3459,7 @@ def test_chat_map_filter(chat):
                 == _reference(template, msgs, False, tools=tools), (template, msgs)
     # Of another filter, with arguments, not as a list (a generator): not
     # translated
-    for template in ("{{ tools | map('title') | list }}", "{{ tools | map('upper', 1) | list }}",
+    for template in ("{{ tools | map('center') | list }}", "{{ tools | map('upper', 1) | list }}",
                      "{{ tools | map(attribute='x') | list }}", "{{ tools | map('upper') }}"):
         with pytest.raises(UnsupportedError):
             generate(_BYTES, chat_template=template)

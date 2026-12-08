@@ -1,10 +1,11 @@
 """Python's str.upper, str.lower and str.capitalize of the Unicode of
-case_data, whatever the Unicode of the running Python: what the C of the
-upper, lower and capitalize filters computes, so the constant folding agrees
-with it."""
+case_data, whatever the Unicode of the running Python, and Jinja's title of
+them: what the C of the upper, lower, capitalize and title filters computes,
+so the constant folding agrees with it."""
 
 from __future__ import annotations
 
+import re
 from functools import cache
 
 from .case_data import (
@@ -97,3 +98,13 @@ def capitalize(s: str) -> str:
         return s
     first = _title().get(ord(s[0])) or upper(s[0])
     return first + "".join(_lower_at(s, i) for i in range(1, len(s)))
+
+
+# Jinja's do_title's word split (\s: str.isspace, the same in every Unicode).
+_WORD_SPLIT = re.compile(r"([-\s({\[<]+)")
+
+
+def title(s: str) -> str:
+    """Jinja's ``do_title``: of each item of its split, the first code
+    point's upper, the rest's lower (of the rest alone)."""
+    return "".join(upper(it[0]) + lower(it[1:]) for it in _WORD_SPLIT.split(s) if it)

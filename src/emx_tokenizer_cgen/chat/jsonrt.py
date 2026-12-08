@@ -2492,9 +2492,79 @@ static struct P_v P_capitalize(struct P_out *o, struct P_v v)
 }
 """)
 
+_helper("title", ("alloc", "uptab", "lotab"), r"""
+/* A code point of Jinja's title's word separators at s[0, n) (n > 0):
+ * whitespace (P_space: str.isspace, re's \s), '-', '(', '{', '[', '<'; its
+ * length, else 0. */
+static size_t P_titlesep(const char *s, size_t n)
+{
+    return *s == '-' || *s == '(' || *s == '{' || *s == '[' || *s == '<' ? 1 : P_space(s, n);
+}
+
+/* One step of Jinja's title of v at v.p[*i] (i < v.n): the code point's
+ * bytes in t (at most 12), their length; *i past it; *word the end of the
+ * word it is in (a separator (P_titlesep): itself, *word *i; a word's first
+ * code point: its upper (P_upone), *word its end; the rest of a word: its
+ * lower (P_loone) in v.p[start of the rest, *word) alone, a capital sigma's
+ * context too, as do_title's item[1:].lower()). */
+static size_t P_titleone(struct P_v v, size_t *i, size_t *word, size_t *rest, char *t)
+{
+    size_t k, w = P_titlesep(v.p + *i, v.n - *i);
+    if (w > 0) {  /* a separator: itself */
+        for (k = 0; k < w; k++)
+            t[k] = v.p[*i + k];
+        *i += w;
+        *word = *i;
+        return w;
+    }
+    if (*i >= *word) {  /* a word's first code point */
+        w = P_upone(v.p + *i, v.n - *i, t, &k);
+        *i += k;
+        for (*word = *i; *word < v.n && P_titlesep(v.p + *word, v.n - *word) == 0; ++*word)
+            ;  /* (a separator starts at a byte < 0x80 or a lead byte) */
+        *rest = *i;
+        return w;
+    }
+    w = P_loone(v.p + *rest, *word - *rest, *i - *rest, t, &k);
+    *i += k;
+    return w;
+}
+
+/* Jinja's title of the string v (valid UTF-8): do_title, in scratch (no
+ * code point changed: v itself).  Serial (rule 9): a step per code point,
+ * of varying length in UTF-8 and in its title. */
+static struct P_v P_title(struct P_out *o, struct P_v v)
+{
+    char t[12], *s;
+    size_t i, j, k, w, word = 0, rest = 0, n = 0;
+    bool same = true;
+    for (i = 0; i < v.n;) {  /* its length */
+        k = i;
+        w = P_titleone(v, &i, &word, &rest, t);
+        for (j = 0; same && j < w; j++)
+            same = w == i - k && t[j] == v.p[k + j];
+        n += w;
+    }
+    if (same)
+        return v;
+    s = P_alloc(o, n);
+    if (s == NULL)
+        return v;
+    for (i = 0, word = 0; i < v.n;) {
+        w = P_titleone(v, &i, &word, &rest, t);
+        for (j = 0; j < w; j++)
+            *s++ = t[j];
+    }
+    v.p = s - n;
+    v.n = n;
+    return v;
+}
+""")
+
 # The filters map translates (see analyze.map_filter): of a string s[i], the C.
 MAP_FILTERS = {"upper": "P_upper(o, P_jsv(o, s[i]))", "lower": "P_lower(o, P_jsv(o, s[i]))",
                "capitalize": "P_capitalize(o, P_jsv(o, s[i]))",
+               "title": "P_title(o, P_jsv(o, s[i]))",
                "trim": "P_trim(P_jsv(o, s[i]))"}
 
 for _name, _call in MAP_FILTERS.items():
