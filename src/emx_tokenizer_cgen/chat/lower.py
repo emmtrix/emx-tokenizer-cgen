@@ -671,14 +671,18 @@ class Lowering:
                 args.append(ir.Const(default.value))
             else:
                 return ir.Unsupported(f"macro {name} with a default not a constant")
+        defs = self.macros[name]
+        if isinstance(defs, str) or len(defs) != 1:  # (one function per name)
+            return ir.Unsupported(f"macro {name} defined twice")
         fn = self.functions.get(name)
         if fn is None:
             fn = self.functions[name] = ir.Macro(name)
             scope = _Scope({})
-            # (its body for all calls: a macro it calls as at the top level,
-            # one defined in an if there maybe not defined)
+            # (its body for all calls: as in the branches of its definition,
+            # where every call is (see _macro); a macro it calls defined
+            # in an if there maybe not defined)
             saved, self.scopes = self.scopes, [scope]
-            branch, self.branch = self.branch, ()
+            branch, self.branch = self.branch, defs[0][0]
             self.expanding.append(name)
             for i, n in enumerate(names):
                 fn.params.append(ir.Sym(n, initial=ir.Param(fn, i)))

@@ -537,6 +537,10 @@ _CHAT_TEMPLATE = """\
     {%- set sp = messages[0].role.split('s') %}{{ sp | length }}{{ sp[-1] }}
     {{- [messages | length, 2] | min }}{{ [messages[0].role | length, 1, 3] | max }}
     {%- if messages[0].role %}{% macro gm(x) %}<{{ x }}>{% endmacro %}{{ gm(1) }}{% endif %}
+    {%- if messages[0].role %}{% macro gn(n) %}({{ n }}){% endmacro %}
+        {%- macro gr(n) %}{% if n > 0 %}{{ gr(n - 1) }}{{ gn(n) }}{% endif %}{% endmacro %}
+        {{- gr(2) }}
+    {%- endif %}
     {{- [{'a': messages[0].role}, {}] | map(attribute='a', default='-') | list | join(',') }}
     {%- for m in messages | rejectattr('role', 'eq', 'system') %}{{ loop.index }}{% endfor %}
     {%- endif %}

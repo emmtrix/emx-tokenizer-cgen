@@ -1336,6 +1336,26 @@ def test_chat_min_max(chat):
             chat(t)
 
 
+def test_chat_recursive_macro_in_if(chat):
+    # A macro calling itself defined in an if (Hermes 3's tool_use:
+    # json_to_python_type): its function's body as in that branch (every
+    # call is there), so it calls itself and the macros defined there;
+    # outputs: jinja2's.
+    from test_chat_differential import _reference
+    template = ("{%- if tools %}{% macro w(x) %}<{{ x }}>{% endmacro %}"
+                "{% macro r(n) %}{% if n > 0 %}{{ r(n - 1) }}{{ w(n) }}{% endif %}{% endmacro %}"
+                "{% for t in tools %}{{ r(t.n) }}{% endfor %}{% else %}-{% endif %}")
+    render = chat(template)
+    for tools in (None, [], [{"n": 2}, {"n": 0}]):
+        assert render([("u", "x")], tools=None if tools is None else json.dumps(tools)) \
+            == _reference(template, [("u", "x")], False, tools), tools
+    # Not translated: one of it maybe not defined (in a branch in its if).
+    with pytest.raises(UnsupportedError, match="macro w maybe not defined"):
+        chat("{% if messages %}{% macro r(n) %}{% if n > 0 %}{{ r(n - 1) }}{{ w() }}{% endif %}"
+             "{% endmacro %}{% if messages[0].content %}{% macro w() %}a{% endmacro %}"
+             "{{ r(1) }}{% endif %}{% endif %}")
+
+
 def test_chat_macro_in_if(chat):
     # A macro defined in an if (GLM 5: tool_to_json in {% if tools %}):
     # defined where that branch ran, so a call in the branch after it, also
