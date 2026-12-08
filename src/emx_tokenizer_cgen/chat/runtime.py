@@ -978,7 +978,7 @@ static bool {p}_eq_cat(const struct {p}_v *a, size_t na, const struct {p}_v *b, 
     }}
 }}
 """)
-    if used & {"eq_acc", "true_acc", "seg", "put_segs", "in_acc", "eq_segs"}:
+    if used & {"eq_acc", "true_acc", "seg", "put_segs", "in_acc", "eq_segs", "segs_str"}:
         helpers.append(f"""
 /* A segment of a growing string: parts a[0, n); or (a NULL) the columns
  * c[0, n) of every message (r: from the last one down, of a reversed for). */
@@ -1013,7 +1013,7 @@ static bool {p}_true_acc(const struct {p}_chat *st, const struct {p}_seg *s, siz
     return false;
 }}
 """)
-    if used & {"in_acc", "eq_segs"}:
+    if used & {"in_acc", "eq_segs", "segs_str"}:
         cols = """
         m = t / s[i].n;
         return st->msgs[s[i].r ? st->n - 1 - m : m].r[s[i].c[t % s[i].n]];""" if slots else """

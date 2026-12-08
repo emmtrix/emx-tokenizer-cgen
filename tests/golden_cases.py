@@ -512,6 +512,7 @@ _CHAT_TEMPLATE = """\
 {%- set gs = namespace(s='') %}{% for t in tools or [] %}{% set gs.s = gs.s + t.type %}
 {%- endfor %}{{ gs.s }}
 {%- if not tools %}{% set gs.s = 'none' %}{% endif %}{{ gs.s }}
+{%- set hs = namespace(s='[') %}{% set hs.s = hs.s + gs.s + ']' %}{{ hs.s }}
 {%- for d in messages + [{'role': 'x'}] %}{{ d['role'] | length }}{{ 'content' in d }}{% endfor %}
 {%- for m in messages %}{{ (m.content | list) | join('.') }}
     {{- ({'k': m.role} | list) | join }}{{ m.role | join('.') }}{% endfor %}

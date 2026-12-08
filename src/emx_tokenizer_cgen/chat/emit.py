@@ -811,6 +811,9 @@ class _Compiler:
         of each checked to be a string."""
         parts = []
         for t in typed:
+            if t.kind in ("acc", "segs"):  # a growing string: its string as of here, a copy
+                self.helpers.add("segs_str")
+                t = _T("str", f"{self.p}_segs_str(&o, st, {self._segments(t)})", string=True)
             if t.kind not in ("str", "cat"):
                 raise TemplateUnsupported(f"+ of {t.kind}")
             first, *rest = t.pieces()
@@ -2739,9 +2742,9 @@ class _Compiler:
             raise TemplateUnsupported(f"growing namespace attribute {attr} set in a for")
         t = self.expr(value)
         sure = self.values.get(value, TOP).kinds == {"str"}  # (a test narrowing it)
-        if t.kind not in ("str", "cat") or t.kind == "str" and t.data is None \
+        if t.kind not in ("str", "cat", "acc", "segs") or t.kind == "str" and t.data is None \
                 and not t.string and not sure:
-            kind = t.kind if t.kind not in ("str", "cat") else "a value maybe not a string"
+            kind = t.kind if t.kind != "str" else "a value maybe not a string"
             raise TemplateUnsupported(f"growing namespace attribute {attr} set to {kind}")
         p = self.p
         old = list(self.segments.get(key, []))
