@@ -3210,6 +3210,27 @@ def test_chat_narrow_conditional(chat):
             assert chat(template)([*msgs]) == _reference(template, msgs, False), (template, msgs)
 
 
+@pytest.mark.skipif(shutil.which("clang") is None, reason="needs clang")
+def test_chat_clang(tmp_path):
+    """The chat render compiles with clang (its warnings errors): no
+    parentheses around all of a condition (-Wparentheses-equality), also
+    one with a C string literal in it, also of a bool written (also
+    by tojson)."""
+    from emx_tokenizer_cgen.chat.emit import _cond
+
+    for template in ("{% for t in tools %}{{ t is string }}{{ (t is string) | tojson }}"
+                     "{% endfor %}",
+                     "{% for t in tools %}{% if t is string %}x{% elif t == 'a(' %}y{% endif %}"
+                     "{{ t is string and t == 'a(' }}{% endfor %}"):
+        c = tmp_path / "c.c"
+        c.write_text(generate(_BYTES, chat_template=template), encoding="utf-8")
+        subprocess.run(["clang", *CFLAGS, "-fsyntax-only", str(c)], check=True)
+    # (a literal's parentheses, quotes, escapes not counted)
+    assert _cond('(f("(\\")") == x.k)') == 'f("(\\")") == x.k'
+    assert _cond("((c == '(') && (x.k == 2))") == "(c == '(') && (x.k == 2)"
+    assert _cond('(f(")") == 1) && (x.k == 2)') == '(f(")") == 1) && (x.k == 2)'
+
+
 def test_chat_upper(chat):
     """upper: Python's str.upper (its full Unicode case mapping, e.g. \u00df
     to SS) of Python's str of the operand (none "NONE", undefined "", a

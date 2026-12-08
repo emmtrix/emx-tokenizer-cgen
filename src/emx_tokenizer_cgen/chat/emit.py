@@ -280,6 +280,36 @@ def _simple(c: str) -> bool:
     return re.fullmatch(r"[A-Za-z_]\w*|-?\d+L|\(-?\d+L\)", c) is not None
 
 
+def _cond(c: str) -> str:
+    """C expression *c* as an if's condition: without parentheses around
+    all of it (``if ((a == b))``: clang's -Wparentheses-equality).  (The
+    parentheses in a C string or character literal are not counted.)"""
+    while c.startswith("(") and c.endswith(")") and _closing(c) == len(c) - 1:
+        c = c[1:-1]
+    return c
+
+
+def _closing(c: str) -> int:
+    """The index of the parenthesis closing the one *c* starts with (-1:
+    none), the literals in *c* skipped (their escapes too)."""
+    depth, quote, i = 0, "", 0
+    while i < len(c):
+        ch = c[i]
+        if quote:
+            if ch == "\\":
+                i += 1  # (the escaped character)
+            elif ch == quote:
+                quote = ""
+        elif ch in "\"'":
+            quote = ch
+        elif ch in "()":
+            depth += 1 if ch == "(" else -1
+            if depth == 0:
+                return i
+        i += 1
+    return -1
+
+
 def _is_add(e: ir.Expr) -> TypeGuard[ir.BinOp]:
     return isinstance(e, ir.BinOp) and e.op == "add"
 
@@ -1991,7 +2021,7 @@ class _Compiler:
             self._put_segs(t)
         elif t.kind == "bool":
             self.helpers.add("put")
-            self.emit(f'if ({t.c}) {self.p}_put(&o, "True", 4); '
+            self.emit(f'if ({_cond(t.c)}) {self.p}_put(&o, "True", 4); '
                       f'else {self.p}_put(&o, "False", 5);')
         elif t.kind in ("int", "iu"):
             if not _simple(t.c):
@@ -2092,7 +2122,7 @@ class _Compiler:
                       f"{'true' if opts[1] else 'false'});")
         elif t.kind == "bool":
             self.helpers.add("put")
-            self.emit(f'if ({t.c}) {self.p}_put(&o, "true", 4); '
+            self.emit(f'if ({_cond(t.c)}) {self.p}_put(&o, "true", 4); '
                       f'else {self.p}_put(&o, "false", 5);')
         else:
             self.helpers.add("put_json")
@@ -2192,7 +2222,7 @@ class _Compiler:
                 return
         else_ = s.orelse
         for i, (test, body) in enumerate(s.branches):
-            c = self.truth(test)
+            c = _cond(self.truth(test))
             self.emit(f"if ({c}) {{" if i == 0 else f"}} else if ({c}) {{")
             branch(body)
         if else_:
@@ -2625,7 +2655,7 @@ class _Compiler:
             self.emit(f"m{d} = 0;")
             open_()
             self.indent += 1
-            self.emit(f"if ({self.truth(s.test)})")
+            self.emit(f"if ({_cond(self.truth(s.test))})")
             self.emit(f"    m{d}++;")
             self.indent -= 1
             self.emit("}")
