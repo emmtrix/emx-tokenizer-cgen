@@ -3955,13 +3955,20 @@ def test_chat_set_split(chat):
               "{% set s = messages | selectattr('role', 'eq', 'u') | list %}"
               "{% for m in messages %}{% if m.role == 'x' %}"
               "{% set s = messages | selectattr('content') | list %}{% endif %}"
-              "{{ s | length }}{% endfor %}"):
+              "{{ s | length }}{% endfor %}",
+              "{% set p = 'a,b;c'.split(',') %}{% for m in messages %}{% if m.role == 'x' %}"
+              "{% set p = 'z' %}{% endif %}{{ p | length }}{{ p[0] }}{% endfor %}",
+              "{% set p = 'a' %}{% for m in messages %}{% if m.role == 'v' %}"
+              "{% set p = m.content.split(';') %}{% endif %}{{ p | length }}{% endfor %}",
+              "{% set p = 'ab' %}{% for t in tools or [] %}{% if t.n %}{% set p = t.n %}"
+              "{% endif %}{{ p }}{% endfor %}"):
         msgs = [("u", "q;r"), ("v", ""), ("u", "")]
+        tools = [{"n": "x"}, {"n": ""}, {}]
         try:
             render = chat(t)
         except UnsupportedError:
             continue
-        assert render(msgs) == _reference(t, msgs, False)
+        assert render(msgs, tools=tools) == _reference(t, msgs, False, tools=tools)
     # Set to splits of different separators: not translated.
     with pytest.raises(UnsupportedError, match="variable p set to"):
         chat("{% for m in messages %}{% set p = m.content.split('a') %}"

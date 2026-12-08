@@ -418,6 +418,9 @@ class _Compiler:
         # (bool, int and the messages have no undefined value).
         self.vars: dict[ir.Sym, _T] = {}
         self.sure: dict[ir.Sym, bool] = {}
+        # Symbols whose outer value (of another kind) their C variable does
+        # not start as: maybe not set where not sure (see _assign).
+        self.lost: set[ir.Sym] = set()
         self.counters: dict[ir.For, dict] = {}  # per open for: its C counters
         # Per scope (the template, a for body): the line its variables are
         # initialized at and the symbols surely set in the open branches of
@@ -478,7 +481,8 @@ class _Compiler:
         with (its outer symbol's, its initial)."""
         var = self.vars.get(sym)
         if var is not None:
-            if var.kind not in ("str", "cat", "jv", "iu") and not self.sure.get(sym, True) \
+            if (var.kind not in ("str", "cat", "jv", "iu") or sym in self.lost) \
+                    and not self.sure.get(sym, True) \
                     and not any(sym in b for f in self.frames for b in f.branches):
                 # (set in an open branch: on the way here)
                 raise TemplateUnsupported(f"variable {sym.name} maybe not set")
@@ -2477,9 +2481,14 @@ class _Compiler:
                                       sep=t.sep)  # (strs: its separator)
             if outer is not None and t.kind == "iu" and _undefined_or_int(outer):
                 init = f"{c} = {self._as_iu(outer).c};"
-            elif outer is not None and outer.kind == t.kind \
-                    and (outer.spec, outer.listed, outer.sep) == (t.spec, t.listed, t.sep):
+            elif outer is not None and (outer.kind == t.kind and (
+                    outer.spec, outer.listed, outer.sep) == (t.spec, t.listed, t.sep)
+                    or (outer.kind, t.kind) == ("str", "jv")):  # (a string a value too)
                 init = f"{c} = {outer.c};"  # (a split, a selection: read as the new one's)
+            elif outer is not None:  # its C value not the new one's: read before
+                # the set (not sure), not translated (see _value)
+                self.lost.add(sym)
+                init = None
             elif t.kind in ("str", "jv", "iu") and len(self.frames) > 1:  # per iteration
                 init = f"{c} = {_UNDEF_INT if t.kind == 'iu' else f'(struct {self.p}_v){zero}'};"
             elif t.kind in ("str", "jv", "iu"):
