@@ -1367,9 +1367,19 @@ static struct P_v P_ldec(struct P_out *o, long x)
 """)
 
 # The attributes Jinja's getattr finds on a list, a string (those not
-# starting with _: these the sandbox's undefined; see P_jmidx).
-_LIST_NAMES = sorted(n for n in dir(list) if not n.startswith("_"))
-_STR_NAMES = sorted(n for n in dir(str) if not n.startswith("_"))
+# starting with _: these the sandbox's undefined; see P_jmidx). Fixed (not
+# dir(): the C the same of every Python), those of Python 3.13: a superset
+# of earlier ones' (a name an earlier Python lacks: not translated).
+_LIST_NAMES = ["append", "clear", "copy", "count", "extend", "index", "insert", "pop",
+               "remove", "reverse", "sort"]
+_STR_NAMES = [
+    "capitalize", "casefold", "center", "count", "encode", "endswith", "expandtabs", "find",
+    "format", "format_map", "index", "isalnum", "isalpha", "isascii", "isdecimal", "isdigit",
+    "isidentifier", "islower", "isnumeric", "isprintable", "isspace", "istitle", "isupper",
+    "join", "ljust", "lower", "lstrip", "maketrans", "partition", "removeprefix",
+    "removesuffix", "replace", "rfind", "rindex", "rjust", "rpartition", "rsplit", "rstrip",
+    "split", "splitlines", "startswith", "strip", "swapcase", "title", "translate", "upper",
+    "zfill"]
 
 
 def _names(tag: str, names: list[str]) -> str:
@@ -1407,6 +1417,9 @@ static long P_jmidx(struct P_out *o, struct P_v v, bool str)
     if (v.k == 2) {
         if (v.n > 0 && v.p[0] == '_')
             o->err = true;
+        /* Each name compared on its own (independent; the inner compare a
+         * byte loop to the first difference: Serial (rule 9), at most
+         * v.n + 1 bytes a name). */
         for (i = 0; i < m; i++) {
             for (j = 0; j < v.n && j < t[i].n && v.p[j] == t[i].s[j]; j++)
                 ;

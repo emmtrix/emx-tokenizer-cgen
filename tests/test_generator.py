@@ -4116,9 +4116,21 @@ def test_chat_messages_index_value(chat):
             assert chat(template)([("u", "x")], tools=[{"i": i}]) == -2, (template, i)
     template = "{% for t in tools %}{{ messages[0].role[t.i] is defined }}{% endfor %}"
     assert chat(template)([("u", "x")], tools=[{"i": "upper"}]) == -2
-    template = "{% for t in tools %}{{ messages[t.i] is defined }}{% endfor %}"
-    assert chat(template)([("u", "x")], tools=[{"i": "upper"}]) \
-        == _reference(template, [("u", "x")], False, tools=[{"i": "upper"}])
+    for template, i in (("{% for t in tools %}{{ messages[t.i] is defined }}{% endfor %}", "upper"),
+                        ("{% for t in tools %}{{ messages[0].role[t.i] }}"
+                         "{{ messages[0].role[t.i] is defined }}{% endfor %}", "append")):
+        assert chat(template)([("u", "x")], tools=[{"i": i}]) \
+            == _reference(template, [("u", "x")], False, tools=[{"i": i}]), (template, i)
+
+
+def test_chat_index_names_cover_python():
+    """The fixed attribute names of P_jmidx: every public name of the
+    running Python's list, str (a name missing: a method read as
+    undefined)."""
+    from emx_tokenizer_cgen.chat.jsonrt import _LIST_NAMES, _STR_NAMES
+
+    for typ, names in ((list, _LIST_NAMES), (str, _STR_NAMES)):
+        assert {n for n in dir(typ) if not n.startswith("_")} <= set(names), typ
 
 
 def test_chat_unset_names(chat):
