@@ -2553,6 +2553,8 @@ class _Compiler:
             t = self._as_iu(t)  # (set to undefined somewhere)
         if var is None:
             outer = self._outer(sym)
+            if outer is not None and (outer.kind, t.kind) == ("jv", "str"):
+                t = _T("jv", t.c)  # (a string a value too: its C variable the outer's kind)
             c = f"v{len(self.decls)}"
             # Zero (str: undefined) from the start: never read indeterminate.
             ctype, zero = ctypes[t.kind]
