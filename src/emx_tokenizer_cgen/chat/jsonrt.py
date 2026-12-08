@@ -2045,6 +2045,22 @@ static struct P_v P_jslice(struct P_out *o, struct P_v v, long a, int ha, long b
 }
 """)
 
+_helper("imin", (), r"""
+/* Python's min of ints a, b: the first of equal ones. */
+static long P_imin(long a, long b)
+{
+    return b < a ? b : a;
+}
+""")
+
+_helper("imax", (), r"""
+/* Python's max of ints a, b: the first of equal ones. */
+static long P_imax(long a, long b)
+{
+    return b > a ? b : a;
+}
+""")
+
 _helper("lcat", ("lv",), r"""
 /* Python's a + b of lists (of the tools' arrays too); of another value
  * Python's error (the error flag).  Items in scratch are never written

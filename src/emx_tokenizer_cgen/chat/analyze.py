@@ -575,6 +575,18 @@ class Analysis:
         kwargs = {k: self.expr(x, env) for k, x in e.kwargs.items()}
         if e.name == "int":
             return _int(a, args, kwargs)
+        if e.name in ("min", "max") and isinstance(e.operand, ir.List) and not e.args \
+                and not e.kwargs:
+            # Python's min / max of a list literal: of ints (see emit) an int
+            # within theirs; of none undefined (Jinja's).
+            items = [self.last[x] for x in e.operand.items]  # (of a above)
+            err = any(v.err for v in items)
+            if not items:
+                return UNDEFINED
+            if all(v.kinds == {"int"} for v in items):
+                pick = min if e.name == "min" else max  # (known items: lo == hi, the value)
+                return interval(pick(v.lo for v in items), pick(v.hi for v in items), err)
+            return TOP.failing(err)
         if e.name == "length" and a.kinds and a.kinds <= {"msgs", "sel"}:
             return interval(0, MAX_MESSAGES, a.err)
         if e.name == "length" and _chars(a.kinds) and not e.args and not e.kwargs:

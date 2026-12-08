@@ -1317,6 +1317,25 @@ def test_chat_json_slice(chat):
             == _reference("{{ tools[0].l[1:] }}", [], False, tools=t) == -2
 
 
+def test_chat_min_max(chat):
+    # min / max of a list literal of ints (MiniCPM: [tool_calls_count,
+    # tool_sep_count] | min): Python's min / max of them; of an empty
+    # list undefined; outputs: jinja2's.
+    from test_chat_differential import _reference
+    template = ("{% for m in messages %}{{ [m.content | length, 3] | min }},"
+                "{{ [loop.index, m.role | length, -2] | max }},{{ [loop.index0] | min }},"
+                "{{ [m.content | length - 5, loop.length] | min | string }};{% endfor %}"
+                "{{ [] | min is defined }}{{ [7, 2] | max }}")
+    render = chat(template)
+    for msgs in ([("u", "")], [("user", "abcdefg"), ("a", "xy"), ("s", "\u00e9\u00e9\u00e9")]):
+        assert render(msgs) == _reference(template, msgs, False)
+    # Not translated: other items, arguments.
+    for t, reason in (("{{ ['a', 'b'] | min }}", "filter min of"),
+                      ("{{ [1, 2] | max(attribute='x') }}", "filter max with")):
+        with pytest.raises(UnsupportedError, match=reason):
+            chat(t)
+
+
 def test_chat_default_filter(chat):
     # x | default(d) (d alias; d '' if not given): x unless undefined (none
     # kept); with boolean true: x unless false. Of the messages' fields,
