@@ -255,12 +255,15 @@ class MacroCall(Expr):
     (call by name: the arguments cannot assign); *args*: the arguments,
     evaluated at the call (in Jinja's order: the positional ones, the
     keyword ones as written, the defaults; the same nodes as the
-    parameters' initials)."""
+    parameters' initials); *lead*: how many of them are constants in the
+    template, first (see first_calls; not of folding: the analysis and the
+    translation see the same)."""
 
     name: str
     params: list[Sym]
     args: list[Expr]
     body: list[Stmt]
+    lead: int = 0
 
 
 @dataclass(eq=False)
@@ -463,14 +466,14 @@ def first_call(e: Expr) -> MacroCall | None:
 def first_calls(e: Expr) -> list[MacroCall]:
     """The macro calls Jinja evaluates first in *e*, in its order: the one
     of :func:`first_call`, before it the one evaluated first in its first
-    argument not a constant (a call's arguments evaluated before its body,
-    in order; a constant's evaluation nothing to come before), and so on."""
+    argument not a constant in the template (a call's arguments evaluated
+    before its body, in order; a constant's evaluation nothing to come
+    before), and so on."""
     calls = []
     call = first_call(e)
     while call is not None:
         calls.append(call)
-        arg = next((a for a in call.args if not isinstance(a, Const)), None)
-        call = first_call(arg) if arg is not None else None
+        call = first_call(call.args[call.lead]) if call.lead < len(call.args) else None
     return calls[::-1]
 
 

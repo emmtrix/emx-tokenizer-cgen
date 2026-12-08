@@ -105,7 +105,7 @@ class Folding:
             for sym in e.params:  # (its initial: the argument, folded)
                 if sym.initial is not None:
                     sym.initial = folded.get(id(sym.initial), sym.initial)
-            new = ir.MacroCall(e.name, e.params, args, self.block(e.body))
+            new = ir.MacroCall(e.name, e.params, args, self.block(e.body), e.lead)
             self.values[new] = v
             return new
         if isinstance(e, ir.FnCall) and e.macro not in self.functions:  # its body once

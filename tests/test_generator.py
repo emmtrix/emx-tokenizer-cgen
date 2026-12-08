@@ -3047,8 +3047,10 @@ def test_chat_macro_of_statements_in_expression(chat):
                      g + "{{ true and (g(ns) ~ ns.c) }}",
                      g + "{{ (g(ns) ~ ns.c) if true else 'y' }}",
                      g + "{% set t = true %}{{ (g(ns) ~ ns.c) if t else 'y' }}",
-                     # (an argument after one not a constant)
-                     f + w + "{{ w(messages | length, f(messages)) }}"):
+                     # (an argument after one not a constant, also one
+                     # folded to a constant)
+                     f + w + "{{ w(messages | length, f(messages)) }}",
+                     g + w + "{% set x = w(ns.c, g(ns)) %}{{ x }}{{ ns.c }}"):
         with pytest.raises(UnsupportedError, match="left after folding"):
             generate(_BYTES, chat_template=template)
 
