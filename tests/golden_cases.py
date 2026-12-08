@@ -338,6 +338,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " upper (Python's, its full case mapping); lower (a final sigma); capitalize; title;"
         " replace (a count); a method of a ~ b (split); the replace method; split | length;"
         " map(attribute=, default=) | list; for over rejectattr (a comparison test);"
+        " a namespace() set again at the top level;"
         " map('upper') / map('trim') | list;"
         " a macro of a for in an expression (f(x) | trim: captured first), in an if's, elif's test;"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
@@ -499,6 +500,7 @@ _CHAT_TEMPLATE = """\
 {%- set dl = namespace(l=[]) %}{% for m in messages %}
     {%- set dl.l = dl.l + [{'r': m.role, 'n': 1}] %}{% endfor %}
 {%- for d in dl.l %}<{{ d.r }}{{ d['n'] }}{{ 'r' in d }}>{% endfor %}{{ dl.l | tojson }}
+{%- set dl = namespace(n=messages | length) %}{{ dl.n }}{{ dl.l is defined }}
 {%- for d in messages + [{'role': 'x'}] %}{{ d['role'] | length }}{{ 'content' in d }}{% endfor %}
 {%- for m in messages %}{{ (m.content | list) | join('.') }}
     {{- ({'k': m.role} | list) | join }}{{ m.role | join('.') }}{% endfor %}

@@ -3122,6 +3122,52 @@ def test_chat_namespace_places(chat):
                                        "{{ ns.a }}")
 
 
+def test_chat_namespace_set_again(chat):
+    """One symbol set to a namespace() again at the top level (outside any
+    for or if): a new namespace from there on (its attributes of the new
+    call; one set after the first only: undefined), as Jinja's."""
+    from test_chat_differential import _reference
+
+    for template in (
+            "{% set ns = namespace(n=1) %}{% set ns = namespace(n=1) %}{% for m in messages %}"
+            "{% set ns.n = loop.index %}{% endfor %}{{ ns.n == 1 }}",
+            # (Nemotron 3: the last user's index of the messages, then of
+            # those but the system message)
+            "{%- set ns = namespace(last_user_idx = -1) %}{%- set loop_messages = messages %}"
+            "{%- for m in loop_messages %}{%- if m['role'] == 'user' %}"
+            "{%- set ns.last_user_idx = loop.index0 %}{%- endif %}{%- endfor %}"
+            "{{ ns.last_user_idx }}"
+            "{%- if messages[0]['role'] == 'system' %}{%- set loop_messages = messages[1:] %}"
+            "{%- else %}{%- set loop_messages = messages %}{%- endif %}"
+            "{%- set ns = namespace(last_user_idx = -1) %}{%- for m in loop_messages %}"
+            "{%- if m['role'] == 'user' %}{%- set ns.last_user_idx = loop.index0 %}{%- endif %}"
+            "{%- endfor %}|{{ ns.last_user_idx }}",
+            # (another kind; an attribute of the first only, one set after it)
+            "{% set ns = namespace(a='x', b=true) %}{% set ns.c = 3 %}{{ ns.a }}{{ ns.b }}"
+            "{{ ns.c }}"
+            "{% set ns = namespace(a=1) %}{{ ns.a + 1 }}{{ ns.b is defined }}{{ ns.c is defined }}"
+            "{% for m in messages %}{% set ns.a = ns.a + 1 %}{% endfor %}{{ ns.a }}"
+            "{% set ns = namespace(a=messages | length) %}{{ ns.a }}"
+            "{% set ns = namespace(a=ns.a + 1, b=ns.a) %}{{ ns.a }}{{ ns.b }}",
+            # (in a for: a symbol of the for body's, a namespace of its own)
+            "{% set ns = namespace(a=1) %}{% for m in messages %}{{ ns.a }}"
+            "{% set ns = namespace(a=2) %}{{ ns.a }}{% endfor %}{{ ns.a }}",
+            # (the old one held by another variable: still the old one)
+            "{% set ns = namespace(a=1) %}{% set old = ns %}{% set ns = namespace(a=2) %}"
+            "{{ old.a }}{% if old.a == 1 %}one{% else %}two{% endif %}{{ ns.a }}"
+            "{% set ns = namespace(b=2) %}{{ old.a }}{{ ns.a is defined }}"):
+        for msgs in ([("system", "s"), ("user", "a"), ("assistant", "b"), ("user", "c")],
+                     [("user", "a")], [("assistant", "b")], []):
+            if not msgs and "messages[0]" in template:
+                continue
+            assert chat(template)([*msgs]) == _reference(template, msgs, False), (template, msgs)
+    # Again in an if's branch (the C variables of either read after): not
+    # translated.
+    with pytest.raises(UnsupportedError, match="namespace ns set in more than one place"):
+        generate(_BYTES, chat_template="{% set ns = namespace(a=1) %}{% if messages %}"
+                                       "{% set ns = namespace(a=2) %}{% endif %}{{ ns.a }}")
+
+
 def test_chat_for_split(chat):
     """for over a string's split of a constant separator: its pieces (as
     Python's str.split; of none, undefined Jinja's error)."""
@@ -4763,9 +4809,6 @@ def test_chat_and_or_chain(chat):
      "growing namespace attribute s of a namespace in a for or if"),
     ("{% if messages %}{% set ns = namespace(a=1) %}{% endif %}{{ ns.a }}",
      "variable ns maybe not set"),
-    ("{% set ns = namespace(n=1) %}{% set ns = namespace(n=1) %}{% for m in messages %}"
-     "{% set ns.n = loop.index %}{% endfor %}{{ ns.n == 1 }}",
-     "namespace ns set in more than one place"),
     ("{% if messages %}{% set ns = namespace(a=1) %}{% else %}{% set ns = namespace(a=2) %}"
      "{% endif %}{{ ns.a }}", "namespace ns set in more than one place"),
     ("{% set ns = namespace({'a': 1}) %}{{ ns.a }}", "namespace ns with arguments"),
