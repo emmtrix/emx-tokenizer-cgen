@@ -97,11 +97,18 @@ def test_regressions_columns_by_name():
 def test_base_report_of_the_merge_base(tmp_path, monkeypatch):
     # The base's report where the branch left it (git merge-base), not the
     # base's tip: support the base gained since is no loss of the branch.
+    import os  # noqa: PLC0415
     import subprocess  # noqa: PLC0415
 
+    # (a git of its own: no signing, hooks or repository of the caller's)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    for k in [k for k in os.environ if k.startswith("GIT_")]:
+        monkeypatch.delenv(k)
+
     def git(*args):
-        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
-                       cwd=tmp_path, check=True, capture_output=True)
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t",
+                        "-c", "commit.gpgsign=false", "-c", f"core.hooksPath={os.devnull}",
+                        *args], cwd=tmp_path, check=True, capture_output=True, env=env)
 
     report = tmp_path / "tests" / "data" / "support_status.md"
     report.parent.mkdir(parents=True)
