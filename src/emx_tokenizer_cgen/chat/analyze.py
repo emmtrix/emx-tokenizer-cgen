@@ -579,7 +579,7 @@ class Analysis:
                 and not e.kwargs:
             # Python's min / max of a list literal: of ints (see emit) an int
             # within theirs; of none undefined (Jinja's).
-            items = [self.expr(x, env) for x in e.operand.items]
+            items = [self.last[x] for x in e.operand.items]  # (of a above)
             err = any(v.err for v in items)
             if not items:
                 return UNDEFINED
