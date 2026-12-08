@@ -2994,6 +2994,7 @@ def test_chat_macro_of_statements_in_expression(chat):
          "{% set n.c = n.c + 1 %}{% endfor %}x{% endmacro %}")
     d = ("{% macro d(t) %}{% for k, v in t['function'] | dictsort %}{{ k }}={{ v }} "
          "{% endfor %}{% endmacro %}")
+    w = "{% macro w(t, u='') %}<{{ t | trim }}{{ u }}>{% endmacro %}"
     tools = [{"type": "function", "function": {"name": "w", "description": "d"}}]
     for template in (f + "[{{ f(messages) | trim }}]",
                      f + "[{{ f(messages) | upper ~ '!' }}]{{ f(messages) | length > 3 }}",
@@ -3013,7 +3014,23 @@ def test_chat_macro_of_statements_in_expression(chat):
                      "{% endmacro %}{% for m in messages %}{{ k(m.role) ~ '.' }}{% endfor %}",
                      # (in a macro's body: so is the macro)
                      f + "{% macro h() %}<{{ f(messages) | trim }}>{% endmacro %}{{ h() }}"
-                         "{{ h() | length }}"):
+                         "{{ h() | length }}",
+                     # (the first argument of a call: evaluated before its
+                     # body, so first of the call; GLM-5.3's
+                     # tool_response(visible_text(...)))
+                     f + w + "{{ w(f(messages)) }}{{ w(w(f(messages))) | length }}"
+                         "{% set x = w(f(messages)) %}{{ x }}",
+                     f + w + "{% for m in messages %}{{ w(f([m]), 'y') }}{% endfor %}",
+                     f + "{% macro e(t) %}{% for c in t | trim %}{{ c }}.{% endfor %}{% endmacro %}"
+                         "{{ e(f(messages)) }}{{ e(f(messages)) | trim }}",
+                     g + w + "{{ w(g(ns)) }}{{ ns.c }}{{ w(g(ns) ~ ns.c) }}{{ ns.c }}",
+                     "{%- macro vt(content) -%}{%- if content is string -%}{{- content }}"
+                     "{%- elif content is iterable and content is not mapping -%}"
+                     "{%- for item in content -%}{%- if item is mapping and item.type == 'text' -%}"
+                     "{{- item.text }}{%- elif item is string -%}{{- item }}{%- endif -%}"
+                     "{%- endfor -%}{%- elif content is not none -%}{{- content }}{%- endif -%}"
+                     "{%- endmacro -%}{%- macro tr(text) -%}{{- '<r>' + text + '</r>' -}}"
+                     "{%- endmacro -%}{% for m in messages %}{{ tr(vt(m.content)) }}{% endfor %}"):
         for msgs in ([("user", "a")], [("system", "s"), ("assistant", None)], []):
             assert chat(template)([*msgs], tools=tools) \
                 == _reference(template, msgs, False, tools=tools), (template, msgs)
@@ -3026,7 +3043,9 @@ def test_chat_macro_of_statements_in_expression(chat):
                      # after what is before it)
                      g + "{{ true and (g(ns) ~ ns.c) }}",
                      g + "{{ (g(ns) ~ ns.c) if true else 'y' }}",
-                     g + "{% set t = true %}{{ (g(ns) ~ ns.c) if t else 'y' }}"):
+                     g + "{% set t = true %}{{ (g(ns) ~ ns.c) if t else 'y' }}",
+                     # (an argument not the first: another one before it)
+                     f + w + "{{ w('a', f(messages)) }}"):
         with pytest.raises(UnsupportedError, match="left after folding"):
             generate(_BYTES, chat_template=template)
 

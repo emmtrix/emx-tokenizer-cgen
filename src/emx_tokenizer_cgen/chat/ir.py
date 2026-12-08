@@ -253,7 +253,9 @@ class MacroCall(Expr):
     it in its context): its value is the output of *body* (a string).
     *params*: its parameters, each a symbol whose initial is its argument
     (call by name: the arguments cannot assign); *args*: the arguments,
-    evaluated at the call."""
+    evaluated at the call (in Jinja's order: the positional ones, the
+    keyword ones as written, the defaults; the same nodes as the
+    parameters' initials)."""
 
     name: str
     params: list[Sym]
@@ -456,6 +458,19 @@ def first_call(e: Expr) -> MacroCall | None:
             e = e.value
         else:
             return None
+
+
+def first_calls(e: Expr) -> list[MacroCall]:
+    """The macro calls Jinja evaluates first in *e*, in its order: the one
+    of :func:`first_call`, before it the one evaluated first in its first
+    argument (a call's arguments evaluated before its body; the first
+    before the others), and so on."""
+    calls = []
+    call = first_call(e)
+    while call is not None:
+        calls.append(call)
+        call = first_call(call.args[0]) if call.args else None
+    return calls[::-1]
 
 
 def walk(stmts: list[Stmt]):

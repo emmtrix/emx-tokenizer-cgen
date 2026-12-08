@@ -346,12 +346,16 @@ class _Rope(Exception):
         self.name = name
 
 
-def _statements_call(e: ir.Expr) -> ir.MacroCall | None:
-    """The call evaluated first in *e* (see ir.first_call) of a macro whose
-    body is not one expression (see _as_parts): captured before *e*
-    (see _Compiler._hoist)."""
-    call = ir.first_call(e)
-    return call if call is not None and not _as_parts(call.body) else None
+def _statements_call(e: ir.Expr, done: AbstractSet[int] = frozenset()) -> ir.MacroCall | None:
+    """The call evaluated first in *e* (see ir.first_calls; but those of
+    ids *done*, captured already) of a macro whose body is not one
+    expression (see _as_parts): captured before *e* (see
+    _Compiler._hoist).  (A call before it of one expression: evaluated in
+    place, an argument of the next one.)"""
+    for call in ir.first_calls(e):
+        if id(call) not in done and not _as_parts(call.body):
+            return call
+    return None
 
 
 def _as_parts(stmts: list[ir.Stmt], top: bool = True) -> bool:
@@ -2088,6 +2092,10 @@ class _Compiler:
                 self._put_json(t)
                 return
         if isinstance(s.expr, ir.MacroCall) and not _as_parts(s.expr.body):
+            # (in place; a call of statements its first argument evaluates
+            # first: captured before)
+            if s.expr.args and self._hoist(s.expr.args[0], lambda: self._stmt_Out(s)):
+                return
             self._macro_out(s.expr)
             return
         if self._hoist(s.expr, lambda: self._stmt_Out(s)):
@@ -2352,8 +2360,8 @@ class _Compiler:
         of *e*) translated with the call its text, in the capture's
         scope.  (Jinja evaluates the call before anything else of *e*: its
         effects, an error, come first all the same.)"""
-        call = _statements_call(e)
-        if call is None or id(call) in self.hoisted:
+        call = _statements_call(e, self.hoisted.keys())
+        if call is None:
             return False
         self.emit("{")
         self.indent += 1
