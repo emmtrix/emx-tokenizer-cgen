@@ -3525,8 +3525,13 @@ def test_chat_split_length(chat):
             "{% if m.content.split(', ') | length > 1 %}+{% endif %}]{% endfor %}",
             "{{ messages[1].content.split(',') | length }}"):
         for msgs in ([("a", "a,b,,c"), ("b", "aaaaa"), ("\u4e2d", ",\u4e2d,")],
-                     [("ab", ""), ("v", None)]):
+                     [("ab", ""), ("v", None)], [("a,", "a,"), ("x", "a")]):
             assert chat(template)([*msgs]) == _reference(template, msgs, False), (template, msgs)
+    # (a separator at the end, one longer than the string)
+    template = ("{{ messages[0].content.split(',') | length }}"
+                "{{ messages[0].content.split('abc') | length }}")
+    for msgs in ([("u", "a,")], [("u", "ab")], [("u", "abc")]):
+        assert chat(template)([*msgs]) == _reference(template, msgs, False), msgs
 
 
 def test_chat_map_filter(chat):

@@ -1333,7 +1333,7 @@ class _Compiler:
             raise TemplateUnsupported(f"method {e.name} of {t.kind}")
         arg = e.args[0].value if e.args and isinstance(e.args[0], ir.Const) else None
         assert arg is None or isinstance(arg, str)  # (see string_method)
-        if e.name == "split":  # its pieces: indexed (see _item), in a for (_split_for)
+        if e.name == "split":  # its pieces: indexed (see _item), in a for (_split_for), length
             assert arg is not None  # (one argument: see string_method)
             return _T("strs", t.c, sep=arg.encode("utf-8"))
         if e.name in ("startswith", "endswith"):
