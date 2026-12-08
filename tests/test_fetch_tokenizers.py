@@ -29,3 +29,11 @@ def test_extra_templates(tmp_path, monkeypatch):
     fetch_tokenizers.extra_list_path(model).write_text('["tool_use"]')
     fetch_tokenizers.extra_template_path(model, "tool_use").write_text("{{ x }}")
     assert fetch_tokenizers.extra_templates(model) == {"tool_use": "{{ x }}"}
+
+
+def test_ci_fetches_before_the_tests():
+    # The tests of the pinned models' files (tests/test_precompiled.py) skip
+    # without them: CI downloads them before it runs the tests.
+    ci = (Path(__file__).parents[1] / ".github" / "workflows" / "ci.yml").read_text()
+    assert ci.index("\n      - run: python tools/fetch_tokenizers.py\n") \
+        < ci.index("\n      - run: pytest -n")
