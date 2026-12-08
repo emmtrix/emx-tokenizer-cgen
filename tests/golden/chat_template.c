@@ -4311,6 +4311,20 @@ static bool tok_cpdec(const char *p, size_t n, unsigned long *c, size_t *k)
     return true;
 }
 
+/* Code point c of the specials sc, so, ss (m > 0 of them: c to bytes so[i]
+ * to so[i + 1] of ss, not empty): its string in b (at most 12 bytes), its
+ * length; 0 if c is none of them. */
+static size_t tok_spfind(unsigned long c, char *b, const uint32_t *sc, const uint16_t *so,
+                       const char *ss, size_t m)
+{
+    size_t i = tok_upfind(sc, m, c), j;
+    if (sc[i] != c)
+        return 0;
+    for (j = so[i]; j < so[i + 1]; j++)
+        b[j - so[i]] = ss[j];
+    return (size_t)(so[i + 1] - so[i]);
+}
+
 /* Code point c in the case mapping of runs (first, last, step, delta: n of
  * them) and specials (sc, so, ss: m of them): its UTF-8 in b (at most 12
  * bytes), its length. */
@@ -4318,12 +4332,9 @@ static size_t tok_casechar(unsigned long c, char *b, const uint32_t *first, cons
                          const uint8_t *step, const int32_t *delta, size_t n,
                          const uint32_t *sc, const uint16_t *so, const char *ss, size_t m)
 {
-    size_t i = tok_upfind(sc, m, c), j;
-    if (sc[i] == c) {
-        for (j = so[i]; j < so[i + 1]; j++)
-            b[j - so[i]] = ss[j];
-        return (size_t)(so[i + 1] - so[i]);
-    }
+    size_t i = tok_spfind(c, b, sc, so, ss, m);
+    if (i > 0)
+        return i;
     i = tok_upfind(first, n, c);
     if (first[i] <= c && c <= last[i] && (c - first[i]) % step[i] == 0)
         c = (unsigned long)((long)c + delta[i]);
@@ -5162,16 +5173,13 @@ static const char tok_ti_ss[412] =
 static size_t tok_caone(const char *p, size_t n, size_t i, char *b, size_t *k)
 {
     unsigned long c;
-    size_t t, j;
+    size_t t;
     if (i > 0)
         return tok_loone(p, n, i, b, k);
     if (tok_cpdec(p, n, &c, k)) {
-        t = tok_upfind(tok_ti_sc, sizeof tok_ti_sc / sizeof tok_ti_sc[0], c);
-        if (tok_ti_sc[t] == c) {
-            for (j = tok_ti_so[t]; j < tok_ti_so[t + 1]; j++)
-                b[j - tok_ti_so[t]] = tok_ti_ss[j];
-            return (size_t)(tok_ti_so[t + 1] - tok_ti_so[t]);
-        }
+        t = tok_spfind(c, b, tok_ti_sc, tok_ti_so, tok_ti_ss, sizeof tok_ti_sc / sizeof tok_ti_sc[0]);
+        if (t > 0)
+            return t;
     }
     return tok_upone(p, n, b, k);
 }

@@ -2188,23 +2188,29 @@ def _arr(ctype: str, name: str, vals: list[str]) -> str:
     return f"static const {ctype} {name}[{len(vals)}] = {{\n    " + ",\n    ".join(rows) + "\n};\n"
 
 
-def _case_tables(tag: str, runs: tuple[tuple[int, int, int, int], ...],
-                 special: tuple[tuple[int, str], ...]) -> str:
-    """The C tables P_<tag>_* of a case mapping (see case_data), struct of
-    arrays: runs (first, last, step, delta), specials (code point, bytes
-    so[i] to so[i + 1] of ss)."""
+def _special_table(tag: str, special: tuple[tuple[int, str], ...]) -> str:
+    """The C tables P_<tag>_sc / _so / _ss of code points mapped to strings
+    (code point, bytes so[i] to so[i + 1] of ss)."""
     offs = [0]
     for _, to in special:
         offs.append(offs[-1] + len(to.encode()))
-    assert offs[-1] < 1 << 16 and all(st < 256 for _, _, st, _ in runs)
+    assert offs[-1] < 1 << 16
     strs = "\n".join(f'    "{_c_bytes(to)}"' for _, to in special)
+    return (_arr("uint32_t", f"P_{tag}_sc", [f"0x{c:04X}" for c, _ in special])
+            + _arr("uint16_t", f"P_{tag}_so", [str(o) for o in offs])
+            + f"static const char P_{tag}_ss[{offs[-1] + 1}] =\n{strs};\n")
+
+
+def _case_tables(tag: str, runs: tuple[tuple[int, int, int, int], ...],
+                 special: tuple[tuple[int, str], ...]) -> str:
+    """The C tables P_<tag>_* of a case mapping (see case_data), struct of
+    arrays: runs (first, last, step, delta), specials (see _special_table)."""
+    assert all(st < 256 for _, _, st, _ in runs)
     return (_arr("uint32_t", f"P_{tag}_first", [f"0x{f:04X}" for f, _, _, _ in runs])
             + _arr("uint32_t", f"P_{tag}_last", [f"0x{la:04X}" for _, la, _, _ in runs])
             + _arr("uint8_t", f"P_{tag}_step", [str(st) for _, _, st, _ in runs])
             + _arr("int32_t", f"P_{tag}_delta", [str(d) for _, _, _, d in runs])
-            + _arr("uint32_t", f"P_{tag}_sc", [f"0x{c:04X}" for c, _ in special])
-            + _arr("uint16_t", f"P_{tag}_so", [str(o) for o in offs])
-            + f"static const char P_{tag}_ss[{offs[-1] + 1}] =\n{strs};\n")
+            + _special_table(tag, special))
 
 
 def _range_table(name: str, ranges: tuple[tuple[int, int], ...]) -> str:
@@ -2250,6 +2256,20 @@ static bool P_cpdec(const char *p, size_t n, unsigned long *c, size_t *k)
     return true;
 }
 
+/* Code point c of the specials sc, so, ss (m > 0 of them: c to bytes so[i]
+ * to so[i + 1] of ss, not empty): its string in b (at most 12 bytes), its
+ * length; 0 if c is none of them. */
+static size_t P_spfind(unsigned long c, char *b, const uint32_t *sc, const uint16_t *so,
+                       const char *ss, size_t m)
+{
+    size_t i = P_upfind(sc, m, c), j;
+    if (sc[i] != c)
+        return 0;
+    for (j = so[i]; j < so[i + 1]; j++)
+        b[j - so[i]] = ss[j];
+    return (size_t)(so[i + 1] - so[i]);
+}
+
 /* Code point c in the case mapping of runs (first, last, step, delta: n of
  * them) and specials (sc, so, ss: m of them): its UTF-8 in b (at most 12
  * bytes), its length. */
@@ -2257,12 +2277,9 @@ static size_t P_casechar(unsigned long c, char *b, const uint32_t *first, const 
                          const uint8_t *step, const int32_t *delta, size_t n,
                          const uint32_t *sc, const uint16_t *so, const char *ss, size_t m)
 {
-    size_t i = P_upfind(sc, m, c), j;
-    if (sc[i] == c) {
-        for (j = so[i]; j < so[i + 1]; j++)
-            b[j - so[i]] = ss[j];
-        return (size_t)(so[i + 1] - so[i]);
-    }
+    size_t i = P_spfind(c, b, sc, so, ss, m);
+    if (i > 0)
+        return i;
     i = P_upfind(first, n, c);
     if (first[i] <= c && c <= last[i] && (c - first[i]) % step[i] == 0)
         c = (unsigned long)((long)c + delta[i]);
@@ -2422,19 +2439,6 @@ static struct P_v P_lower(struct P_out *o, struct P_v v)
 }
 """)
 
-def _special_table(tag: str, special: tuple[tuple[int, str], ...]) -> str:
-    """The C tables P_<tag>_sc / _so / _ss of code points mapped to strings
-    (code point, bytes so[i] to so[i + 1] of ss)."""
-    offs = [0]
-    for _, to in special:
-        offs.append(offs[-1] + len(to.encode()))
-    assert offs[-1] < 1 << 16
-    strs = "\n".join(f'    "{_c_bytes(to)}"' for _, to in special)
-    return (_arr("uint32_t", f"P_{tag}_sc", [f"0x{c:04X}" for c, _ in special])
-            + _arr("uint16_t", f"P_{tag}_so", [str(o) for o in offs])
-            + f"static const char P_{tag}_ss[{offs[-1] + 1}] =\n{strs};\n")
-
-
 _helper("capitalize", ("alloc", "uptab", "lotab"), r"""
 /* Python's str.capitalize of Unicode """ + UNICODE_VERSION + r""": the first code point's
  * title case (its upper (P_upone) but of P_ti_sc: bytes P_ti_so[i] to
@@ -2446,16 +2450,13 @@ _helper("capitalize", ("alloc", "uptab", "lotab"), r"""
 static size_t P_caone(const char *p, size_t n, size_t i, char *b, size_t *k)
 {
     unsigned long c;
-    size_t t, j;
+    size_t t;
     if (i > 0)
         return P_loone(p, n, i, b, k);
     if (P_cpdec(p, n, &c, k)) {
-        t = P_upfind(P_ti_sc, sizeof P_ti_sc / sizeof P_ti_sc[0], c);
-        if (P_ti_sc[t] == c) {
-            for (j = P_ti_so[t]; j < P_ti_so[t + 1]; j++)
-                b[j - P_ti_so[t]] = P_ti_ss[j];
-            return (size_t)(P_ti_so[t + 1] - P_ti_so[t]);
-        }
+        t = P_spfind(c, b, P_ti_sc, P_ti_so, P_ti_ss, sizeof P_ti_sc / sizeof P_ti_sc[0]);
+        if (t > 0)
+            return t;
     }
     return P_upone(p, n, b, k);
 }
