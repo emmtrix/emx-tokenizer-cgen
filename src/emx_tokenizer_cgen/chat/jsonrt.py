@@ -1366,6 +1366,37 @@ static struct P_v P_ldec(struct P_out *o, long x)
 }
 """)
 
+_helper("jmidx", (), r"""
+/* v (a template value of the tools) as an index of the messages (Jinja's
+ * getitem of a list): an int (a bool 1 or 0) its value; a decimal (Python's
+ * float), none, undefined, a list, a dict, an array, an object, a method
+ * (Python's TypeError: Jinja's undefined) and an int beyond
+ * [-2147483647, 2147483647] (out of range) -2147483647 - 1 (out of range:
+ * undefined, see P_at); a string not translated (Jinja's getattr: it may
+ * name a method of a list): the error flag. */
+static long P_jmidx(struct P_out *o, struct P_v v)
+{
+    size_t i;
+    long x = 0;
+    bool neg;
+    if (v.k == 2) {
+        o->err = true;
+        return 0;
+    }
+    if (v.k != 3 || v.n == 0)
+        return -2147483647L - 1;
+    if (v.p[0] == 't' || v.p[0] == 'f')
+        return v.p[0] == 't';
+    neg = v.p[0] == '-';
+    for (i = neg; i < v.n; i++) {
+        if (v.p[i] < '0' || v.p[i] > '9' || x > (2147483647L - (v.p[i] - '0')) / 10)
+            return -2147483647L - 1;  /* (a decimal, an exponent: not an int; beyond) */
+        x = x * 10 + (v.p[i] - '0');
+    }
+    return i == (size_t)neg ? -2147483647L - 1 : neg ? -x : x;
+}
+""")
+
 _helper("jint", (), r"""
 /* v (a template value of the tools) where Python adds an int: an int (a
  * bool 1 or 0) its value; a decimal (Python's float) or an int beyond

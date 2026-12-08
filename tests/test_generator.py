@@ -4087,6 +4087,32 @@ def test_chat_sort(chat):
             generate(_BYTES, chat_template=template)
 
 
+def test_chat_messages_index_value(chat):
+    """messages[k], s[k] of a string of a value (of the tools, an item of a list): Jinja's
+    getitem: an int, a bool its index (out of range undefined); a
+    decimal, none, undefined, a list, a dict undefined (Python's
+    TypeError); a string not translated (it may name a list method: the
+    render fails)."""
+    from test_chat_differential import _reference
+
+    tools = [{"i": 1}, {"i": -1}, {"i": True}, {"i": 7}, {"i": 1.0}, {"i": None}, {},
+             {"i": [0]}, {"i": {"a": 0}}, {"i": -2147483648}, {"i": 10**20}, {"i": False}]
+    for template in (
+            "{% for t in tools %}{% if messages[t.i] is defined %}{{ messages[t.i].role }}"
+            "{% endif %}{{ messages[t.i] is defined }};"
+            "{{ messages[0].role[t.i] }}{{ messages[0].role[t.i] is defined }};{% endfor %}",
+            "{% set ns = namespace(mk=[]) %}{% for m in messages %}"
+            "{% set ns.mk = ns.mk + [loop.index0] %}{% endfor %}"
+            "{% for k in ns.mk | sort(true) %}{{ messages[ns.mk[k]].content }}{% endfor %}"
+            "{{ messages[[2, 0][0]].role }}"):
+        for msgs in ([("user", "x"), ("assistant", "y"), ("user", "z")], [("u", None)]):
+            assert chat(template)([*msgs], tools=tools) \
+                == _reference(template, msgs, False, tools=tools), (template, msgs)
+    for template in ("{% for t in tools %}{{ messages[t.i] is defined }}{% endfor %}",
+                     "{% for t in tools %}{{ messages[0].role[t.i] is defined }}{% endfor %}"):
+        assert chat(template)([("u", "x")], tools=[{"i": "count"}]) == -2, template
+
+
 def test_chat_unset_names(chat):
     # A name the template does not set (nor transformers passes) is
     # undefined, as in transformers' render (Llama 3's custom_tools,

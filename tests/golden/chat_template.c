@@ -3658,6 +3658,35 @@ static struct tok_v tok_ldec(struct tok_out *o, long x)
     return v;
 }
 
+/* v (a template value of the tools) as an index of the messages (Jinja's
+ * getitem of a list): an int (a bool 1 or 0) its value; a decimal (Python's
+ * float), none, undefined, a list, a dict, an array, an object, a method
+ * (Python's TypeError: Jinja's undefined) and an int beyond
+ * [-2147483647, 2147483647] (out of range) -2147483647 - 1 (out of range:
+ * undefined, see tok_at); a string not translated (Jinja's getattr: it may
+ * name a method of a list): the error flag. */
+static long tok_jmidx(struct tok_out *o, struct tok_v v)
+{
+    size_t i;
+    long x = 0;
+    bool neg;
+    if (v.k == 2) {
+        o->err = true;
+        return 0;
+    }
+    if (v.k != 3 || v.n == 0)
+        return -2147483647L - 1;
+    if (v.p[0] == 't' || v.p[0] == 'f')
+        return v.p[0] == 't';
+    neg = v.p[0] == '-';
+    for (i = neg; i < v.n; i++) {
+        if (v.p[i] < '0' || v.p[i] > '9' || x > (2147483647L - (v.p[i] - '0')) / 10)
+            return -2147483647L - 1;  /* (a decimal, an exponent: not an int; beyond) */
+        x = x * 10 + (v.p[i] - '0');
+    }
+    return i == (size_t)neg ? -2147483647L - 1 : neg ? -x : x;
+}
+
 /* v (a template value of the tools) where Python adds an int: an int (a
  * bool 1 or 0) its value; a decimal (Python's float) or an int beyond
  * [-2147483647, 2147483647] not translated, another value Python's error:
@@ -6595,6 +6624,8 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_jput(&o, tok_junique(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_jget(&o, t0, "type", 4), tok_upper(&o, tok_jsv(&o, tok_jget(&o, t0, "type", 4))), (struct tok_v){"1", 1, 3}, ((true) ? (struct tok_v){"true", 4, 3} : (struct tok_v){"false", 5, 3})}), 4, 4), false));
         tok_jput(&o, tok_junique(&o, tok_jget(&o, t0, "function", 8), true));
         tok_jput(&o, tok_jsort(&o, tok_jget(&o, t0, "function", 8), true, false, (const struct tok_mpart *)0, 0));
+        tok_put_v(&o, tok_char(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0), tok_jmidx(&o, tok_jget(&o, tok_jget(&o, t0, "function", 8), "n", 1))));
+        if (tok_at(st, 0, tok_jmidx(&o, tok_jget(&o, tok_jget(&o, t0, "function", 8), "n", 1))) < st->n) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
         tok_jput(&o, tok_jmapattr(&o, tok_jsort(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"k", 1, 2}, tok_jget(&o, t0, "type", 4), (struct tok_v){"i", 1, 2}, (struct tok_v){"1", 1, 3}}), 2, 5), tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"k", 1, 2}, (struct tok_v){"F", 1, 2}, (struct tok_v){"i", 1, 2}, (struct tok_v){"2", 1, 3}}), 2, 5)}), 2, 4), false, false, (const struct tok_mpart[]){{"k", 1, 0L, 0u}}, 1), (const struct tok_mpart[]){{"i", 1, 0L, 0u}}, 1, (struct tok_v){0, 0, 0}, false));
         if (tok_jhas(&o, tok_jobj(&o, tok_jget(&o, t0, "function", 8)), "name", 4)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
         v29 = tok_mul(&o, tok_mul(&o, (long)tok_jitems(&o, tok_jget(&o, t0, "function", 8)), (long)(i0 - 0 + 1)), 3L);
