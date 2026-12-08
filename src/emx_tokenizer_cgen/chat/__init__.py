@@ -22,6 +22,8 @@ dynamic memory) and renders them on request.
 
 from __future__ import annotations
 
+import re
+
 import jinja2
 from jinja2 import nodes
 from jinja2.ext import Extension, loopcontrols
@@ -55,18 +57,36 @@ _ENV = jinja2.Environment(trim_blocks=True, lstrip_blocks=True,
 
 def select_template(config: dict | None, jinja: str | None,
                     extra: dict[str, str] | None = None) -> str | None:
-    """The template transformers uses for a conversation without tools:
-    of the template files, *jinja* (the model's ``chat_template.jinja``, if
-    not empty) and *extra* (``additional_chat_templates/<name>.jinja``: its
-    ``default`` replacing *jinja*), the default one; without files the
-    config's ``chat_template`` (of a list of named templates the one named
-    ``default``)."""
+    """The template transformers uses: of the template files, *jinja* (the
+    model's ``chat_template.jinja``, if not empty) and *extra*
+    (``additional_chat_templates/<name>.jinja``: its ``default`` replacing
+    *jinja*), the named ones; without files the config's ``chat_template``
+    (a list of named templates, or one, the default).  Of named ones
+    ``default``; with ``tool_use`` too, both in one: transformers' choice,
+    ``tool_use`` where ``tools`` is not None (see _either); no default:
+    None."""
     if jinja or extra:
-        return {**({"default": jinja} if jinja else {}), **(extra or {})}.get("default")
-    template = (config or {}).get("chat_template")
-    if isinstance(template, list):
-        template = {t["name"]: t["template"] for t in template}.get("default")
-    return template or None
+        named = {**({"default": jinja} if jinja else {}), **(extra or {})}
+    else:
+        template = (config or {}).get("chat_template")
+        if not isinstance(template, list):
+            return template or None
+        named = {t["name"]: t["template"] for t in template}
+    default, tool_use = named.get("default"), named.get("tool_use")
+    if not default:
+        return None
+    return _either(tool_use, default) if tool_use else default
+
+
+def _either(tool_use: str, default: str) -> str:
+    """One template rendering *tool_use* where ``tools`` is not None, else
+    *default*, each as on its own: its one trailing new line dropped (Jinja's
+    keep_trailing_newline false), the tags around it neither trimming a new
+    line after them (``+%}``) nor stripping blanks before them (``{%+``)."""
+    def body(t: str) -> str:
+        return re.sub(r"(\r\n|\r|\n)\Z", "", t)
+    return (f"{{% if tools is not none +%}}{body(tool_use)}{{%+ else +%}}{body(default)}"
+            "{%+ endif %}")
 
 
 def translate(prefix: str, template: str, config: dict | None) -> str:

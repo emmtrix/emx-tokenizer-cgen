@@ -352,6 +352,12 @@ CASES: dict[str, tuple[str, dict]] = {
         _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<|im_start|>", {}),
                                   ("<|im_end|>", {})]),
     ),
+    "chat_tool_use": (
+        "Named chat templates (CONFIGS): default and tool_use, tool_use rendered where the"
+        " tools are passed (transformers' choice), each with its own whitespace and a macro"
+        " of the same name",
+        _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {})]),
+    ),
 }
 
 _CHAT_TEMPLATE = """\
@@ -553,6 +559,13 @@ CONFIGS: dict[str, dict] = {
     "cleanup": {"clean_up_tokenization_spaces": True,
                 "clean_up_tokenization_spaces_for_bpe_even_though_it_will_corrupt_output": True},
     "chat_template": {"bos_token": "<s>", "eos_token": "</s>", "chat_template": _CHAT_TEMPLATE},
+    "chat_tool_use": {"bos_token": "<s>", "eos_token": "</s>", "chat_template": [
+        {"name": "default", "template": "{% macro f(m) %}[{{ m.role }}]{% endmacro %}\n"
+                                        "{% for m in messages %}{{ f(m) }}{{ m.content }}\n"
+                                        "{% endfor %}\n"},
+        {"name": "tool_use", "template": "\n{% macro f(t) %}<{{ t.function.name }}>"
+                                         "{% endmacro %}{% for t in tools %}{{ f(t) }}"
+                                         "{% endfor %}{{ messages | length }}  \n"}]},
     "bert": {"clean_up_tokenization_spaces": True, "cls_token": "[CLS]", "sep_token": "[SEP]",
              "unk_token": "[UNK]"},
 }

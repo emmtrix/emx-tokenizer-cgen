@@ -1,0 +1,15 @@
+[
+ "[user]Hi\n",
+ "[system]Be brief.\n[user] x\ny　\n\n[assistant]é 🙂 ??/\n",
+ "[user]a\n[assistant]b\n[user]\n",
+ "[user]\n",
+ "[user]a\n[user]\n",
+ "[tool]1\n",
+ "[user]1\n",
+ "[user]a\n[assistant]b\n",
+ "[system]s\n",
+ "[system]\n",
+ "[user]a\n[user]b\n",
+ "\n<weather><now>1  ",
+ "\n1  "
+]

@@ -5947,19 +5947,46 @@ def test_regex_compiled_once(monkeypatch):
 @pytest.mark.parametrize("config, jinja, extra, want", [
     ({"chat_template": "c"}, None, None, "c"),
     ({"chat_template": [{"name": "default", "template": "d"},
-                        {"name": "tool_use", "template": "t"}]}, None, None, "d"),
+                        {"name": "tool_use", "template": "t"}]}, None, None,
+     "{% if tools is not none +%}t{%+ else +%}d{%+ endif %}"),
     ({"chat_template": "c"}, "j", None, "j"),
     # additional_chat_templates/<name>.jinja: named templates beside
     # chat_template.jinja (its "default" replacing it); files present, the
     # config's template is not read.
-    ({"chat_template": "c"}, "j", {"tool_use": "t"}, "j"),
+    ({"chat_template": "c"}, "j", {"tool_use": "t"},
+     "{% if tools is not none +%}t{%+ else +%}j{%+ endif %}"),
     ({"chat_template": "c"}, "j", {"default": "e"}, "e"),
-    ({"chat_template": "c"}, None, {"default": "e", "tool_use": "t"}, "e"),
+    ({"chat_template": "c"}, None, {"default": "e", "tool_use": "t"},
+     "{% if tools is not none +%}t{%+ else +%}e{%+ endif %}"),
     ({"chat_template": "c"}, None, {"tool_use": "t"}, None),
 ])
 def test_select_template(config, jinja, extra, want):
     from emx_tokenizer_cgen.chat import select_template
     assert select_template(config, jinja, extra) == want
+
+
+def test_chat_tool_use_template(chat):
+    # Named templates default and tool_use (Hermes 3): transformers renders
+    # tool_use where tools is not None, else default; one template of both
+    # (see select_template): each its own whitespace (a body's first new
+    # line, its last line's blanks, one trailing new line dropped), macros
+    # and sets of the same names; outputs: jinja2's of the one chosen.
+    from test_chat_differential import _reference
+
+    from emx_tokenizer_cgen.chat import select_template
+    tool_use = ("\n{% macro f(x) %}T{{ x }}{% endmacro %}{% set a = 1 %}"
+                "{% for m in messages %}{{ f(m.role) }}{{ a }}{% endfor %}"
+                "{% for t in tools %}<{{ t.n }}>{% endfor %}  \n  \n")
+    default = ("{% macro f(x) %}D{{ x }}{% endmacro %}{% set a = 'z' %}"
+               "{% for m in messages %}{{ f(m.content) }}{{ a }}\n{% endfor %}\r\n")
+    template = select_template({"chat_template": [{"name": "default", "template": default},
+                                                  {"name": "tool_use", "template": tool_use}]},
+                               None)
+    render = chat(template)
+    msgs = [("u", "x"), ("a", "y")]
+    for tools in (None, [], [{"n": "p"}]):
+        assert render(msgs, tools=None if tools is None else json.dumps(tools)) \
+            == _reference(default if tools is None else tool_use, msgs, False, tools), tools
 
 
 def test_chat_int_or_undefined(chat):
