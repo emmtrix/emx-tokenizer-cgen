@@ -2939,6 +2939,21 @@ def test_chat_acc_part(chat):
                   text_cap=600) == -1
 
 
+def test_chat_acc_copy(chat):
+    # A growing string set to a variable or a namespace attribute not
+    # growing (also a part of its + and of a macro's argument): its string
+    # as of there, as for test_chat_acc_part; outputs: jinja2's.
+    from test_chat_differential import _reference
+    template = ("{%- set ns = namespace(a='<', x='') %}"
+                "{%- for m in messages %}{% set ns.a = ns.a + m.role %}{% endfor %}"
+                "{%- set x = '[' + ns.a + ']' %}{% set y = ns.a %}{% set ns.x = '(' + ns.a %}"
+                "{%- set ns.a = ns.a + '>' %}{{ x }}{{ y }}{{ ns.x }}{{ ns.a }}"
+                "{%- for m in messages %}{% set z = ns.a + m.role %}{{ z }}{% endfor %}")
+    render = chat(template)
+    for msgs in ([("u", "x")], [("u", "x"), ("a", "y")]):
+        assert render(msgs) == _reference(template, msgs, False, None), msgs
+
+
 def test_chat_acc_cond(chat):
     # a if c else b with a growing namespace string: its segments where its
     # branch is taken; written, compared, a truth value, a part of a + b.
