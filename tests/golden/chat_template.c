@@ -5651,6 +5651,120 @@ static struct tok_v tok_jmapattr(struct tok_out *o, struct tok_v v, const struct
     return l;
 }
 
+/* Python's order of two JSON numbers or bools (s, n bytes; t, m bytes;
+ * see tok_jdec): -1, 0, 1 by value (exact: a decimal of at most 15
+ * significant digits orders as its float). */
+static int tok_jdcmp(const char *s, size_t n, const char *t, size_t m)
+{
+    const char *a, *af, *b, *bf;
+    size_t an, afn, bn, bfn, i;
+    bool aneg, bneg;
+    int sa, sb, c = 0;
+    (void)tok_jdec(s, n, &a, &an, &af, &afn, &aneg);
+    (void)tok_jdec(t, m, &b, &bn, &bf, &bfn, &bneg);
+    sa = an == 1 && a[0] == '0' && afn == 0 ? 0 : aneg ? -1 : 1;
+    sb = bn == 1 && b[0] == '0' && bfn == 0 ? 0 : bneg ? -1 : 1;
+    if (sa != sb)
+        return sa < sb ? -1 : 1;
+    if (an != bn)
+        c = an > bn ? 1 : -1;
+    for (i = 0; c == 0 && i < an; i++)
+        c = a[i] == b[i] ? 0 : a[i] > b[i] ? 1 : -1;
+    for (i = 0; c == 0 && i < afn && i < bfn; i++)
+        c = af[i] == bf[i] ? 0 : af[i] > bf[i] ? 1 : -1;
+    if (c == 0 && afn != bfn)  /* (no trailing zeros: the longer the larger) */
+        c = afn > bfn ? 1 : -1;
+    return sa < 0 ? -c : c;
+}
+
+/* Python's order of two sort keys a, b (Python's list compare of [a] and
+ * [b]: equal (==) 0, else a < b): strings by code point (UTF-8 bytes),
+ * numbers and bools by value, none and none, undefined and undefined, two
+ * lists or dicts tok_jeq finds equal (the same one, the same JSON text)
+ * equal; else Python's error (the error flag; 0): a string and a number,
+ * none and another; two other lists, dicts not translated (the error
+ * flag). */
+static int tok_skcmp(struct tok_out *o, struct tok_v a, struct tok_v b)
+{
+    const char *d, *f;
+    size_t i, dn, fn;
+    bool neg;
+    if (a.k == 2 && b.k == 2) {
+        for (i = 0; i < a.n && i < b.n && a.p[i] == b.p[i]; i++)
+            ;
+        if (i < a.n && i < b.n)
+            return (unsigned char)a.p[i] < (unsigned char)b.p[i] ? -1 : 1;
+        return a.n == b.n ? 0 : a.n < b.n ? -1 : 1;
+    }
+    if (a.k == 3 && b.k == 3 && tok_jdec(a.p, a.n, &d, &dn, &f, &fn, &neg)
+            && tok_jdec(b.p, b.n, &d, &dn, &f, &fn, &neg))
+        return tok_jdcmp(a.p, a.n, b.p, b.n);
+    if (a.k == b.k && (a.k == 0 || a.k == 1))
+        return 0;
+    if (a.k >= 3 && b.k >= 3 && tok_jeq(o, a, b))  /* (equal containers: ==) */
+        return 0;
+    o->err = true;
+    return 0;
+}
+
+/* Jinja's sort of v: Python's sorted of Python's list of v (see tok_jlist)
+ * by the key of each item (Jinja's getitem of the np parts pt, see
+ * tok_jattr, tok_jidx; without cs a string's key its lower, tok_lower), stable,
+ * by descending keys where rev (equal keys in their order); keys Python
+ * cannot order: Python's error (see tok_skcmp).  In scratch.  Serial (rule
+ * 9): a merge sort, runs of 1, 2, 4, ... merged in turn (n log n
+ * comparisons). */
+static struct tok_v tok_jsort(struct tok_out *o, struct tok_v v, bool rev, bool cs,
+                          const struct tok_mpart *pt, size_t np)
+{
+    struct tok_v l = tok_jlist(o, v), r = {0, 0, 4}, x, *k, *it, *k2, *it2, *t;
+    const struct tok_v *a;
+    size_t i, j, w, lo, mid, hi, p, q;
+    int c;
+    if (l.k != 4 || l.n == 0)
+        return l;
+    a = tok_vitems(l);
+    k = tok_valloc(o, l.n);
+    it = tok_valloc(o, l.n);
+    k2 = tok_valloc(o, l.n);
+    it2 = tok_valloc(o, l.n);
+    if (k == NULL || it == NULL || k2 == NULL || it2 == NULL)  /* (scratch full) */
+        return r;
+    for (i = 0; i < l.n; i++) {
+        x = a[i];
+        for (j = 0; j < np; j++)
+            x = pt[j].k == NULL ? tok_jidx(o, x, pt[j].i)
+                                : tok_jattr(o, x, pt[j].k, pt[j].kn, true, pt[j].codes);
+        k[i] = !cs && x.k == 2 ? tok_lower(o, x) : x;
+        it[i] = a[i];
+    }
+    for (w = 1; w < l.n; w *= 2) {
+        for (lo = 0; lo < l.n; lo += 2 * w) {
+            mid = lo + w < l.n ? lo + w : l.n;
+            hi = mid + w < l.n ? mid + w : l.n;
+            for (i = lo, p = lo, q = mid; i < hi; i++) {
+                c = p < mid && q < hi ? tok_skcmp(o, k[q], k[p]) : 0;
+                if (q == hi || (p < mid && (rev ? c <= 0 : c >= 0))) {  /* (stable) */
+                    k2[i] = k[p];
+                    it2[i] = it[p++];
+                } else {
+                    k2[i] = k[q];
+                    it2[i] = it[q++];
+                }
+            }
+        }
+        t = k;
+        k = k2;
+        k2 = t;
+        t = it;
+        it = it2;
+        it2 = t;
+    }
+    r.p = (const char *)(const void *)it;
+    r.n = l.n;
+    return r;
+}
+
 /* Jinja's map('upper') of v as a list: upper of Python's str of each item of
  * Python's list of v (see tok_jlist), in scratch; of v false (none, 0, "",
  * empty) an empty list, as Jinja's. */
@@ -6480,6 +6594,8 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         }
         tok_jput(&o, tok_junique(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_jget(&o, t0, "type", 4), tok_upper(&o, tok_jsv(&o, tok_jget(&o, t0, "type", 4))), (struct tok_v){"1", 1, 3}, ((true) ? (struct tok_v){"true", 4, 3} : (struct tok_v){"false", 5, 3})}), 4, 4), false));
         tok_jput(&o, tok_junique(&o, tok_jget(&o, t0, "function", 8), true));
+        tok_jput(&o, tok_jsort(&o, tok_jget(&o, t0, "function", 8), true, false, (const struct tok_mpart *)0, 0));
+        tok_jput(&o, tok_jmapattr(&o, tok_jsort(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"k", 1, 2}, tok_jget(&o, t0, "type", 4), (struct tok_v){"i", 1, 2}, (struct tok_v){"1", 1, 3}}), 2, 5), tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"k", 1, 2}, (struct tok_v){"F", 1, 2}, (struct tok_v){"i", 1, 2}, (struct tok_v){"2", 1, 3}}), 2, 5)}), 2, 4), false, false, (const struct tok_mpart[]){{"k", 1, 0L, 0u}}, 1), (const struct tok_mpart[]){{"i", 1, 0L, 0u}}, 1, (struct tok_v){0, 0, 0}, false));
         if (tok_jhas(&o, tok_jobj(&o, tok_jget(&o, t0, "function", 8)), "name", 4)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
         v29 = tok_mul(&o, tok_mul(&o, (long)tok_jitems(&o, tok_jget(&o, t0, "function", 8)), (long)(i0 - 0 + 1)), 3L);
         tok_put_v(&o, tok_digit(v29, 1000000000UL));

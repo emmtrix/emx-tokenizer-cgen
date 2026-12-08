@@ -2855,7 +2855,7 @@ static struct P_v P_mreplace(struct P_out *o, struct P_v s, struct P_v a, struct
 }
 """)
 
-_helper("jmapattr", ("jtrue", "jlist", "valloc", "jattr", "jidx"), r"""
+_helper("mpart", (), r"""
 /* A part of an attribute path: a key (k, kn bytes; codes: its attribute's,
  * see P_jattr) or (k NULL) an int index i. */
 struct P_mpart {
@@ -2864,7 +2864,9 @@ struct P_mpart {
     long i;
     unsigned codes;
 };
+""")
 
+_helper("jmapattr", ("mpart", "jtrue", "jlist", "valloc", "jattr", "jidx"), r"""
 /* Jinja's map(attribute=..., default=d) of v as a list: per item of
  * Python's list of v (see P_jlist) Jinja's getitem of each of the np parts
  * pt (undefined: d where dflt, after each part; of undefined Jinja's
@@ -2898,6 +2900,125 @@ static struct P_v P_jmapattr(struct P_out *o, struct P_v v, const struct P_mpart
     }
     l.p = (const char *)(const void *)items;
     return l;
+}
+""")
+
+_helper("jdcmp", ("jdec",), r"""
+/* Python's order of two JSON numbers or bools (s, n bytes; t, m bytes;
+ * see P_jdec): -1, 0, 1 by value (exact: a decimal of at most 15
+ * significant digits orders as its float). */
+static int P_jdcmp(const char *s, size_t n, const char *t, size_t m)
+{
+    const char *a, *af, *b, *bf;
+    size_t an, afn, bn, bfn, i;
+    bool aneg, bneg;
+    int sa, sb, c = 0;
+    (void)P_jdec(s, n, &a, &an, &af, &afn, &aneg);
+    (void)P_jdec(t, m, &b, &bn, &bf, &bfn, &bneg);
+    sa = an == 1 && a[0] == '0' && afn == 0 ? 0 : aneg ? -1 : 1;
+    sb = bn == 1 && b[0] == '0' && bfn == 0 ? 0 : bneg ? -1 : 1;
+    if (sa != sb)
+        return sa < sb ? -1 : 1;
+    if (an != bn)
+        c = an > bn ? 1 : -1;
+    for (i = 0; c == 0 && i < an; i++)
+        c = a[i] == b[i] ? 0 : a[i] > b[i] ? 1 : -1;
+    for (i = 0; c == 0 && i < afn && i < bfn; i++)
+        c = af[i] == bf[i] ? 0 : af[i] > bf[i] ? 1 : -1;
+    if (c == 0 && afn != bfn)  /* (no trailing zeros: the longer the larger) */
+        c = afn > bfn ? 1 : -1;
+    return sa < 0 ? -c : c;
+}
+""")
+
+_helper("jsort", ("mpart", "jlist", "vitems", "valloc", "jattr", "jidx", "jdec", "jdcmp",
+                  "jeq", "lower"), r"""
+/* Python's order of two sort keys a, b (Python's list compare of [a] and
+ * [b]: equal (==) 0, else a < b): strings by code point (UTF-8 bytes),
+ * numbers and bools by value, none and none, undefined and undefined, two
+ * lists or dicts P_jeq finds equal (the same one, the same JSON text)
+ * equal; else Python's error (the error flag; 0): a string and a number,
+ * none and another; two other lists, dicts not translated (the error
+ * flag). */
+static int P_skcmp(struct P_out *o, struct P_v a, struct P_v b)
+{
+    const char *d, *f;
+    size_t i, dn, fn;
+    bool neg;
+    if (a.k == 2 && b.k == 2) {
+        for (i = 0; i < a.n && i < b.n && a.p[i] == b.p[i]; i++)
+            ;
+        if (i < a.n && i < b.n)
+            return (unsigned char)a.p[i] < (unsigned char)b.p[i] ? -1 : 1;
+        return a.n == b.n ? 0 : a.n < b.n ? -1 : 1;
+    }
+    if (a.k == 3 && b.k == 3 && P_jdec(a.p, a.n, &d, &dn, &f, &fn, &neg)
+            && P_jdec(b.p, b.n, &d, &dn, &f, &fn, &neg))
+        return P_jdcmp(a.p, a.n, b.p, b.n);
+    if (a.k == b.k && (a.k == 0 || a.k == 1))
+        return 0;
+    if (a.k >= 3 && b.k >= 3 && P_jeq(o, a, b))  /* (equal containers: ==) */
+        return 0;
+    o->err = true;
+    return 0;
+}
+
+/* Jinja's sort of v: Python's sorted of Python's list of v (see P_jlist)
+ * by the key of each item (Jinja's getitem of the np parts pt, see
+ * P_jattr, P_jidx; without cs a string's key its lower, P_lower), stable,
+ * by descending keys where rev (equal keys in their order); keys Python
+ * cannot order: Python's error (see P_skcmp).  In scratch.  Serial (rule
+ * 9): a merge sort, runs of 1, 2, 4, ... merged in turn (n log n
+ * comparisons). */
+static struct P_v P_jsort(struct P_out *o, struct P_v v, bool rev, bool cs,
+                          const struct P_mpart *pt, size_t np)
+{
+    struct P_v l = P_jlist(o, v), r = {0, 0, 4}, x, *k, *it, *k2, *it2, *t;
+    const struct P_v *a;
+    size_t i, j, w, lo, mid, hi, p, q;
+    int c;
+    if (l.k != 4 || l.n == 0)
+        return l;
+    a = P_vitems(l);
+    k = P_valloc(o, l.n);
+    it = P_valloc(o, l.n);
+    k2 = P_valloc(o, l.n);
+    it2 = P_valloc(o, l.n);
+    if (k == NULL || it == NULL || k2 == NULL || it2 == NULL)  /* (scratch full) */
+        return r;
+    for (i = 0; i < l.n; i++) {
+        x = a[i];
+        for (j = 0; j < np; j++)
+            x = pt[j].k == NULL ? P_jidx(o, x, pt[j].i)
+                                : P_jattr(o, x, pt[j].k, pt[j].kn, true, pt[j].codes);
+        k[i] = !cs && x.k == 2 ? P_lower(o, x) : x;
+        it[i] = a[i];
+    }
+    for (w = 1; w < l.n; w *= 2) {
+        for (lo = 0; lo < l.n; lo += 2 * w) {
+            mid = lo + w < l.n ? lo + w : l.n;
+            hi = mid + w < l.n ? mid + w : l.n;
+            for (i = lo, p = lo, q = mid; i < hi; i++) {
+                c = p < mid && q < hi ? P_skcmp(o, k[q], k[p]) : 0;
+                if (q == hi || (p < mid && (rev ? c <= 0 : c >= 0))) {  /* (stable) */
+                    k2[i] = k[p];
+                    it2[i] = it[p++];
+                } else {
+                    k2[i] = k[q];
+                    it2[i] = it[q++];
+                }
+            }
+        }
+        t = k;
+        k = k2;
+        k2 = t;
+        t = it;
+        it = it2;
+        it2 = t;
+    }
+    r.p = (const char *)(const void *)it;
+    r.n = l.n;
+    return r;
 }
 """)
 
