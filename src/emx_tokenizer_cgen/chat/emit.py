@@ -2122,7 +2122,7 @@ class _Compiler:
                       f"{'true' if opts[1] else 'false'});")
         elif t.kind == "bool":
             self.helpers.add("put")
-            self.emit(f'if ({t.c}) {self.p}_put(&o, "true", 4); '
+            self.emit(f'if ({_cond(t.c)}) {self.p}_put(&o, "true", 4); '
                       f'else {self.p}_put(&o, "false", 5);')
         else:
             self.helpers.add("put_json")

@@ -3214,10 +3214,12 @@ def test_chat_narrow_conditional(chat):
 def test_chat_clang(tmp_path):
     """The chat render compiles with clang (its warnings errors): no
     parentheses around all of a condition (-Wparentheses-equality), also
-    one with a C string literal in it, also of a bool written."""
+    one with a C string literal in it, also of a bool written (also
+    by tojson)."""
     from emx_tokenizer_cgen.chat.emit import _cond
 
-    for template in ("{% for t in tools %}{{ t is string }}{% endfor %}",
+    for template in ("{% for t in tools %}{{ t is string }}{{ (t is string) | tojson }}"
+                     "{% endfor %}",
                      "{% for t in tools %}{% if t is string %}x{% elif t == 'a(' %}y{% endif %}"
                      "{{ t is string and t == 'a(' }}{% endfor %}"):
         c = tmp_path / "c.c"
