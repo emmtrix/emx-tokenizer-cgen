@@ -28,6 +28,7 @@ import subprocess
 import sys
 import tempfile
 from collections import Counter
+from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
 from importlib.metadata import version
 from pathlib import Path
@@ -40,8 +41,10 @@ from emx_tokenizer_cgen.chat.runtime import JSON_FIELDS
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from fetch_tokenizers import (  # noqa: E402
+    CHAT_MODELS,
     config_path,
     extra_templates,
+    stub_tokenizer,
     template_path,
     tokenizer_path,
 )
@@ -266,10 +269,12 @@ def _status(model: str, texts: list[str], entry: dict) -> tuple[str, str]:
 
 
 def _chat_status(model: str, chats: list[dict], entry: dict, date: str) -> tuple[str, str]:
-    """The report's chat template cell and the reason it is not supported."""
+    """The report's chat template cell and the reason it is not supported
+    (a model of ``chat_models.py``: with the stub tokenizer)."""
     if "chat" not in entry:
         return "–", ""
-    tok = json.loads(tokenizer_path(model).read_text(encoding="utf-8"))
+    tok = stub_tokenizer() if model in CHAT_MODELS \
+        else json.loads(tokenizer_path(model).read_text(encoding="utf-8"))
     config = json.loads(config_path(model).read_text(encoding="utf-8"))
     template = select_template(config, template_path(model).read_text(encoding="utf-8"),
                                extra_templates(model))
@@ -308,18 +313,20 @@ def _tables(md: str) -> list[list[dict[str, str]]]:
     return tables
 
 
-def regressions(old: str, rows: list[ModelRow], n_texts: int, n_chats: int) -> list[str]:
+def regressions(old: str, rows: list[ModelRow], n_texts: int, n_chats: int,
+                chat_rows: Sequence[tuple[str, str]] = ()) -> list[str]:
     """What *rows* (the models' results now, of *n_texts* texts and
-    *n_chats* chats) lose against *old* (the base's report): a model
-    supported, or its chat template rendering all chats (✅), there and not
-    in *rows*.  Models new or gone are none; a column is compared only when
+    *n_chats* chats) and *chat_rows* (of the models of ``chat_models.py``:
+    name, chat template cell) lose against *old* (the base's report): a
+    model supported, or its chat template rendering all chats (✅), there and
+    not now.  Models new or gone are none; a column is compared only when
     the texts (the chats) it is of are as many as in *old* (a data change,
     AGENTS.md: data first, is no loss)."""
     before: dict[str, dict[str, str]] = {}
     same_texts = same_chats = False
     for table in _tables(old):
         for row in table:
-            if "Model" in row and "Supported" in row:
+            if "Model" in row and "Chat template" in row:  # (a model's table)
                 before[row["Model"]] = row
             elif "Texts" in row and "Chats" in row:
                 same_texts = row["Texts"] == str(n_texts)
@@ -332,6 +339,10 @@ def regressions(old: str, rows: list[ModelRow], n_texts: int, n_chats: int) -> l
             lost.append(f"{r[0]}: supported {status} → {r[-1]}")
         if same_chats and chat.startswith("✅") and not r[-2].startswith("✅"):
             lost.append(f"{r[0]}: chat template {chat} → {r[-2]}")
+    for model, cell in chat_rows:
+        chat = before.get(model, {}).get("Chat template", "")
+        if same_chats and chat.startswith("✅") and not cell.startswith("✅"):
+            lost.append(f"{model}: chat template {chat} → {cell}")
     return lost
 
 
@@ -348,6 +359,13 @@ def base_report(ref: str) -> str:
 
     base = (git("merge-base", "HEAD", ref) or "").strip()
     return git("show", f"{base}:tests/data/support_status.md") or "" if base else ""
+
+
+def chat_model_table(rows: list[tuple[str, str]]) -> list[str]:
+    """The table of the models of ``chat_models.py`` (*rows*: name, chat
+    template cell)."""
+    return ["| Model | Chat template |", "|---|---|",
+            *(f"| {model} | {cell} |" for model, cell in rows)]
 
 
 def model_table(rows: list[ModelRow], n_texts: int) -> list[str]:
@@ -404,6 +422,13 @@ def _model_status(model: str, texts: list[str], chats: list[dict], entry: dict,
     return _status(model, texts, entry), _chat_status(model, chats, entry, date)
 
 
+def report_text(md: list[str]) -> str:
+    """The report of the lines *md*: runs of blank lines (a section without
+    a table before the next heading) collapsed to one."""
+    kept = [line for i, line in enumerate(md) if line or i == 0 or md[i - 1]]
+    return "\n".join(kept) + "\n"
+
+
 def main() -> None:
     oracle = json.loads(ORACLE.read_text(encoding="utf-8"))
     texts = oracle["texts"]
@@ -415,7 +440,13 @@ def main() -> None:
         futures = {model: pool.submit(_model_status, model, texts, oracle["chats"], entry,
                                       oracle["date"])
                    for model, entry in oracle["models"].items()}
+        chat_futures = {model: pool.submit(_chat_status, model, oracle["chats"], entry,
+                                           oracle["date"])
+                        for model, entry in oracle.get("chat_models", {}).items()}
         both = {model: f.result() for model, f in futures.items()}
+        further = {model: f.result() for model, f in chat_futures.items()}
+    chat_rows = [(model, cell) for model, (cell, _) in further.items()]
+    further_reasons = Counter(reason for _, reason in further.values() if reason)
     statuses = {model: b[0] for model, b in both.items()}
     chat_statuses = {model: b[1] for model, b in both.items()}
     chat_reasons: Counter[str] = Counter()
@@ -501,6 +532,21 @@ def main() -> None:
     if chat_reasons:
         md += ["| Reason | Models |", "|---|---:|"]
         md += [f"| `{r}` | {n} |" for r, n in chat_reasons.most_common()]
+    further_ok = sum(cell.startswith("✅") for _, cell in chat_rows)
+    md += [
+        "",
+        f"## Chat templates of further models ({further_ok} of {len(chat_rows)})",
+        "",
+        "The models of [`chat_models.py`](chat_models.py): one per distinct chat",
+        "template of the most downloaded text-generation models, checked for its",
+        "chat template only (as *Chat template* above, with a stub",
+        "`tokenizer.json`: byte-level, the special tokens of the config).",
+        "",
+        *chat_model_table(chat_rows),
+    ]
+    if further_reasons:
+        md += ["", "| Reason | Models |", "|---|---:|"]
+        md += [f"| `{r}` | {n} |" for r, n in further_reasons.most_common()]
     md += [
         "",
         "## Components",
@@ -514,7 +560,7 @@ def main() -> None:
     by_section = sorted(components.items(), key=lambda x: (order[x[0][0]], -x[1], x[0][1]))
     for (section, t), n in by_section:
         md.append(f"| {section} | {t} | {n} |")
-    OUT.write_text("\n".join(md) + "\n", encoding="utf-8")
+    OUT.write_text(report_text(md), encoding="utf-8")
     # Support lost against the base's report (this one written all the
     # same): a failure, unless accepted (a model's support dropped on purpose).
     parser = argparse.ArgumentParser(description="Write tests/data/support_status.md.")
@@ -527,7 +573,7 @@ def main() -> None:
     base = base_report(ref)
     if not base:  # (a clone without the ref: fetch it, or --base)
         print(f"warning: no report at {ref}: support lost not checked", file=sys.stderr)
-    lost = regressions(base, rows, len(texts), len(oracle["chats"]))
+    lost = regressions(base, rows, len(texts), len(oracle["chats"]), chat_rows)
     if lost and not args.accept_regressions:
         print(f"support lost against {ref} (tests/data/support_status.md; "
               "--accept-regressions to accept):", *lost, sep="\n  ", file=sys.stderr)

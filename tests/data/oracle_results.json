@@ -4568,5 +4568,859 @@
         ["[CLS]", " i", " '", " m", " sure", " it", " '", " s", " fine", ",", " is", " n", " '", " t", " it", "?", " they", " '", " ve", " said", " we", " '", " re", " done", ".", " wow", "!", " a", " '", " b", " [SEP]"]
       ]
     }
+  },
+  "chat_models": {
+    "0bserverx/Qwen3.8-27B-Heretic-Abliterated-Uncensored-GGUF": {
+      "revision": "ab8d7bd81d03117501e4da60cccdff4c80f0eea0",
+      "chat": [
+        "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.<|im_end|>\n<|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n12.<|im_end|>\n",
+        "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nParis\n</parameter>\n<parameter=unit>\ncelsius\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n{\"temperature\": 21}\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.<|im_end|>\n<|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\n<think>\n17 has no divisor between 2 and 4.\n</think>\n\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.<|im_end|>\n<|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\n<think>\n21 is divisible by 3.\n</think>\n\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.<|im_end|>\n<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n<think>\n"
+      ]
+    },
+    "abenzerps/Spark-X2.5-4B-GGUF": {
+      "revision": "5eb255d86a3d0a3db3c589d171f833ef4ff4b00a",
+      "chat": [
+        "<｜start▁of▁sentence｜><|System|>\nyou are a helpful assistant.<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|User|>Hello!<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|Bot|><think>",
+        "<｜start▁of▁sentence｜><|System|>\nyou are a helpful assistant.\n\nYou are a helpful assistant.<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|User|>What is 2 + 2?<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|Bot|></think>2 + 2 = 4.<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|User|>And times 3?<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|Bot|></think>12.<｜end▁of▁sentence｜>",
+        "<｜start▁of▁sentence｜><|System|>\nyou are a helpful assistant.\n\nYou are a helpful assistant.<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|User|>What is 2 + 2?<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|Bot|></think>2 + 2 = 4.<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|User|>And times 3?<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|Bot|><think>",
+        "<｜start▁of▁sentence｜><|System|>\nyou are a helpful assistant.## Tools\nYou have access to the following functions:\n<tools>\n{\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}\n</tools><｜end▁of▁sentence｜><｜start▁of▁sentence｜><|User|>How warm is it in Paris?<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|Bot|></think><tool_call>get_weather<arg_key>city</arg_key><arg_value>Paris</arg_value><arg_key>unit</arg_key><arg_value>celsius</arg_value></tool_call><｜end▁of▁sentence｜><｜start▁of▁sentence｜><|Tool|><tool_response>{\"temperature\": 21}</tool_response><｜end▁of▁sentence｜><｜start▁of▁sentence｜><|Bot|><think>",
+        "<｜start▁of▁sentence｜><|System|>\nyou are a helpful assistant.<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|User|>Is 17 prime?<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|Bot|><think>17 has no divisor between 2 and 4.</think>Yes, 17 is prime.<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|User|>And 21?<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|Bot|><think>",
+        "<｜start▁of▁sentence｜><|System|>\nyou are a helpful assistant.<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|User|>Is 21 prime?<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|Bot|><think>21 is divisible by 3.</think>No, 21 = 3 * 7.<｜end▁of▁sentence｜>",
+        "<｜start▁of▁sentence｜><|System|>\nyou are a helpful assistant.<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|User|>Grüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|Bot|><think>"
+      ]
+    },
+    "AEON-7/Gemma-4-12B-it-AEON-Abliterated-K4-BF16": {
+      "revision": "c0bb2501b4df6bfe0a3eda8a68ed2fbe541a258c",
+      "chat": [
+        "<bos><|turn>user\nHello!<turn|>\n<|turn>model\n<|channel>thought\n<channel|>",
+        "<bos><|turn>system\nYou are a helpful assistant.<turn|>\n<|turn>user\nWhat is 2 + 2?<turn|>\n<|turn>model\n2 + 2 = 4.<turn|>\n<|turn>user\nAnd times 3?<turn|>\n<|turn>model\n12.<turn|>\n",
+        "<bos><|turn>system\nYou are a helpful assistant.<turn|>\n<|turn>user\nWhat is 2 + 2?<turn|>\n<|turn>model\n2 + 2 = 4.<turn|>\n<|turn>user\nAnd times 3?<turn|>\n<|turn>model\n<|channel>thought\n<channel|>",
+        "<bos><|turn>system\n<|tool>declaration:get_weather{description:<|\"|>The current weather in a city.<|\"|>,parameters:{properties:{city:{description:<|\"|>The city's name.<|\"|>,type:<|\"|>STRING<|\"|>},unit:{enum:[<|\"|>celsius<|\"|>,<|\"|>fahrenheit<|\"|>],type:<|\"|>STRING<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}}<tool|><turn|>\n<|turn>user\nHow warm is it in Paris?<turn|>\n<|turn>model\n<|tool_call>call:get_weather{city:<|\"|>Paris<|\"|>,unit:<|\"|>celsius<|\"|>}<tool_call|><|tool_response>response:get_weather{value:<|\"|>{\"temperature\": 21}<|\"|>}<tool_response|>",
+        "<bos><|turn>user\nIs 17 prime?<turn|>\n<|turn>model\nYes, 17 is prime.<turn|>\n<|turn>user\nAnd 21?<turn|>\n<|turn>model\n<|channel>thought\n<channel|>",
+        "<bos><|turn>user\nIs 21 prime?<turn|>\n<|turn>model\nNo, 21 = 3 * 7.<turn|>\n",
+        "<bos><|turn>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<turn|>\n<|turn>model\n<|channel>thought\n<channel|>"
+      ]
+    },
+    "AEON-7/Gemma-4-26B-A4B-it-Uncensored-NVFP4": {
+      "revision": "c7e78e0c008527ee9bcda2ef3e0f52cde20b149e",
+      "chat": [
+        "<bos><|turn>user\nHello!<turn|>\n<|turn>model\n<|channel>thought\n<channel|>",
+        "<bos><|turn>system\nYou are a helpful assistant.<turn|>\n<|turn>user\nWhat is 2 + 2?<turn|>\n<|turn>model\n2 + 2 = 4.<turn|>\n<|turn>user\nAnd times 3?<turn|>\n<|turn>model\n12.<turn|>\n",
+        "<bos><|turn>system\nYou are a helpful assistant.<turn|>\n<|turn>user\nWhat is 2 + 2?<turn|>\n<|turn>model\n2 + 2 = 4.<turn|>\n<|turn>user\nAnd times 3?<turn|>\n<|turn>model\n<|channel>thought\n<channel|>",
+        "<bos><|turn>system\n<|tool>declaration:get_weather{description:<|\"|>The current weather in a city.<|\"|>,parameters:{properties:{city:{description:<|\"|>The city's name.<|\"|>,type:<|\"|>STRING<|\"|>},unit:{enum:[<|\"|>celsius<|\"|>,<|\"|>fahrenheit<|\"|>],type:<|\"|>STRING<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}}<tool|><turn|>\n<|turn>user\nHow warm is it in Paris?<turn|>\n<|turn>model\n<|tool_call>call:get_weather{city:<|\"|>Paris<|\"|>,unit:<|\"|>celsius<|\"|>}<tool_call|><turn|>\n<|turn>tool\n{\"temperature\": 21}<turn|>\n<|turn>model\n<|channel>thought\n<channel|>",
+        "<bos><|turn>user\nIs 17 prime?<turn|>\n<|turn>model\nYes, 17 is prime.<turn|>\n<|turn>user\nAnd 21?<turn|>\n<|turn>model\n<|channel>thought\n<channel|>",
+        "<bos><|turn>user\nIs 21 prime?<turn|>\n<|turn>model\nNo, 21 = 3 * 7.<turn|>\n",
+        "<bos><|turn>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<turn|>\n<|turn>model\n<|channel>thought\n<channel|>"
+      ]
+    },
+    "AEON-7/Gemma-4-31B-it-DECKARD-HERETIC-Uncensored-NVFP4": {
+      "revision": "68c692037af335f9d0e86e12c6867ccbd9353f3c",
+      "chat": [
+        "<bos><|turn>system\n<|think|><turn|>\n<|turn>user\nHello!<turn|>\n<|turn>model\n",
+        "<bos><|turn>system\n<|think|>You are a helpful assistant.<turn|>\n<|turn>user\nWhat is 2 + 2?<turn|>\n<|turn>model\n2 + 2 = 4.<turn|>\n<|turn>user\nAnd times 3?<turn|>\n<|turn>model\n12.<turn|>\n",
+        "<bos><|turn>system\n<|think|>You are a helpful assistant.<turn|>\n<|turn>user\nWhat is 2 + 2?<turn|>\n<|turn>model\n2 + 2 = 4.<turn|>\n<|turn>user\nAnd times 3?<turn|>\n<|turn>model\n",
+        "<bos><|turn>system\n<|think|><|tool>declaration:get_weather{description:<|\"|>The current weather in a city.<|\"|>,parameters:{properties:{city:{description:<|\"|>The city's name.<|\"|>,type:<|\"|>STRING<|\"|>},unit:{enum:[<|\"|>celsius<|\"|>,<|\"|>fahrenheit<|\"|>],type:<|\"|>STRING<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}}<tool|><turn|>\n<|turn>user\nHow warm is it in Paris?<turn|>\n<|turn>model\n<|tool_call>call:get_weather{city:<|\"|>Paris<|\"|>,unit:<|\"|>celsius<|\"|>}<tool_call|><turn|>\n<|turn>tool\n{\"temperature\": 21}<turn|>\n<|turn>model\n",
+        "<bos><|turn>system\n<|think|><turn|>\n<|turn>user\nIs 17 prime?<turn|>\n<|turn>model\nYes, 17 is prime.<turn|>\n<|turn>user\nAnd 21?<turn|>\n<|turn>model\n",
+        "<bos><|turn>system\n<|think|><turn|>\n<|turn>user\nIs 21 prime?<turn|>\n<|turn>model\nNo, 21 = 3 * 7.<turn|>\n",
+        "<bos><|turn>system\n<|think|><turn|>\n<|turn>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<turn|>\n<|turn>model\n"
+      ]
+    },
+    "AEON-7/Gemma-4-E4B-DECKARD-HERETIC-NVFP4": {
+      "revision": "5e71408c2b0a33079fc853049c190cabb4273b19",
+      "chat": [
+        "<bos><|turn>system\n<|think|><turn|>\n<|turn>user\nHello!<turn|>\n<|turn>model\n",
+        "<bos><|turn>system\n<|think|>You are a helpful assistant.<turn|>\n<|turn>user\nWhat is 2 + 2?<turn|>\n<|turn>model\n2 + 2 = 4.<turn|>\n<|turn>user\nAnd times 3?<turn|>\n<|turn>model\n12.<turn|>\n",
+        "<bos><|turn>system\n<|think|>You are a helpful assistant.<turn|>\n<|turn>user\nWhat is 2 + 2?<turn|>\n<|turn>model\n2 + 2 = 4.<turn|>\n<|turn>user\nAnd times 3?<turn|>\n<|turn>model\n",
+        "<bos><|turn>system\n<|think|><|tool>declaration:get_weather{description:<|\"|>The current weather in a city.<|\"|>,parameters:{properties:{city:{description:<|\"|>The city's name.<|\"|>,type:<|\"|>STRING<|\"|>},unit:{enum:[<|\"|>celsius<|\"|>,<|\"|>fahrenheit<|\"|>],type:<|\"|>STRING<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}}<tool|><turn|>\n<|turn>user\nHow warm is it in Paris?<turn|>\n<|turn>model\n<|tool_call>call:get_weather{city:<|\"|>Paris<|\"|>,unit:<|\"|>celsius<|\"|>}<tool_call|><turn|>\n<|turn>tool\n{\"temperature\": 21}<turn|>\n<|turn>model\n",
+        "<bos><|turn>system\n<|think|><turn|>\n<|turn>user\nIs 17 prime?<turn|>\n<|turn>model\nYes, 17 is prime.<turn|>\n<|turn>user\nAnd 21?<turn|>\n<|turn>model\n",
+        "<bos><|turn>system\n<|think|><turn|>\n<|turn>user\nIs 21 prime?<turn|>\n<|turn>model\nNo, 21 = 3 * 7.<turn|>\n",
+        "<bos><|turn>system\n<|think|><turn|>\n<|turn>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<turn|>\n<|turn>model\n"
+      ]
+    },
+    "AEON-7/Gemma-4-E4B-it-Uncensored-NVFP4": {
+      "revision": "0ad59cb8510e3177beca48cb17c9d189e8bbd891",
+      "chat": [
+        "<bos><|turn>user\nHello!<turn|>\n<|turn>model\n",
+        "<bos><|turn>system\nYou are a helpful assistant.<turn|>\n<|turn>user\nWhat is 2 + 2?<turn|>\n<|turn>model\n2 + 2 = 4.<turn|>\n<|turn>user\nAnd times 3?<turn|>\n<|turn>model\n12.<turn|>\n",
+        "<bos><|turn>system\nYou are a helpful assistant.<turn|>\n<|turn>user\nWhat is 2 + 2?<turn|>\n<|turn>model\n2 + 2 = 4.<turn|>\n<|turn>user\nAnd times 3?<turn|>\n<|turn>model\n",
+        "<bos><|turn>system\n<|tool>declaration:get_weather{description:<|\"|>The current weather in a city.<|\"|>,parameters:{properties:{city:{description:<|\"|>The city's name.<|\"|>,type:<|\"|>STRING<|\"|>},unit:{enum:[<|\"|>celsius<|\"|>,<|\"|>fahrenheit<|\"|>],type:<|\"|>STRING<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}}<tool|><turn|>\n<|turn>user\nHow warm is it in Paris?<turn|>\n<|turn>model\n<|tool_call>call:get_weather{city:<|\"|>Paris<|\"|>,unit:<|\"|>celsius<|\"|>}<tool_call|><turn|>\n<|turn>tool\n{\"temperature\": 21}<turn|>\n<|turn>model\n",
+        "<bos><|turn>user\nIs 17 prime?<turn|>\n<|turn>model\nYes, 17 is prime.<turn|>\n<|turn>user\nAnd 21?<turn|>\n<|turn>model\n",
+        "<bos><|turn>user\nIs 21 prime?<turn|>\n<|turn>model\nNo, 21 = 3 * 7.<turn|>\n",
+        "<bos><|turn>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<turn|>\n<|turn>model\n"
+      ]
+    },
+    "AEON-7/supergemma4-26b-abliterated-multimodal-nvfp4": {
+      "revision": "5b89b15d265a4aaef6bc2f9e474ff0601d3e342b",
+      "chat": [
+        "<bos><|turn>user\nHello!<turn|>\n<|turn>model\n<|channel>thought\n<channel|>",
+        "<bos><|turn>system\nYou are a helpful assistant.<turn|>\n<|turn>user\nWhat is 2 + 2?<turn|>\n<|turn>model\n2 + 2 = 4.<turn|>\n<|turn>user\nAnd times 3?<turn|>\n<|turn>model\n12.<turn|>\n",
+        "<bos><|turn>system\nYou are a helpful assistant.<turn|>\n<|turn>user\nWhat is 2 + 2?<turn|>\n<|turn>model\n2 + 2 = 4.<turn|>\n<|turn>user\nAnd times 3?<turn|>\n<|turn>model\n<|channel>thought\n<channel|>",
+        "<bos><|turn>system\n<|tool>declaration:get_weather{description:<|\"|>The current weather in a city.<|\"|>,parameters:{properties:{city:{description:<|\"|>The city's name.<|\"|>,type:<|\"|>STRING<|\"|>},unit:{enum:[<|\"|>celsius<|\"|>,<|\"|>fahrenheit<|\"|>],type:<|\"|>STRING<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}}<tool|><turn|>\n<|turn>user\nHow warm is it in Paris?<turn|>\n<|turn>model\n<|tool_call>call:get_weather{city:<|\"|>Paris<|\"|>,unit:<|\"|>celsius<|\"|>}<tool_call|><|tool_response>response:get_weather{value:<|\"|>{\"temperature\": 21}<|\"|>}<tool_response|>",
+        "<bos><|turn>user\nIs 17 prime?<turn|>\n<|turn>model\nYes, 17 is prime.<turn|>\n<|turn>user\nAnd 21?<turn|>\n<|turn>model\n<|channel>thought\n<channel|>",
+        "<bos><|turn>user\nIs 21 prime?<turn|>\n<|turn>model\nNo, 21 = 3 * 7.<turn|>\n",
+        "<bos><|turn>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<turn|>\n<|turn>model\n<|channel>thought\n<channel|>"
+      ]
+    },
+    "bloomer010/Ling-3.0-tiny-GGUF": {
+      "revision": "1689ed175d244e05a9fb251f193f57b3e887c6e3",
+      "chat": [
+        "<role>SYSTEM</role>detailed thinking on<|role_end|><role>HUMAN</role>Hello!<|role_end|><role>ASSISTANT</role>\n<think>",
+        "<role>SYSTEM</role>You are a helpful assistant.\ndetailed thinking on<|role_end|><role>HUMAN</role>What is 2 + 2?<|role_end|><role>ASSISTANT</role>\n<think></think>2 + 2 = 4.<|role_end|><role>HUMAN</role>And times 3?<|role_end|><role>ASSISTANT</role>\n<think></think>12.<|role_end|>",
+        "<role>SYSTEM</role>You are a helpful assistant.\ndetailed thinking on<|role_end|><role>HUMAN</role>What is 2 + 2?<|role_end|><role>ASSISTANT</role>\n<think></think>2 + 2 = 4.<|role_end|><role>HUMAN</role>And times 3?<|role_end|><role>ASSISTANT</role>\n<think>",
+        "<role>SYSTEM</role># Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}}\n</tools>\n\nIf none of the functions can be used, point it out. If the given question lacks the parameters required by the function, also point it out.\nIf you need to use a function, for each function call, output the function name and arguments within the following XML format:\n<tool_call>{function-name}\n<arg_key>{arg-key-1}</arg_key>\n<arg_value>{arg-value-1}</arg_value>\n<arg_key>{arg-key-2}</arg_key>\n<arg_value>{arg-value-2}</arg_value>\n...\n</tool_call>\ndetailed thinking on<|role_end|><role>HUMAN</role>How warm is it in Paris?<|role_end|><role>ASSISTANT</role>\n<think></think><tool_call>get_weather\n<arg_key>city</arg_key>\n<arg_value>Paris</arg_value><arg_key>unit</arg_key>\n<arg_value>celsius</arg_value>\n</tool_call><|role_end|><role>OBSERVATION</role>\n<tool_response>\n{\"temperature\": 21}\n</tool_response><|role_end|><role>ASSISTANT</role>\n<think>",
+        "<role>SYSTEM</role>detailed thinking on<|role_end|><role>HUMAN</role>Is 17 prime?<|role_end|><role>ASSISTANT</role>\n<think>17 has no divisor between 2 and 4.</think>Yes, 17 is prime.<|role_end|><role>HUMAN</role>And 21?<|role_end|><role>ASSISTANT</role>\n<think>",
+        "<role>SYSTEM</role>detailed thinking on<|role_end|><role>HUMAN</role>Is 21 prime?<|role_end|><role>ASSISTANT</role>\n<think>21 is divisible by 3.</think>No, 21 = 3 * 7.<|role_end|>",
+        "<role>SYSTEM</role>detailed thinking on<|role_end|><role>HUMAN</role>Grüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|role_end|><role>ASSISTANT</role>\n<think>"
+      ]
+    },
+    "cyankiwi/MiniCPM-SALA-AWQ-8bit": {
+      "revision": "6fe18f158e17be2dec656cd7afd586487dc0433c",
+      "chat": [
+        "<|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n12.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\n# Tools\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}}\n</tools>\n\nTool usage guidelines:\n- You may call zero or more functions. If no function calls are needed, just answer normally and do not include any <function ... </function>.\n- When calling a function, return an XML object within <function ... </function> using:\n<function name=\"function-name\"><param name=\"param-name\">param-value</param></function>\n- param-value may be multi-line. If it contains <, & or newline characters, wrap it in a CDATA block: <param name=\"param-name\"><![CDATA[...multi-line value...]]></param><|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<function name=\"get_weather\"><param name=\"city\">Paris</param><param name=\"unit\">celsius</param></function><|im_end|>\n<|im_start|>user\n<tool_response>\n{\"temperature\": 21}\n</tool_response><|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\n<think>\n21 is divisible by 3.\n</think>\n\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n"
+      ]
+    },
+    "deepseek-ai/DeepSeek-R1": {
+      "revision": "56d4cbbb4d29f4355bab4b9a39ccb717a14ad5ad",
+      "chat": [
+        "<｜begin▁of▁sentence｜><｜User｜>Hello!<｜Assistant｜><think>\n",
+        "<｜begin▁of▁sentence｜>You are a helpful assistant.<｜User｜>What is 2 + 2?<｜Assistant｜>2 + 2 = 4.<｜end▁of▁sentence｜><｜User｜>And times 3?<｜Assistant｜>12.<｜end▁of▁sentence｜>",
+        "<｜begin▁of▁sentence｜>You are a helpful assistant.<｜User｜>What is 2 + 2?<｜Assistant｜>2 + 2 = 4.<｜end▁of▁sentence｜><｜User｜>And times 3?<｜Assistant｜><think>\n",
+        {"unsupported": "TypeError: can only concatenate str (not \"dict\") to str"},
+        "<｜begin▁of▁sentence｜><｜User｜>Is 17 prime?<｜Assistant｜>Yes, 17 is prime.<｜end▁of▁sentence｜><｜User｜>And 21?<｜Assistant｜><think>\n",
+        "<｜begin▁of▁sentence｜><｜User｜>Is 21 prime?<｜Assistant｜>No, 21 = 3 * 7.<｜end▁of▁sentence｜>",
+        "<｜begin▁of▁sentence｜><｜User｜>Grüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<｜Assistant｜><think>\n"
+      ]
+    },
+    "deepseek-ai/DeepSeek-R1-0528-Qwen3-8B": {
+      "revision": "6e8885a6ff5c1dc5201574c8fd700323f23c25fa",
+      "chat": [
+        "<｜begin▁of▁sentence｜><｜User｜>Hello!<｜Assistant｜>",
+        "<｜begin▁of▁sentence｜>You are a helpful assistant.<｜User｜>What is 2 + 2?<｜Assistant｜>2 + 2 = 4.<｜end▁of▁sentence｜><｜User｜>And times 3?<｜Assistant｜>12.<｜end▁of▁sentence｜>",
+        "<｜begin▁of▁sentence｜>You are a helpful assistant.<｜User｜>What is 2 + 2?<｜Assistant｜>2 + 2 = 4.<｜end▁of▁sentence｜><｜User｜>And times 3?<｜Assistant｜>",
+        {"unsupported": "TypeError: can only concatenate str (not \"dict\") to str"},
+        "<｜begin▁of▁sentence｜><｜User｜>Is 17 prime?<｜Assistant｜>Yes, 17 is prime.<｜end▁of▁sentence｜><｜User｜>And 21?<｜Assistant｜>",
+        "<｜begin▁of▁sentence｜><｜User｜>Is 21 prime?<｜Assistant｜>No, 21 = 3 * 7.<｜end▁of▁sentence｜>",
+        "<｜begin▁of▁sentence｜><｜User｜>Grüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<｜Assistant｜>"
+      ]
+    },
+    "deepseek-ai/DeepSeek-R1-Distill-Qwen-32B": {
+      "revision": "711ad2ea6aa40cfca18895e8aca02ab92df1a746",
+      "chat": [
+        "<｜begin▁of▁sentence｜><｜User｜>Hello!<｜Assistant｜><think>\n",
+        "<｜begin▁of▁sentence｜>You are a helpful assistant.<｜User｜>What is 2 + 2?<｜Assistant｜>2 + 2 = 4.<｜end▁of▁sentence｜><｜User｜>And times 3?<｜Assistant｜>12.<｜end▁of▁sentence｜>",
+        "<｜begin▁of▁sentence｜>You are a helpful assistant.<｜User｜>What is 2 + 2?<｜Assistant｜>2 + 2 = 4.<｜end▁of▁sentence｜><｜User｜>And times 3?<｜Assistant｜><think>\n",
+        "<｜begin▁of▁sentence｜><｜User｜>How warm is it in Paris?<｜Assistant｜><｜end▁of▁sentence｜><｜tool▁outputs▁begin｜><｜tool▁output▁begin｜>{\"temperature\": 21}<｜tool▁output▁end｜><｜tool▁outputs▁end｜>",
+        "<｜begin▁of▁sentence｜><｜User｜>Is 17 prime?<｜Assistant｜>Yes, 17 is prime.<｜end▁of▁sentence｜><｜User｜>And 21?<｜Assistant｜><think>\n",
+        "<｜begin▁of▁sentence｜><｜User｜>Is 21 prime?<｜Assistant｜>No, 21 = 3 * 7.<｜end▁of▁sentence｜>",
+        "<｜begin▁of▁sentence｜><｜User｜>Grüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<｜Assistant｜><think>\n"
+      ]
+    },
+    "dphn/dolphin-2.9.1-yi-1.5-34b": {
+      "revision": "0141cba238d0faad09bc240ea7af14c9ea5aec44",
+      "chat": [
+        "<|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n12.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<|im_end|>\n<|im_start|>tool\n{\"temperature\": 21}<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n"
+      ]
+    },
+    "farbodtavakkoli/OTel-2.0-Decision-26B-A4B-4bit": {
+      "revision": "7ff608e3d02a1960dac5a3da518fc80878a972d4",
+      "chat": [
+        "<bos><|turn>user\nHello!<turn|>\n<|turn>model\n<|channel>thought\n<channel|>",
+        "<bos><|turn>system\nYou are a helpful assistant.<turn|>\n<|turn>user\nWhat is 2 + 2?<turn|>\n<|turn>model\n2 + 2 = 4.<turn|>\n<|turn>user\nAnd times 3?<turn|>\n<|turn>model\n12.<turn|>\n",
+        "<bos><|turn>system\nYou are a helpful assistant.<turn|>\n<|turn>user\nWhat is 2 + 2?<turn|>\n<|turn>model\n2 + 2 = 4.<turn|>\n<|turn>user\nAnd times 3?<turn|>\n<|turn>model\n<|channel>thought\n<channel|>",
+        "<bos><|turn>system\n<|tool>declaration:get_weather{description:<|\"|>The current weather in a city.<|\"|>,parameters:{properties:{city:{description:<|\"|>The city's name.<|\"|>,type:<|\"|>STRING<|\"|>},unit:{enum:[<|\"|>celsius<|\"|>,<|\"|>fahrenheit<|\"|>],type:<|\"|>STRING<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}}<tool|><turn|>\n<|turn>user\nHow warm is it in Paris?<turn|>\n<|turn>model\n<|tool_call>call:get_weather{city:<|\"|>Paris<|\"|>,unit:<|\"|>celsius<|\"|>}<tool_call|><|tool_response>response:get_weather{value:<|\"|>{\"temperature\": 21}<|\"|>}<tool_response|>",
+        "<bos><|turn>user\nIs 17 prime?<turn|>\n<|turn>model\nYes, 17 is prime.<turn|>\n<|turn>user\nAnd 21?<turn|>\n<|turn>model\n<|channel>thought\n<channel|>",
+        "<bos><|turn>user\nIs 21 prime?<turn|>\n<|turn>model\n<|channel>thought\n21 is divisible by 3.\n<channel|>No, 21 = 3 * 7.<turn|>\n",
+        "<bos><|turn>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<turn|>\n<|turn>model\n<|channel>thought\n<channel|>"
+      ]
+    },
+    "farbodtavakkoli/OTel-2.0-LLM-31B-IT": {
+      "revision": "dd9a4c46b67a6483dd6e8886db6c54cf5279e211",
+      "chat": [
+        "<bos><|turn>user\nHello!<turn|>\n<|turn>model\n",
+        "<bos><|turn>system\nYou are a helpful assistant.<turn|>\n<|turn>user\nWhat is 2 + 2?<turn|>\n<|turn>model\n2 + 2 = 4.<turn|>\n<|turn>user\nAnd times 3?<turn|>\n<|turn>model\n12.<turn|>\n",
+        "<bos><|turn>system\nYou are a helpful assistant.<turn|>\n<|turn>user\nWhat is 2 + 2?<turn|>\n<|turn>model\n2 + 2 = 4.<turn|>\n<|turn>user\nAnd times 3?<turn|>\n<|turn>model\n",
+        "<bos><|turn>system\n<|tool>declaration:get_weather{description:<|\"|>The current weather in a city.<|\"|>,parameters:{properties:{city:{description:<|\"|>The city's name.<|\"|>,type:<|\"|>STRING<|\"|>},unit:{enum:[<|\"|>celsius<|\"|>,<|\"|>fahrenheit<|\"|>],type:<|\"|>STRING<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}}<tool|><turn|>\n<|turn>user\nHow warm is it in Paris?<turn|>\n<|turn>model\n<|tool_call>call:get_weather{city:<|\"|>Paris<|\"|>,unit:<|\"|>celsius<|\"|>}<tool_call|><|tool_response>response:get_weather{value:<|\"|>{\"temperature\": 21}<|\"|>}<tool_response|>",
+        "<bos><|turn>user\nIs 17 prime?<turn|>\n<|turn>model\nYes, 17 is prime.<turn|>\n<|turn>user\nAnd 21?<turn|>\n<|turn>model\n",
+        "<bos><|turn>user\nIs 21 prime?<turn|>\n<|turn>model\n<|channel>thought\n21 is divisible by 3.\n<channel|>No, 21 = 3 * 7.<turn|>\n",
+        "<bos><|turn>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<turn|>\n<|turn>model\n"
+      ]
+    },
+    "farbodtavakkoli/OTel-LLM-32B-IT": {
+      "revision": "4a5de6a0d9754185a8d672bd6dfabb0ed0747256",
+      "chat": [
+        "<|im_start|>system\nYou are Olmo, a helpful AI assistant built by Ai2. Your date cutoff is December 2024, and your model weights are available at https://huggingface.co/allenai. You do not currently have access to any functions. <functions></functions><|im_end|>\n<|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n12.<|endoftext|>",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are Olmo, a helpful AI assistant built by Ai2. Your date cutoff is December 2024, and your model weights are available at https://huggingface.co/allenai. You are provided with function signatures within <functions></functions> XML tags. You may call one or more functions to assist with the user query. Output any function calls within <function_calls></function_calls> XML tags. Do not make assumptions about what values to plug into functions.<functions>[{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}}]</functions><|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<function_calls>get_weather(city=\"Paris\", unit=\"celsius\")</function_calls><|im_end|>\n<|im_start|>environment\n{\"temperature\": 21}<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are Olmo, a helpful AI assistant built by Ai2. Your date cutoff is December 2024, and your model weights are available at https://huggingface.co/allenai. You do not currently have access to any functions. <functions></functions><|im_end|>\n<|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are Olmo, a helpful AI assistant built by Ai2. Your date cutoff is December 2024, and your model weights are available at https://huggingface.co/allenai. You do not currently have access to any functions. <functions></functions><|im_end|>\n<|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\nNo, 21 = 3 * 7.<|endoftext|>",
+        "<|im_start|>system\nYou are Olmo, a helpful AI assistant built by Ai2. Your date cutoff is December 2024, and your model weights are available at https://huggingface.co/allenai. You do not currently have access to any functions. <functions></functions><|im_end|>\n<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n"
+      ]
+    },
+    "h2oai/h2o-danube3-500m-chat": {
+      "revision": "c202f976c26875541e738ea978c8158fa536da9a",
+      "chat": [
+        "<|prompt|>Hello!</s><|answer|>",
+        {"error": "TemplateError: System role not supported"},
+        {"error": "TemplateError: System role not supported"},
+        {"error": "TemplateError: Conversation roles must alternate user/assistant/user/assistant/..."},
+        "<|prompt|>Is 17 prime?</s><|answer|>Yes, 17 is prime.</s><|prompt|>And 21?</s><|answer|>",
+        "<|prompt|>Is 21 prime?</s><|answer|>No, 21 = 3 * 7.</s>",
+        "<|prompt|>Grüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}</s><|answer|>"
+      ]
+    },
+    "hugging-quants/gemma-2-9b-it-AWQ-INT4": {
+      "revision": "6e62725da8e92309167814dad7aacc0ed8cb2484",
+      "chat": [
+        "<bos><start_of_turn>user\nHello!<end_of_turn>\n<start_of_turn>model\n",
+        {"error": "TemplateError: System role not supported"},
+        {"error": "TemplateError: System role not supported"},
+        {"error": "TemplateError: Conversation roles must alternate user/assistant/user/assistant/..."},
+        "<bos><start_of_turn>user\nIs 17 prime?<end_of_turn>\n<start_of_turn>model\nYes, 17 is prime.<end_of_turn>\n<start_of_turn>user\nAnd 21?<end_of_turn>\n<start_of_turn>model\n",
+        "<bos><start_of_turn>user\nIs 21 prime?<end_of_turn>\n<start_of_turn>model\nNo, 21 = 3 * 7.<end_of_turn>\n",
+        "<bos><start_of_turn>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<end_of_turn>\n<start_of_turn>model\n"
+      ]
+    },
+    "HuggingFaceTB/SmolLM2-135M-Instruct": {
+      "revision": "12fd25f77366fa6b3b4b768ec3050bf629380bac",
+      "chat": [
+        "<|im_start|>system\nYou are a helpful AI assistant named SmolLM, trained by Hugging Face<|im_end|>\n<|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n12.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful AI assistant named SmolLM, trained by Hugging Face<|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<|im_end|>\n<|im_start|>tool\n{\"temperature\": 21}<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful AI assistant named SmolLM, trained by Hugging Face<|im_end|>\n<|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful AI assistant named SmolLM, trained by Hugging Face<|im_end|>\n<|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful AI assistant named SmolLM, trained by Hugging Face<|im_end|>\n<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n"
+      ]
+    },
+    "ibm-granite/granite-4.1-30b-fp8": {
+      "revision": "aa99937ea2b8acf605601a0789ad2daea26b4c7e",
+      "chat": [
+        "<|start_of_role|>user<|end_of_role|>Hello!<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>",
+        "<|start_of_role|>system<|end_of_role|>You are a helpful assistant.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>What is 2 + 2?<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>2 + 2 = 4.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>And times 3?<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>12.<|end_of_text|>\n",
+        "<|start_of_role|>system<|end_of_role|>You are a helpful assistant.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>What is 2 + 2?<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>2 + 2 = 4.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>And times 3?<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>",
+        "<|start_of_role|>system<|end_of_role|>You are a helpful assistant with access to the following tools. You may call one or more tools to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}}\n</tools>\n\nFor each tool call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}\n</tool_call>. If a tool does not exist in the provided list of tools, notify the user that you do not have the ability to fulfill the request.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>How warm is it in Paris?<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|><tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Paris\", \"unit\": \"celsius\"}}\n</tool_call><|end_of_text|>\n<|start_of_role|>user<|end_of_role|>\n<tool_response>\n{\"temperature\": 21}\n</tool_response><|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>",
+        "<|start_of_role|>user<|end_of_role|>Is 17 prime?<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>Yes, 17 is prime.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>And 21?<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>",
+        "<|start_of_role|>user<|end_of_role|>Is 21 prime?<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>No, 21 = 3 * 7.<|end_of_text|>\n",
+        "<|start_of_role|>user<|end_of_role|>Grüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>"
+      ]
+    },
+    "katuni4ka/tiny-random-deepseek-v3": {
+      "revision": "9e56bebd7c1fda4920e0ed9ae9f090e13d02c363",
+      "chat": [
+        "<｜begin▁of▁sentence｜>User: Hello!\n\nAssistant:",
+        "<｜begin▁of▁sentence｜>You are a helpful assistant.\n\nUser: What is 2 + 2?\n\nAssistant: 2 + 2 = 4.<｜end▁of▁sentence｜>User: And times 3?\n\nAssistant: 12.<｜end▁of▁sentence｜>",
+        "<｜begin▁of▁sentence｜>You are a helpful assistant.\n\nUser: What is 2 + 2?\n\nAssistant: 2 + 2 = 4.<｜end▁of▁sentence｜>User: And times 3?\n\nAssistant:",
+        "<｜begin▁of▁sentence｜>User: How warm is it in Paris?\n\nAssistant: <｜end▁of▁sentence｜>Assistant:",
+        "<｜begin▁of▁sentence｜>User: Is 17 prime?\n\nAssistant: Yes, 17 is prime.<｜end▁of▁sentence｜>User: And 21?\n\nAssistant:",
+        "<｜begin▁of▁sentence｜>User: Is 21 prime?\n\nAssistant: No, 21 = 3 * 7.<｜end▁of▁sentence｜>",
+        "<｜begin▁of▁sentence｜>User: Grüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}\n\nAssistant:"
+      ]
+    },
+    "katuni4ka/tiny-random-phi3": {
+      "revision": "585361abfee667f3c63f8b2dc4ad58405c4e34e2",
+      "chat": [
+        "<s><|user|>\nHello!<|end|>\n<|assistant|>\n",
+        "<s><|system|>\nYou are a helpful assistant.<|end|>\n<|user|>\nWhat is 2 + 2?<|end|>\n<|assistant|>\n2 + 2 = 4.<|end|>\n<|user|>\nAnd times 3?<|end|>\n<|assistant|>\n12.<|end|>\n",
+        "<s><|system|>\nYou are a helpful assistant.<|end|>\n<|user|>\nWhat is 2 + 2?<|end|>\n<|assistant|>\n2 + 2 = 4.<|end|>\n<|user|>\nAnd times 3?<|end|>\n<|assistant|>\n",
+        "<s><|user|>\nHow warm is it in Paris?<|end|>\n<|assistant|>\n<|end|>\n",
+        "<s><|user|>\nIs 17 prime?<|end|>\n<|assistant|>\nYes, 17 is prime.<|end|>\n<|user|>\nAnd 21?<|end|>\n<|assistant|>\n",
+        "<s><|user|>\nIs 21 prime?<|end|>\n<|assistant|>\nNo, 21 = 3 * 7.<|end|>\n",
+        "<s><|user|>\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|end|>\n<|assistant|>\n"
+      ]
+    },
+    "kindlingai/glm-5.3-exlr8-k2-k3-k4": {
+      "revision": "dd57fcf4d123831b0996c97d0702f0033ecf76fd",
+      "chat": [
+        "[gMASK]<sop><|system|>Reasoning Effort: Max<|user|>Hello!<|assistant|><think>",
+        "[gMASK]<sop><|system|>Reasoning Effort: Max<|system|>You are a helpful assistant.<|user|>What is 2 + 2?<|assistant|><think></think>2 + 2 = 4.<|user|>And times 3?<|assistant|><think></think>12.",
+        "[gMASK]<sop><|system|>Reasoning Effort: Max<|system|>You are a helpful assistant.<|user|>What is 2 + 2?<|assistant|><think></think>2 + 2 = 4.<|user|>And times 3?<|assistant|><think>",
+        "[gMASK]<sop><|system|>Reasoning Effort: Max<|system|>\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}\n</tools>\n\nFor each function call, output the function name and arguments within the following XML format:\n<tool_call>{function-name}<arg_key>{arg-key-1}</arg_key><arg_value>{arg-value-1}</arg_value><arg_key>{arg-key-2}</arg_key><arg_value>{arg-value-2}</arg_value>...</tool_call><|user|>How warm is it in Paris?<|assistant|><think></think><tool_call>get_weather<arg_key>city</arg_key><arg_value>Paris</arg_value><arg_key>unit</arg_key><arg_value>celsius</arg_value></tool_call><|observation|><tool_response>{\"temperature\": 21}</tool_response><|assistant|><think>",
+        "[gMASK]<sop><|system|>Reasoning Effort: Max<|user|>Is 17 prime?<|assistant|><think>17 has no divisor between 2 and 4.</think>Yes, 17 is prime.<|user|>And 21?<|assistant|><think>",
+        "[gMASK]<sop><|system|>Reasoning Effort: Max<|user|>Is 21 prime?<|assistant|><think>21 is divisible by 3.</think>No, 21 = 3 * 7.",
+        "[gMASK]<sop><|system|>Reasoning Effort: Max<|user|>Grüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|assistant|><think>"
+      ]
+    },
+    "LGAI-EXAONE/EXAONE-3.5-7.8B-Instruct": {
+      "revision": "553ea250b9a5317231459279d5847d6cf955b9aa",
+      "chat": [
+        "[|system|][|endofturn|]\n[|user|]Hello!\n[|assistant|]",
+        "[|system|]You are a helpful assistant.[|endofturn|]\n[|user|]What is 2 + 2?\n[|assistant|]2 + 2 = 4.[|endofturn|]\n[|user|]And times 3?\n[|assistant|]12.[|endofturn|]\n",
+        "[|system|]You are a helpful assistant.[|endofturn|]\n[|user|]What is 2 + 2?\n[|assistant|]2 + 2 = 4.[|endofturn|]\n[|user|]And times 3?\n[|assistant|]",
+        "[|system|][|endofturn|]\n[|user|]How warm is it in Paris?\n[|assistant|][|endofturn|]\n[|tool|]{\"temperature\": 21}[|endofturn|]\n[|assistant|]",
+        "[|system|][|endofturn|]\n[|user|]Is 17 prime?\n[|assistant|]Yes, 17 is prime.[|endofturn|]\n[|user|]And 21?\n[|assistant|]",
+        "[|system|][|endofturn|]\n[|user|]Is 21 prime?\n[|assistant|]No, 21 = 3 * 7.[|endofturn|]\n",
+        "[|system|][|endofturn|]\n[|user|]Grüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}\n[|assistant|]"
+      ]
+    },
+    "llamafactory/tiny-random-Llama-3": {
+      "revision": "bf2a2e3bf199ad2ee96f02a3c00246c608db22a8",
+      "chat": [
+        "<|begin_of_text|><|start_header_id|>user<|end_header_id|>\n\nHello!<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n",
+        "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nWhat is 2 + 2?<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n2 + 2 = 4.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nAnd times 3?<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n12.<|eot_id|>",
+        "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nWhat is 2 + 2?<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n2 + 2 = 4.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nAnd times 3?<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n",
+        "<|begin_of_text|><|start_header_id|>user<|end_header_id|>\n\nHow warm is it in Paris?<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n<|eot_id|><|start_header_id|>tool<|end_header_id|>\n\n{\"temperature\": 21}<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n",
+        "<|begin_of_text|><|start_header_id|>user<|end_header_id|>\n\nIs 17 prime?<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\nYes, 17 is prime.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nAnd 21?<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n",
+        "<|begin_of_text|><|start_header_id|>user<|end_header_id|>\n\nIs 21 prime?<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\nNo, 21 = 3 * 7.<|eot_id|>",
+        "<|begin_of_text|><|start_header_id|>user<|end_header_id|>\n\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+      ]
+    },
+    "lmstudio-community/KAT-Dev-MLX-8bit": {
+      "revision": "3a8502f0d8e94df236a6f80a089bdb5120fa48e2",
+      "chat": [
+        "<|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n12.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful AI assistant that can interact with a computer to solve tasks.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n<function>\n<name>get_weather</name>\n<description>The current weather in a city.</description>\n<parameters>\n<parameter>\n<name>city</name>\n<type>string</type>\n<description>The city's name.</description>\n</parameter>\n<parameter>\n<name>unit</name>\n<type>string</type>\n<enum>[\"celsius\", \"fahrenheit\"]</enum>\n</parameter>\n<required>[\"city\"]</required>\n</parameters>\n</function>\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<tool_call>\n<function=get_weather>\n<parameter=city>\nParis\n</parameter>\n<parameter=unit>\ncelsius\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n{\"temperature\": 21}\n</tool_response>\n<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n"
+      ]
+    },
+    "microsoft/Phi-4-mini-instruct": {
+      "revision": "cfbefacb99257ffa30c83adab238a50856ac3083",
+      "chat": [
+        "<|user|>Hello!<|end|><|assistant|>",
+        "<|system|>You are a helpful assistant.<|end|><|user|>What is 2 + 2?<|end|><|assistant|>2 + 2 = 4.<|end|><|user|>And times 3?<|end|><|assistant|>12.<|end|><|endoftext|>",
+        "<|system|>You are a helpful assistant.<|end|><|user|>What is 2 + 2?<|end|><|assistant|>2 + 2 = 4.<|end|><|user|>And times 3?<|end|><|assistant|>",
+        "<|user|>How warm is it in Paris?<|end|><|assistant|><|end|><|tool|>{\"temperature\": 21}<|end|><|assistant|>",
+        "<|user|>Is 17 prime?<|end|><|assistant|>Yes, 17 is prime.<|end|><|user|>And 21?<|end|><|assistant|>",
+        "<|user|>Is 21 prime?<|end|><|assistant|>No, 21 = 3 * 7.<|end|><|endoftext|>",
+        "<|user|>Grüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|end|><|assistant|>"
+      ]
+    },
+    "mlx-community/Qwen2.5-Coder-7B-Instruct-4bit": {
+      "revision": "019cc73c45c770444708a6dd8690c66243cc5c80",
+      "chat": [
+        "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n12.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.\n\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}}\n</tools>\n\nFor each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{{\"name\": <function-name>, \"arguments\": <args-json-object>}}\n</tool_call><|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Paris\", \"unit\": \"celsius\"}}\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n{\"temperature\": 21}\n</tool_response><|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n"
+      ]
+    },
+    "moonshotai/Kimi-K2-Instruct": {
+      "revision": "fd1984e2b7a3350dbf7305fe73a4ede25c14de50",
+      "chat": [
+        "<|im_system|>system<|im_middle|>You are Kimi, an AI assistant created by Moonshot AI.<|im_end|>\n<|im_user|>user<|im_middle|>Hello!<|im_end|><|im_assistant|>assistant<|im_middle|>",
+        "<|im_system|>system<|im_middle|>You are a helpful assistant.<|im_end|><|im_user|>user<|im_middle|>What is 2 + 2?<|im_end|><|im_assistant|>assistant<|im_middle|>2 + 2 = 4.<|im_end|><|im_user|>user<|im_middle|>And times 3?<|im_end|><|im_assistant|>assistant<|im_middle|>12.<|im_end|>",
+        "<|im_system|>system<|im_middle|>You are a helpful assistant.<|im_end|><|im_user|>user<|im_middle|>What is 2 + 2?<|im_end|><|im_assistant|>assistant<|im_middle|>2 + 2 = 4.<|im_end|><|im_user|>user<|im_middle|>And times 3?<|im_end|><|im_assistant|>assistant<|im_middle|>",
+        "<|im_system|>tool_declare<|im_middle|>[{\"type\":\"function\",\"function\":{\"name\":\"get_weather\",\"description\":\"The current weather in a city.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\",\"description\":\"The city's name.\"},\"unit\":{\"type\":\"string\",\"enum\":[\"celsius\",\"fahrenheit\"]}},\"required\":[\"city\"]}}}]<|im_end|><|im_system|>system<|im_middle|>You are Kimi, an AI assistant created by Moonshot AI.<|im_end|>\n<|im_user|>user<|im_middle|>How warm is it in Paris?<|im_end|><|im_assistant|>assistant<|im_middle|><|tool_calls_section_begin|><|tool_call_begin|>abc123XYZ<|tool_call_argument_begin|>{\"city\": \"Paris\", \"unit\": \"celsius\"}<|tool_call_end|><|tool_calls_section_end|><|im_end|><|im_system|>get_weather<|im_middle|>## Return of abc123XYZ\n{\"temperature\": 21}<|im_end|><|im_assistant|>assistant<|im_middle|>",
+        "<|im_system|>system<|im_middle|>You are Kimi, an AI assistant created by Moonshot AI.<|im_end|>\n<|im_user|>user<|im_middle|>Is 17 prime?<|im_end|><|im_assistant|>assistant<|im_middle|>Yes, 17 is prime.<|im_end|><|im_user|>user<|im_middle|>And 21?<|im_end|><|im_assistant|>assistant<|im_middle|>",
+        "<|im_system|>system<|im_middle|>You are Kimi, an AI assistant created by Moonshot AI.<|im_end|>\n<|im_user|>user<|im_middle|>Is 21 prime?<|im_end|><|im_assistant|>assistant<|im_middle|>No, 21 = 3 * 7.<|im_end|>",
+        "<|im_system|>system<|im_middle|>You are Kimi, an AI assistant created by Moonshot AI.<|im_end|>\n<|im_user|>user<|im_middle|>Grüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|><|im_assistant|>assistant<|im_middle|>"
+      ]
+    },
+    "NousResearch/Hermes-3-Llama-3.1-8B": {
+      "revision": "896ea440e5a9e6070e3d8a2774daf2b481ab425b",
+      "chat": [
+        "<|begin_of_text|><|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n",
+        "<|begin_of_text|><|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n12.<|im_end|>\n",
+        "<|begin_of_text|><|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n",
+        "<|begin_of_text|><|im_start|>system\nYou are a function calling AI model. You are provided with function signatures within <tools></tools> XML tags. You may call one or more functions to assist with the user query. Don't make assumptions about what values to plug into functions. Here are the available tools: <tools> {\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"get_weather(city: str, unit: str) - The current weather in a city.\n\n    Args:\n        city(str): The city's name.        unit(str): \", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}} </tools>Use the following pydantic model json schema for each tool call you will make: {\"properties\": {\"name\": {\"title\": \"Name\", \"type\": \"string\"}, \"arguments\": {\"title\": \"Arguments\", \"type\": \"object\"}}, \"required\": [\"name\", \"arguments\"], \"title\": \"FunctionCall\", \"type\": \"object\"}}\nFor each function call return a json object with function name and arguments within <tool_call></tool_call> XML tags as follows:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-dict>}\n</tool_call><|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Paris\", \"unit\": \"celsius\"}}\n</tool_call><|im_end|>\n<|im_start|>tool\n<tool_response>\n{\"temperature\": 21}\n</tool_response><|im_end|><|im_start|>assistant\n",
+        "<|begin_of_text|><|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n",
+        "<|begin_of_text|><|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<|begin_of_text|><|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n"
+      ]
+    },
+    "nvidia/Gemma-4-26B-A4B-NVFP4": {
+      "revision": "a19cfe00be84568a6867111c9a68c9c44fdcffe6",
+      "chat": [
+        "<bos><|turn>user\nHello!<turn|>\n<|turn>model\n<|channel>thought\n<channel|>",
+        "<bos><|turn>system\nYou are a helpful assistant.<turn|>\n<|turn>user\nWhat is 2 + 2?<turn|>\n<|turn>model\n2 + 2 = 4.<turn|>\n<|turn>user\nAnd times 3?<turn|>\n<|turn>model\n12.<turn|>\n",
+        "<bos><|turn>system\nYou are a helpful assistant.<turn|>\n<|turn>user\nWhat is 2 + 2?<turn|>\n<|turn>model\n2 + 2 = 4.<turn|>\n<|turn>user\nAnd times 3?<turn|>\n<|turn>model\n<|channel>thought\n<channel|>",
+        "<bos><|turn>system\n<|tool>declaration:get_weather{description:<|\"|>The current weather in a city.<|\"|>,parameters:{properties:{city:{description:<|\"|>The city's name.<|\"|>,type:<|\"|>STRING<|\"|>},unit:{enum:[<|\"|>celsius<|\"|>,<|\"|>fahrenheit<|\"|>],type:<|\"|>STRING<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}}<tool|><turn|>\n<|turn>user\nHow warm is it in Paris?<turn|>\n<|turn>model\n<|tool_call>call:get_weather{city:<|\"|>Paris<|\"|>,unit:<|\"|>celsius<|\"|>}<tool_call|><|tool_response>response:get_weather{value:<|\"|>{\"temperature\": 21}<|\"|>}<tool_response|>",
+        "<bos><|turn>user\nIs 17 prime?<turn|>\n<|turn>model\nYes, 17 is prime.<turn|>\n<|turn>user\nAnd 21?<turn|>\n<|turn>model\n<|channel>thought\n<channel|>",
+        "<bos><|turn>user\nIs 21 prime?<turn|>\n<|turn>model\nNo, 21 = 3 * 7.<turn|>\n",
+        "<bos><|turn>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<turn|>\n<|turn>model\n<|channel>thought\n<channel|>"
+      ]
+    },
+    "nvidia/Nemotron-Labs-Diffusion-8B": {
+      "revision": "16c67f0560b912e93e0cabb6e0c4f5c3086d95fc",
+      "chat": [
+        "<|im_start|>system\n<|im_end|>\n<|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n<think></think>",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n<think></think>2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think></think>12.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n<think></think>2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think></think>",
+        "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n<function>\n<name>get_weather</name>\n<description>The current weather in a city.</description>\n<parameters>\n<parameter>\n<name>city</name>\n<type>string</type>\n<description>The city's name.</description>\n</parameter>\n<parameter>\n<name>unit</name>\n<type>string</type>\n<enum>[\"celsius\", \"fahrenheit\"]</enum>\n</parameter>\n<required>[\"city\"]</required>\n</parameters>\n</function>\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<think></think>\n<tool_call>\n<function=get_weather>\n<parameter=city>\nParis\n</parameter>\n<parameter=unit>\ncelsius\n</parameter>\n</function>\n</tool_call>\n<|im_end|>\n<|im_start|>user\n<tool_response>\n{\"temperature\": 21}\n</tool_response>\n<|im_end|>\n<|im_start|>assistant\n<think></think>",
+        "<|im_start|>system\n<|im_end|>\n<|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\n<think></think>\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n<think></think>",
+        "<|im_start|>system\n<|im_end|>\n<|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\n<think>\n21 is divisible by 3.\n</think>\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<|im_start|>system\n<|im_end|>\n<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n<think></think>"
+      ]
+    },
+    "nvidia/Nemotron-Mini-4B-Instruct": {
+      "revision": "791833e92ebddb0bc2c1007f6d2b6764f886a2ae",
+      "chat": [
+        "<extra_id_0>System\n\n<extra_id_1>User\nHello!\n<extra_id_1>Assistant\n",
+        "<extra_id_0>System\nYou are a helpful assistant.\n\n<extra_id_1>User\nWhat is 2 + 2?\n<extra_id_1>Assistant\n2 + 2 = 4.\n<extra_id_1>User\nAnd times 3?\n<extra_id_1>Assistant\n12.\n",
+        "<extra_id_0>System\nYou are a helpful assistant.\n\n<extra_id_1>User\nWhat is 2 + 2?\n<extra_id_1>Assistant\n2 + 2 = 4.\n<extra_id_1>User\nAnd times 3?\n<extra_id_1>Assistant\n",
+        "<extra_id_0>System\n<tool> {\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}} </tool>\n\n<extra_id_1>User\nHow warm is it in Paris?\n<extra_id_1>Assistant\n\n<extra_id_1>Tool\n{\"temperature\": 21}\n<extra_id_1>Assistant\n",
+        "<extra_id_0>System\n\n<extra_id_1>User\nIs 17 prime?\n<extra_id_1>Assistant\nYes, 17 is prime.\n<extra_id_1>User\nAnd 21?\n<extra_id_1>Assistant\n",
+        "<extra_id_0>System\n\n<extra_id_1>User\nIs 21 prime?\n<extra_id_1>Assistant\nNo, 21 = 3 * 7.\n",
+        "<extra_id_0>System\n\n<extra_id_1>User\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}\n<extra_id_1>Assistant\n"
+      ]
+    },
+    "nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-NVFP4": {
+      "revision": "6efb4a2a1c1fa277ce7b3df7a1416255011b1c99",
+      "chat": [
+        "<|im_start|>system\n<|im_end|>\n<|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n<think></think>2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think></think>12.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n<think></think>2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n<function>\n<name>get_weather</name>\n<description>The current weather in a city.</description>\n<parameters>\n<parameter>\n<name>city</name>\n<type>string</type>\n<description>The city's name.</description>\n</parameter>\n<parameter>\n<name>unit</name>\n<type>string</type>\n<enum>[\"celsius\", \"fahrenheit\"]</enum>\n</parameter>\n<required>[\"city\"]</required>\n</parameters>\n</function>\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<think></think>\n<tool_call>\n<function=get_weather>\n<parameter=city>\nParis\n</parameter>\n<parameter=unit>\ncelsius\n</parameter>\n</function>\n</tool_call>\n<|im_end|>\n<|im_start|>user\n<tool_response>\n{\"temperature\": 21}\n</tool_response>\n<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\n<|im_end|>\n<|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\n<think></think>\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\n<|im_end|>\n<|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\n<think>\n21 is divisible by 3.\n</think>\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<|im_start|>system\n<|im_end|>\n<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n<think>\n"
+      ]
+    },
+    "nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-BF16": {
+      "revision": "2dc98e2afe4face0e4ce40972a915c45368bd34a",
+      "chat": [
+        "<|im_start|>system\n<|im_end|>\n<|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n<think></think>2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think></think>12.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n<think></think>2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n<function>\n<name>get_weather</name>\n<description>The current weather in a city.</description>\n<parameters>\n<parameter>\n<name>city</name>\n<type>string</type>\n<description>The city's name.</description>\n</parameter>\n<parameter>\n<name>unit</name>\n<type>string</type>\n<enum>[\"celsius\", \"fahrenheit\"]</enum>\n</parameter>\n<required>[\"city\"]</required>\n</parameters>\n</function>\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<think></think>\n<tool_call>\n<function=get_weather>\n<parameter=city>\nParis\n</parameter>\n<parameter=unit>\ncelsius\n</parameter>\n</function>\n</tool_call>\n<|im_end|>\n<|im_start|>user\n<tool_response>\n{\"temperature\": 21}\n</tool_response>\n<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\n<|im_end|>\n<|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\n<think></think>\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\n<|im_end|>\n<|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\n<think>\n21 is divisible by 3.\n</think>\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<|im_start|>system\n<|im_end|>\n<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n<think>\n"
+      ]
+    },
+    "nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B-BF16": {
+      "revision": "77df655d5e9f8362164ed14dd8b48f8bce657498",
+      "chat": [
+        "<|im_start|>system\n<|im_end|>\n<|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n<think></think>2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think></think>12.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n<think></think>2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n<function>\n<name>get_weather</name>\n<description>The current weather in a city.</description>\n<parameters>\n<parameter>\n<name>city</name>\n<type>string</type>\n<description>The city's name.</description>\n</parameter>\n<parameter>\n<name>unit</name>\n<type>string</type>\n<enum>[\"celsius\", \"fahrenheit\"]</enum>\n</parameter>\n<required>[\"city\"]</required>\n</parameters>\n</function>\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<think></think>\n<tool_call>\n<function=get_weather>\n<parameter=city>\nParis\n</parameter>\n<parameter=unit>\ncelsius\n</parameter>\n</function>\n</tool_call>\n<|im_end|>\n<|im_start|>user\n<tool_response>\n{\"temperature\": 21}\n</tool_response>\n<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\n<|im_end|>\n<|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\n<think></think>Yes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\n<|im_end|>\n<|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\n<think>\n21 is divisible by 3.</think>No, 21 = 3 * 7.<|im_end|>\n",
+        "<|im_start|>system\n<|im_end|>\n<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n<think>\n"
+      ]
+    },
+    "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-NVFP4": {
+      "revision": "bee7596271d1495f6992ae224aefde4410e816b8",
+      "chat": [
+        "<|im_start|>system\n<|im_end|>\n<|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n<think></think>2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think></think>12.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n<think></think>2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n<function>\n<name>get_weather</name>\n<description>The current weather in a city.</description>\n<parameters>\n<parameter>\n<name>city</name>\n<type>string</type>\n<description>The city's name.</description>\n</parameter>\n<parameter>\n<name>unit</name>\n<type>string</type>\n<enum>[\"celsius\", \"fahrenheit\"]</enum>\n</parameter>\n<required>[\"city\"]</required>\n</parameters>\n</function>\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<think></think>\n<tool_call>\n<function=get_weather>\n<parameter=city>\nParis\n</parameter>\n<parameter=unit>\ncelsius\n</parameter>\n</function>\n</tool_call>\n<|im_end|>\n<|im_start|>user\n<tool_response>\n{\"temperature\": 21}\n</tool_response>\n<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\n<|im_end|>\n<|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\n<think></think>Yes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\n<|im_end|>\n<|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\n<think>\n21 is divisible by 3.</think>No, 21 = 3 * 7.<|im_end|>\n",
+        "<|im_start|>system\n<|im_end|>\n<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n<think>\n"
+      ]
+    },
+    "nvidia/Qwen2.5-VL-7B-Instruct-NVFP4": {
+      "revision": "d13bb1f2d8fbbd9f16cbb7688c8d6b6932d797d7",
+      "chat": [
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n12.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<|im_end|>\n<|im_start|>tool\n{\"temperature\": 21}<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n"
+      ]
+    },
+    "nvidia/Qwen3.6-35B-A3B-NVFP4": {
+      "revision": "1355db6a052410cfd62085d94b58866fd0f2c3c5",
+      "chat": [
+        "<|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n12.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nParis\n</parameter>\n<parameter=unit>\ncelsius\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n{\"temperature\": 21}\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\n<think>\n21 is divisible by 3.\n</think>\n\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n<think>\n"
+      ]
+    },
+    "OBLITERATUS/Qwen3.8-27B-OBLITERATED": {
+      "revision": "a58c3b53b3ce71551eafde2ed5ec8df48e0f4ff8",
+      "chat": [
+        "<|im_start|>user\nHello!<|im_end|><|im_start|>assistant<think>\n\n</think>",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|><|im_start|>user\nWhat is 2 + 2?<|im_end|><|im_start|>assistant\n2 + 2 = 4.<|im_end|><|im_start|>user\nAnd times 3?<|im_end|><|im_start|>assistant\n12.<|im_end|>",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|><|im_start|>user\nWhat is 2 + 2?<|im_end|><|im_start|>assistant\n2 + 2 = 4.<|im_end|><|im_start|>user\nAnd times 3?<|im_end|><|im_start|>assistant<think>\n\n</think>",
+        "<|im_start|>user\nHow warm is it in Paris?<|im_end|><|im_start|>assistant\n<|im_end|><|im_start|>assistant<think>\n\n</think>",
+        "<|im_start|>user\nIs 17 prime?<|im_end|><|im_start|>assistant\nYes, 17 is prime.<|im_end|><|im_start|>user\nAnd 21?<|im_end|><|im_start|>assistant<think>\n\n</think>",
+        "<|im_start|>user\nIs 21 prime?<|im_end|><|im_start|>assistant\nNo, 21 = 3 * 7.<|im_end|>",
+        "<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|><|im_start|>assistant<think>\n\n</think>"
+      ]
+    },
+    "openbmb/MiniCPM5-1B": {
+      "revision": "ac83f813ba7da263c51a9f3ec37c2072597e54af",
+      "chat": [
+        "<s><|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n",
+        "<s><|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n12.<|im_end|>\n",
+        "<s><|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n",
+        "<s><|im_start|>system\n# Tools\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}}\n</tools>\n\nTool usage guidelines:\n- You may call zero or more functions. If no function calls are needed, just answer normally and do not include any <function ... </function>.\n- When calling a function, return an XML object within <function ... </function> using:\n<function name=\"function-name\"><param name=\"param-name\">param-value</param></function>\n- param-value may be multi-line. If it contains <, & or newline characters, wrap it in a CDATA block: <param name=\"param-name\"><![CDATA[...multi-line value...]]></param><|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<function name=\"get_weather\"><param name=\"city\">Paris</param><param name=\"unit\">celsius</param></function><|im_end|>\n<|im_start|>user\n<tool_response>\n{\"temperature\": 21}\n</tool_response><|im_end|>\n<|im_start|>assistant\n",
+        "<s><|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n",
+        "<s><|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\n<think>\n21 is divisible by 3.\n</think>\n\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<s><|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n"
+      ]
+    },
+    "openbmb/MiniCPM5-2B": {
+      "revision": "42433e90dad95123ab87729fd7011e7110629556",
+      "chat": [
+        "<s><|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n",
+        "<s><|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n12.<|im_end|>\n",
+        "<s><|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n",
+        "<s><|im_start|>system\n# Tools\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}}\n</tools>\n\nTool usage guidelines:\n- You may call zero or more functions. If no function calls are needed, just answer normally and do not include any <function ... </function>.\n- When calling a function, return an XML object within <function ... </function> using:\n<function name=\"function-name\"><param name=\"param-name\">param-value</param></function>\n- param-value may be multi-line. If it contains <, & or newline characters, wrap it in a CDATA block: <param name=\"param-name\"><![CDATA[...multi-line value...]]></param><|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<function name=\"get_weather\"><param name=\"city\">Paris</param><param name=\"unit\">celsius</param></function><|im_end|>\n<|im_start|>user\n<tool_response>\n{\"temperature\": 21}\n</tool_response><|im_end|>\n<|im_start|>assistant\n",
+        "<s><|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\n<think>\n17 has no divisor between 2 and 4.\n</think>\n\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n",
+        "<s><|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\n<think>\n21 is divisible by 3.\n</think>\n\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<s><|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n"
+      ]
+    },
+    "openbmb/MiniCPM5-2B-MLX": {
+      "revision": "c8c072dbfbc5ce9c8faf3fbff9665b86fdc29c62",
+      "chat": [
+        "<s><|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n",
+        "<s><|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n12.<|im_end|>\n",
+        "<s><|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n",
+        "<s><|im_start|>system\n# Tools\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}}\n</tools>\n\nTool usage guidelines:\n- You may call zero or more functions. If no function calls are needed, just answer normally and do not include any <function ... </function>.\n- When calling a function, return an XML object within <function ... </function> using:\n<function name=\"function-name\"><param name=\"param-name\">param-value</param></function>\n- param-value may be multi-line. If it contains <, & or newline characters, wrap it in a CDATA block: <param name=\"param-name\"><![CDATA[...multi-line value...]]></param><|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<function name=\"get_weather\"><param name=\"city\">Paris</param><param name=\"unit\">celsius</param></function><|im_end|>\n<|im_start|>user\n<tool_response>\n{\"temperature\": 21}\n</tool_response><|im_end|>\n<|im_start|>assistant\n",
+        "<s><|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\n<think>\n17 has no divisor between 2 and 4.\n</think>\n\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n",
+        "<s><|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\n<think>\n21 is divisible by 3.\n</think>\n\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<s><|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n"
+      ]
+    },
+    "ornith-ai/Ornith-1.0-35B": {
+      "revision": "5df2ed3f675c7beaa490328cc70bb573b65fb660",
+      "chat": [
+        "<|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n12.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nParis\n</parameter>\n<parameter=unit>\ncelsius\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n{\"temperature\": 21}\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\n<think>\n17 has no divisor between 2 and 4.\n</think>\n\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\n<think>\n21 is divisible by 3.\n</think>\n\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n<think>\n"
+      ]
+    },
+    "ornith-ai/Ornith-1.0-397B-FP8": {
+      "revision": "8b61f97a8512d9d01bff1a9625c9a16730e115bb",
+      "chat": [
+        "<|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n12.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nParis\n</parameter>\n<parameter=unit>\ncelsius\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n{\"temperature\": 21}\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\n<think>\n21 is divisible by 3.\n</think>\n\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n<think>\n"
+      ]
+    },
+    "ornith-ai/Ornith-1.0-9B": {
+      "revision": "83dc1f5e24ef8527af019a6b3bf66ac0f1c2c999",
+      "chat": [
+        "<|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n12.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nParis\n</parameter>\n<parameter=unit>\ncelsius\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n{\"temperature\": 21}\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\n<think>\n17 has no divisor between 2 and 4.\n</think>\n\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\n<think>\n21 is divisible by 3.\n</think>\n\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n<think>\n"
+      ]
+    },
+    "ornith-ai/Ornith-1.5-9B-NVFP4": {
+      "revision": "155f200d85ad58464571c77d5e1122ea5d419d7b",
+      "chat": [
+        "<|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n12.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nParis\n</parameter>\n<parameter=unit>\ncelsius\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n{\"temperature\": 21}\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\n<think>\n17 has no divisor between 2 and 4.\n</think>\n\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\n<think>\n21 is divisible by 3.\n</think>\n\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n<think>\n"
+      ]
+    },
+    "peculiar-ragdoll/Sharp-Spark-X2.5-4B-GGUF": {
+      "revision": "7ffdc99a8aeb8575362b7f5e4fc6c4637d4f1661",
+      "chat": [
+        "<｜start▁of▁sentence｜><|System|>\nyou are a helpful assistant.\n\nAnswer directly, after thinking. Lead with the answer, then only what it needs to be correct and usable.\nNever: open with preamble or pleasantries; restate the question; add filler transitions; hedge with niceties; or repeat a point you've already made.\nAlways: keep essential steps, caveats, uncertainties, and specifics — never drop correctness or a needed warning for brevity. Keep the final answer lean. Use the least structure that conveys it (plain prose when short; lists or code only when they earn their place). If genuinely uncertain, say so and explain why — never omit uncertainty for the sake of brevity.\nIf a user request is genuinely ambiguous, ask a sharp question, don't guess.<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|User|>Hello!<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|Bot|><think>",
+        "<｜start▁of▁sentence｜><|System|>\nYou are a helpful assistant.\n\nAnswer directly, after thinking. Lead with the answer, then only what it needs to be correct and usable.\nNever: open with preamble or pleasantries; restate the question; add filler transitions; hedge with niceties; or repeat a point you've already made.\nAlways: keep essential steps, caveats, uncertainties, and specifics — never drop correctness or a needed warning for brevity. Keep the final answer lean. Use the least structure that conveys it (plain prose when short; lists or code only when they earn their place). If genuinely uncertain, say so and explain why — never omit uncertainty for the sake of brevity.\nIf a user request is genuinely ambiguous, ask a sharp question, don't guess.<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|User|>What is 2 + 2?<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|Bot|></think>2 + 2 = 4.<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|User|>And times 3?<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|Bot|></think>12.<｜end▁of▁sentence｜>",
+        "<｜start▁of▁sentence｜><|System|>\nYou are a helpful assistant.\n\nAnswer directly, after thinking. Lead with the answer, then only what it needs to be correct and usable.\nNever: open with preamble or pleasantries; restate the question; add filler transitions; hedge with niceties; or repeat a point you've already made.\nAlways: keep essential steps, caveats, uncertainties, and specifics — never drop correctness or a needed warning for brevity. Keep the final answer lean. Use the least structure that conveys it (plain prose when short; lists or code only when they earn their place). If genuinely uncertain, say so and explain why — never omit uncertainty for the sake of brevity.\nIf a user request is genuinely ambiguous, ask a sharp question, don't guess.<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|User|>What is 2 + 2?<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|Bot|></think>2 + 2 = 4.<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|User|>And times 3?<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|Bot|><think>",
+        "<｜start▁of▁sentence｜><|System|>\nyou are a helpful assistant.\n\nAnswer directly, after thinking. Lead with the answer, then only what it needs to be correct and usable.\nNever: open with preamble or pleasantries; restate the question; add filler transitions; hedge with niceties; or repeat a point you've already made.\nAlways: keep essential steps, caveats, uncertainties, and specifics — never drop correctness or a needed warning for brevity. Keep the final answer lean. Use the least structure that conveys it (plain prose when short; lists or code only when they earn their place). If genuinely uncertain, say so and explain why — never omit uncertainty for the sake of brevity.\nIf a user request is genuinely ambiguous, ask a sharp question, don't guess.\n\n## Tools\nYou have access to the following functions:\n<tools>\n{\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}\n</tools><｜end▁of▁sentence｜><｜start▁of▁sentence｜><|User|>How warm is it in Paris?<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|Bot|></think><tool_call>get_weather<arg_key>city</arg_key><arg_value>Paris</arg_value><arg_key>unit</arg_key><arg_value>celsius</arg_value></tool_call><｜end▁of▁sentence｜><｜start▁of▁sentence｜><|Tool|><tool_response>{\"temperature\": 21}</tool_response><｜end▁of▁sentence｜><｜start▁of▁sentence｜><|Bot|><think>",
+        "<｜start▁of▁sentence｜><|System|>\nyou are a helpful assistant.\n\nAnswer directly, after thinking. Lead with the answer, then only what it needs to be correct and usable.\nNever: open with preamble or pleasantries; restate the question; add filler transitions; hedge with niceties; or repeat a point you've already made.\nAlways: keep essential steps, caveats, uncertainties, and specifics — never drop correctness or a needed warning for brevity. Keep the final answer lean. Use the least structure that conveys it (plain prose when short; lists or code only when they earn their place). If genuinely uncertain, say so and explain why — never omit uncertainty for the sake of brevity.\nIf a user request is genuinely ambiguous, ask a sharp question, don't guess.<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|User|>Is 17 prime?<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|Bot|><think>17 has no divisor between 2 and 4.</think>Yes, 17 is prime.<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|User|>And 21?<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|Bot|><think>",
+        "<｜start▁of▁sentence｜><|System|>\nyou are a helpful assistant.\n\nAnswer directly, after thinking. Lead with the answer, then only what it needs to be correct and usable.\nNever: open with preamble or pleasantries; restate the question; add filler transitions; hedge with niceties; or repeat a point you've already made.\nAlways: keep essential steps, caveats, uncertainties, and specifics — never drop correctness or a needed warning for brevity. Keep the final answer lean. Use the least structure that conveys it (plain prose when short; lists or code only when they earn their place). If genuinely uncertain, say so and explain why — never omit uncertainty for the sake of brevity.\nIf a user request is genuinely ambiguous, ask a sharp question, don't guess.<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|User|>Is 21 prime?<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|Bot|><think>21 is divisible by 3.</think>No, 21 = 3 * 7.<｜end▁of▁sentence｜>",
+        "<｜start▁of▁sentence｜><|System|>\nyou are a helpful assistant.\n\nAnswer directly, after thinking. Lead with the answer, then only what it needs to be correct and usable.\nNever: open with preamble or pleasantries; restate the question; add filler transitions; hedge with niceties; or repeat a point you've already made.\nAlways: keep essential steps, caveats, uncertainties, and specifics — never drop correctness or a needed warning for brevity. Keep the final answer lean. Use the least structure that conveys it (plain prose when short; lists or code only when they earn their place). If genuinely uncertain, say so and explain why — never omit uncertainty for the sake of brevity.\nIf a user request is genuinely ambiguous, ask a sharp question, don't guess.<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|User|>Grüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|Bot|><think>"
+      ]
+    },
+    "PhillyLabs/KAT-Coder-V2.5-Dev-35B-A3B-ABLITERATED-UNCENSORED-PHILADELPHIA-CLASS": {
+      "revision": "cc16ae5f78e364eaf4665651ff46a3a36cf33de4",
+      "chat": [
+        "<|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n12.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nParis\n</parameter>\n<parameter=unit>\ncelsius\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n{\"temperature\": 21}\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\n<think>\n21 is divisible by 3.\n</think>\n\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n<think>\n"
+      ]
+    },
+    "Qwen/Qwen2-7B": {
+      "revision": "453ed1575b739b5b03ce3758b23befdb0967f40e",
+      "chat": [
+        "<|im_start|>system\nYou are a helpful assistant<|im_end|>\n<|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n12.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful assistant<|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<|im_end|>\n<|im_start|>tool\n{\"temperature\": 21}<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful assistant<|im_end|>\n<|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful assistant<|im_end|>\n<|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful assistant<|im_end|>\n<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n"
+      ]
+    },
+    "Qwen/Qwen2-7B-Instruct": {
+      "revision": "f2826a00ceef68f0f2b946d945ecc0477ce4450c",
+      "chat": [
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n12.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<|im_end|>\n<|im_start|>tool\n{\"temperature\": 21}<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n"
+      ]
+    },
+    "Qwen/Qwen2.5-0.5B": {
+      "revision": "060db6499f32faf8b98477b0a26969ef7d8b9987",
+      "chat": [
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n12.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful assistant.\n\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}}\n</tools>\n\nFor each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}\n</tool_call><|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Paris\", \"unit\": \"celsius\"}}\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n{\"temperature\": 21}\n</tool_response><|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n"
+      ]
+    },
+    "Qwen/Qwen2.5-Math-1.5B-Instruct": {
+      "revision": "aafeb0fc6f22cbf0eaeed126eff8be45b0360a35",
+      "chat": [
+        "<|im_start|>system\nPlease reason step by step, and put your final answer within \\boxed{}.<|im_end|>\n<|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n12.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nPlease reason step by step, and put your final answer within \\boxed{}.\n\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}}\n</tools>\n\nFor each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}\n</tool_call><|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Paris\", \"unit\": \"celsius\"}}\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n{\"temperature\": 21}\n</tool_response><|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nPlease reason step by step, and put your final answer within \\boxed{}.<|im_end|>\n<|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nPlease reason step by step, and put your final answer within \\boxed{}.<|im_end|>\n<|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<|im_start|>system\nPlease reason step by step, and put your final answer within \\boxed{}.<|im_end|>\n<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n"
+      ]
+    },
+    "Qwen/Qwen3-4B-Instruct-2507": {
+      "revision": "cdbee75f17c01a7cc42f958dc650907174af0554",
+      "chat": [
+        "<|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n12.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}}\n</tools>\n\nFor each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}\n</tool_call><|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Paris\", \"unit\": \"celsius\"}}\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n{\"temperature\": 21}\n</tool_response><|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n"
+      ]
+    },
+    "Qwen/Qwen3-4B-Thinking-2507": {
+      "revision": "768f209d9ea81521153ed38c47d515654e938aea",
+      "chat": [
+        "<|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n12.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>system\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}}\n</tools>\n\nFor each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}\n</tool_call><|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Paris\", \"unit\": \"celsius\"}}\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n{\"temperature\": 21}\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\n<think>\n21 is divisible by 3.\n</think>\n\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n<think>\n"
+      ]
+    },
+    "Qwen/Qwen3-8B-Base": {
+      "revision": "49e3418fbbbca6ecbdf9608b4d22e5a407081db4",
+      "chat": [
+        "<|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n12.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}}\n</tools>\n\nFor each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}\n</tool_call><|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Paris\", \"unit\": \"celsius\"}}\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n{\"temperature\": 21}\n</tool_response><|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\n<think>\n21 is divisible by 3.\n</think>\n\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n"
+      ]
+    },
+    "Qwen/Qwen3-Coder-30B-A3B-Instruct": {
+      "revision": "b2cff646eb4bb1d68355c01b18ae02e7cf42d120",
+      "chat": [
+        "<|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n12.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are Qwen, a helpful AI assistant that can interact with a computer to solve tasks.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n<function>\n<name>get_weather</name>\n<description>The current weather in a city.</description>\n<parameters>\n<parameter>\n<name>city</name>\n<type>string</type>\n<description>The city's name.</description>\n</parameter>\n<parameter>\n<name>unit</name>\n<type>string</type>\n<enum>[\"celsius\", \"fahrenheit\"]</enum>\n</parameter>\n<required>[\"city\"]</required>\n</parameters>\n</function>\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<tool_call>\n<function=get_weather>\n<parameter=city>\nParis\n</parameter>\n<parameter=unit>\ncelsius\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n{\"temperature\": 21}\n</tool_response>\n<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n"
+      ]
+    },
+    "Qwen/Qwen3-Coder-Next-FP8": {
+      "revision": "da6e2ed27304dd39abadd9c82ef50e8de67bdd4c",
+      "chat": [
+        "<|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n12.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are Qwen, a helpful AI assistant that can interact with a computer to solve tasks.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n<function>\n<name>get_weather</name>\n<description>The current weather in a city.</description>\n<parameters>\n<parameter>\n<name>city</name>\n<type>string</type>\n<description>The city's name.</description>\n</parameter>\n<parameter>\n<name>unit</name>\n<type>string</type>\n<enum>[\"celsius\", \"fahrenheit\"]</enum>\n</parameter>\n<required>[\"city\"]</required>\n</parameters>\n</function>\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<tool_call>\n<function=get_weather>\n<parameter=city>\nParis\n</parameter>\n<parameter=unit>\ncelsius\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n{\"temperature\": 21}\n</tool_response><|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n"
+      ]
+    },
+    "rapid-mlx/Ling-3.0-tiny-MLX-4bit": {
+      "revision": "9ff45b05f51c42631b70f8d2f8e0d9fd4470edfe",
+      "chat": [
+        "<role>SYSTEM</role>detailed thinking on<|role_end|><role>HUMAN</role>Hello!<|role_end|><role>ASSISTANT</role>\n<think>",
+        "<role>SYSTEM</role>You are a helpful assistant.\ndetailed thinking on<|role_end|><role>HUMAN</role>What is 2 + 2?<|role_end|><role>ASSISTANT</role>\n<think></think>2 + 2 = 4.<|role_end|><role>HUMAN</role>And times 3?<|role_end|><role>ASSISTANT</role>\n<think></think>12.<|role_end|>",
+        "<role>SYSTEM</role>You are a helpful assistant.\ndetailed thinking on<|role_end|><role>HUMAN</role>What is 2 + 2?<|role_end|><role>ASSISTANT</role>\n<think></think>2 + 2 = 4.<|role_end|><role>HUMAN</role>And times 3?<|role_end|><role>ASSISTANT</role>\n<think>",
+        "<role>SYSTEM</role># Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}}\n</tools>\n\nIf none of the functions can be used, point it out. If the given question lacks the parameters required by the function, also point it out.\nIf you need to use a function, for each function call, output the function name and arguments within the following XML format:\n<tool_call>{function-name}\n<arg_key>{arg-key-1}</arg_key>\n<arg_value>{arg-value-1}</arg_value>\n<arg_key>{arg-key-2}</arg_key>\n<arg_value>{arg-value-2}</arg_value>\n...\n</tool_call>\ndetailed thinking on<|role_end|><role>HUMAN</role>How warm is it in Paris?<|role_end|><role>ASSISTANT</role>\n<think></think><tool_call>get_weather\n<arg_key>city</arg_key>\n<arg_value>Paris</arg_value><arg_key>unit</arg_key>\n<arg_value>celsius</arg_value>\n</tool_call><|role_end|><role>OBSERVATION</role>\n<tool_response>\n{\"temperature\": 21}\n</tool_response><|role_end|><role>ASSISTANT</role>\n<think>",
+        "<role>SYSTEM</role>detailed thinking on<|role_end|><role>HUMAN</role>Is 17 prime?<|role_end|><role>ASSISTANT</role>\n<think>17 has no divisor between 2 and 4.</think>Yes, 17 is prime.<|role_end|><role>HUMAN</role>And 21?<|role_end|><role>ASSISTANT</role>\n<think>",
+        "<role>SYSTEM</role>detailed thinking on<|role_end|><role>HUMAN</role>Is 21 prime?<|role_end|><role>ASSISTANT</role>\n<think>21 is divisible by 3.</think>No, 21 = 3 * 7.<|role_end|>",
+        "<role>SYSTEM</role>detailed thinking on<|role_end|><role>HUMAN</role>Grüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|role_end|><role>ASSISTANT</role>\n<think>"
+      ]
+    },
+    "Salesforce/Llama-xLAM-2-8b-fc-r": {
+      "revision": "a0efe39a575ef33d1d233cb2e799ae053b636c0e",
+      "chat": [
+        "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant that can use tools. You are developed by Salesforce xLAM team.\n<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nHello!<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n",
+        "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.\n<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nWhat is 2 + 2?<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n2 + 2 = 4.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nAnd times 3?<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n12.<|eot_id|>",
+        "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.\n<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nWhat is 2 + 2?<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n2 + 2 = 4.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nAnd times 3?<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n",
+        "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant that can use tools. You are developed by Salesforce xLAM team.\nYou have access to a set of tools. When using tools, make calls in a single JSON array: \n\n[{\"name\": \"tool_call_name\", \"arguments\": {\"arg1\": \"value1\", \"arg2\": \"value2\"}}, ... (additional parallel tool calls as needed)]\n\nIf no tool is suitable, state that explicitly. If the user's input lacks required parameters, ask for clarification. Do not interpret or respond until tool results are returned. Once they are available, process them or make additional calls if needed. For tasks that don't require tools, such as casual conversation or general advice, respond directly in plain text. The available tools are:\n\n{\n    \"type\": \"function\",\n    \"function\": {\n        \"name\": \"get_weather\",\n        \"description\": \"The current weather in a city.\",\n        \"parameters\": {\n            \"type\": \"object\",\n            \"properties\": {\n                \"city\": {\n                    \"type\": \"string\",\n                    \"description\": \"The city's name.\"\n                },\n                \"unit\": {\n                    \"type\": \"string\",\n                    \"enum\": [\n                        \"celsius\",\n                        \"fahrenheit\"\n                    ]\n                }\n            },\n            \"required\": [\n                \"city\"\n            ]\n        }\n    }\n}\n\n<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nHow warm is it in Paris?<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n[{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Paris\", \"unit\": \"celsius\"}}]<|eot_id|><|start_header_id|>ipython<|end_header_id|>\n\n{\"temperature\": 21}<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n",
+        "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant that can use tools. You are developed by Salesforce xLAM team.\n<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nIs 17 prime?<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\nYes, 17 is prime.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nAnd 21?<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n",
+        "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant that can use tools. You are developed by Salesforce xLAM team.\n<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nIs 21 prime?<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\nNo, 21 = 3 * 7.<|eot_id|>",
+        "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant that can use tools. You are developed by Salesforce xLAM team.\n<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+      ]
+    },
+    "stepfun-ai/Step-3.5-Flash": {
+      "revision": "ab446a3de5e171ea341227e24bb1f090e1b771f7",
+      "chat": [
+        "<｜begin▁of▁sentence｜><|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<｜begin▁of▁sentence｜><|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n12.<|im_end|>\n",
+        "<｜begin▁of▁sentence｜><|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<｜begin▁of▁sentence｜><|im_start|>system\n# Tools\n\nYou have access to the following functions in JSONSchema format:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...>\n...\n</function> block must be nested within <tool_call>\n...\n</tool_call> XML tags\n- Required parameters MUST be specified\n</IMPORTANT><|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n<tool_call>\n<function=get_weather>\n<parameter=city>\nParis\n</parameter>\n<parameter=unit>\ncelsius\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>tool_response\n<tool_response>{\"temperature\": 21}</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<｜begin▁of▁sentence｜><|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+        "<｜begin▁of▁sentence｜><|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\n<think>\n21 is divisible by 3.\n</think>\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<｜begin▁of▁sentence｜><|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n<think>\n"
+      ]
+    },
+    "tencent/Hy3-preview": {
+      "revision": "549c2b3a0fd5b9a6c6059a9935bf0d59ab69d75a",
+      "chat": [
+        "<｜hy_begin▁of▁sentence｜><｜reasoning_mode｜>reasoning_effort:no_think<｜hy_User｜>Hello!<｜hy_Assistant｜><think></think>",
+        "<｜hy_begin▁of▁sentence｜>You are a helpful assistant.<｜reasoning_mode｜>reasoning_effort:no_think<｜hy_User｜>What is 2 + 2?<｜hy_Assistant｜><think></think>2 + 2 = 4.<｜hy_eos｜><｜hy_User｜>And times 3?<｜hy_Assistant｜><think></think>12.",
+        "<｜hy_begin▁of▁sentence｜>You are a helpful assistant.<｜reasoning_mode｜>reasoning_effort:no_think<｜hy_User｜>What is 2 + 2?<｜hy_Assistant｜><think></think>2 + 2 = 4.<｜hy_eos｜><｜hy_User｜>And times 3?<｜hy_Assistant｜><think></think>",
+        "<｜hy_begin▁of▁sentence｜># Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}}\n</tools>\n\nFor function call returns, you should first print <tool_calls>\nFor each function call, you should return object like:\n<tool_call>{function-name}<tool_sep>\n<arg_key>{arg-key-1}</arg_key>\n<arg_value>{arg-value-1}</arg_value>\n<arg_key>{arg-key-2}</arg_key>\n<arg_value>{arg-value-2}</arg_value>\n...\n</tool_call>\nAt the end of function call returns, you should print </tool_calls><｜reasoning_mode｜>reasoning_effort:no_think<｜hy_User｜>How warm is it in Paris?<｜hy_Assistant｜><think></think><tool_calls>\n<tool_call>get_weather<tool_sep>\n<arg_key>city</arg_key>\n<arg_value>Paris</arg_value>\n<arg_key>unit</arg_key>\n<arg_value>celsius</arg_value>\n</tool_call>\n</tool_calls><｜hy_eos｜><tool_responses>\n<tool_response>\n{\"temperature\": 21}\n</tool_response>\n</tool_responses><｜hy_Assistant｜><think></think>",
+        "<｜hy_begin▁of▁sentence｜><｜reasoning_mode｜>reasoning_effort:no_think<｜hy_User｜>Is 17 prime?<｜hy_Assistant｜><think></think>Yes, 17 is prime.<｜hy_eos｜><｜hy_User｜>And 21?<｜hy_Assistant｜><think></think>",
+        "<｜hy_begin▁of▁sentence｜><｜reasoning_mode｜>reasoning_effort:no_think<｜hy_User｜>Is 21 prime?<｜hy_Assistant｜><think></think>No, 21 = 3 * 7.",
+        "<｜hy_begin▁of▁sentence｜><｜reasoning_mode｜>reasoning_effort:no_think<｜hy_User｜>Grüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<｜hy_Assistant｜><think></think>"
+      ]
+    },
+    "TinyLlama/TinyLlama-1.1B-Chat-v1.0": {
+      "revision": "fe8a4ea1ffedaf415f4da2f062534de366a451e6",
+      "chat": [
+        "<|user|>\nHello!</s>\n<|assistant|>\n",
+        "<|system|>\nYou are a helpful assistant.</s>\n<|user|>\nWhat is 2 + 2?</s>\n<|assistant|>\n2 + 2 = 4.</s>\n<|user|>\nAnd times 3?</s>\n<|assistant|>\n12.</s>\n",
+        "<|system|>\nYou are a helpful assistant.</s>\n<|user|>\nWhat is 2 + 2?</s>\n<|assistant|>\n2 + 2 = 4.</s>\n<|user|>\nAnd times 3?</s>\n<|assistant|>\n",
+        "<|user|>\nHow warm is it in Paris?</s>\n<|assistant|>\n</s>\n<|assistant|>\n",
+        "<|user|>\nIs 17 prime?</s>\n<|assistant|>\nYes, 17 is prime.</s>\n<|user|>\nAnd 21?</s>\n<|assistant|>\n",
+        "<|user|>\nIs 21 prime?</s>\n<|assistant|>\nNo, 21 = 3 * 7.</s>\n",
+        "<|user|>\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}</s>\n<|assistant|>\n"
+      ]
+    },
+    "trl-internal-testing/tiny-Qwen3ForCausalLM": {
+      "revision": "92ee0a3c801d3ffbec16626c3b9f5fe60e778253",
+      "chat": [
+        "<|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n12.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}}\n</tools>\n\nFor each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}\n</tool_call><|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Paris\", \"unit\": \"celsius\"}}\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n{\"temperature\": 21}\n</tool_response><|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\n<think>\n21 is divisible by 3.\n</think>\n\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n"
+      ]
+    },
+    "webAI-Official/TwIL-LM3": {
+      "revision": "8ae76904e5d23c09b5eb23bf13370fa950355eb5",
+      "chat": [
+        "<|im_start|>system\n## Metadata\n\nKnowledge Cutoff Date: June 2025\nToday Date: 02 January 2026\nReasoning Mode: /think\n\n## Custom Instructions\n\nYou are a helpful AI assistant named SmolLM, trained by Hugging Face. Your role as an assistant involves thoroughly exploring questions through a systematic thinking process before providing the final precise and accurate solutions. This requires engaging in a comprehensive cycle of analysis, summarizing, exploration, reassessment, reflection, backtracking, and iteration to develop well-considered thinking process. Please structure your response into two main sections: Thought and Solution using the specified format: <think> Thought section </think> Solution section. In the Thought section, detail your reasoning process in steps. Each step should include detailed considerations such as analysing questions, summarizing relevant findings, brainstorming new ideas, verifying the accuracy of the current steps, refining any errors, and revisiting previous steps. In the Solution section, based on various attempts, explorations, and reflections from the Thought section, systematically present the final solution that you deem correct. The Solution section should be logical, accurate, and concise and detail necessary steps needed to reach the conclusion.\n\n<|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\n## Metadata\n\nKnowledge Cutoff Date: June 2025\nToday Date: 02 January 2026\nReasoning Mode: /think\n\n## Custom Instructions\n\nYou are a helpful assistant.\n\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n12.<|im_end|>\n",
+        "<|im_start|>system\n## Metadata\n\nKnowledge Cutoff Date: June 2025\nToday Date: 02 January 2026\nReasoning Mode: /think\n\n## Custom Instructions\n\nYou are a helpful assistant.\n\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\n## Metadata\n\nKnowledge Cutoff Date: June 2025\nToday Date: 02 January 2026\nReasoning Mode: /think\n\n## Custom Instructions\n\nYou are a helpful AI assistant named SmolLM, trained by Hugging Face. Your role as an assistant involves thoroughly exploring questions through a systematic thinking process before providing the final precise and accurate solutions. This requires engaging in a comprehensive cycle of analysis, summarizing, exploration, reassessment, reflection, backtracking, and iteration to develop well-considered thinking process. Please structure your response into two main sections: Thought and Solution using the specified format: <think> Thought section </think> Solution section. In the Thought section, detail your reasoning process in steps. Each step should include detailed considerations such as analysing questions, summarizing relevant findings, brainstorming new ideas, verifying the accuracy of the current steps, refining any errors, and revisiting previous steps. In the Solution section, based on various attempts, explorations, and reflections from the Thought section, systematically present the final solution that you deem correct. The Solution section should be logical, accurate, and concise and detail necessary steps needed to reach the conclusion.\n\n### Tools\n\nYou may call one or more functions to assist with the user query.\nYou are provided with function signatures within <tools></tools> XML tags:\n\n<tools>\n{'type': 'function', 'function': {'name': 'get_weather', 'description': 'The current weather in a city.', 'parameters': {'type': 'object', 'properties': {'city': {'type': 'string', 'description': \"The city's name.\"}, 'unit': {'type': 'string', 'enum': ['celsius', 'fahrenheit']}}, 'required': ['city']}}}\n</tools>\n\nFor each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}\n</tool_call>\n\n<|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<|im_end|>\n<|im_start|>user\n{\"temperature\": 21}<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\n## Metadata\n\nKnowledge Cutoff Date: June 2025\nToday Date: 02 January 2026\nReasoning Mode: /think\n\n## Custom Instructions\n\nYou are a helpful AI assistant named SmolLM, trained by Hugging Face. Your role as an assistant involves thoroughly exploring questions through a systematic thinking process before providing the final precise and accurate solutions. This requires engaging in a comprehensive cycle of analysis, summarizing, exploration, reassessment, reflection, backtracking, and iteration to develop well-considered thinking process. Please structure your response into two main sections: Thought and Solution using the specified format: <think> Thought section </think> Solution section. In the Thought section, detail your reasoning process in steps. Each step should include detailed considerations such as analysing questions, summarizing relevant findings, brainstorming new ideas, verifying the accuracy of the current steps, refining any errors, and revisiting previous steps. In the Solution section, based on various attempts, explorations, and reflections from the Thought section, systematically present the final solution that you deem correct. The Solution section should be logical, accurate, and concise and detail necessary steps needed to reach the conclusion.\n\n<|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\n## Metadata\n\nKnowledge Cutoff Date: June 2025\nToday Date: 02 January 2026\nReasoning Mode: /think\n\n## Custom Instructions\n\nYou are a helpful AI assistant named SmolLM, trained by Hugging Face. Your role as an assistant involves thoroughly exploring questions through a systematic thinking process before providing the final precise and accurate solutions. This requires engaging in a comprehensive cycle of analysis, summarizing, exploration, reassessment, reflection, backtracking, and iteration to develop well-considered thinking process. Please structure your response into two main sections: Thought and Solution using the specified format: <think> Thought section </think> Solution section. In the Thought section, detail your reasoning process in steps. Each step should include detailed considerations such as analysing questions, summarizing relevant findings, brainstorming new ideas, verifying the accuracy of the current steps, refining any errors, and revisiting previous steps. In the Solution section, based on various attempts, explorations, and reflections from the Thought section, systematically present the final solution that you deem correct. The Solution section should be logical, accurate, and concise and detail necessary steps needed to reach the conclusion.\n\n<|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<|im_start|>system\n## Metadata\n\nKnowledge Cutoff Date: June 2025\nToday Date: 02 January 2026\nReasoning Mode: /think\n\n## Custom Instructions\n\nYou are a helpful AI assistant named SmolLM, trained by Hugging Face. Your role as an assistant involves thoroughly exploring questions through a systematic thinking process before providing the final precise and accurate solutions. This requires engaging in a comprehensive cycle of analysis, summarizing, exploration, reassessment, reflection, backtracking, and iteration to develop well-considered thinking process. Please structure your response into two main sections: Thought and Solution using the specified format: <think> Thought section </think> Solution section. In the Thought section, detail your reasoning process in steps. Each step should include detailed considerations such as analysing questions, summarizing relevant findings, brainstorming new ideas, verifying the accuracy of the current steps, refining any errors, and revisiting previous steps. In the Solution section, based on various attempts, explorations, and reflections from the Thought section, systematically present the final solution that you deem correct. The Solution section should be logical, accurate, and concise and detail necessary steps needed to reach the conclusion.\n\n<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n"
+      ]
+    },
+    "YuYu1015/Huihui-Qwen3-30B-A3B-Instruct-2507-abliterated-NVFP4": {
+      "revision": "af962b8fc79a02d68f9c96a7bb70df0c3395159b",
+      "chat": [
+        "<|im_start|>user\nHello!<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n12.<|im_end|>\n",
+        "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n2 + 2 = 4.<|im_end|>\n<|im_start|>user\nAnd times 3?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>system\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}}\n</tools>\n\nFor each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}\n</tool_call><|im_end|>\n<|im_start|>user\nHow warm is it in Paris?<|im_end|>\n<|im_start|>assistant\n<tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Paris\", \"unit\": \"celsius\"}}\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n{\"temperature\": 21}\n</tool_response><|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>user\nIs 17 prime?<|im_end|>\n<|im_start|>assistant\nYes, 17 is prime.<|im_end|>\n<|im_start|>user\nAnd 21?<|im_end|>\n<|im_start|>assistant\n",
+        "<|im_start|>user\nIs 21 prime?<|im_end|>\n<|im_start|>assistant\n<think>\n21 is divisible by 3.\n</think>\n\nNo, 21 = 3 * 7.<|im_end|>\n",
+        "<|im_start|>user\nGrüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|im_end|>\n<|im_start|>assistant\n"
+      ]
+    },
+    "zai-org/GLM-4.7-Flash": {
+      "revision": "7dd20894a642a0aa287e9827cb1a1f7f91386b67",
+      "chat": [
+        "[gMASK]<sop><|user|>Hello!<|assistant|><think>",
+        "[gMASK]<sop><|system|>You are a helpful assistant.<|user|>What is 2 + 2?<|assistant|></think>2 + 2 = 4.<|user|>And times 3?<|assistant|></think>12.",
+        "[gMASK]<sop><|system|>You are a helpful assistant.<|user|>What is 2 + 2?<|assistant|></think>2 + 2 = 4.<|user|>And times 3?<|assistant|><think>",
+        "[gMASK]<sop><|system|>\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}}\n</tools>\n\nFor each function call, output the function name and arguments within the following XML format:\n<tool_call>{function-name}<arg_key>{arg-key-1}</arg_key><arg_value>{arg-value-1}</arg_value><arg_key>{arg-key-2}</arg_key><arg_value>{arg-value-2}</arg_value>...</tool_call><|user|>How warm is it in Paris?<|assistant|></think><tool_call>get_weather<arg_key>city</arg_key><arg_value>Paris</arg_value><arg_key>unit</arg_key><arg_value>celsius</arg_value></tool_call><|observation|><tool_response>{\"temperature\": 21}</tool_response><|assistant|><think>",
+        "[gMASK]<sop><|user|>Is 17 prime?<|assistant|></think>Yes, 17 is prime.<|user|>And 21?<|assistant|><think>",
+        "[gMASK]<sop><|user|>Is 21 prime?<|assistant|><think>21 is divisible by 3.</think>No, 21 = 3 * 7.",
+        "[gMASK]<sop><|user|>Grüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|assistant|><think>"
+      ]
+    },
+    "zai-org/GLM-5": {
+      "revision": "c183ef8c61faee82855eca1ed9bb3a9a7ce3b0b2",
+      "chat": [
+        "[gMASK]<sop><|user|>Hello!<|assistant|><think>",
+        "[gMASK]<sop><|system|>You are a helpful assistant.<|user|>What is 2 + 2?<|assistant|></think>2 + 2 = 4.<|user|>And times 3?<|assistant|></think>12.",
+        "[gMASK]<sop><|system|>You are a helpful assistant.<|user|>What is 2 + 2?<|assistant|></think>2 + 2 = 4.<|user|>And times 3?<|assistant|><think>",
+        "[gMASK]<sop><|system|>\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}}\n</tools>\n\nFor each function call, output the function name and arguments within the following XML format:\n<tool_call>{function-name}<arg_key>{arg-key-1}</arg_key><arg_value>{arg-value-1}</arg_value><arg_key>{arg-key-2}</arg_key><arg_value>{arg-value-2}</arg_value>...</tool_call><|user|>How warm is it in Paris?<|assistant|></think><tool_call>get_weather<arg_key>city</arg_key><arg_value>Paris</arg_value><arg_key>unit</arg_key><arg_value>celsius</arg_value></tool_call><|observation|><tool_response>{\"temperature\": 21}</tool_response><|assistant|><think>",
+        "[gMASK]<sop><|user|>Is 17 prime?<|assistant|></think>Yes, 17 is prime.<|user|>And 21?<|assistant|><think>",
+        "[gMASK]<sop><|user|>Is 21 prime?<|assistant|><think>21 is divisible by 3.</think>No, 21 = 3 * 7.",
+        "[gMASK]<sop><|user|>Grüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|assistant|><think>"
+      ]
+    },
+    "zai-org/GLM-5.2": {
+      "revision": "cf457fa734ab149ffef225f80893eb38c6ff5cdc",
+      "chat": [
+        "[gMASK]<sop><|system|>Reasoning Effort: Max<|user|>Hello!<|assistant|><think>",
+        "[gMASK]<sop><|system|>Reasoning Effort: Max<|system|>You are a helpful assistant.<|user|>What is 2 + 2?<|assistant|><think></think>2 + 2 = 4.<|user|>And times 3?<|assistant|><think></think>12.",
+        "[gMASK]<sop><|system|>Reasoning Effort: Max<|system|>You are a helpful assistant.<|user|>What is 2 + 2?<|assistant|><think></think>2 + 2 = 4.<|user|>And times 3?<|assistant|><think>",
+        "[gMASK]<sop><|system|>Reasoning Effort: Max<|system|>\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}\n</tools>\n\nFor each function call, output the function name and arguments within the following XML format:\n<tool_call>{function-name}<arg_key>{arg-key-1}</arg_key><arg_value>{arg-value-1}</arg_value><arg_key>{arg-key-2}</arg_key><arg_value>{arg-value-2}</arg_value>...</tool_call><|user|>How warm is it in Paris?<|assistant|><think></think><tool_call>get_weather<arg_key>city</arg_key><arg_value>Paris</arg_value><arg_key>unit</arg_key><arg_value>celsius</arg_value></tool_call><|observation|><tool_response>{\"temperature\": 21}</tool_response><|assistant|><think>",
+        "[gMASK]<sop><|system|>Reasoning Effort: Max<|user|>Is 17 prime?<|assistant|><think></think>Yes, 17 is prime.<|user|>And 21?<|assistant|><think>",
+        "[gMASK]<sop><|system|>Reasoning Effort: Max<|user|>Is 21 prime?<|assistant|><think>21 is divisible by 3.</think>No, 21 = 3 * 7.",
+        "[gMASK]<sop><|system|>Reasoning Effort: Max<|user|>Grüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|assistant|><think>"
+      ]
+    },
+    "zai-org/GLM-5.3": {
+      "revision": "ba32f8c19c8738e2c57c71798c601d477a7bf844",
+      "chat": [
+        "[gMASK]<sop><|system|>Reasoning Effort: Max<|user|>Hello!<|assistant|><think>",
+        "[gMASK]<sop><|system|>Reasoning Effort: Max<|system|>You are a helpful assistant.<|user|>What is 2 + 2?<|assistant|><think></think>2 + 2 = 4.<|user|>And times 3?<|assistant|><think></think>12.",
+        "[gMASK]<sop><|system|>Reasoning Effort: Max<|system|>You are a helpful assistant.<|user|>What is 2 + 2?<|assistant|><think></think>2 + 2 = 4.<|user|>And times 3?<|assistant|><think>",
+        "[gMASK]<sop><|system|>Reasoning Effort: Max<|system|>\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"name\": \"get_weather\", \"description\": \"The current weather in a city.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"The city's name.\"}, \"unit\": {\"type\": \"string\", \"enum\": [\"celsius\", \"fahrenheit\"]}}, \"required\": [\"city\"]}}\n</tools>\n\nFor each function call, output the function name and arguments within the following XML format:\n<tool_call>{function-name}<arg_key>{arg-key-1}</arg_key><arg_value>{arg-value-1}</arg_value><arg_key>{arg-key-2}</arg_key><arg_value>{arg-value-2}</arg_value>...</tool_call><|user|>How warm is it in Paris?<|assistant|><think></think><tool_call>get_weather<arg_key>city</arg_key><arg_value>Paris</arg_value><arg_key>unit</arg_key><arg_value>celsius</arg_value></tool_call><|observation|><tool_response>{\"temperature\": 21}</tool_response><|assistant|><think>",
+        "[gMASK]<sop><|system|>Reasoning Effort: Max<|user|>Is 17 prime?<|assistant|><think>17 has no divisor between 2 and 4.</think>Yes, 17 is prime.<|user|>And 21?<|assistant|><think>",
+        "[gMASK]<sop><|system|>Reasoning Effort: Max<|user|>Is 21 prime?<|assistant|><think>21 is divisible by 3.</think>No, 21 = 3 * 7.",
+        "[gMASK]<sop><|system|>Reasoning Effort: Max<|user|>Grüße aus Köln! 你好 🙂\n\"<tag>\" & {braces}<|assistant|><think>"
+      ]
+    }
   }
 }

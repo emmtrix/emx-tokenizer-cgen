@@ -124,3 +124,28 @@ def test_base_report_of_the_merge_base(tmp_path, monkeypatch):
     monkeypatch.setattr(support_status, "ROOT", tmp_path)
     assert support_status.base_report("main") == "then\n"
     assert support_status.base_report("nothing") == ""
+
+
+def test_chat_model_table():
+    assert support_status.chat_model_table([("org/m", "✅ 7 of 7"), ("org/n", "❌ 6 of 7")]) == [
+        "| Model | Chat template |", "|---|---|",
+        "| org/m | ✅ 7 of 7 |", "| org/n | ❌ 6 of 7 |"]
+
+
+def test_regressions_of_chat_models():
+    # A model of chat_models.py (its own table): its chat template's ✅ lost.
+    old = _report([_row("a/x", "✅ 7 of 7", "✅")]) + "\n".join(
+        ["", "## Chat templates of further models", "",
+         *support_status.chat_model_table([("c/y", "✅ 7 of 7"), ("c/z", "✅ 7 of 7")]), ""])
+    new = [_row("a/x", "✅ 7 of 7", "✅")]
+    assert support_status.regressions(
+        old, new, 19, 7, [("c/y", "❌ 6 of 7"), ("c/z", "✅ 7 of 7")]) == [
+        "c/y: chat template ✅ 7 of 7 → ❌ 6 of 7"]
+    assert support_status.regressions(old, new, 19, 8, [("c/y", "❌ 6 of 8")]) == []
+
+
+def test_report_text_one_blank_line():
+    # A section without a table (no reasons) is followed by the next one
+    # after one blank line, not two.
+    assert support_status.report_text(["## A (0)", "", "", "## B", "", "x"]) == \
+        "## A (0)\n\n## B\n\nx\n"

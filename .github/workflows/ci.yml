@@ -57,7 +57,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: tests/data/hf_tokenizers
-          key: hf-tokenizers-${{ hashFiles('tests/data/models.py', 'tools/fetch_tokenizers.py') }}
+          key: hf-tokenizers-${{ hashFiles('tests/data/models.py', 'tests/data/chat_models.py', 'tools/fetch_tokenizers.py') }}
           restore-keys: hf-tokenizers-
       - run: python tools/fetch_tokenizers.py
       # tests/golden/ (generated C, ids of tokenizers) is rewritten before
