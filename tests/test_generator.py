@@ -4049,9 +4049,10 @@ def test_chat_sort(chat):
         "d": [{"id": "b", "i": 2}, {"id": "A", "i": 0}, {"id": "a", "i": 1},
               {"id": "B", "i": 3, "x": {"y": [5, 4]}}],
         "o": {"K": 1, "k": 2, "a": 0}, "s": "cBa", "m": [1, "a"], "z": [None, None],
-        "u": [None, 1], "e": []}}}]
+        "u": [None, 1], "e": [], "q": [{"x": {"y": 1}, "i": 0}, {"x": {"y": 1}, "i": 1}]}}}]
     for template in (
             "{% for t in tools %}{% set p = t['function']['parameters'] %}"
+            "{{ p['q'] | sort(attribute='x', reverse=true) | map(attribute='i') | list }}"
             "{{ p['a'] | sort }}{{ p['a'] | sort(case_sensitive=true) }}"
             "{{ p['a'] | sort(true) }}{{ p['a'] | sort(reverse=true, case_sensitive=true) }}"
             "{{ p['n'] | sort }}{{ p['n'] | sort(true) }}{{ p['o'] | sort }}{{ p['s'] | sort }}"

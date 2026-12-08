@@ -5679,10 +5679,11 @@ static int tok_jdcmp(const char *s, size_t n, const char *t, size_t m)
 
 /* Python's order of two sort keys a, b (Python's list compare of [a] and
  * [b]: equal (==) 0, else a < b): strings by code point (UTF-8 bytes),
- * numbers and bools by value, none and none, undefined and undefined, the
- * same list or dict equal; else Python's error (the error flag; 0): a
- * string and a number, none and another, two lists, dicts (not
- * translated). */
+ * numbers and bools by value, none and none, undefined and undefined, two
+ * lists or dicts tok_jeq finds equal (the same one, the same JSON text)
+ * equal; else Python's error (the error flag; 0): a string and a number,
+ * none and another; two other lists, dicts not translated (the error
+ * flag). */
 static int tok_skcmp(struct tok_out *o, struct tok_v a, struct tok_v b)
 {
     const char *d, *f;
@@ -5698,7 +5699,9 @@ static int tok_skcmp(struct tok_out *o, struct tok_v a, struct tok_v b)
     if (a.k == 3 && b.k == 3 && tok_jdec(a.p, a.n, &d, &dn, &f, &fn, &neg)
             && tok_jdec(b.p, b.n, &d, &dn, &f, &fn, &neg))
         return tok_jdcmp(a.p, a.n, b.p, b.n);
-    if (a.k == b.k && (a.k == 0 || a.k == 1 || (a.k >= 3 && a.p == b.p && a.n == b.n)))
+    if (a.k == b.k && (a.k == 0 || a.k == 1))
+        return 0;
+    if (a.k >= 3 && b.k >= 3 && tok_jeq(o, a, b))  /* (equal containers: ==) */
         return 0;
     o->err = true;
     return 0;
