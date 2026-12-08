@@ -675,10 +675,13 @@ class Lowering:
         if fn is None:
             fn = self.functions[name] = ir.Macro(name)
             scope = _Scope({})
-            # (its body for all calls: a macro it calls as at the top level,
-            # one defined in an if there maybe not defined)
+            # (its body for all calls: as in the branches of its definition,
+            # where every call is (see _macro); a macro it calls defined
+            # in an if there maybe not defined)
+            defs = self.macros[name]
+            assert not isinstance(defs, str) and len(defs) == 1  # (see _macro_call)
             saved, self.scopes = self.scopes, [scope]
-            branch, self.branch = self.branch, ()
+            branch, self.branch = self.branch, defs[0][0]
             self.expanding.append(name)
             for i, n in enumerate(names):
                 fn.params.append(ir.Sym(n, initial=ir.Param(fn, i)))
