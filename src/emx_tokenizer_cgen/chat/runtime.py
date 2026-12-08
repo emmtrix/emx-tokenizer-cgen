@@ -1404,7 +1404,9 @@ static size_t {p}_nsplit(struct {p}_out *o, struct {p}_v v, const char *s, size_
     }}
     return c;
 }}
-
+""")
+    if "piece" in used:
+        helpers.append(f"""
 /* The piece at c (of a string ending at e) up to the n bytes s (or e); c
  * the start of a piece (the string's, or past a separator P_nsplit counts:
  * the next found from there is its next). */

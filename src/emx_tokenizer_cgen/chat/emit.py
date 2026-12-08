@@ -1333,7 +1333,7 @@ class _Compiler:
             raise TemplateUnsupported(f"method {e.name} of {t.kind}")
         arg = e.args[0].value if e.args and isinstance(e.args[0], ir.Const) else None
         assert arg is None or isinstance(arg, str)  # (see string_method)
-        if e.name == "split":  # its pieces: indexed (see _item), in a for (_split_for)
+        if e.name == "split":  # its pieces: indexed (see _item), in a for (_split_for), length
             assert arg is not None  # (one argument: see string_method)
             return _T("strs", t.c, sep=arg.encode("utf-8"))
         if e.name in ("startswith", "endswith"):
@@ -1454,6 +1454,11 @@ class _Compiler:
             if t.kind == "sel":
                 self.helpers |= {"sel_ok", "sel_len"}
                 return _T("int", f"(long){self.p}_sel_len(st, {t.c}, {t.spec})")
+            if t.kind == "strs":  # the count of a split's pieces
+                self.helpers.add("nsplit")
+                assert t.sep is not None
+                return _T("int", f"(long){self.p}_nsplit(&o, {t.c}, {c_string(t.sep)}, "
+                                 f"{len(t.sep)})")
             if t.kind == "str":  # its code points, as a for over it counts
                 self.helpers.add("chars")
                 return _T("int", f"(long){self.p}_chars(&o, {t.c})")
@@ -2784,7 +2789,7 @@ class _Compiler:
         self.depth += 1
         self.loops = max(self.loops, self.depth)
         self.jloops.add(d)  # (its C variables those of a for over the tools)
-        self.helpers.add("nsplit")
+        self.helpers |= {"nsplit", "piece"}
         self.emit(f"f{d} = {it.c};")
         self.emit(f"s{d} = {p}_nsplit(&o, f{d}, {sep});")
         self.counters[s] = {"i": f"i{d}", "start": "0", "n": f"s{d}", "rev": False,
