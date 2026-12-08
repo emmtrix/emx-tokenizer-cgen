@@ -4049,7 +4049,8 @@ def test_chat_sort(chat):
         "d": [{"id": "b", "i": 2}, {"id": "A", "i": 0}, {"id": "a", "i": 1},
               {"id": "B", "i": 3, "x": {"y": [5, 4]}}],
         "o": {"K": 1, "k": 2, "a": 0}, "s": "cBa", "m": [1, "a"], "z": [None, None],
-        "u": [None, 1], "e": [], "q": [{"x": {"y": 1}, "i": 0}, {"x": {"y": 1}, "i": 1}]}}}]
+        "u": [None, 1], "e": [], "q": [{"x": {"y": 1}, "i": 0}, {"x": {"y": 1}, "i": 1}],
+        "r": [{"x": {"y": 1}}, {"x": {"y": 2}}]}}}]
     for template in (
             "{% for t in tools %}{% set p = t['function']['parameters'] %}"
             "{{ p['q'] | sort(attribute='x', reverse=true) | map(attribute='i') | list }}"
@@ -4067,6 +4068,8 @@ def test_chat_sort(chat):
             "{% for t in tools %}{{ t['function']['parameters']['d'] | sort(attribute='x') }}"
             "{% endfor %}",
             "{% for t in tools %}{{ t['function']['parameters']['d'] | sort(attribute='x.y.0') }}"
+            "{% endfor %}",
+            "{% for t in tools %}{{ t['function']['parameters']['r'] | sort(attribute='x') }}"
             "{% endfor %}",
             "{% set ns = namespace(r=[]) %}{% for m in messages %}"
             "{% set ns.r = ns.r + [{'id': m.role, 'p': loop.index0}] %}{% endfor %}"
