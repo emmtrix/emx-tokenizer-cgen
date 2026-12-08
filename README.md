@@ -66,7 +66,7 @@ except UnsupportedError as e:  # a feature not supported yet
 clean-up of `decode`; `chat_template` (optional) adds the chat API.
 `select_template` picks the template as transformers does: of named ones
 `default`; with `tool_use` too, both in one, rendering `tool_use` where the
-tools are passed (not NULL), else `default`.  Every
+tools are passed (not NULL), else `default` (none: the render fails).  Every
 symbol of the generated code starts with the prefix; only the API below is
 external.
 
