@@ -335,6 +335,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " a get of the tools + an int;"
         " a get of the tools + a get (Python's + by kinds);"
         " for k, v in x | dictsort of the tools;"
+        " a slice of a value of the tools (a list, a string);"
         " upper (Python's, its full case mapping); lower (a final sigma); capitalize; title;"
         " replace (a count); a method of a ~ b (split); the replace method; split | length;"
         " map(attribute=, default=) | list; for over rejectattr (a comparison test);"
@@ -408,6 +409,7 @@ _CHAT_TEMPLATE = """\
 {%- macro keys(v) %}<{{ v | join(',') }}{{ v }}>{% endmacro %}
 {%- set greet %}{% if messages %}{{ messages[0].role | trim }}{% endif %}!{% endset %}
 {{- greet }}{{ greet | length }}
+{%- for t in (tools or [])[::-1][:1] %}{{ t.type[1:3] }}{{ t.function.name[-2:] }}{% endfor %}
 {%- for t in tools or [] %}{% for k, v in t.function | dictsort %}{{ k }}{% endfor %}
     {%- if t.strict is boolean %}(b){% elif t.strict is integer %}(i){% endif %}
     {{- keys(t.function) }}{{ ['a', 'b'] | join(t.function.n) }}

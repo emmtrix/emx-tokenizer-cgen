@@ -290,6 +290,13 @@ class Analysis:
         key = self.expr(e.key, env) if not isinstance(e.key, ir.Slice) else None
         if obj.kinds == {"undefined"}:  # nor an item
             return FAILS
+        if _jsonish(obj) and isinstance(e.key, ir.Slice):
+            # A slice of a value of the tools (a list, a string; of another
+            # value Python's error, see P_jslice).
+            for x in (e.key.start, e.key.stop, e.key.step):
+                if x is not None:
+                    self.expr(x, env)
+            return replace(of("json", err=True), md=obj.md)
         if _jsonish(obj) and key is not None and key.kinds <= {"int", "str"} and key.kinds:
             # An item of a value of the tools: maybe undefined; of undefined
             # fails.

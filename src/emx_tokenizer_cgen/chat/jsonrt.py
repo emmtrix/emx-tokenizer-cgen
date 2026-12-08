@@ -1935,6 +1935,58 @@ static bool P_lv(struct P_out *o, struct P_v v, struct P_v *l)
 }
 """)
 
+_helper("jslice", ("lv", "slice", "valloc", "vitems"), r"""
+/* Python's v[a:b:c] (ha, hb, hc 0: the bound absent, none) of a value of
+ * the tools, a list: of an array, a list the list of its items a to b in
+ * steps of c (Python's slice.indices: a bound negative from the end,
+ * clamped), in scratch; of a string its code points a to b (P_slice; a
+ * step other than 1 not translated: the error flag); of another value
+ * (an object, a dict, a number, none), of undefined and a step 0 Python's
+ * (Jinja's) error, the error flag. */
+static struct P_v P_jslice(struct P_out *o, struct P_v v, long a, int ha, long b, int hb,
+                           long c, int hc)
+{
+    struct P_v l, r = {0, 0, 4};
+    struct P_v *items;
+    long n, s, e, m, i;
+    if (!hc)
+        c = 1;
+    if (v.k == 2 && c == 1)
+        return P_slice(o, v, a, ha, b, hb);
+    if (c == 0 || v.k == 2 || !P_lv(o, v, &l)) {
+        o->err = true;
+        return r;
+    }
+    n = (long)l.n;  /* (at most 65536) */
+    if (!ha)
+        s = c < 0 ? n - 1 : 0;
+    else if (a < 0)
+        s = a + n < 0 ? (c < 0 ? -1 : 0) : a + n;
+    else
+        s = a >= n ? (c < 0 ? n - 1 : n) : a;
+    if (!hb)
+        e = c < 0 ? -1 : n;
+    else if (b < 0)
+        e = b + n < 0 ? (c < 0 ? -1 : 0) : b + n;
+    else
+        e = b >= n ? (c < 0 ? n - 1 : n) : b;
+    if (c < 0)
+        m = e < s ? (s - e - 1) / -c + 1 : 0;
+    else
+        m = s < e ? (e - s - 1) / c + 1 : 0;
+    if (m == 0)
+        return r;
+    items = P_valloc(o, (size_t)m);
+    if (items == NULL)
+        return r;
+    for (i = 0; i < m; i++)
+        items[i] = P_vitems(l)[s + i * c];
+    r.p = (const char *)(const void *)items;
+    r.n = (size_t)m;
+    return r;
+}
+""")
+
 _helper("lcat", ("lv",), r"""
 /* Python's a + b of lists (of the tools' arrays too); of another value
  * Python's error (the error flag).  Items in scratch are never written

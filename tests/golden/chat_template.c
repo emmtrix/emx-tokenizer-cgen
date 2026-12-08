@@ -4112,6 +4112,56 @@ static bool tok_lv(struct tok_out *o, struct tok_v v, struct tok_v *l)
     return true;
 }
 
+/* Python's v[a:b:c] (ha, hb, hc 0: the bound absent, none) of a value of
+ * the tools, a list: of an array, a list the list of its items a to b in
+ * steps of c (Python's slice.indices: a bound negative from the end,
+ * clamped), in scratch; of a string its code points a to b (tok_slice; a
+ * step other than 1 not translated: the error flag); of another value
+ * (an object, a dict, a number, none), of undefined and a step 0 Python's
+ * (Jinja's) error, the error flag. */
+static struct tok_v tok_jslice(struct tok_out *o, struct tok_v v, long a, int ha, long b, int hb,
+                           long c, int hc)
+{
+    struct tok_v l, r = {0, 0, 4};
+    struct tok_v *items;
+    long n, s, e, m, i;
+    if (!hc)
+        c = 1;
+    if (v.k == 2 && c == 1)
+        return tok_slice(o, v, a, ha, b, hb);
+    if (c == 0 || v.k == 2 || !tok_lv(o, v, &l)) {
+        o->err = true;
+        return r;
+    }
+    n = (long)l.n;  /* (at most 65536) */
+    if (!ha)
+        s = c < 0 ? n - 1 : 0;
+    else if (a < 0)
+        s = a + n < 0 ? (c < 0 ? -1 : 0) : a + n;
+    else
+        s = a >= n ? (c < 0 ? n - 1 : n) : a;
+    if (!hb)
+        e = c < 0 ? -1 : n;
+    else if (b < 0)
+        e = b + n < 0 ? (c < 0 ? -1 : 0) : b + n;
+    else
+        e = b >= n ? (c < 0 ? n - 1 : n) : b;
+    if (c < 0)
+        m = e < s ? (s - e - 1) / -c + 1 : 0;
+    else
+        m = s < e ? (e - s - 1) / c + 1 : 0;
+    if (m == 0)
+        return r;
+    items = tok_valloc(o, (size_t)m);
+    if (items == NULL)
+        return r;
+    for (i = 0; i < m; i++)
+        items[i] = tok_vitems(l)[s + i * c];
+    r.p = (const char *)(const void *)items;
+    r.n = (size_t)m;
+    return r;
+}
+
 /* Python's a + b of lists (of the tools' arrays too); of another value
  * Python's error (the error flag).  Items in scratch are never written
  * again: one list empty, the other; b right after a (a literal appended:
@@ -6135,6 +6185,14 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     tok_put_v(&o, tok_digit(v25, 100UL));
     tok_put_v(&o, tok_digit(v25, 10UL));
     tok_put_v(&o, tok_digit(v25, 1UL));
+    f0 = tok_jslice(&o, tok_jslice(&o, (tok_jtrue(tv) ? tv : (struct tok_v){0, 0, 4}), 0L, 0, 0L, 0, -1L, 1), 0L, 0, 1L, 1, 0L, 0);
+    s0 = tok_jfor(&o, f0);
+    for (i0 = 0, c0 = s0 ? tok_jfirst(f0) : 0; i0 < s0; i0++, c0 = tok_jnext(f0, c0)) {
+        t0 = tok_jitem(&o, f0, c0);
+        (void)t0;
+        tok_jput(&o, tok_jslice(&o, tok_jget(&o, t0, "type", 4), 1L, 1, 3L, 1, 0L, 0));
+        tok_jput(&o, tok_jslice(&o, tok_jget(&o, tok_jget(&o, t0, "function", 8), "name", 4), -2L, 1, 0L, 0, 0L, 0));
+    }
     f0 = (tok_jtrue(tv) ? tv : (struct tok_v){0, 0, 4});
     s0 = tok_jfor(&o, f0);
     for (i0 = 0, c0 = s0 ? tok_jfirst(f0) : 0; i0 < s0; i0++, c0 = tok_jnext(f0, c0)) {
