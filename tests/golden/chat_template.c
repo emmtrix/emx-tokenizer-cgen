@@ -2259,6 +2259,32 @@ static size_t tok_from(const struct tok_chat *st, size_t start, long k)
     return (size_t)k < len ? start + (size_t)k : st->n;
 }
 
+/* The count of the pieces of v split at the n bytes s (Python's
+ * str.split: the separators, not overlapping, left to right, plus one);
+ * of none, undefined Jinja's error (the error flag, none). */
+static size_t tok_nsplit(struct tok_out *o, struct tok_v v, const char *s, size_t n)
+{
+    size_t i, j, next = 0, c = 1;
+    if (v.k != 2) {
+        o->err = true;
+        return 0;
+    }
+    for (i = 0; i + n <= v.n; i++) {
+        if (i < next)
+            continue;
+        for (j = 0; j < n && v.p[i + j] == s[j]; j++)
+            ;
+        if (j == n) {
+            if (++c > 2147483647UL) {  /* (a for's count: see the analysis) */
+                o->err = true;
+                return 0;
+            }
+            next = i + n;
+        }
+    }
+    return c;
+}
+
 /* s past JSON white space (up to e). */
 static const char *tok_jsp(const char *s, const char *e)
 {
@@ -5344,6 +5370,19 @@ static struct tok_v tok_replace(struct tok_out *o, struct tok_v s, struct tok_v 
     return s;
 }
 
+/* Python's str.replace of the string s (old a, new b, count; see
+ * tok_replace); of none, undefined (any of them) Jinja's, Python's error:
+ * the error flag. */
+static struct tok_v tok_mreplace(struct tok_out *o, struct tok_v s, struct tok_v a, struct tok_v b,
+                             long count)
+{
+    if (s.k != 2 || a.k != 2 || b.k != 2) {
+        o->err = true;
+        return s;
+    }
+    return tok_replace(o, s, a, b, count);
+}
+
 /* Jinja's map('upper') of v as a list: upper of Python's str of each item of
  * Python's list of v (see tok_jlist), in scratch; of v false (none, 0, "",
  * empty) an empty list, as Jinja's. */
@@ -5739,6 +5778,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     long v50 = 0L;
     long v51 = 0;
     struct tok_v v52 = {0, 0, 0};
+    long v53 = 0L;
     for (j = 0; j < st->n; j++) {
         st->msgs[j].r[0] = (struct tok_v){0, 0, 0};
         st->msgs[j].r[1] = (struct tok_v){0, 0, 0};
@@ -5815,6 +5855,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     (void)v50;
     (void)v51;
     (void)v52;
+    (void)v53;
     tok_put(&o, "26 Jul", 6);
     v0 = ((tok_cmp((long)(st->n - 0), 2L) > 0) ? 1L : 0L);
     tok_put_v(&o, tok_digit(v0, 1UL));
@@ -6539,6 +6580,18 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_title(&o, tok_join(&o, (struct tok_v){(const char *)(const void *)(const struct tok_v[]){tok_string(tok_s(&o, tok_string(tok_field(st, &o, tok_at(st, 0, 0L), 0)))), (struct tok_v){"-x yZ", 5, 2}}, 2, 4}, (struct tok_v){"", 0, 2})));
         tok_put_v(&o, tok_replace(&o, tok_string(tok_field(st, &o, tok_at(st, 0, 0L), 0)), (struct tok_v){"s", 1, 2}, (struct tok_v){"S", 1, 2}, 1L));
         tok_put_v(&o, tok_split(&o, tok_join(&o, (struct tok_v){(const char *)(const void *)(const struct tok_v[]){tok_s(&o, tok_string(tok_field(st, &o, tok_at(st, 0, 0L), 0))), (struct tok_v){",x", 2, 2}}, 2, 4}, (struct tok_v){"", 0, 2}), ",", 1, 1L));
+        tok_put_v(&o, tok_mreplace(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0), (struct tok_v){"e", 1, 2}, (struct tok_v){"E", 1, 2}, -1L));
+        v53 = (long)tok_nsplit(&o, tok_field(st, &o, tok_at(st, 0, 0L), 0), "s", 1);
+        tok_put_v(&o, tok_digit(v53, 1000000000UL));
+        tok_put_v(&o, tok_digit(v53, 100000000UL));
+        tok_put_v(&o, tok_digit(v53, 10000000UL));
+        tok_put_v(&o, tok_digit(v53, 1000000UL));
+        tok_put_v(&o, tok_digit(v53, 100000UL));
+        tok_put_v(&o, tok_digit(v53, 10000UL));
+        tok_put_v(&o, tok_digit(v53, 1000UL));
+        tok_put_v(&o, tok_digit(v53, 100UL));
+        tok_put_v(&o, tok_digit(v53, 10UL));
+        tok_put_v(&o, tok_digit(v53, 1UL));
     }
     if (st->n > 0) {
         tok_put(&o, "[", 1);
