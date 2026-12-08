@@ -6723,8 +6723,10 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         v52 = s0 * 1;
         for (j = 0; j < v52; j++)
             v51p[j] = (struct tok_v){0, 0, 0};
-    } else {
+    } else {  /* (too many parts for size_t: as scratch too small) */
         v51p = v51;
+        if (s0 != 0)
+            o.n = (size_t)-1;
     }
     for (i0 = 0, c0 = s0 ? tok_jfirst(f0) : 0; i0 < s0; i0++, c0 = tok_jnext(f0, c0)) {
         t0 = tok_jitem(&o, f0, c0);

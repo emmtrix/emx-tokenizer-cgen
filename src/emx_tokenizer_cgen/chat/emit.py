@@ -3024,6 +3024,7 @@ class _Compiler:
             self.helpers.add("jtrue")
             count = f"{p}_jtrue(f{d}) ? {count} : 0"
         self.emit(f"s{d} = {count};")
+        outer_segs = self.item_segs  # (of an outer for: kept past an inner one)
         if grown:
             self.item_segs = {key: self._items(key, f"s{d}") for key in grown}
         self.counters[s] = {"i": f"i{d}", "start": "0", "n": f"s{d}", "rev": False,
@@ -3043,7 +3044,7 @@ class _Compiler:
         self.frames.append(_Frame(len(self.lines), indent=self.indent + 1))
         self.block(s.body)
         self.frames.pop()
-        self.item_segs = None
+        self.item_segs = outer_segs
         del self.counters[s]
         self.depth -= 1
         self.emit("}")
@@ -3069,8 +3070,10 @@ class _Compiler:
         self.emit(f"    {m} = {n} * {width};")
         self.emit(f"    for (j = 0; j < {m}; j++)")
         self.emit(f"        {a}p[j] = (struct {p}_v){{0, 0, 0}};")
-        self.emit("} else {")
+        self.emit("} else {  /* (too many parts for size_t: as scratch too small) */")
         self.emit(f"    {a}p = {a};")
+        self.emit(f"    if ({n} != 0)")
+        self.emit("        o.n = (size_t)-1;")
         self.emit("}")
         self.segments.setdefault(key, []).append(seg)
         return seg

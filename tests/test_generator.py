@@ -2871,7 +2871,17 @@ def test_chat_acc_in_tools_for(chat):
                   [{"n": "a", "stop": True}, {"n": "b"}], [{"n": 1}]):
         assert render([("u", "x")], tools=None if tools is None else json.dumps(tools)) \
             == _reference(template, [("u", "x")], False, tools), tools
+    # An inner for over a value of the tools (no appends) before an append.
+    template = ("{% set ns = namespace(s='') %}{% for tool in tools %}{% for k in tool %}"
+                "{{ k }}{% endfor %}{% set ns.s = ns.s + (tool.n | string) %}{% endfor %}"
+                "{{ ns.s }}")
+    render = chat(template)
+    for tools in ([], [{"n": "a", "x": 1}, {"n": "b"}]):
+        assert render([("u", "x")], tools=json.dumps(tools)) \
+            == _reference(template, [("u", "x")], False, tools)
     # Scratch too small for the parts: the render returns -1.
+    render = chat("{%- set ns = namespace(s='<') %}{%- for tool in tools %}"
+                  "{% set ns.s = ns.s + '\\n' + (tool | tojson) %}{% endfor %}{{ ns.s }}")
     tools = json.dumps([{"n": "a" * 50}] * 40)
     assert render([("u", "x")], tools=tools, cap=100000, text_cap=200) == -1
 
