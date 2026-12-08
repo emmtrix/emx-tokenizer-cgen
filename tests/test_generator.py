@@ -3050,9 +3050,18 @@ def test_chat_macro_of_statements_in_expression(chat):
                      # (an argument after one not a constant, also one
                      # folded to a constant)
                      f + w + "{{ w(messages | length, f(messages)) }}",
+                     # (g acting in an argument not first: see below)
                      g + w + "{% set x = w(ns.c, g(ns)) %}{{ x }}{{ ns.c }}"):
-        with pytest.raises(UnsupportedError, match="left after folding"):
+        with pytest.raises(UnsupportedError, match="left after folding|argument acting"):
             generate(_BYTES, chat_template=template)
+    # A call acting (a namespace attribute set) in an argument not captured
+    # first: Jinja's effects at the call, not where (if) the body reads it.
+    h = ("{% set ns = namespace(c=0) %}{% macro h(n) %}{% set n.c = n.c + 1 %}a{% endmacro %}"
+         "{% macro wn(u, t) %}<{{ u }}{{ t }}>{% endmacro %}")
+    for expr in ("wn(h(ns), 'a' | default(h(ns)))", "wn(h(ns), h(ns) is string)",
+                 "wn(1, 'a' | default(h(ns)))", "wn('a' | default(h(ns)), 1)"):
+        with pytest.raises(UnsupportedError, match="argument acting"):
+            generate(_BYTES, chat_template=h + "{{ " + expr + " }}{{ ns.c }}")
 
 
 def test_chat_set_block_statements(chat):
