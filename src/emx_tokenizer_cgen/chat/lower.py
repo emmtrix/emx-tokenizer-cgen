@@ -183,6 +183,9 @@ class Lowering:
         self.functions: dict[str, ir.Macro] = {}  # the macros calling themselves
         self.template_names: set[str] = set()  # the names the template sets
         self.branch: _Branch = ()  # the if branches lowered in (outermost first)
+        # per macro definition in an if (its node's id): the symbol true once
+        # it ran (Jinja's name bound; see _guarded_call)
+        self.defined: dict[int, ir.Sym] = {}
 
     def lower(self, template: nodes.Template) -> list[ir.Stmt]:
         self.scopes = []
@@ -248,6 +251,9 @@ class Lowering:
                 out.append(ir.Text(child.data.encode("utf-8")))
             elif isinstance(child, nodes.Const) and isinstance(child.value, str):
                 out.append(ir.Text(child.value.encode("utf-8")))
+            elif isinstance(child, nodes.Call) and isinstance(child.node, nodes.Name) \
+                    and self._maybe_defined(child.node.name):
+                out.append(self._guarded_call(child.node.name, child))
             elif isinstance(child, nodes.Call) and isinstance(child.node, nodes.Name) \
                     and child.node.name not in self.macros:
                 # The function first: raise_exception, or what is unknown.
@@ -321,6 +327,9 @@ class Lowering:
             self.macros[name] = f"macro {name} of a name also set or global"
         else:
             self.macros[name] = [*defs, (self.branch, node)]
+            if self.branch:  # (in an if: maybe not run)
+                flag = self.defined[id(node)] = ir.Sym(f"macro {name}", initial=ir.Const(False))
+                return [ir.Set(flag, ir.Const(True))]
         return []
 
     def _macro(self, name: str) -> nodes.Macro | str:
@@ -598,17 +607,62 @@ class Lowering:
             body = ir.Let(sym, value, body)
         return body
 
-    def _macro_call(self, name: str, node: nodes.Call) -> ir.Expr:
-        """A call of macro *name*: expanded (see the module)."""
-        macro = self._macro(name)
+    def _maybe_defined(self, name: str) -> bool:
+        """Whether *name* is a macro (defined so far) whose definitions here
+        maybe did not run: none in the branches of the call."""
+        defs = self.macros.get(name)
+        return isinstance(defs, list) and isinstance(self._macro(name), str)
+
+    def _guarded_call(self, name: str, node: nodes.Call) -> ir.Stmt:
+        """The output of a call of macro *name* where its definitions (in
+        ifs) maybe did not run: the expansion of the one that ran (Jinja
+        binds the name when a definition runs, the call reads it; those
+        lowered so far ran before, exclusive ones never with this call),
+        else the render fails (calling undefined).  An expansion's body as
+        in the branch of its definition (it ran, the call after its if:
+        so all of that branch did).  In a function (a macro calling itself)
+        not translated: it reads no variable of the template."""
+        if any(n in self.functions for n in self.expanding):
+            return ir.Out(ir.Unsupported(f"macro {name} maybe not defined"))
+        if name in self.expanding:  # (not seen by _recursive: its callees surely defined)
+            return ir.Out(ir.Unsupported(f"macro {name} calling itself through one maybe"
+                                         " not defined"))
+        branches: list[tuple[ir.Expr, list[ir.Stmt]]] = []
+        defs = self.macros[name]
+        assert isinstance(defs, list)
+        for b, macro in defs:
+            if _exclusive(b, self.branch):
+                continue
+            call = self._macro_call(name, node, macro, b)
+            branches.append((ir.Name(self.defined[id(macro)]), [ir.Out(call)]))
+        return ir.If(branches, [ir.Raise()]) if branches else ir.Raise()
+
+    def _macro_call(self, name: str, node: nodes.Call,
+                    macro: nodes.Macro | str | None = None,
+                    branch: _Branch | None = None) -> ir.Expr:
+        """A call of macro *name* (*macro*: its definition, else the one
+        defined here): expanded (see the module); its arguments lowered
+        here, its body in *branch* (else here)."""
+        if macro is None:
+            macro = self._macro(name)
         if isinstance(macro, str):
             return ir.Unsupported(macro)
+        saved = self.branch
+        try:
+            return self._expand(name, node, macro, branch)
+        finally:
+            self.branch = saved
+
+    def _expand(self, name: str, node: nodes.Call, macro: nodes.Macro,
+                branch: _Branch | None) -> ir.Expr:
         names = [a.name for a in macro.args]
         if node.dyn_args is not None or node.dyn_kwargs is not None or len(node.args) > len(names) \
                 or any(k.key not in names[len(node.args):] for k in node.kwargs):
             return ir.Unsupported(f"macro {name} called with other arguments than its parameters")
         given = dict(zip(names, (self.expr(a) for a in node.args)))
         given.update((k.key, self.expr(k.value)) for k in node.kwargs)
+        if branch is not None:
+            self.branch = branch
         if (name in self.functions or self._recursive(name)) and len(self.macros[name]) > 1:
             return ir.Unsupported(f"macro {name} defined twice")  # (one function per name)
         if name in self.functions or self._recursive(name):
