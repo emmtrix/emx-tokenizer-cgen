@@ -3928,7 +3928,7 @@ def test_chat_str_methods(chat):
 def test_chat_set_split(chat):
     # A split's pieces set to a variable (MiniCPM: content_parts =
     # content.split('<tool_sep>')): read as the split itself (indexed,
-    # length, a for, joined); set again to a split of the same separator
+    # length, a for); set again to a split of the same separator
     # (in a for, an if); of none Jinja's error.
     from test_chat_differential import _reference
     template = ("{% set top = 'a|b' .split('|') %}{{ top[1] }}"
@@ -3946,6 +3946,22 @@ def test_chat_set_split(chat):
     t = "{% for m in messages %}{% set q = m.content.split('x') %}{{ m.role }}{% endfor %}"
     assert chat(t)([("u", None)]) == _reference(t, [("u", None)], False) == -2
     assert chat(t)([("u", "a")]) == _reference(t, [("u", "a")], False) == "u"
+    # An outer split (or selection) of another separator (test) than the
+    # inner one set in an if: the inner variable never starts as the outer
+    # one (read under its own separator: wrong); refused, or as Jinja.
+    for t in ("{% set p = 'a,b;c'.split(',') %}{% for m in messages %}{% if m.role == 'x' %}"
+              "{% set p = m.content.split(';') %}{% endif %}{{ p[0] }}|{{ p | length }}"
+              "{% endfor %}",
+              "{% set s = messages | selectattr('role', 'eq', 'u') | list %}"
+              "{% for m in messages %}{% if m.role == 'x' %}"
+              "{% set s = messages | selectattr('content') | list %}{% endif %}"
+              "{{ s | length }}{% endfor %}"):
+        msgs = [("u", "q;r"), ("v", ""), ("u", "")]
+        try:
+            render = chat(t)
+        except UnsupportedError:
+            continue
+        assert render(msgs) == _reference(t, msgs, False)
     # Set to splits of different separators: not translated.
     with pytest.raises(UnsupportedError, match="variable p set to"):
         chat("{% for m in messages %}{% set p = m.content.split('a') %}"

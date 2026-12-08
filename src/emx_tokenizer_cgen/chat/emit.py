@@ -2477,8 +2477,9 @@ class _Compiler:
                                       sep=t.sep)  # (strs: its separator)
             if outer is not None and t.kind == "iu" and _undefined_or_int(outer):
                 init = f"{c} = {self._as_iu(outer).c};"
-            elif outer is not None and outer.kind == t.kind:
-                init = f"{c} = {outer.c};"
+            elif outer is not None and outer.kind == t.kind \
+                    and (outer.spec, outer.listed, outer.sep) == (t.spec, t.listed, t.sep):
+                init = f"{c} = {outer.c};"  # (a split, a selection: read as the new one's)
             elif t.kind in ("str", "jv", "iu") and len(self.frames) > 1:  # per iteration
                 init = f"{c} = {_UNDEF_INT if t.kind == 'iu' else f'(struct {self.p}_v){zero}'};"
             elif t.kind in ("str", "jv", "iu"):
