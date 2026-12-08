@@ -2635,6 +2635,21 @@ static struct P_v P_replace(struct P_out *o, struct P_v s, struct P_v a, struct 
 }
 """)
 
+_helper("mreplace", ("replace",), r"""
+/* Python's str.replace of the string s (old a, new b, count; see
+ * P_replace); of none, undefined (any of them) Jinja's, Python's error:
+ * the error flag. */
+static struct P_v P_mreplace(struct P_out *o, struct P_v s, struct P_v a, struct P_v b,
+                             long count)
+{
+    if (s.k != 2 || a.k != 2 || b.k != 2) {
+        o->err = true;
+        return s;
+    }
+    return P_replace(o, s, a, b, count);
+}
+""")
+
 # The filters map translates (see analyze.map_filter): of a string s[i], the C.
 MAP_FILTERS = {"upper": "P_upper(o, P_jsv(o, s[i]))", "lower": "P_lower(o, P_jsv(o, s[i]))",
                "capitalize": "P_capitalize(o, P_jsv(o, s[i]))",

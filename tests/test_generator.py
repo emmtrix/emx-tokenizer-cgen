@@ -3475,6 +3475,29 @@ def test_chat_replace(chat):
     assert render([("u", "a" * 100)], text_cap=1200) == "xxxxxxxx" * 100
 
 
+def test_chat_replace_method(chat):
+    """A string's replace(old, new[, count]): Python's str.replace (old,
+    new strings, else Python's TypeError; count an int, a bool as one;
+    of none, undefined Jinja's error: the render fails)."""
+    from test_chat_differential import _reference
+
+    for template in (
+            "{% for m in messages %}[{{ m.content.replace('ab', 'X') }}"
+            "{{ m.content.replace('', '.') }}{{ m.content.replace('', '.', 2) }}"
+            "{{ m.content.replace('a', m.role, 1) }}{{ m.content.replace('b', '', 0) }}"
+            "{{ m.content.replace(m.role, '\u00df') }}{{ m.content.replace('a', 'aa', -1) }}"
+            "{{ (m.role ~ m.content).replace('\u4e2d', 'Z', loop.index0) }}"
+            "{{ m.content.replace('a', 'b', m.role == 'a') }}]{% endfor %}",
+            "{{ messages[0].role.replace('a', 'b') }}{{ 'aaa'.replace('aa', 'b') }}"
+            "{{ messages[1].content.replace('N', 'n') | length }}",
+            "{{ messages[0].role.replace('a', none) }}",
+            "{{ messages[0].role.replace(1, 'b') }}",
+            "{{ messages[0].role.replace('a', 'b', none) }}"):
+        for msgs in ([("a", "abab \u4e2da\u4e2d\U0001f600ab"), ("b", "")],
+                     [("ab", "ab"), ("v", None), ("\u4e2d", "None\u4e2d\u4e2d")]):
+            assert chat(template)([*msgs]) == _reference(template, msgs, False), (template, msgs)
+
+
 def test_chat_map_filter(chat):
     """map of a filter name (upper, lower, capitalize, title, trim) as a list: the filter of each
     item (Python's str of it first) of Python's iteration of the operand (a
