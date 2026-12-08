@@ -2349,7 +2349,7 @@ class _Compiler:
         if isinstance(s.expr, ir.Namespace):
             self._namespace(sym, s.expr)
             return
-        if self._hoist(s.expr, lambda: self._assign(sym, self.jexpr(s.expr))):
+        if self._hoist(s.expr, lambda: self._stmt_Set(s)):  # (each call of a chain)
             return
         self._assign(sym, self.jexpr(s.expr))
 

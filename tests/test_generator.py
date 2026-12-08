@@ -3022,7 +3022,10 @@ def test_chat_macro_of_statements_in_expression(chat):
                          "{% set x = w(f(messages)) %}{{ x }}",
                      f + w + "{% for m in messages %}{{ w(f([m]), 'y') }}{% endfor %}",
                      f + "{% macro e(t) %}{% for c in t | trim %}{{ c }}.{% endfor %}{% endmacro %}"
-                         "{{ e(f(messages)) }}{{ e(f(messages)) | trim }}",
+                         "{{ e(f(messages)) }}{{ e(f(messages)) | trim }}"
+                         "{% set x = e(f(messages)) %}({{ x }})",
+                     # (after constants: evaluated first all the same)
+                     f + w + "{{ w(u='-', t=f(messages)) }}{{ w('a', f(messages)) }}",
                      g + w + "{{ w(g(ns)) }}{{ ns.c }}{{ w(g(ns) ~ ns.c) }}{{ ns.c }}",
                      "{%- macro vt(content) -%}{%- if content is string -%}{{- content }}"
                      "{%- elif content is iterable and content is not mapping -%}"
@@ -3044,8 +3047,8 @@ def test_chat_macro_of_statements_in_expression(chat):
                      g + "{{ true and (g(ns) ~ ns.c) }}",
                      g + "{{ (g(ns) ~ ns.c) if true else 'y' }}",
                      g + "{% set t = true %}{{ (g(ns) ~ ns.c) if t else 'y' }}",
-                     # (an argument not the first: another one before it)
-                     f + w + "{{ w('a', f(messages)) }}"):
+                     # (an argument after one not a constant)
+                     f + w + "{{ w(messages | length, f(messages)) }}"):
         with pytest.raises(UnsupportedError, match="left after folding"):
             generate(_BYTES, chat_template=template)
 

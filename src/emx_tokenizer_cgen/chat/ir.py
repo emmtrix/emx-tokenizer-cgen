@@ -463,13 +463,14 @@ def first_call(e: Expr) -> MacroCall | None:
 def first_calls(e: Expr) -> list[MacroCall]:
     """The macro calls Jinja evaluates first in *e*, in its order: the one
     of :func:`first_call`, before it the one evaluated first in its first
-    argument (a call's arguments evaluated before its body; the first
-    before the others), and so on."""
+    argument not a constant (a call's arguments evaluated before its body,
+    in order; a constant's evaluation nothing to come before), and so on."""
     calls = []
     call = first_call(e)
     while call is not None:
         calls.append(call)
-        call = first_call(call.args[0]) if call.args else None
+        arg = next((a for a in call.args if not isinstance(a, Const)), None)
+        call = first_call(arg) if arg is not None else None
     return calls[::-1]
 
 
