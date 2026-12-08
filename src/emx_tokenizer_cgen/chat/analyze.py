@@ -55,9 +55,10 @@ from .runtime import FIELDS, JSON_FIELDS
 _ROUNDS = 3  # rounds of a for's fixpoint before its ints widen
 
 # The filters of Jinja's string of their operand: Python's method of it (upper,
-# lower: of the Unicode of its C, case_data).
+# lower, capitalize: of the Unicode of its C, case_data).
 _STR_FILTERS: dict[str, Callable[[str], str]] = {"trim": str.strip, "upper": case.upper,
-                                                 "lower": case.lower}
+                                                 "lower": case.lower,
+                                                 "capitalize": case.capitalize}
 
 # The state: per symbol its value; per (namespace symbol, attribute) the
 # attribute's.  None: not reached.
@@ -631,7 +632,7 @@ class Analysis:
             return of("list", err=a.err or bool(a.kinds & {"json", "list"}))
         if e.name in _STR_FILTERS and not e.args and not e.kwargs and a.kinds \
                 and a.kinds <= {"str", "undefined", "none", "bool", "int"}:
-            # Python's str.strip (str.upper, str.lower) of Jinja's string of it
+            # Python's str.strip (str.upper, ...) of Jinja's string of it
             # (undefined: "").
             value = ANY
             if a.exact():

@@ -1470,7 +1470,7 @@ class _Compiler:
                 raise TemplateUnsupported(f"filter trim of {t.kind}")
             self.helpers.add("trim")
             return _T("str", f"{self.p}_trim({t.c})")
-        if e.name in ("upper", "lower") and not e.args and not e.kwargs:
+        if e.name in ("upper", "lower", "capitalize") and not e.args and not e.kwargs:
             t = self._string_filter(e.operand, f"filter {e.name}")  # (Python's str first)
             if t.kind == "cat":  # (a string of parts: one, in scratch)
                 t = _T("str", self._joined(t))

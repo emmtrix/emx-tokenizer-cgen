@@ -1,12 +1,21 @@
-"""Python's str.upper and str.lower of the Unicode of case_data, whatever the
-Unicode of the running Python: what the C of the upper and lower filters
+"""Python's str.upper, str.lower and str.capitalize of the Unicode of case_data, whatever the
+Unicode of the running Python: what the C of the upper, lower and capitalize
+filters
 computes, so the constant folding agrees with it."""
 
 from __future__ import annotations
 
 from functools import cache
 
-from .case_data import CASE_IGNORABLE, CASED, LOWER_RUNS, LOWER_SPECIAL, UPPER_RUNS, UPPER_SPECIAL
+from .case_data import (
+    CASE_IGNORABLE,
+    CASED,
+    LOWER_RUNS,
+    LOWER_SPECIAL,
+    TITLE_SPECIAL,
+    UPPER_RUNS,
+    UPPER_SPECIAL,
+)
 
 _SIGMA = 0x3A3
 
@@ -29,6 +38,13 @@ def _lower_table() -> dict[int, str]:
     """Code point to its lower, of every code point lower changes (the
     capital sigma: see lower)."""
     return _build(LOWER_RUNS, LOWER_SPECIAL)
+
+
+@cache
+def _title() -> dict[int, str]:
+    """Code point to its title case, of those whose title case is not their
+    upper."""
+    return dict(TITLE_SPECIAL)
 
 
 @cache
@@ -64,3 +80,20 @@ def lower(s: str) -> str:
     table = _lower_table()
     return "".join(("ς" if _final(s, i) else "σ") if ord(ch) == _SIGMA
                    else table.get(ord(ch), ch) for i, ch in enumerate(s))
+
+
+def _lower_at(s: str, i: int) -> str:
+    """The lower of s[i] in s (a capital sigma: final or small)."""
+    if ord(s[i]) == _SIGMA:
+        return "\u03c2" if _final(s, i) else "\u03c3"
+    return _lower_table().get(ord(s[i]), s[i])
+
+
+def capitalize(s: str) -> str:
+    """Python's ``s.capitalize()`` of Unicode ``case_data.UNICODE_VERSION``:
+    its first code point's title case (its upper but of TITLE_SPECIAL), the
+    rest's lower (as lower: of the whole string)."""
+    if not s:
+        return s
+    first = _title().get(ord(s[0])) or upper(s[0])
+    return first + "".join(_lower_at(s, i) for i in range(1, len(s)))

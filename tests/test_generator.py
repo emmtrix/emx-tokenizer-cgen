@@ -3356,8 +3356,50 @@ def test_chat_lower_invalid_utf8(chat):
         assert render([("u", content)]) == want, content
 
 
+def test_chat_capitalize(chat):
+    """capitalize: Python's str.capitalize (its first code point's title
+    case, e.g. \u01c6 to \u01c5, \u00df to Ss; the rest as lower, its final
+    sigma of the whole string) of Python's str of the operand (as lower's)."""
+    from test_chat_differential import _reference
+
+    text = ("\u01c6Ab \u00c0\u0130 \u03a3 A\u03a3 \u03a3A A\u03a3. \u1f80X \U00010428 \u4e2d")
+    for template in ("{% for m in messages %}[{{ m.content | capitalize }}]{% endfor %}",
+                     "{{ (messages[0].role ~ 'X\u03a3') | capitalize }}"
+                     "{{ messages[9].role | capitalize }}{{ none | capitalize }}"
+                     "{{ False | capitalize }}{{ messages[0].content | capitalize | length }}",
+                     "{% for t in tools %}{{ t['type'] | capitalize }}"
+                     "{{ t['function']['parameters'] | capitalize }}"
+                     "{{ t['function']['parameters']['a'] | map('capitalize') | list }}"
+                     "{% endfor %}"):
+        for msgs in ([("uSER", text)], [("\u00dfa", ""), ("v", None)],
+                     [("\u03a3\u03a3", "\u03a3")]):
+            tools = [{"type": "fUNCTION", "function": {"name": "g", "parameters": {
+                "a": [1, None, True, "a\u03a3", "\u03a3", "\u0149X"]}}}]
+            assert chat(template)([*msgs], tools=tools) \
+                == _reference(template, msgs, False, tools=tools), (template, msgs)
+    # Every code point first, after another: the C as the data's capitalize
+    # (case.capitalize, whatever the Unicode of this Python), that one as
+    # Python's of its Unicode (where it is the data's).
+    from emx_tokenizer_cgen.chat.case import capitalize
+    from emx_tokenizer_cgen.chat.case_data import TITLE_SPECIAL, UNICODE_VERSION
+
+    if unicodedata.unidata_version == UNICODE_VERSION:
+        every = [c for c in range(0x110000) if not 0xD800 <= c < 0xE000]
+        assert [c for c, _ in TITLE_SPECIAL] == [c for c in every
+                                                 if chr(c).capitalize() != chr(c).upper()]
+        for c in every:
+            s = chr(c) + "A" + chr(c) + "\u03a3"
+            assert capitalize(s) == s.capitalize(), hex(c)
+    assert capitalize("\u00dfA\u03a3") == "Ssa\u03c2"
+    render = chat("{{ messages[0].content | capitalize }}")
+    titled = [c for c, _ in TITLE_SPECIAL] + [0x61, 0x3A3, 0x130, 0x1C4, 0x1F80, 0x10400]
+    for c in titled:
+        text = chr(c) + "A\u00c0" + chr(c) + "\u03a3"
+        assert render([("u", text)]) == capitalize(text), hex(c)
+
+
 def test_chat_map_filter(chat):
-    """map of a filter name (upper, lower, trim) as a list: the filter of each
+    """map of a filter name (upper, lower, capitalize, trim) as a list: the filter of each
     item (Python's str of it first) of Python's iteration of the operand (a
     list's, an array's items, an object's keys, a string's characters; of
     it false (none, undefined, 0, "") no items; another number: Jinja's

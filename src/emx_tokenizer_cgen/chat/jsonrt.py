@@ -29,6 +29,7 @@ from .case_data import (
     CASED,
     LOWER_RUNS,
     LOWER_SPECIAL,
+    TITLE_SPECIAL,
     UNICODE_VERSION,
     UPPER_RUNS,
     UPPER_SPECIAL,
@@ -2269,7 +2270,7 @@ static size_t P_casechar(unsigned long c, char *b, const uint32_t *first, const 
 }
 """)
 
-_helper("upper", ("alloc", "casemap"), r"""
+_helper("uptab", ("casemap",), r"""
 /* Python's str.upper of Unicode """ + UNICODE_VERSION + r""" (the full case mapping: a code
  * point of a run (first, first + step, ... last) its delta added, a special
  * one (P_up_sc) its string, bytes P_up_so[i] to P_up_so[i + 1] of P_up_ss). */
@@ -2288,7 +2289,9 @@ static size_t P_upone(const char *p, size_t n, char *b, size_t *k)
                       sizeof P_up_first / sizeof P_up_first[0], P_up_sc, P_up_so, P_up_ss,
                       sizeof P_up_sc / sizeof P_up_sc[0]);
 }
+""")
 
+_helper("upper", ("alloc", "uptab"), r"""
 /* Jinja's upper of the string v (valid UTF-8): Python's str.upper, in
  * scratch (no code point changed: v itself).  Serial (rule 9): a step per
  * code point, of varying length in UTF-8 and in its upper. */
@@ -2319,7 +2322,7 @@ static struct P_v P_upper(struct P_out *o, struct P_v v)
 }
 """)
 
-_helper("lower", ("alloc", "casemap"), r"""
+_helper("lotab", ("casemap",), r"""
 /* Python's str.lower of Unicode """ + UNICODE_VERSION + r""" (the full case mapping, as
  * upper's: P_lo_*; the capital sigma not in it, see P_loone); the cased
  * code points (P_cased_*) and the case-ignorable ones (P_ign_*, cased or
@@ -2386,7 +2389,9 @@ static size_t P_loone(const char *p, size_t n, size_t i, char *b, size_t *k)
                       sizeof P_lo_first / sizeof P_lo_first[0], P_lo_sc, P_lo_so, P_lo_ss,
                       sizeof P_lo_sc / sizeof P_lo_sc[0]);
 }
+""")
 
+_helper("lower", ("alloc", "lotab"), r"""
 /* Jinja's lower of the string v (valid UTF-8): Python's str.lower, in
  * scratch (no code point changed: v itself).  Serial (rule 9): a step per
  * code point, of varying length in UTF-8 and in its lower. */
@@ -2417,8 +2422,78 @@ static struct P_v P_lower(struct P_out *o, struct P_v v)
 }
 """)
 
+def _special_table(tag: str, special: tuple[tuple[int, str], ...]) -> str:
+    """The C tables P_<tag>_sc / _so / _ss of code points mapped to strings
+    (code point, bytes so[i] to so[i + 1] of ss)."""
+    offs = [0]
+    for _, to in special:
+        offs.append(offs[-1] + len(to.encode()))
+    assert offs[-1] < 1 << 16
+    strs = "\n".join(f'    "{_c_bytes(to)}"' for _, to in special)
+    return (_arr("uint32_t", f"P_{tag}_sc", [f"0x{c:04X}" for c, _ in special])
+            + _arr("uint16_t", f"P_{tag}_so", [str(o) for o in offs])
+            + f"static const char P_{tag}_ss[{offs[-1] + 1}] =\n{strs};\n")
+
+
+_helper("capitalize", ("alloc", "uptab", "lotab"), r"""
+/* Python's str.capitalize of Unicode """ + UNICODE_VERSION + r""": the first code point's
+ * title case (its upper (P_upone) but of P_ti_sc: bytes P_ti_so[i] to
+ * P_ti_so[i + 1] of P_ti_ss), the rest's lower (P_loone, of the whole
+ * string: a capital sigma's context too). */
+""" + _special_table("ti", TITLE_SPECIAL) + r"""
+/* The capitalize of the code point at p[i] (of p[0..n), i < n) in b (at
+ * most 12 bytes), its length; *k the bytes it takes. */
+static size_t P_caone(const char *p, size_t n, size_t i, char *b, size_t *k)
+{
+    unsigned long c;
+    size_t t, j;
+    if (i > 0)
+        return P_loone(p, n, i, b, k);
+    if (P_cpdec(p, n, &c, k)) {
+        t = P_upfind(P_ti_sc, sizeof P_ti_sc / sizeof P_ti_sc[0], c);
+        if (P_ti_sc[t] == c) {
+            for (j = P_ti_so[t]; j < P_ti_so[t + 1]; j++)
+                b[j - P_ti_so[t]] = P_ti_ss[j];
+            return (size_t)(P_ti_so[t + 1] - P_ti_so[t]);
+        }
+    }
+    return P_upone(p, n, b, k);
+}
+
+/* Jinja's capitalize of the string v (valid UTF-8): Python's
+ * str.capitalize, in scratch (no code point changed: v itself).  Serial
+ * (rule 9): a step per code point, of varying length in UTF-8 and in its
+ * capitalize. */
+static struct P_v P_capitalize(struct P_out *o, struct P_v v)
+{
+    char b[12], *s;
+    size_t i, j, k, w, n = 0;
+    bool same = true;
+    for (i = 0; i < v.n; i += k) {  /* its length */
+        w = P_caone(v.p, v.n, i, b, &k);
+        for (j = 0; same && j < w; j++)
+            same = w == k && b[j] == v.p[i + j];
+        n += w;
+    }
+    if (same)
+        return v;
+    s = P_alloc(o, n);
+    if (s == NULL)
+        return v;
+    for (i = 0; i < v.n; i += k) {
+        w = P_caone(v.p, v.n, i, b, &k);
+        for (j = 0; j < w; j++)
+            *s++ = b[j];
+    }
+    v.p = s - n;
+    v.n = n;
+    return v;
+}
+""")
+
 # The filters map translates (see analyze.map_filter): of a string s[i], the C.
 MAP_FILTERS = {"upper": "P_upper(o, P_jsv(o, s[i]))", "lower": "P_lower(o, P_jsv(o, s[i]))",
+               "capitalize": "P_capitalize(o, P_jsv(o, s[i]))",
                "trim": "P_trim(P_jsv(o, s[i]))"}
 
 for _name, _call in MAP_FILTERS.items():
