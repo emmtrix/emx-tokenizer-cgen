@@ -1474,8 +1474,11 @@ def map_attribute(e: ir.Filter) -> tuple[list[str | int], ir.Expr | None] | None
         return None
     parts: list[str | int] = []
     for part in attr.value.split("."):
-        if part.isdigit() and not (part.isascii() and int(part) <= 2**31 - 1):
-            return None  # (Python's int of other digits, beyond 32 bits)
+        if part.isdigit() and not (part.isascii() and len(part) <= 4300
+                                   and len(part.lstrip("0")) <= 10 and int(part) <= 2**31 - 1):
+            # (Python's int of other digits, beyond 32 bits; of more digits
+            # than Python's int reads: Jinja's ValueError)
+            return None
         if "\0" in part:
             return None
         parts.append(int(part) if part.isdigit() else part)

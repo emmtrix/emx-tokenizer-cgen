@@ -3586,6 +3586,12 @@ def test_chat_map_attribute(chat):
         msgs = [("u", "x")]
         assert chat(template)([*msgs], tools=tools) \
             == _reference(template, msgs, False, tools=tools), template
+    # (an index beyond 32 bits)
+    # (of more digits than Python's int reads, also zeros: Jinja's ValueError)
+    for digits in ("2147483648", "1" * 5000, "0" * 5000):
+        with pytest.raises(UnsupportedError):
+            generate(_BYTES, chat_template="{{ tools | map(attribute='a." + digits
+                     + "') | list }}")
 
 
 def test_chat_map_filter(chat):
