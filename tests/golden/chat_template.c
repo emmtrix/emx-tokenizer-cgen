@@ -6743,9 +6743,9 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     for (j = 0; j < v53; j++)
         tok_put_v(&o, v52p[j]);
     if (!tok_jtrue(tv)) {
+        tok_cat(v54, 1, (const struct tok_v[]){(struct tok_v){"none", 4, 2}}, 1);
         v51[0] = (struct tok_v){0, 0, 0};
         v53 = 0;
-        tok_cat(v54, 1, (const struct tok_v[]){(struct tok_v){"none", 4, 2}}, 1);
     }
     tok_put_v(&o, v51[0]);
     for (j = 0; j < v53; j++)

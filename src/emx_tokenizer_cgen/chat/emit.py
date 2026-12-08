@@ -2732,8 +2732,8 @@ class _Compiler:
     def _reset(self, name: str, attr: str, value: ir.Expr) -> None:
         """``{% set ns.a = x %}`` of a growing string (x a string): its
         value x from here on (at the top level; its start a segment, see
-        _new_attr): the parts of its segments so far cleared, then x a
-        segment of its own."""
+        _new_attr): x a segment of its own (evaluated first), the parts of
+        its segments before cleared."""
         key = (name, attr)
         if self.depth or len(self.frames) > 1:
             raise TemplateUnsupported(f"growing namespace attribute {attr} set in a for")
@@ -2744,18 +2744,24 @@ class _Compiler:
             kind = t.kind if t.kind not in ("str", "cat") else "a value maybe not a string"
             raise TemplateUnsupported(f"growing namespace attribute {attr} set to {kind}")
         p = self.p
-        for seg in self.segments.get(key, []):
+        old = list(self.segments.get(key, []))
+        # (x first: it may read the string itself)
+        self._local_seg(key, self._string_parts([t]))
+        cols = []
+        for seg in old:
             if seg[0] == "local":
                 for k in range(seg[2]):
                     self.emit(f"{seg[1]}[{k}] = (struct {p}_v){{0, 0, 0}};")
             elif seg[0] == "items":
                 self.emit(f"{seg[3]} = 0;")
             else:  # (its loop translated: its columns known)
-                self.j = True
-                for col in seg[2]:
-                    self.emit("for (j = 0; j < st->n; j++)")
-                    self.emit(f"    st->msgs[j].r[{col}] = (struct {p}_v){{0, 0, 0}};")
-        self._local_seg(key, self._string_parts([t]))
+                cols += seg[2]
+        if cols:
+            self.j = True
+            self.emit("for (j = 0; j < st->n; j++) {")
+            for col in cols:
+                self.emit(f"    st->msgs[j].r[{col}] = (struct {p}_v){{0, 0, 0}};")
+            self.emit("}")
 
     def _init(self, init: str | None) -> None:
         """Insert *init* at the start of the scope (a for body: every

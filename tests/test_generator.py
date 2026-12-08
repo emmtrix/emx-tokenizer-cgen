@@ -2901,7 +2901,9 @@ def test_chat_acc_reset(chat):
                 "{%- set ns.t = ns.t + '.' %}{{ ns.t }}{% set ns.t = '' %}{{ ns.t }}|"
                 "{%- for m in messages %}{% set ns.t = ns.t + m.role %}{% endfor %}{{ ns.t }}|"
                 "{%- if messages[-1].content is string %}{% set ns.t = messages[-1].content %}"
-                "{% endif %}{{ ns.t }}")
+                "{% endif %}{{ ns.t }}|"
+                # (a value reading the string itself: before its set)
+                "{%- set ns.t = 'y' if ns.t else 'n' %}{{ ns.t }}")
     render = chat(template)
     for msgs in ([("u", "x")], [("u", "x"), ("a", "y")], [("u", "x"), ("a", None)]):
         for tools in (None, [], [{"n": "a"}, {"n": "b"}]):
