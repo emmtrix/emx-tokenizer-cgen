@@ -729,6 +729,21 @@ class Analysis:
             return TOP
         if "str" not in a.kinds:  # of none
             return FAILS
+        if e.name == "replace":
+            # Python's str.replace: old, new strings, count an int (a bool
+            # as one), else Python's TypeError (a value of the tools: by
+            # its kind at the render).
+            wants = [{"str"}, {"str"}, {"int", "bool"}][:len(args)]
+            if any(not x.kinds & (k | {"json"}) for x, k in zip(args, wants)):
+                return FAILS
+            if any(x.kinds - k - {"none", "undefined", "json"} for x, k in zip(args, wants)):
+                return TOP  # (see emit)
+            err = a.err or a.kinds != {"str"} \
+                or any(x.err or x.kinds != k and not x.kinds < k for x, k in zip(args, wants))
+            if a.exact() and all(x.exact() for x in args):
+                value = getattr(a.value, "replace")(*(x.value for x in args))
+                return of("str", value=value, err=err)
+            return of("str", err=err)
         err = a.err or any(x.err for x in args) or a.kinds != {"str"}
         if a.exact() and all(x.exact() for x in args):
             value = getattr(a.value, e.name)(*(x.value for x in args))
@@ -1343,7 +1358,11 @@ def string_method(e: ir.Method) -> str | None:
     translation knows with arguments it knows: startswith / endswith of a
     constant string; strip / lstrip / rstrip of none or of constant ASCII
     characters (UTF-8: never a part of another character); split of a
-    constant non-empty separator (strs: its pieces, indexed or in a for)."""
+    constant non-empty separator (strs: its pieces, indexed or in a for);
+    replace of old, new and maybe a count, positional (see
+    Analysis._expr_Method)."""
+    if e.name == "replace":
+        return "str" if not e.kwargs and len(e.args) in (2, 3) else None
     if e.kwargs or len(e.args) > 1:
         return None
     arg = e.args[0] if e.args else None

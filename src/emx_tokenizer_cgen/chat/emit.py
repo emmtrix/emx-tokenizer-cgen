@@ -1327,6 +1327,8 @@ class _Compiler:
             self.helpers.add("fail")
             return _T("jv", f"{self.p}_fail(&o)")
         t = self.expr(e.obj)
+        if e.name == "replace" and string_method(e) is not None and t.kind in ("str", "cat"):
+            return self._replace_method(e, t)
         if string_method(e) is None or t.kind != "str":
             raise TemplateUnsupported(f"method {e.name} of {t.kind}")
         arg = e.args[0].value if e.args and isinstance(e.args[0], ir.Const) else None
@@ -1344,6 +1346,36 @@ class _Compiler:
         mode = {"lstrip": 1, "rstrip": 2, "strip": 3}[e.name]
         chars = "0, 0" if arg is None else f"{c_string(arg.encode())}, {len(arg)}"
         return _T("str", f"{self.p}_strip(&o, {t.c}, {chars}, {mode})")
+
+    def _replace_method(self, e: ir.Method, t: _T) -> _T:
+        """``s.replace(old, new[, count])`` (see analyze): of strings (also
+        of parts: joined; old, new also values of the tools: a string's
+        kind is a string's), a count an int or a bool (a value of the
+        tools: Python's int of it, see P_jint); of none, undefined (s, old,
+        new; a value of the tools not a string) the render fails
+        (P_mreplace)."""
+        strs = [self.jexpr(x) for x in e.args[:2]]
+        strs = [_T("str", self._joined(x)) if x.kind == "cat" else x for x in [t, *strs]]
+        if any(x.kind not in ("str", "jv") for x in strs):
+            raise TemplateUnsupported("method replace of "
+                                      + "/".join(sorted({x.kind for x in strs} - {"str"})))
+        count = "-1L"
+        if len(e.args) == 3:
+            kinds = self.values.get(e.args[2], TOP).kinds
+            if kinds == {"bool"}:
+                count = f"({self.truth(e.args[2])} ? 1L : 0L)"
+            elif kinds == {"int"} and (n := self.expr(e.args[2])).kind == "int":
+                count = n.c
+            elif kinds and kinds <= {"int", "bool", "json", "none", "undefined"}:
+                # (as a value, its kind at the render: none, undefined,
+                # another value Python's TypeError)
+                self.helpers.add("jint")
+                count = f"{self.p}_jint(&o, {self._as_jv(self.jexpr(e.args[2]), 'count')})"
+            else:
+                raise TemplateUnsupported("method replace with a count not an int")
+        self.helpers.add("mreplace")
+        return _T("str", f"{self.p}_mreplace(&o, {strs[0].c}, {strs[1].c}, {strs[2].c}, "
+                         f"{count})")
 
     # The tests of a selection (selectattr / rejectattr) of the messages:
     # their codes of sel_ok (None: the attribute's truth).
