@@ -6205,6 +6205,10 @@ def test_chat_tojson_separators(chat):
                                                              "parameters": {"a": [1, {}]}}}]):
         assert render(msgs, tools=None if tools is None else json.dumps(tools)) \
             == _reference(template, msgs, False, tools), tools
+    # Each separator a literal of its own (up to LITERAL_MAX bytes).
+    template = "{{ [tools, 1] | tojson(separators=('%s', '%s')) }}" % ("," * 2500, ":" * 2500)
+    assert chat(template)([], tools="[{\"a\": 1}]", cap=20000, text_cap=20000) \
+        == _reference(template, [], False, [{"a": 1}])
     for bad in ("(',',)", "(',', 1)", "sep"):  # (not two string constants)
         with pytest.raises(UnsupportedError):
             chat("{{ tools | tojson(separators=%s) }}" % bad)

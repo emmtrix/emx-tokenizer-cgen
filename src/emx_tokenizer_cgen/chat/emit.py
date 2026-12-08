@@ -1330,8 +1330,9 @@ class _Compiler:
         sep = "NULL"
         if seps is not None:
             a, b = (x.encode("utf-8") for x in seps)
-            if len(a) + len(b) > LITERAL_MAX:
-                raise TemplateUnsupported("filter tojson with separators longer than 4000 bytes")
+            if max(len(a), len(b)) > LITERAL_MAX:
+                raise TemplateUnsupported(f"filter tojson with a separator longer than "
+                                          f"{LITERAL_MAX} bytes")
             sep = f"(const struct {self.p}_v[]){{{{{c_string(a)}, {len(a)}, 2}}, " \
                   f"{{{c_string(b)}, {len(b)}, 2}}}}"
         return (max(k, 0) if isinstance(k, int) else -1), ascii_, sep

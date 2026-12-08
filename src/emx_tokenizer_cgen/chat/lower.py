@@ -477,7 +477,12 @@ class Lowering:
     def _call_args(self, node) -> tuple[list[ir.Expr], dict[str, ir.Expr]] | None:
         if node.dyn_args is not None or node.dyn_kwargs is not None:
             return None
-        return ([self.expr(a) for a in node.args], {k.key: self.expr(k.value) for k in node.kwargs})
+        def kwarg(k: nodes.Keyword) -> ir.Expr:
+            if isinstance(node, nodes.Filter) and node.name == "tojson" \
+                    and k.key == "separators" and isinstance(k.value, nodes.Tuple):
+                return ir.List([self.expr(x) for x in k.value.items])  # (json.dumps: as a list)
+            return self.expr(k.value)
+        return ([self.expr(a) for a in node.args], {k.key: kwarg(k) for k in node.kwargs})
 
     def _expr_Test(self, node: nodes.Test) -> ir.Expr:
         op = _COMPARE_TESTS.get(node.name)
@@ -507,9 +512,6 @@ class Lowering:
             return self._default(node)
         args = self._call_args(node)
         assert args is not None
-        for k in node.kwargs:  # tojson's separators a tuple: as json.dumps, a list
-            if node.name == "tojson" and k.key == "separators" and isinstance(k.value, nodes.Tuple):
-                args[1]["separators"] = ir.List([self.expr(x) for x in k.value.items])
         return ir.Filter(node.name, self.expr(node.node), *args)
 
     def _default(self, node: nodes.Filter) -> ir.Expr:
