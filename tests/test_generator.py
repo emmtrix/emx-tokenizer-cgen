@@ -4224,6 +4224,36 @@ def test_chat_macro_message_argument_maybe_failing(chat):
         assert chat(template)([("u", "z")], tools=[{"i": "count"}]) == -2
 
 
+def test_chat_add_maybe_list(chat):
+    """a + b of an operand of any kind (GLM-5.3: '<tool_response>' + text
+    in a macro, text a message's content as a value): Python's + by the
+    kinds at the render (with a string: strings joined, else the error;
+    lists joined); outputs: jinja2's."""
+    from test_chat_differential import _reference
+
+    tools = [{"i": 0}, {"i": 1}, {"i": 5}]
+    m = "{% set ns = namespace(k=[0]) %}{% set m = messages[ns.k[0]] %}"
+    v = m + "{% set v = [m.content] if m.role == 'tool' else m.content %}"
+    for template in (
+            "{% macro tr(t) %}{{ '<' + t + '>' }}{% endmacro %}{% for t in tools %}"
+            "{% set m = messages[t.i] %}{% if m.content is string %}{{ tr(m.content) }}"
+            "{% endif %};{% endfor %}",
+            m + "{{ '<' + m.content + '>' }}",
+            m + "{{ m.content + m.content }}",
+            v + "{{ v + v }};{{ (v + v) | length }}",
+            v + "{{ '<' + v }}",
+            v + "{{ v + ['b'] }}",
+            # Neither surely a list nor surely a string, no value of the
+            # tools (P_jadd): a length, a for.
+            "{% set w = ['a'] if messages[0].role == 'tool' else 'q' %}"
+            "{{ (w + w) | length }};{% for x in w + w %}{{ x }},{% endfor %}",
+            "{% macro tr(t) %}{{ '<' + t + '>' }}{% endmacro %}" + m
+            + "{% if m.content is string %}{{ tr(m.content) }}{% endif %}"):
+        for msgs in ([("user", "x"), ("tool", "y")], [("tool", "é")], [("user", "")]):
+            assert chat(template)(msgs, tools=tools) \
+                == _reference(template, msgs, False, tools=tools), (template, msgs)
+
+
 def test_chat_unset_names(chat):
     # A name the template does not set (nor transformers passes) is
     # undefined, as in transformers' render (Llama 3's custom_tools,
