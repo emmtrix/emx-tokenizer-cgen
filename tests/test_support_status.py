@@ -38,19 +38,57 @@ def test_model_table_results_first():
     ]
 
 
+
+_SECTIONS = {"normalizer": [], "pre_tokenizer": [], "post_processor": [], "decoder": []}
+
+
+def _row(model, chat, status):
+    return (model, "BPE", _SECTIONS, 0, 0, 19, "–", "–", chat, status)
+
+
+def _report(rows, texts=19, chats=7):
+    # A report as main() writes it: the summary table, the model table, a
+    # table after it (keys no model's).
+    return "\n".join([
+        "# Tokenizer support status", "",
+        "| Oracle | emx-regex-cgen | Texts | Chats | Supported | Chat templates | Models |",
+        "|---|---|---:|---:|---:|---:|---:|",
+        f"| `tokenizers 0.23.3` | ✅ | {texts} | {chats} | 1 | 1 of 1 | 1 |", "",
+        "## Models", "", *support_status.model_table(rows, texts), "",
+        "## Components", "", "| Section | Type | Models |", "|---|---|---:|",
+        "| a/w | ✅ | ✅ |", ""])
+
+
 def test_regressions():
     # A model supported (its chat template rendering all chats) in the
-    # committed report and not any more: CI fails.  A model new, gone,
-    # or newly supported is none.
-    sections = {"normalizer": [], "pre_tokenizer": [], "post_processor": [], "decoder": []}
-
-    def row(model, chat, status):
-        return (model, "BPE", sections, 0, 0, 19, "–", "–", chat, status)
-
-    old = "\n".join(["# Tokenizer support status", "", *support_status.model_table(
-        [row("a/x", "✅ 7 of 7", "✅"), row("a/y", "✅ 7 of 7", "✅"),
-         row("a/z", "❌ 6 of 7", "❌"), row("a/gone", "✅ 7 of 7", "✅")], 19), ""])
-    new = [row("a/x", "✅ 7 of 7", "✅"), row("a/y", "❌ 6 of 7", "❌"),
-           row("a/z", "✅ 7 of 7", "✅"), row("a/new", "❌ 0 of 7", "❌")]
-    assert support_status.regressions(old, new) == [
+    # base's report and not any more: a loss.  A model new, gone, newly
+    # supported, without a chat template is none; nor a row of another table.
+    old = _report([_row("a/x", "✅ 7 of 7", "✅"), _row("a/y", "✅ 7 of 7", "✅"),
+                   _row("a/z", "❌ 6 of 7", "❌"), _row("a/gone", "✅ 7 of 7", "✅"),
+                   _row("a/t", "–", "✅")])
+    new = [_row("a/x", "✅ 7 of 7", "✅"), _row("a/y", "❌ 6 of 7", "❌"),
+           _row("a/z", "✅ 7 of 7", "✅"), _row("a/new", "❌ 0 of 7", "❌"),
+           _row("a/t", "–", "✅"), _row("a/w", "❌ 1 of 7", "❌")]
+    assert support_status.regressions(old, new, 19, 7) == [
         "a/y: supported ✅ → ❌", "a/y: chat template ✅ 7 of 7 → ❌ 6 of 7"]
+    assert support_status.regressions("", new, 19, 7) == []  # no base report
+
+
+def test_regressions_of_new_data():
+    # A text or a chat more (data first, AGENTS.md): the column it decides
+    # not compared; the other one is.
+    old = _report([_row("a/x", "✅ 7 of 7", "✅"), _row("a/y", "✅ 7 of 7", "✅")])
+    new = [_row("a/x", "❌ 7 of 8", "✅"), _row("a/y", "✅ 8 of 8", "❌")]
+    assert support_status.regressions(old, new, 19, 8) == ["a/y: supported ✅ → ❌"]
+    assert support_status.regressions(old, new, 20, 7) == [
+        "a/x: chat template ✅ 7 of 7 → ❌ 7 of 8"]
+
+
+def test_regressions_columns_by_name():
+    # The model table's columns found by their header (an order changed).
+    old = "\n".join(["| Model | Chat template | Supported |", "|---|---|---|",
+                     "| a/x | ✅ 7 of 7 | ✅ |", "",
+                     "| Oracle | emx-regex-cgen | Texts | Chats |", "|---|---|---|---|",
+                     "| o | ✅ | 19 | 7 |"])
+    assert support_status.regressions(old, [_row("a/x", "✅ 7 of 7", "❌")], 19, 7) == [
+        "a/x: supported ✅ → ❌"]

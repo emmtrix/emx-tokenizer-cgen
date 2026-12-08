@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+    # (labeled: the label accept-regressions, see support_status.py)
+    types: [opened, synchronize, reopened, labeled, unlabeled]
 
 permissions:
   contents: read
@@ -46,9 +48,18 @@ jobs:
           restore-keys: hf-tokenizers-
       - run: python tools/fetch_tokenizers.py
       # tests/golden/ and tests/data/support_status.md: committed to the PR
-      # branch, a failure on main when stale.
-      - run: python tools/support_status.py
-      - run: |
+      # branch, a failure on main when stale.  Support lost against the
+      # base's report fails (committed all the same), unless the pull
+      # request has the label accept-regressions.
+      - run: git fetch -q --depth=1 origin "$BASE"
+        env:
+          BASE: ${{ github.base_ref || 'main' }}
+      - id: status
+        run: python tools/support_status.py --base FETCH_HEAD $ACCEPT
+        env:
+          ACCEPT: ${{ contains(github.event.pull_request.labels.*.name, 'accept-regressions') && '--accept-regressions' || '' }}
+      - if: success() || steps.status.outcome == 'failure'
+        run: |
           git add -A tests/golden tests/data/support_status.md
           git diff --cached --exit-code && exit 0
           [ "$SAME_REPO_PR" = true ] || exit 1  # main or a fork PR: stale
