@@ -228,8 +228,8 @@ class Folding:
             if v.kinds == {"undefined"} or v.kinds == {"sel"} and v.value == () \
                     or v.kinds == {"range"} and v.lo > v.hi:  # no items
                 return []
-            if v.kinds == {"none"}:
-                return [ir.Raise()]
+            if v.kinds == {"none"}:  # not iterable (of a selection: no items)
+                return [] if s.selected else [ir.Raise()]
         s.iter = self.expr(s.iter)
         if s.test is not None:
             t = self._decided(s.test)

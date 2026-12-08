@@ -1034,8 +1034,8 @@ class Analysis:
             self._whole(it, "a for")
         if it.kinds == {"undefined"} or it.kinds == {"sel"} and it.value == ():  # no items
             return env
-        if it.kinds == {"none"}:  # not iterable: fails
-            return None
+        if it.kinds == {"none"}:  # not iterable: fails (of a selection: no items)
+            return env if s.selected else None
         if it.kinds == {"range"} and it.lo > it.hi:  # no items
             return env
         local = set(s.locals)
