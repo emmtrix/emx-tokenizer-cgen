@@ -17,6 +17,7 @@ push to main when stale.
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -124,7 +125,8 @@ def check(tokenizer: dict, config: dict | None, texts: list[str], expected: dict
 
 
 def _compile(src: str, tmp: Path, flags: list[str] | None = None) -> Path:
-    """*src* compiled with gcc in *tmp* (*flags* after CFLAGS): the output."""
+    """*src* compiled with gcc in *tmp* (*flags* after CFLAGS): the output;
+    also checked with clang (its warnings errors too), if installed."""
     c, exe = tmp / "tok.c", tmp / "tok"
     c.write_text(src, encoding="utf-8")
     cc = subprocess.run(["gcc", *CFLAGS, *(flags or []), "-o", str(exe), str(c)],
@@ -132,6 +134,13 @@ def _compile(src: str, tmp: Path, flags: list[str] | None = None) -> Path:
     if cc.returncode:
         first = (cc.stderr.strip().splitlines() or [f"exit {cc.returncode}"])[0]
         raise RuntimeError(f"gcc: {first}")
+    if shutil.which("clang") is not None:
+        cl = subprocess.run(["clang", *CFLAGS, *(flags or []), "-fsyntax-only", str(c)],
+                            capture_output=True, text=True)
+        if cl.returncode:
+            first = next((x for x in cl.stderr.splitlines() if "error" in x),
+                         f"exit {cl.returncode}")
+            raise RuntimeError(f"clang: {first}")
     return exe
 
 

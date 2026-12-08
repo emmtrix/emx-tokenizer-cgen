@@ -56,7 +56,8 @@ tools/fetch_tokenizers.py      # downloads them at the pinned revisions
 tools/record_oracle.py         # writes oracle_results.json (needs `tokenizers`,
                                # `transformers`: the `oracle` extra)
 tools/support_status.py        # writes support_status.md (generates, compiles
-                               # with gcc and runs every model)
+                               # with gcc, checks with clang if installed,
+                               # runs every model)
 tools/update_golden.py         # writes tests/golden/ (the `oracle` extra)
 tools/unicode_nfc.py           # writes nfc_data.py from the UCD 9.0 files
 tools/unicode_categories.py    # writes category_data.py from the UCD files

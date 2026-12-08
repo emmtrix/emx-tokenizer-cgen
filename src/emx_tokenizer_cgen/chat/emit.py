@@ -282,18 +282,32 @@ def _simple(c: str) -> bool:
 
 def _cond(c: str) -> str:
     """C expression *c* as an if's condition: without parentheses around
-    all of it (``if ((a == b))``: clang's -Wparentheses-equality).  (With a
-    C literal in it, a parenthesis maybe in the literal: as is.)"""
-    while c.startswith("(") and c.endswith(")") and '"' not in c and "'" not in c:
-        depth = 0
-        for i, ch in enumerate(c):  # where the first parenthesis closes
-            depth += {"(": 1, ")": -1}.get(ch, 0)
-            if depth == 0:
-                break
-        if i != len(c) - 1:  # (a) && (b): not around all of it
-            break
+    all of it (``if ((a == b))``: clang's -Wparentheses-equality).  (The
+    parentheses in a C string or character literal are not counted.)"""
+    while c.startswith("(") and c.endswith(")") and _closing(c) == len(c) - 1:
         c = c[1:-1]
     return c
+
+
+def _closing(c: str) -> int:
+    """The index of the parenthesis closing the one *c* starts with (-1:
+    none), the literals in *c* skipped (their escapes too)."""
+    depth, quote, i = 0, "", 0
+    while i < len(c):
+        ch = c[i]
+        if quote:
+            if ch == "\\":
+                i += 1  # (the escaped character)
+            elif ch == quote:
+                quote = ""
+        elif ch in "\"'":
+            quote = ch
+        elif ch in "()":
+            depth += 1 if ch == "(" else -1
+            if depth == 0:
+                return i
+        i += 1
+    return -1
 
 
 def _is_add(e: ir.Expr) -> TypeGuard[ir.BinOp]:
@@ -2007,7 +2021,7 @@ class _Compiler:
             self._put_segs(t)
         elif t.kind == "bool":
             self.helpers.add("put")
-            self.emit(f'if ({t.c}) {self.p}_put(&o, "True", 4); '
+            self.emit(f'if ({_cond(t.c)}) {self.p}_put(&o, "True", 4); '
                       f'else {self.p}_put(&o, "False", 5);')
         elif t.kind in ("int", "iu"):
             if not _simple(t.c):
