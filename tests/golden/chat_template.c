@@ -4311,6 +4311,20 @@ static bool tok_cpdec(const char *p, size_t n, unsigned long *c, size_t *k)
     return true;
 }
 
+/* Code point c of the specials sc, so, ss (m > 0 of them: c to bytes so[i]
+ * to so[i + 1] of ss, not empty): its string in b (at most 12 bytes), its
+ * length; 0 if c is none of them. */
+static size_t tok_spfind(unsigned long c, char *b, const uint32_t *sc, const uint16_t *so,
+                       const char *ss, size_t m)
+{
+    size_t i = tok_upfind(sc, m, c), j;
+    if (sc[i] != c)
+        return 0;
+    for (j = so[i]; j < so[i + 1]; j++)
+        b[j - so[i]] = ss[j];
+    return (size_t)(so[i + 1] - so[i]);
+}
+
 /* Code point c in the case mapping of runs (first, last, step, delta: n of
  * them) and specials (sc, so, ss: m of them): its UTF-8 in b (at most 12
  * bytes), its length. */
@@ -4318,12 +4332,9 @@ static size_t tok_casechar(unsigned long c, char *b, const uint32_t *first, cons
                          const uint8_t *step, const int32_t *delta, size_t n,
                          const uint32_t *sc, const uint16_t *so, const char *ss, size_t m)
 {
-    size_t i = tok_upfind(sc, m, c), j;
-    if (sc[i] == c) {
-        for (j = so[i]; j < so[i + 1]; j++)
-            b[j - so[i]] = ss[j];
-        return (size_t)(so[i + 1] - so[i]);
-    }
+    size_t i = tok_spfind(c, b, sc, so, ss, m);
+    if (i > 0)
+        return i;
     i = tok_upfind(first, n, c);
     if (first[i] <= c && c <= last[i] && (c - first[i]) % step[i] == 0)
         c = (unsigned long)((long)c + delta[i]);
@@ -4970,6 +4981,231 @@ static struct tok_v tok_lower(struct tok_out *o, struct tok_v v)
         return v;
     for (i = 0; i < v.n; i += k) {
         w = tok_loone(v.p, v.n, i, b, &k);
+        for (j = 0; j < w; j++)
+            *s++ = b[j];
+    }
+    v.p = s - n;
+    v.n = n;
+    return v;
+}
+
+/* Python's str.capitalize of Unicode 15.1.0: the first code point's
+ * title case (its upper (tok_upone) but of tok_ti_sc: bytes tok_ti_so[i] to
+ * tok_ti_so[i + 1] of tok_ti_ss), the rest's lower (tok_loone, of the whole
+ * string: a capital sigma's context too). */
+static const uint32_t tok_ti_sc[135] = {
+    0x00DF, 0x01C4, 0x01C5, 0x01C6, 0x01C7, 0x01C8, 0x01C9, 0x01CA,
+    0x01CB, 0x01CC, 0x01F1, 0x01F2, 0x01F3, 0x0587, 0x10D0, 0x10D1,
+    0x10D2, 0x10D3, 0x10D4, 0x10D5, 0x10D6, 0x10D7, 0x10D8, 0x10D9,
+    0x10DA, 0x10DB, 0x10DC, 0x10DD, 0x10DE, 0x10DF, 0x10E0, 0x10E1,
+    0x10E2, 0x10E3, 0x10E4, 0x10E5, 0x10E6, 0x10E7, 0x10E8, 0x10E9,
+    0x10EA, 0x10EB, 0x10EC, 0x10ED, 0x10EE, 0x10EF, 0x10F0, 0x10F1,
+    0x10F2, 0x10F3, 0x10F4, 0x10F5, 0x10F6, 0x10F7, 0x10F8, 0x10F9,
+    0x10FA, 0x10FD, 0x10FE, 0x10FF, 0x1F80, 0x1F81, 0x1F82, 0x1F83,
+    0x1F84, 0x1F85, 0x1F86, 0x1F87, 0x1F88, 0x1F89, 0x1F8A, 0x1F8B,
+    0x1F8C, 0x1F8D, 0x1F8E, 0x1F8F, 0x1F90, 0x1F91, 0x1F92, 0x1F93,
+    0x1F94, 0x1F95, 0x1F96, 0x1F97, 0x1F98, 0x1F99, 0x1F9A, 0x1F9B,
+    0x1F9C, 0x1F9D, 0x1F9E, 0x1F9F, 0x1FA0, 0x1FA1, 0x1FA2, 0x1FA3,
+    0x1FA4, 0x1FA5, 0x1FA6, 0x1FA7, 0x1FA8, 0x1FA9, 0x1FAA, 0x1FAB,
+    0x1FAC, 0x1FAD, 0x1FAE, 0x1FAF, 0x1FB2, 0x1FB3, 0x1FB4, 0x1FB7,
+    0x1FBC, 0x1FC2, 0x1FC3, 0x1FC4, 0x1FC7, 0x1FCC, 0x1FF2, 0x1FF3,
+    0x1FF4, 0x1FF7, 0x1FFC, 0xFB00, 0xFB01, 0xFB02, 0xFB03, 0xFB04,
+    0xFB05, 0xFB06, 0xFB13, 0xFB14, 0xFB15, 0xFB16, 0xFB17
+};
+static const uint16_t tok_ti_so[136] = {
+    0, 2, 4, 6, 8, 10, 12, 14,
+    16, 18, 20, 22, 24, 26, 30, 33,
+    36, 39, 42, 45, 48, 51, 54, 57,
+    60, 63, 66, 69, 72, 75, 78, 81,
+    84, 87, 90, 93, 96, 99, 102, 105,
+    108, 111, 114, 117, 120, 123, 126, 129,
+    132, 135, 138, 141, 144, 147, 150, 153,
+    156, 159, 162, 165, 168, 171, 174, 177,
+    180, 183, 186, 189, 192, 195, 198, 201,
+    204, 207, 210, 213, 216, 219, 222, 225,
+    228, 231, 234, 237, 240, 243, 246, 249,
+    252, 255, 258, 261, 264, 267, 270, 273,
+    276, 279, 282, 285, 288, 291, 294, 297,
+    300, 303, 306, 309, 312, 317, 320, 324,
+    330, 333, 338, 341, 345, 351, 354, 359,
+    362, 366, 372, 375, 377, 379, 381, 384,
+    387, 389, 391, 395, 399, 403, 407, 411
+};
+static const char tok_ti_ss[412] =
+    "\x53\x73"
+    "\xC7\x85"
+    "\xC7\x85"
+    "\xC7\x85"
+    "\xC7\x88"
+    "\xC7\x88"
+    "\xC7\x88"
+    "\xC7\x8B"
+    "\xC7\x8B"
+    "\xC7\x8B"
+    "\xC7\xB2"
+    "\xC7\xB2"
+    "\xC7\xB2"
+    "\xD4\xB5\xD6\x82"
+    "\xE1\x83\x90"
+    "\xE1\x83\x91"
+    "\xE1\x83\x92"
+    "\xE1\x83\x93"
+    "\xE1\x83\x94"
+    "\xE1\x83\x95"
+    "\xE1\x83\x96"
+    "\xE1\x83\x97"
+    "\xE1\x83\x98"
+    "\xE1\x83\x99"
+    "\xE1\x83\x9A"
+    "\xE1\x83\x9B"
+    "\xE1\x83\x9C"
+    "\xE1\x83\x9D"
+    "\xE1\x83\x9E"
+    "\xE1\x83\x9F"
+    "\xE1\x83\xA0"
+    "\xE1\x83\xA1"
+    "\xE1\x83\xA2"
+    "\xE1\x83\xA3"
+    "\xE1\x83\xA4"
+    "\xE1\x83\xA5"
+    "\xE1\x83\xA6"
+    "\xE1\x83\xA7"
+    "\xE1\x83\xA8"
+    "\xE1\x83\xA9"
+    "\xE1\x83\xAA"
+    "\xE1\x83\xAB"
+    "\xE1\x83\xAC"
+    "\xE1\x83\xAD"
+    "\xE1\x83\xAE"
+    "\xE1\x83\xAF"
+    "\xE1\x83\xB0"
+    "\xE1\x83\xB1"
+    "\xE1\x83\xB2"
+    "\xE1\x83\xB3"
+    "\xE1\x83\xB4"
+    "\xE1\x83\xB5"
+    "\xE1\x83\xB6"
+    "\xE1\x83\xB7"
+    "\xE1\x83\xB8"
+    "\xE1\x83\xB9"
+    "\xE1\x83\xBA"
+    "\xE1\x83\xBD"
+    "\xE1\x83\xBE"
+    "\xE1\x83\xBF"
+    "\xE1\xBE\x88"
+    "\xE1\xBE\x89"
+    "\xE1\xBE\x8A"
+    "\xE1\xBE\x8B"
+    "\xE1\xBE\x8C"
+    "\xE1\xBE\x8D"
+    "\xE1\xBE\x8E"
+    "\xE1\xBE\x8F"
+    "\xE1\xBE\x88"
+    "\xE1\xBE\x89"
+    "\xE1\xBE\x8A"
+    "\xE1\xBE\x8B"
+    "\xE1\xBE\x8C"
+    "\xE1\xBE\x8D"
+    "\xE1\xBE\x8E"
+    "\xE1\xBE\x8F"
+    "\xE1\xBE\x98"
+    "\xE1\xBE\x99"
+    "\xE1\xBE\x9A"
+    "\xE1\xBE\x9B"
+    "\xE1\xBE\x9C"
+    "\xE1\xBE\x9D"
+    "\xE1\xBE\x9E"
+    "\xE1\xBE\x9F"
+    "\xE1\xBE\x98"
+    "\xE1\xBE\x99"
+    "\xE1\xBE\x9A"
+    "\xE1\xBE\x9B"
+    "\xE1\xBE\x9C"
+    "\xE1\xBE\x9D"
+    "\xE1\xBE\x9E"
+    "\xE1\xBE\x9F"
+    "\xE1\xBE\xA8"
+    "\xE1\xBE\xA9"
+    "\xE1\xBE\xAA"
+    "\xE1\xBE\xAB"
+    "\xE1\xBE\xAC"
+    "\xE1\xBE\xAD"
+    "\xE1\xBE\xAE"
+    "\xE1\xBE\xAF"
+    "\xE1\xBE\xA8"
+    "\xE1\xBE\xA9"
+    "\xE1\xBE\xAA"
+    "\xE1\xBE\xAB"
+    "\xE1\xBE\xAC"
+    "\xE1\xBE\xAD"
+    "\xE1\xBE\xAE"
+    "\xE1\xBE\xAF"
+    "\xE1\xBE\xBA\xCD\x85"
+    "\xE1\xBE\xBC"
+    "\xCE\x86\xCD\x85"
+    "\xCE\x91\xCD\x82\xCD\x85"
+    "\xE1\xBE\xBC"
+    "\xE1\xBF\x8A\xCD\x85"
+    "\xE1\xBF\x8C"
+    "\xCE\x89\xCD\x85"
+    "\xCE\x97\xCD\x82\xCD\x85"
+    "\xE1\xBF\x8C"
+    "\xE1\xBF\xBA\xCD\x85"
+    "\xE1\xBF\xBC"
+    "\xCE\x8F\xCD\x85"
+    "\xCE\xA9\xCD\x82\xCD\x85"
+    "\xE1\xBF\xBC"
+    "\x46\x66"
+    "\x46\x69"
+    "\x46\x6C"
+    "\x46\x66\x69"
+    "\x46\x66\x6C"
+    "\x53\x74"
+    "\x53\x74"
+    "\xD5\x84\xD5\xB6"
+    "\xD5\x84\xD5\xA5"
+    "\xD5\x84\xD5\xAB"
+    "\xD5\x8E\xD5\xB6"
+    "\xD5\x84\xD5\xAD";
+
+/* The capitalize of the code point at p[i] (of p[0..n), i < n) in b (at
+ * most 12 bytes), its length; *k the bytes it takes. */
+static size_t tok_caone(const char *p, size_t n, size_t i, char *b, size_t *k)
+{
+    unsigned long c;
+    size_t t;
+    if (i > 0)
+        return tok_loone(p, n, i, b, k);
+    if (tok_cpdec(p, n, &c, k)) {
+        t = tok_spfind(c, b, tok_ti_sc, tok_ti_so, tok_ti_ss, sizeof tok_ti_sc / sizeof tok_ti_sc[0]);
+        if (t > 0)
+            return t;
+    }
+    return tok_upone(p, n, b, k);
+}
+
+/* Jinja's capitalize of the string v (valid UTF-8): Python's
+ * str.capitalize, in scratch (no code point changed: v itself).  Serial
+ * (rule 9): a step per code point, of varying length in UTF-8 and in its
+ * capitalize. */
+static struct tok_v tok_capitalize(struct tok_out *o, struct tok_v v)
+{
+    char b[12], *s;
+    size_t i, j, k, w, n = 0;
+    bool same = true;
+    for (i = 0; i < v.n; i += k) {  /* its length */
+        w = tok_caone(v.p, v.n, i, b, &k);
+        for (j = 0; same && j < w; j++)
+            same = w == k && b[j] == v.p[i + j];
+        n += w;
+    }
+    if (same)
+        return v;
+    s = tok_alloc(o, n);
+    if (s == NULL)
+        return v;
+    for (i = 0; i < v.n; i += k) {
+        w = tok_caone(v.p, v.n, i, b, &k);
         for (j = 0; j < w; j++)
             *s++ = b[j];
     }
@@ -6169,6 +6405,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     }
     if (st->n > 0) {
         tok_put_v(&o, tok_lower(&o, tok_join(&o, (struct tok_v){(const char *)(const void *)(const struct tok_v[]){tok_string(tok_s(&o, tok_string(tok_field(st, &o, tok_at(st, 0, -1L), 0)))), (struct tok_v){"\316\243 \316\243", 5, 2}}, 2, 4}, (struct tok_v){"", 0, 2})));
+        tok_put_v(&o, tok_capitalize(&o, tok_string(tok_field(st, &o, tok_at(st, 0, 0L), 0))));
     }
     if (st->n > 0) {
         tok_put(&o, "[", 1);
