@@ -99,6 +99,47 @@ class _Scope:
         return None
 
 
+# Jinja's tests of a comparison (operator.eq, ..., test_in): its operator.
+_COMPARE_TESTS = {"eq": "eq", "equalto": "eq", "==": "eq", "ne": "ne", "!=": "ne",
+                  "lt": "lt", "lessthan": "lt", "<": "lt", "le": "lteq", "<=": "lteq",
+                  "gt": "gt", "greaterthan": "gt", ">": "gt", "ge": "gteq", ">=": "gteq",
+                  "in": "in"}
+
+
+def _select_test(node: nodes.For) -> tuple[nodes.Expr, nodes.Expr] | None:
+    """Of ``for x in s | selectattr(attr, test, args...) if t`` (a name x;
+    rejectattr: not; args positional, attr a constant path as Jinja's
+    make_attrgetter: getitem per part, of ASCII digits an int): the
+    operand s and the test of x it is the same as (Jinja's select runs
+    first: ``<test of x[attr]> and t``), else None."""
+    f = node.iter
+    if not isinstance(f, nodes.Filter) or f.name not in ("selectattr", "rejectattr") \
+            or f.node is None or not f.args or f.kwargs or f.dyn_args or f.dyn_kwargs \
+            or not isinstance(node.target, nodes.Name) or node.recursive:
+        return None
+    attr, *rest = f.args
+    if not isinstance(attr, nodes.Const) or type(attr.value) is not str:
+        return None
+    item: nodes.Expr = nodes.Name(node.target.name, "load")
+    for part in attr.value.split("."):
+        if part.isdigit() and not (part.isascii() and len(part) <= 4300):
+            return None  # (Python's int of other digits; Jinja's ValueError)
+        key = int(part) if part.isdigit() else part
+        item = nodes.Getitem(item, nodes.Const(key), "load")
+    if rest:
+        name = rest[0]
+        if not isinstance(name, nodes.Const) or type(name.value) is not str:
+            return None
+        test: nodes.Expr = nodes.Test(item, name.value, rest[1:], [], None, None)
+    else:
+        test = item  # (its truth)
+    if f.name == "rejectattr":
+        test = nodes.Not(test)
+    if node.test is not None:
+        test = nodes.And(test, node.test)
+    return f.node, test
+
+
 class Lowering:
     def __init__(self, config: dict | None, tools: bool = True):
         """*tools*: ``tools`` the caller's (:class:`~.ir.Tools`), else none."""
@@ -257,17 +298,22 @@ class Lowering:
         return []
 
     def _stmt_For(self, node: nodes.For) -> list[ir.Stmt]:
-        loop = ir.For(iter=self.expr(node.iter), else_=bool(node.else_),
+        iter_, test = node.iter, node.test
+        select = _select_test(node)
+        if select is not None:  # (a for over a selection: a for ... if over its operand)
+            iter_, test = select
+        loop = ir.For(iter=self.expr(iter_), else_=bool(node.else_),
                       filtered=node.recursive,
-                      tuple_target=not isinstance(node.target, nodes.Name))
+                      tuple_target=not isinstance(node.target, nodes.Name),
+                      selected=select is not None)
         target = node.target.name if isinstance(node.target, nodes.Name) else None
         items = node.target.items if isinstance(node.target, nodes.Tuple) else []
         names = [t.name for t in items if isinstance(t, nodes.Name)]
         targets = tuple(names) if len(names) == len(items) else ()
         loop.unpack = len(targets)
-        if node.test is not None:  # of the target, else outside (its loop the outer one)
+        if test is not None:  # of the target, else outside (its loop the outer one)
             self.scopes.append(_Scope({}, loop, target, targets, loopvar=False))
-            loop.test = self.expr(node.test)
+            loop.test = self.expr(test)
             self.scopes.pop()
         scope = _Scope({}, loop, target, targets)
         scope.syms = {name: self._local(name, scope) for name in _sets(node.body)}
@@ -398,6 +444,11 @@ class Lowering:
         return ([self.expr(a) for a in node.args], {k.key: self.expr(k.value) for k in node.kwargs})
 
     def _expr_Test(self, node: nodes.Test) -> ir.Expr:
+        op = _COMPARE_TESTS.get(node.name)
+        if op is not None and len(node.args) == 1 and not node.kwargs \
+                and node.dyn_args is None and node.dyn_kwargs is None:
+            # (Jinja's operator.eq, ...; test_in: a comparison)
+            return self.expr(nodes.Compare(node.node, [nodes.Operand(op, node.args[0])]))
         args = self._call_args(node)
         if args is None:
             return ir.Unsupported(f"test {node.name} with arguments")

@@ -358,7 +358,9 @@ class For(Stmt):
     the body (its scope); *test*: the items' filter (of the target and the
     outer scope: ``loop`` the outer for's).  Not translated yet: *else_*
     (an ``else`` block), *filtered* (``recursive``), *tuple_target* (but of
-    names, *unpack* of them: the item's elements, ``Item[k]``)."""
+    names, *unpack* of them: the item's elements, ``Item[k]``).  *selected*:
+    over a ``selectattr``/``rejectattr`` (its test in *test*): of a falsy
+    iter no items, as Jinja's select."""
 
     iter: Expr
     body: list[Stmt] = field(default_factory=list)
@@ -368,6 +370,7 @@ class For(Stmt):
     tuple_target: bool = False
     unpack: int = 0
     test: Expr | None = None
+    selected: bool = False
 
 
 @dataclass(eq=False)

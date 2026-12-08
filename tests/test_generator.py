@@ -3215,13 +3215,16 @@ def test_chat_clang(tmp_path):
     """The chat render compiles with clang (its warnings errors): no
     parentheses around all of a condition (-Wparentheses-equality), also
     one with a C string literal in it, also of a bool written (also
-    by tojson)."""
+    by tojson); no count of a for's items passed its body does not read
+    (-Wunused-but-set-variable)."""
     from emx_tokenizer_cgen.chat.emit import _cond
 
     for template in ("{% for t in tools %}{{ t is string }}{{ (t is string) | tojson }}"
                      "{% endfor %}",
                      "{% for t in tools %}{% if t is string %}x{% elif t == 'a(' %}y{% endif %}"
-                     "{{ t is string and t == 'a(' }}{% endfor %}"):
+                     "{{ t is string and t == 'a(' }}{% endfor %}",
+                     "{% for m in messages if m.role %}x{% endfor %}"
+                     "{% for m in messages | selectattr('role') %}y{% endfor %}"):
         c = tmp_path / "c.c"
         c.write_text(generate(_BYTES, chat_template=template), encoding="utf-8")
         subprocess.run(["clang", *CFLAGS, "-fsyntax-only", str(c)], check=True)
@@ -3594,6 +3597,46 @@ def test_chat_map_attribute(chat):
                      + "') | list }}")
 
 
+def test_chat_for_selectattr(chat):
+    """A for over ``x | selectattr(attr, test, args)`` (rejectattr: not):
+    as ``for m in x if <test of m[attr]>`` (Jinja's select runs first; loop
+    counts the items it passes)."""
+    from test_chat_differential import _reference
+
+    tools = [{"type": "function", "function": {"name": "f"}}, {"type": "x"},
+             {"type": "function", "function": {"name": "g", "description": "d"}}]
+    for template in (
+            "{% for m in messages | selectattr('role', 'equalto', 'user') %}"
+            "{{ loop.index }}/{{ loop.length }}:{{ m.content }};{% endfor %}",
+            "{% for m in messages | rejectattr('role', 'eq', 'user') if m.content %}"
+            "{{ loop.index0 }}{{ m.role }}{{ loop.last }};{% endfor %}",
+            "{% for m in messages[1:] | selectattr('content') %}{{ m.role }},{% endfor %}",
+            "{% for m in messages | selectattr('reasoning_content', 'defined') %}"
+            "{{ m.reasoning_content }}{% endfor %}",
+            "{% for t in tools | selectattr('type', 'equalto', 'function') %}"
+            "{{ t.function.name }}{% endfor %}",
+            "{% for t in tools | selectattr('function.description', 'defined') %}"
+            "{{ t.function.name }}{% endfor %}",
+            # (Jinja's comparison tests: as the comparison)
+            "{% for m in messages %}{{ m.role is eq 'user' }}{{ m.role is not ne 'tool' }}"
+            "{{ loop.index is gt 1 }}{{ loop.index is le 2 }}{{ m.role is in ['user', 'tool'] }}"
+            "{{ 'u' is in m.role }}{% endfor %}"):
+        for msgs in ([("user", "a"), ("assistant", "b"), ("user", "c", "r")],
+                     [("system", ""), ("user", None), ("tool", "t")], []):
+            assert chat(template)([*msgs], tools=tools) \
+                == _reference(template, msgs, False, tools=tools), (template, msgs)
+    # Of a false value (none, false, 0, "", undefined) no items, as Jinja's
+    # select (not iterable: no matter); of a true one not iterable Jinja's error.
+    template = ("{% for t in tools %}[{% for x in t.v | selectattr('a') %}{{ x.a }}"
+                "{% endfor %}]{% endfor %}")
+    render = chat(template)
+    for vs in ([None, False, 0, "", [], [{"a": 1}, {}, {"a": 0}, {"a": "b"}], "ab", {"a": 1}],
+               [3], [True], [None, 1.5]):
+        tools = [{"type": "function", "v": v} for v in vs] + [{"type": "function"}]
+        assert render([("u", "a")], tools=tools) \
+            == _reference(template, [("u", "a")], False, tools=tools), vs
+
+
 def test_chat_map_filter(chat):
     """map of a filter name (upper, lower, capitalize, title, trim) as a list: the filter of each
     item (Python's str of it first) of Python's iteration of the operand (a
@@ -3886,18 +3929,21 @@ def test_chat_selectattr_of_string(chat):
                   "{% for c in m.content | selectattr('type', 'equalto', 'text') | list %}"
                   "z{% endfor %}]{% endfor %}")
     assert render([("u", "text"), ("v", None)]) == "[][]"
-    # Of all its characters (a test true of undefined), of str's attribute:
-    # refused.
-    with pytest.raises(UnsupportedError, match="filter selectattr"):
-        chat("{% for c in messages[0].content | selectattr('type', 'undefined') %}x{% endfor %}")
-    with pytest.raises(UnsupportedError, match="filter rejectattr"):
-        chat("{% for c in messages[0].content | rejectattr('type') %}x{% endfor %}")
-    with pytest.raises(UnsupportedError, match="filter selectattr"):
+    # Of all its characters (a test true of undefined), a digit (a path
+    # through one: Jinja's item of the character, defined): a for over a
+    # string's characters, as Jinja's (none: no items).
+    from test_chat_differential import _reference
+    for template in [
+        "{% for c in messages[0].content | selectattr('type', 'undefined') %}x{% endfor %}",
+        "{% for c in messages[0].content | rejectattr('type') %}x{% endfor %}",
+        *(f"{{% for c in messages[0].content | selectattr('{attr}') %}}x{{% endfor %}}"
+          for attr in ("0", "00", "0.x", "type.0"))]:
+        render = chat(template)
+        for msgs in ([("u", "abc")], [("u", "")], [("u", None)], [("u", "\u65e5a")]):
+            assert render(msgs) == _reference(template, msgs, False)
+    # Of str's attribute (a method): refused.
+    with pytest.raises(UnsupportedError, match="upper"):
         chat("{% for c in messages[0].content | selectattr('upper') %}x{% endfor %}")
-    # A digit (a path through one): Jinja's item of the character, defined.
-    for attr in ("0", "00", "0.x", "type.0"):
-        with pytest.raises(UnsupportedError, match="filter selectattr"):
-            chat(f"{{% for c in messages[0].content | selectattr('{attr}') %}}x{{% endfor %}}")
 
 
 def test_chat_namespace_counter(chat):

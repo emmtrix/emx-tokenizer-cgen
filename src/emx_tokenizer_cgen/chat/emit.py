@@ -2679,7 +2679,8 @@ class _Compiler:
         if it.kind == "str" and it.known == 0:  # undefined: no items, not translated
             return
         if it.kind == "str" and it.known == 1:  # none: not iterable, Jinja's error
-            self.emit(self._fail())
+            if not s.selected:  # (of a selection: no items)
+                self.emit(self._fail())
             return
         if s.filtered:
             raise TemplateUnsupported("for with recursive")
@@ -2733,6 +2734,16 @@ class _Compiler:
 
         if s.test is None:
             open_()
+            return
+        # (p{d} only of a body that reads its loop: else set, not used)
+        counted = any(isinstance(a, ir.LoopVar) and a.loop is s for x in ir.walk(s.body)
+                      for e in ir.stmt_exprs(x) for a in ir.exprs(e))
+        if not counted:
+            open_()
+            self.indent += 1
+            self.emit(f"if (!{self.truth(s.test)})")
+            self.emit("    continue;")
+            self.indent -= 1
             return
         self.ploops.add(d)
         loop = self.counters[s]
@@ -2799,7 +2810,9 @@ class _Compiler:
         self.jloops.add(d)  # (its C variables those of a for over the tools)
         self.helpers |= {"chars", "char1"}
         self.emit(f"f{d} = {it.c};")
-        self.emit(f"s{d} = {p}_chars(&o, f{d});")
+        # (of a selection: of none no items, as Jinja's select)
+        none = f"f{d}.k == 1 ? 0 : " if s.selected else ""
+        self.emit(f"s{d} = {none}{p}_chars(&o, f{d});")
         self.counters[s] = {"i": f"i{d}", "start": "0", "n": f"s{d}", "rev": False,
                             "char": f"t{d}"}
         self._head(s, f"i{d} = 0, c{d} = f{d}.p; i{d} < s{d}; i{d}++, c{d} += t{d}.n",
@@ -2885,6 +2898,9 @@ class _Compiler:
         count = f"{p}_{'jitems' if items else 'jfor'}(&o, f{d})"
         if items == "filter":  # (undefined: kind 0)
             count = f"f{d}.k ? {count} : 0"
+        elif s.selected:  # of a falsy value no items (Jinja's select)
+            self.helpers.add("jtrue")
+            count = f"{p}_jtrue(f{d}) ? {count} : 0"
         self.emit(f"s{d} = {count};")
         self.counters[s] = {"i": f"i{d}", "start": "0", "n": f"s{d}", "rev": False,
                             "item": f"t{d}"}
