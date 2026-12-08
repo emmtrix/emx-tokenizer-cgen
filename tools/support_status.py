@@ -3,7 +3,7 @@
 
 Usage:
     python tools/fetch_tokenizers.py
-    python tools/support_status.py
+    python tools/support_status.py [--accept-regressions]
 
 A model is supported when the generated tokenizer encodes every text of
 ``tests/data/corpus.py`` to the token ids that Hugging Face ``tokenizers``
@@ -11,7 +11,9 @@ recorded in ``tests/data/oracle_results.json`` (``tools/record_oracle.py``).
 Next to the result the report lists the pipeline components of every model
 (the work still to do) and whether emx-regex-cgen compiles its regexes.
 CI regenerates the report: it is committed to a pull request and fails a
-push to main when stale.
+push to main when stale.  A model supported in the report there before, or
+its chat template rendering all chats, and not any more: the report is
+written and the run fails (unless ``--accept-regressions``).
 """
 
 from __future__ import annotations
@@ -287,6 +289,25 @@ def _cell(types: list[str]) -> str:
 ModelRow = tuple[str, str, dict[str, list[str]], int, int, int, str, str, str, str]
 
 
+def regressions(old: str, rows: list[ModelRow]) -> list[str]:
+    """What *rows* (the models' results now) lose against *old* (the report
+    committed): a model supported, or its chat template rendering all
+    chats (✅), there and not in *rows*.  Models new or gone are none."""
+    before = {}
+    for line in old.splitlines():
+        cells = [c.strip() for c in line.strip("|").split("|")]
+        if line.startswith("| ") and len(cells) > 2:
+            before.setdefault(cells[0], (cells[1], cells[2]))  # the model table first
+    lost = []
+    for r in rows:
+        status, chat = before.get(r[0], ("", ""))
+        if status == "✅" and r[-1] != "✅":
+            lost.append(f"{r[0]}: supported {status} → {r[-1]}")
+        if chat.startswith("✅") and not r[-2].startswith("✅"):
+            lost.append(f"{r[0]}: chat template {chat} → {r[-2]}")
+    return lost
+
+
 def model_table(rows: list[ModelRow], n_texts: int) -> list[str]:
     """The table of the models (*rows*: per model its results and
     components, *n_texts* the texts of the round trip): the results right
@@ -451,7 +472,15 @@ def main() -> None:
     by_section = sorted(components.items(), key=lambda x: (order[x[0][0]], -x[1], x[0][1]))
     for (section, t), n in by_section:
         md.append(f"| {section} | {t} | {n} |")
+    old = OUT.read_text(encoding="utf-8") if OUT.exists() else ""
     OUT.write_text("\n".join(md) + "\n", encoding="utf-8")
+    # Support lost (written all the same): a failure, in CI too, unless
+    # accepted (--accept-regressions: a model's support dropped on purpose).
+    lost = regressions(old, rows)
+    if lost and "--accept-regressions" not in sys.argv[1:]:
+        print("support lost (see tests/data/support_status.md; --accept-regressions):",
+              *lost, sep="\n  ", file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

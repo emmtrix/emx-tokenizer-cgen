@@ -36,3 +36,21 @@ def test_model_table_results_first():
         "| org/m | ✅ | ✅ 7 of 7 | 18 of 19 | 1 of 2 | BPE | NFC | ByteLevel | – "
         "| ByteLevel | bos; 1 | – |",
     ]
+
+
+def test_regressions():
+    # A model supported (its chat template rendering all chats) in the
+    # committed report and not any more: CI fails.  A model new, gone,
+    # or newly supported is none.
+    sections = {"normalizer": [], "pre_tokenizer": [], "post_processor": [], "decoder": []}
+
+    def row(model, chat, status):
+        return (model, "BPE", sections, 0, 0, 19, "–", "–", chat, status)
+
+    old = "\n".join(["# Tokenizer support status", "", *support_status.model_table(
+        [row("a/x", "✅ 7 of 7", "✅"), row("a/y", "✅ 7 of 7", "✅"),
+         row("a/z", "❌ 6 of 7", "❌"), row("a/gone", "✅ 7 of 7", "✅")], 19), ""])
+    new = [row("a/x", "✅ 7 of 7", "✅"), row("a/y", "❌ 6 of 7", "❌"),
+           row("a/z", "✅ 7 of 7", "✅"), row("a/new", "❌ 0 of 7", "❌")]
+    assert support_status.regressions(old, new) == [
+        "a/y: supported ✅ → ❌", "a/y: chat template ✅ 7 of 7 → ❌ 6 of 7"]
