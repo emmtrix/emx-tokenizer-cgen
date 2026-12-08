@@ -341,6 +341,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " a namespace() set again at the top level;"
         " map('upper') / map('trim') | list;"
         " a macro of a for in an expression (f(x) | trim: captured first), in an if's, elif's test;"
+        " such a call the first argument of a call (g(f(x)));"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
         _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<|im_start|>", {}),
                                   ("<|im_end|>", {})]),
@@ -520,6 +521,7 @@ _CHAT_TEMPLATE = """\
     {%- endif %}
 {%- macro roles(ms) %}{% for m in ms %} {{ m.role }} {% endfor %}{% endmacro %}
 {%- if messages %}[{{ roles(messages) | trim }}]{% endif %}
+{%- macro br(t) %}<{{ t | trim }}>{% endmacro %}{{ br(roles(messages)) }}
 {%- if (roles(messages) | trim) == 'user' %}(one user)
     {%- elif roles(messages) | length > 9 %}(long){% endif %}
 {%- if add_generation_prompt and messages[-1].role != 'assistant' %}

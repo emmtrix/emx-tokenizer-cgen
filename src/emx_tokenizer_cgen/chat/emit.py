@@ -35,7 +35,7 @@ import math
 import re
 from collections.abc import Callable
 from collections.abc import Set as AbstractSet
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from typing import TypeGuard
 
 from jinja2.sandbox import modifies_known_mutable
@@ -54,6 +54,7 @@ from .analyze import (
     values_add,
 )
 from .domain import SCALARS, TOP
+from .fold import _acts
 from .ir import TemplateUnsupported
 from .runtime import LITERAL_MAX, c_string
 
@@ -79,6 +80,26 @@ _NOT_MAPPING = SCALARS | {"msgs", "strs", "slist", "list", "range"}
 _NUMBER_ATTRS = frozenset({"as_integer_ratio", "bit_count", "bit_length", "conjugate",
                            "denominator", "from_bytes", "fromhex", "hex", "imag",
                            "is_integer", "numerator", "real", "to_bytes"})
+
+
+def _arg_calls(e: ir.Expr):
+    """The macro calls in *e* and in their arguments, not in their bodies
+    (unlike ir.exprs)."""
+    if isinstance(e, ir.MacroCall):
+        yield e
+        for a in e.args:
+            yield from _arg_calls(a)
+        return
+    for f in fields(e):
+        x = getattr(e, f.name)
+        if isinstance(x, ir.Expr):
+            yield from _arg_calls(x)
+        elif isinstance(x, list):
+            for a in x:
+                yield from _arg_calls(a[1] if isinstance(a, tuple) else a)
+        elif isinstance(x, dict):
+            for a in x.values():
+                yield from _arg_calls(a)
 
 
 def _named(name: str) -> str:
@@ -346,12 +367,16 @@ class _Rope(Exception):
         self.name = name
 
 
-def _statements_call(e: ir.Expr) -> ir.MacroCall | None:
-    """The call evaluated first in *e* (see ir.first_call) of a macro whose
-    body is not one expression (see _as_parts): captured before *e*
-    (see _Compiler._hoist)."""
-    call = ir.first_call(e)
-    return call if call is not None and not _as_parts(call.body) else None
+def _statements_call(e: ir.Expr, done: AbstractSet[int] = frozenset()) -> ir.MacroCall | None:
+    """The call evaluated first in *e* (see ir.first_calls; but those of
+    ids *done*, captured already) of a macro whose body is not one
+    expression (see _as_parts): captured before *e* (see
+    _Compiler._hoist).  (A call before it of one expression: evaluated in
+    place, an argument of the next one.)"""
+    for call in ir.first_calls(e):
+        if id(call) not in done and not _as_parts(call.body):
+            return call
+    return None
 
 
 def _as_parts(stmts: list[ir.Stmt], top: bool = True) -> bool:
@@ -957,6 +982,7 @@ class _Compiler:
         translated again where a parameter bound to it is read)."""
         if id(e) in self.hoisted:  # (captured before: see _hoist)
             return self.hoisted[id(e)]
+        self._acting_args(e)
         sets = [s.sym for s in e.body if isinstance(s, ir.Set)]
         saved = [(sym, self.vars.get(sym), self.sure.get(sym)) for sym in sets]
         try:
@@ -979,6 +1005,19 @@ class _Compiler:
                 parts[0] = _T("str", f"((void)({t.c}), {parts[0].c})")
         return parts[0] if len(parts) == 1 else _T("cat", "", parts=parts)
 
+    def _acting_args(self, e: ir.MacroCall) -> None:
+        """Refuse call *e* of an argument with a call in it acting (a
+        namespace attribute set, in its body or a call of it; see
+        fold._acts) other than those evaluated first (ir.first_calls: in
+        order, captured before or in place): Jinja acts at the call, the
+        body reads an argument where (if) it is used.  The bodies of the
+        calls evaluated first act where Jinja evaluates them."""
+        first = {id(c) for c in ir.first_calls(e)}
+        for a in e.args:
+            for x in _arg_calls(a):
+                if id(x) not in first and _acts(x):
+                    raise TemplateUnsupported(f"{_named(e.name)} of an argument acting")
+
     def _macro_out(self, e: ir.MacroCall) -> None:
         """An output of a macro call alone (its body not one expression, see
         :meth:`_body_parts`): its body in place, as statements (Jinja
@@ -986,6 +1025,7 @@ class _Compiler:
         render all the same).  An argument that may fail is evaluated
         first (Jinja evaluates them at the call).  A namespace attribute
         set in it is set there (as in the analysis, see _first)."""
+        self._acting_args(e)
         for a in e.args:
             if self.values.get(a, TOP).err:
                 t = self.jexpr(a)  # (as in _expr_MacroCall)
@@ -2088,6 +2128,10 @@ class _Compiler:
                 self._put_json(t)
                 return
         if isinstance(s.expr, ir.MacroCall) and not _as_parts(s.expr.body):
+            # (in place; a call of statements its first argument evaluates
+            # first: captured before)
+            if s.expr.args and self._hoist(s.expr.args[0], lambda: self._stmt_Out(s)):
+                return
             self._macro_out(s.expr)
             return
         if self._hoist(s.expr, lambda: self._stmt_Out(s)):
@@ -2341,7 +2385,7 @@ class _Compiler:
         if isinstance(s.expr, ir.Namespace):
             self._namespace(sym, s.expr)
             return
-        if self._hoist(s.expr, lambda: self._assign(sym, self.jexpr(s.expr))):
+        if self._hoist(s.expr, lambda: self._stmt_Set(s)):  # (each call of a chain)
             return
         self._assign(sym, self.jexpr(s.expr))
 
@@ -2352,8 +2396,8 @@ class _Compiler:
         of *e*) translated with the call its text, in the capture's
         scope.  (Jinja evaluates the call before anything else of *e*: its
         effects, an error, come first all the same.)"""
-        call = _statements_call(e)
-        if call is None or id(call) in self.hoisted:
+        call = _statements_call(e, self.hoisted.keys())
+        if call is None:
             return False
         self.emit("{")
         self.indent += 1

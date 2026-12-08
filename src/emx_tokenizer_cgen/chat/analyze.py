@@ -858,23 +858,24 @@ class Analysis:
         return None if v.fails() else after
 
     def _first(self, e: ir.Expr, env: Env) -> tuple[Env | None, V]:
-        """*e* evaluated, the macro call Jinja evaluates in it first (see
-        ir.first_call) before the rest, the rest in the state after it: its
+        """*e* evaluated, the macro calls Jinja evaluates in it first (see
+        ir.first_calls) before the rest, the rest in the state after it: its
         body's end (a namespace attribute set in it holds after it; the
         body's own symbols are its own, see lower); the state after *e*
         (None: the call fails), its value."""
-        call = ir.first_call(e)
-        if call is None:
-            return env, self.expr(e, env)
-        v = self.expr(call, env)
-        if v.fails() or self.macro_end is None:
-            return None, v
-        after = dict(self.macro_end)
-        self.first[id(call)] = v
+        calls = ir.first_calls(e)  # (each in the state after the one before)
+        after = env
         try:
+            for call in calls:
+                v = self.expr(call, after)
+                if v.fails() or self.macro_end is None:
+                    return None, v
+                after = dict(self.macro_end)
+                self.first[id(call)] = v
             return after, self.expr(e, after)
         finally:
-            del self.first[id(call)]
+            for call in calls:
+                self.first.pop(id(call), None)
 
     def _stmt_Raise(self, s: ir.Raise, env: Env) -> Env | None:
         if self.captures:  # a macro's call may fail

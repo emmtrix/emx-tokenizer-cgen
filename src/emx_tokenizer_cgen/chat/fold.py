@@ -100,8 +100,12 @@ class Folding:
             if w is not None and not w.err and w.kinds == {"str"}:
                 return self.expr(e.operand)
         if isinstance(e, ir.MacroCall):  # its body folded (in the context of this call)
-            new = ir.MacroCall(e.name, e.params, [self.expr(a) for a in e.args],
-                               self.block(e.body))
+            args = [self.expr(a) for a in e.args]
+            folded = {id(a): b for a, b in zip(e.args, args)}
+            for sym in e.params:  # (its initial: the argument, folded)
+                if sym.initial is not None:
+                    sym.initial = folded.get(id(sym.initial), sym.initial)
+            new = ir.MacroCall(e.name, e.params, args, self.block(e.body), e.lead)
             self.values[new] = v
             return new
         if isinstance(e, ir.FnCall) and e.macro not in self.functions:  # its body once

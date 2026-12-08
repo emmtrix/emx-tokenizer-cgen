@@ -2994,6 +2994,7 @@ def test_chat_macro_of_statements_in_expression(chat):
          "{% set n.c = n.c + 1 %}{% endfor %}x{% endmacro %}")
     d = ("{% macro d(t) %}{% for k, v in t['function'] | dictsort %}{{ k }}={{ v }} "
          "{% endfor %}{% endmacro %}")
+    w = "{% macro w(t, u='') %}<{{ t | trim }}{{ u }}>{% endmacro %}"
     tools = [{"type": "function", "function": {"name": "w", "description": "d"}}]
     for template in (f + "[{{ f(messages) | trim }}]",
                      f + "[{{ f(messages) | upper ~ '!' }}]{{ f(messages) | length > 3 }}",
@@ -3013,7 +3014,32 @@ def test_chat_macro_of_statements_in_expression(chat):
                      "{% endmacro %}{% for m in messages %}{{ k(m.role) ~ '.' }}{% endfor %}",
                      # (in a macro's body: so is the macro)
                      f + "{% macro h() %}<{{ f(messages) | trim }}>{% endmacro %}{{ h() }}"
-                         "{{ h() | length }}"):
+                         "{{ h() | length }}",
+                     # (the first argument of a call: evaluated before its
+                     # body, so first of the call; GLM-5.3's
+                     # tool_response(visible_text(...)))
+                     f + w + "{{ w(f(messages)) }}{{ w(w(f(messages))) | length }}"
+                         "{% set x = w(f(messages)) %}{{ x }}",
+                     f + w + "{% for m in messages %}{{ w(f([m]), 'y') }}{% endfor %}",
+                     f + "{% macro e(t) %}{% for c in t | trim %}{{ c }}.{% endfor %}{% endmacro %}"
+                         "{{ e(f(messages)) }}{{ e(f(messages)) | trim }}"
+                         "{% set x = e(f(messages)) %}({{ x }})",
+                     # (after constants: evaluated first all the same)
+                     f + w + "{{ w(u='-', t=f(messages)) }}{{ w('a', f(messages)) }}",
+                     g + w + "{{ w(g(ns)) }}{{ ns.c }}{{ w(g(ns) ~ ns.c) }}{{ ns.c }}",
+                     # (a call acting in the body of the first, hoisted or in
+                     # place: in order, where Jinja evaluates it)
+                     g + w + "{% macro g2(n) %}{% for m in messages %}{{ g(n) }}"
+                             "{% endfor %}y{% endmacro %}{{ w(g2(ns)) }}{{ ns.c }}",
+                     g + w + "{% macro k(n) %}<{{ g(n) }}>{% endmacro %}"
+                             "{{ w(k(ns)) }}{{ ns.c }}",
+                     "{%- macro vt(content) -%}{%- if content is string -%}{{- content }}"
+                     "{%- elif content is iterable and content is not mapping -%}"
+                     "{%- for item in content -%}{%- if item is mapping and item.type == 'text' -%}"
+                     "{{- item.text }}{%- elif item is string -%}{{- item }}{%- endif -%}"
+                     "{%- endfor -%}{%- elif content is not none -%}{{- content }}{%- endif -%}"
+                     "{%- endmacro -%}{%- macro tr(text) -%}{{- '<r>' + text + '</r>' -}}"
+                     "{%- endmacro -%}{% for m in messages %}{{ tr(vt(m.content)) }}{% endfor %}"):
         for msgs in ([("user", "a")], [("system", "s"), ("assistant", None)], []):
             assert chat(template)([*msgs], tools=tools) \
                 == _reference(template, msgs, False, tools=tools), (template, msgs)
@@ -3026,9 +3052,25 @@ def test_chat_macro_of_statements_in_expression(chat):
                      # after what is before it)
                      g + "{{ true and (g(ns) ~ ns.c) }}",
                      g + "{{ (g(ns) ~ ns.c) if true else 'y' }}",
-                     g + "{% set t = true %}{{ (g(ns) ~ ns.c) if t else 'y' }}"):
-        with pytest.raises(UnsupportedError, match="left after folding"):
+                     g + "{% set t = true %}{{ (g(ns) ~ ns.c) if t else 'y' }}",
+                     # (an argument after one not a constant, also one
+                     # folded to a constant)
+                     f + w + "{{ w(messages | length, f(messages)) }}",
+                     # (g acting in an argument not first: see below)
+                     g + w + "{% set x = w(ns.c, g(ns)) %}{{ x }}{{ ns.c }}"):
+        with pytest.raises(UnsupportedError, match="left after folding|argument acting"):
             generate(_BYTES, chat_template=template)
+    # A call acting (a namespace attribute set) in an argument not captured
+    # first: Jinja's effects at the call, not where (if) the body reads it.
+    h = ("{% set ns = namespace(c=0) %}{% macro h(n) %}{% set n.c = n.c + 1 %}a{% endmacro %}"
+         "{% macro wn(u, t) %}<{{ u }}{{ t }}>{% endmacro %}"
+         "{% macro kh(n) %}<{{ h(n) }}>{% endmacro %}")
+    for expr in ("wn(h(ns), 'a' | default(h(ns)))", "wn(h(ns), h(ns) is string)",
+                 "wn(1, 'a' | default(h(ns)))", "wn('a' | default(h(ns)), 1)",
+                 # (acting in the body of a call not first)
+                 "wn(kh(ns), kh(ns))", "wn(h(ns), kh(ns))"):
+        with pytest.raises(UnsupportedError, match="argument acting"):
+            generate(_BYTES, chat_template=h + "{{ " + expr + " }}{{ ns.c }}")
 
 
 def test_chat_set_block_statements(chat):

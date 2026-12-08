@@ -583,12 +583,16 @@ class Lowering:
         for n in _sets(macro.body):
             if n not in scope.syms:
                 scope.syms[n] = self._local(n, scope)
-        args = [p.initial for p in params
-                if p.initial is not None and not isinstance(p.initial, ir.Undefined)]
+        # (in Jinja's order: the positional ones, the keyword ones as
+        # written, then the defaults)
+        args = [*given.values(), *(p.initial for p in params if p.name not in given
+                                   and p.initial is not None
+                                   and not isinstance(p.initial, ir.Undefined))]
         body = self.block(macro.body)
         self.expanding.pop()
         self.scopes = saved
-        return ir.MacroCall(name, params, args, body)
+        lead = next((i for i, a in enumerate(args) if not isinstance(a, ir.Const)), len(args))
+        return ir.MacroCall(name, params, args, body, lead)
 
     def _recursive(self, name: str) -> bool:
         """Whether macro *name* calls itself: its body or a macro it calls
