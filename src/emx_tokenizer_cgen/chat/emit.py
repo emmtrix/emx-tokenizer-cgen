@@ -2451,10 +2451,14 @@ class _Compiler:
         (one set of C variables: the branches of an if too); another symbol
         of its name (a macro's expanded at each call, a for body's) a
         namespace of its own: C variables of its own, named name' (a
-        growing string attribute of the name refused: see _append)."""
+        growing string attribute of the name refused: see _append).  The
+        symbol set again at the top level (outside any for or if: from
+        there on, in the text's order, it is read as the new one) a new
+        namespace too; elsewhere (an if's branches, a for: the C variables
+        of either read after) not translated."""
         name = sym.name
         nested = len(self.frames) > 1 or bool(self.frames[0].branches)
-        if sym in self.ns_syms:
+        if sym in self.ns_syms and nested:
             raise TemplateUnsupported(f"namespace {name} set in more than one place")
         if call.bad:
             raise TemplateUnsupported(f"namespace {name} with arguments")

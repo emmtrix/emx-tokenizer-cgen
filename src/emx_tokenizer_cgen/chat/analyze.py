@@ -887,8 +887,12 @@ class Analysis:
     def _stmt_Set(self, s: ir.Set, env: Env) -> Env | None:
         env = dict(env)
         if isinstance(s.expr, ir.Namespace):
-            for key, x in s.expr.attrs:
-                env[(s.sym, key)] = self.expr(x, env)
+            attrs = [(key, self.expr(x, env)) for key, x in s.expr.attrs]
+            # (a new namespace: of an older one of the symbol no attribute)
+            for k in [k for k in env if isinstance(k, tuple) and len(k) == 2 and k[0] is s.sym]:
+                del env[k]
+            for key, v in attrs:
+                env[(s.sym, key)] = v
             self.values[s.expr] = env[s.sym] = of("ns", value=s.sym)
         else:
             after, v = self._first(s.expr, env)
