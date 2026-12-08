@@ -340,6 +340,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " min / max of a list of ints;"
         " a macro defined in an if;"
         " a growing string in a for over the tools;"
+        " a growing string set again;"
         " upper (Python's, its full case mapping); lower (a final sigma); capitalize; title;"
         " replace (a count); a method of a ~ b (split); the replace method; split | length;"
         " map(attribute=, default=) | list; for over rejectattr (a comparison test);"
@@ -510,6 +511,7 @@ _CHAT_TEMPLATE = """\
 {%- set dl = namespace(n=messages | length) %}{{ dl.n }}{{ dl.l is defined }}
 {%- set gs = namespace(s='') %}{% for t in tools or [] %}{% set gs.s = gs.s + t.type %}
 {%- endfor %}{{ gs.s }}
+{%- if not tools %}{% set gs.s = 'none' %}{% endif %}{{ gs.s }}
 {%- for d in messages + [{'role': 'x'}] %}{{ d['role'] | length }}{{ 'content' in d }}{% endfor %}
 {%- for m in messages %}{{ (m.content | list) | join('.') }}
     {{- ({'k': m.role} | list) | join }}{{ m.role | join('.') }}{% endfor %}
