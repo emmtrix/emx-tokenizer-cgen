@@ -354,6 +354,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " messages[k], a string's [k] of a value of the tools (Jinja's getitem);"
         " a call of a macro defined in an if where it maybe did not run (Jinja's binding);"
         " a macro of a message argument that may fail (messages[k] of a value);"
+        " + of an operand of any kind (Python's + by the kinds at the render);"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
         _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<|im_start|>", {}),
                                   ("<|im_end|>", {})]),
@@ -428,6 +429,9 @@ _CHAT_TEMPLATE = """\
 {{- greet }}{{ greet | length }}
 {%- for t in (tools or [])[::-1][:1] %}{{ t.type[1:3] }}{{ t.function.name[-2:] }}{% endfor %}
 {%- macro gq(m) %}{% if m is defined %}{{ m.role }}{% endif %}{% endmacro %}
+{%- macro gz(t) %}{{ '<' + t + '>' }}{% endmacro %}
+{%- set gy = namespace(k=[0]) %}{% set gx = messages[gy.k[0]] %}
+{%- if gx.content is string %}{{ gz(gx.content) }}{% endif %}
 {%- for t in tools or [] %}{% for k, v in t.function | dictsort %}{{ k }}{% endfor %}
     {%- if t.strict is boolean %}(b){% elif t.strict is integer %}(i){% endif %}
     {{- keys(t.function) }}{{ ['a', 'b'] | join(t.function.n) }}

@@ -78,7 +78,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 
 ## Chat template not supported (0)
 
-## Chat templates of further models (69 of 71)
+## Chat templates of further models (70 of 71)
 
 The models of [`chat_models.py`](chat_models.py): one per distinct chat
 template of the most downloaded text-generation models, checked for its
@@ -157,11 +157,11 @@ chat template only (as *Chat template* above, with a stub
 | zai-org/GLM-4.7-Flash | ✅ 7 of 7 |
 | zai-org/GLM-5 | ✅ 7 of 7 |
 | zai-org/GLM-5.2 | ✅ 7 of 7 |
-| zai-org/GLM-5.3 | ❌ 6 of 7 |
+| zai-org/GLM-5.3 | ✅ 7 of 7 |
 
 | Reason | Models |
 |---|---:|
-| `renders other prompts` | 2 |
+| `renders other prompts` | 1 |
 
 ## Components
 

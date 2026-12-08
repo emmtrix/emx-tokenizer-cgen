@@ -722,19 +722,25 @@ class _Compiler:
             for t in values[1:]:
                 c = f"{self.p}_jadd(&o, {c}, {t.c})"
             return _T("jv", c)
-        if any(self.values.get(x, TOP).kinds & {"slist", "list"} for x in operands):
+        ks = [self.values.get(x, TOP).kinds for x in operands]
+        sure = any(k <= {"slist", "list", "msgs"} for k in ks)
+        if any(k & {"slist", "list"} for k in ks) and (
+                sure or all(k != {"str"} for k in ks)):
             # Lists (Python's +; of a value of the tools: an array, else
-            # Python's error, the error flag).
+            # Python's error, the error flag): one surely a list, the others'
+            # too (P_lcat); else, no operand surely a string, by their kinds
+            # at the render (P_jadd: also strings, numbers).  (One surely a
+            # string, none surely a list: the strings' below, each checked.)
             typed = [self._as_value(self.jexpr(x)) for x in operands]
             if any(t.kind not in ("jv", "str") for t in typed):
                 raise TemplateUnsupported("+ of a list and " + next(
                     _kind(t) for t in typed if t.kind not in ("jv", "str")))
-            self.helpers.add("lcat")
+            call = "lcat" if sure else "jadd"
+            self.helpers.add(call)
             c = typed[0].c
             for t in typed[1:]:
-                c = f"{self.p}_lcat(&o, {c}, {t.c})"
+                c = f"{self.p}_{call}(&o, {c}, {t.c})"
             return _T("jv", c)
-        ks = [self.values.get(x, TOP).kinds for x in operands]
         if self.values.get(e, TOP).kinds == {"int"} and any("json" in k for k in ks):
             # Ints and values of the tools (maybe none, undefined: a get, a
             # conditional; see analyze): Python's + of ints, as one value
