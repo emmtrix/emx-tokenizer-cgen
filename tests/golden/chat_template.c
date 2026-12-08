@@ -4115,25 +4115,36 @@ static bool tok_lv(struct tok_out *o, struct tok_v v, struct tok_v *l)
 /* Python's v[a:b:c] (ha, hb, hc 0: the bound absent, none) of a value of
  * the tools, a list: of an array, a list the list of its items a to b in
  * steps of c (Python's slice.indices: a bound negative from the end,
- * clamped), in scratch; of a string its code points a to b (tok_slice; a
- * step other than 1 not translated: the error flag); of another value
- * (an object, a dict, a number, none), of undefined and a step 0 Python's
- * (Jinja's) error, the error flag. */
+ * clamped), in scratch, of a string its code points so (UTF-8: two
+ * passes, the length, then the bytes; a step 1: tok_slice, in place); of
+ * another value (an object, a dict, a
+ * number, none), of undefined and a step 0 Python's (Jinja's) error, the
+ * error flag.  Item j of an array is item (j - s) / c of the slice: one
+ * pass over its text whatever the step's sign. */
 static struct tok_v tok_jslice(struct tok_out *o, struct tok_v v, long a, int ha, long b, int hb,
                            long c, int hc)
 {
-    struct tok_v l, r = {0, 0, 4};
-    struct tok_v *items;
-    long n, s, e, m, i;
+    struct tok_v r = {0, 0, 4};
+    struct tok_v *items = NULL;
+    const char *p, *e = v.p + v.n;
+    char *t = NULL;
+    long n = 0, s, m, k, j, lo, hi;
+    int pass;
     if (!hc)
         c = 1;
+    if (c < -2147483647L)  /* (a step beyond the length: the same slice) */
+        c = -2147483647L;
     if (v.k == 2 && c == 1)
         return tok_slice(o, v, a, ha, b, hb);
-    if (c == 0 || v.k == 2 || !tok_lv(o, v, &l)) {
+    if (c == 0 || !(v.k == 2 || v.k == 4 || (v.k == 3 && v.p[0] == '['))) {
         o->err = true;
         return r;
     }
-    n = (long)l.n;  /* (at most 65536) */
+    if (v.k == 2)
+        for (p = v.p; p < e; p++)
+            n += ((unsigned char)*p & 0xC0) != 0x80;
+    else
+        n = (long)(v.k == 4 ? v.n : tok_jcount(v));  /* (at most 65536) */
     if (!ha)
         s = c < 0 ? n - 1 : 0;
     else if (a < 0)
@@ -4141,22 +4152,68 @@ static struct tok_v tok_jslice(struct tok_out *o, struct tok_v v, long a, int ha
     else
         s = a >= n ? (c < 0 ? n - 1 : n) : a;
     if (!hb)
-        e = c < 0 ? -1 : n;
+        k = c < 0 ? -1 : n;
     else if (b < 0)
-        e = b + n < 0 ? (c < 0 ? -1 : 0) : b + n;
+        k = b + n < 0 ? (c < 0 ? -1 : 0) : b + n;
     else
-        e = b >= n ? (c < 0 ? n - 1 : n) : b;
+        k = b >= n ? (c < 0 ? n - 1 : n) : b;
     if (c < 0)
-        m = e < s ? (s - e - 1) / -c + 1 : 0;
+        m = k < s ? (s - k - 1) / -c + 1 : 0;
     else
-        m = s < e ? (e - s - 1) / c + 1 : 0;
+        m = s < k ? (k - s - 1) / c + 1 : 0;
+    lo = c < 0 ? s + (m - 1) * c : s;  /* the items taken: lo to hi */
+    hi = c < 0 ? s : s + (m - 1) * c;
+    if (v.k == 2) {  /* the code points taken, in order (a step < 0: walking back) */
+        r.k = 2;
+        r.p = v.p;
+        for (pass = 0; pass < 2 && m > 0; pass++) {  /* their length, then them */
+            size_t len = 0;
+            const char *q;
+            for (j = c > 0 ? 0 : n - 1, p = c > 0 ? v.p : e; c > 0 ? p < e : p > v.p;
+                 j += c > 0 ? 1 : -1) {
+                if (c > 0) {
+                    q = p + 1;
+                    while (q < e && ((unsigned char)*q & 0xC0) == 0x80)
+                        q++;
+                } else {
+                    q = p;
+                    p--;
+                    while (p > v.p && ((unsigned char)*p & 0xC0) == 0x80)
+                        p--;
+                }
+                if (j >= lo && j <= hi && (j - s) % c == 0) {
+                    const char *x;
+                    for (x = p; x < q; x++, len++)
+                        if (pass == 1)
+                            t[len] = *x;
+                }
+                if (c > 0)
+                    p = q;
+            }
+            if (pass == 0) {
+                t = tok_alloc(o, len);
+                if (t == NULL)
+                    return r;
+                r.n = len;
+            }
+        }
+        if (t != NULL)
+            r.p = t;
+        return r;
+    }
     if (m == 0)
         return r;
     items = tok_valloc(o, (size_t)m);
     if (items == NULL)
         return r;
-    for (i = 0; i < m; i++)
-        items[i] = tok_vitems(l)[s + i * c];
+    if (v.k == 4) {
+        for (j = 0; j < m; j++)
+            items[j] = tok_vitems(v)[s + j * c];
+    } else {
+        for (j = 0, p = tok_jsp(v.p + 1, e); j <= hi; j++, p = tok_jnext(v, p))
+            if (j >= lo && (j - s) % c == 0)
+                items[(j - s) / c] = tok_jval(o, p, tok_jend(p, e));
+    }
     r.p = (const char *)(const void *)items;
     r.n = (size_t)m;
     return r;

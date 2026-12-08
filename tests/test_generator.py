@@ -1300,9 +1300,17 @@ def test_chat_json_slice(chat):
         t = ("{% set l = tools[0].l %}{{ l[" + ("" if x is None else str(x)) + ":"
              + ("" if b is None else str(b)) + "] | tojson }}")
         assert chat(t)([], tools=tools) == _reference(t, [], False, tools=tools)
+    # A step of a string's code points (forward, back), an inner array.
+    t = ("{{ tools[0].s[::-1] }}|{{ tools[0].s[::2] }}|{{ tools[0].s[-1:0:-2] }}|"
+         "{{ tools[0].s[5::-3] }}|{{ tools[0].l[1][:] | tojson }}|{{ tools[0].l[1][::-1] }}")
+    assert chat(t)([], tools=tools) == _reference(t, [], False, tools=tools)
+    for t in ("{{ tools[0].s[::-1] }}", "{{ tools[0].l[::2] | length }}"):  # scratch too small
+        assert chat(t)([], tools=tools, text_cap=3) == -1
+        assert chat(t)([], tools=tools) == _reference(t, [], False, tools=tools)
     for bad in ("{{ tools[0][1:] }}", "{{ tools[0].n.x[1:] }}", "{{ tools[0].l[::0] }}",
-                "{{ tools[0].l[0][:] }}"):  # object, undefined, step 0, ... ok: [2]
-        assert chat(bad)([], tools=tools) == _reference(bad, [], False, tools=tools)
+                "{{ tools[0].l[0][:] }}", "{{ tools[0].s[::0] }}"):
+        # an object, undefined, a step 0, a number
+        assert chat(bad)([], tools=tools) == _reference(bad, [], False, tools=tools) == -2
     for v in (None, 1, {"a": 1}):
         t = [{"l": v}]
         assert chat("{{ tools[0].l[1:] }}")([], tools=t) \
