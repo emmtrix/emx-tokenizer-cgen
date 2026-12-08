@@ -3801,11 +3801,12 @@ static void tok_jnl(struct tok_out *w, long ind, long d)
 }
 
 /* transformers' tojson of v (json.dumps: indent ind, negative none;
- * ensure_ascii) written to w, at depth d (of a list or dict built at render
+ * ensure_ascii; separators sep[0] between items, sep[1] after a key, written
+ * as they are) written to w, at depth d (of a list or dict built at render
  * time its items in turn); of undefined Jinja's error, of a method Python's
  * (o's error flag). */
 static void tok_jdumpd(struct tok_out *w, struct tok_out *o, struct tok_v v, long ind, bool ascii,
-                     long d)
+                     const struct tok_v *sep, long d)
 {
     const char *s = v.p, *e = v.p + v.n, *t;
     const struct tok_v *it;
@@ -3819,14 +3820,14 @@ static void tok_jdumpd(struct tok_out *w, struct tok_out *o, struct tok_v v, lon
         tok_put(w, v.k == 5 ? "{" : "[", 1);
         for (i = 0; i < v.n; i++) {
             if (i > 0)
-                tok_put(w, ", ", ind < 0 ? 2 : 1);
+                tok_put(w, sep[0].p, sep[0].n);
             tok_jnl(w, ind, d + 1);
             if (v.k == 5) {
                 tok_jesc(w, it->p, it->n, ascii, false);
-                tok_put(w, ": ", 2);
+                tok_put(w, sep[1].p, sep[1].n);
                 it++;
             }
-            tok_jdumpd(w, o, *it++, ind, ascii, d + 1);
+            tok_jdumpd(w, o, *it++, ind, ascii, sep, d + 1);
         }
         if (v.n > 0)
             tok_jnl(w, ind, d);
@@ -3862,15 +3863,12 @@ static void tok_jdumpd(struct tok_out *w, struct tok_out *o, struct tok_v v, lon
             s = tok_jsp(s + 1, e);
             break;
         case ',':
-            tok_put(w, ",", 1);
-            if (ind < 0)
-                tok_put(w, " ", 1);
-            else
-                tok_jnl(w, ind, d);
+            tok_put(w, sep[0].p, sep[0].n);
+            tok_jnl(w, ind, d);
             s = tok_jsp(s + 1, e);
             break;
         case ':':
-            tok_put(w, ": ", 2);
+            tok_put(w, sep[1].p, sep[1].n);
             s = tok_jsp(s + 1, e);
             break;
         case '"':
@@ -3888,10 +3886,14 @@ static void tok_jdumpd(struct tok_out *w, struct tok_out *o, struct tok_v v, lon
         }
 }
 
-/* tok_jdumpd at depth 0. */
-static void tok_jdump(struct tok_out *w, struct tok_out *o, struct tok_v v, long ind, bool ascii)
+/* tok_jdumpd at depth 0; sep NULL: json.dumps' default, (", ", ": ") (with
+ * an indent (",", ": ")). */
+static void tok_jdump(struct tok_out *w, struct tok_out *o, struct tok_v v, long ind, bool ascii,
+                    const struct tok_v *sep)
 {
-    tok_jdumpd(w, o, v, ind, ascii, 0);
+    static const struct tok_v flat[2] = {{", ", 2, 2}, {": ", 2, 2}};
+    static const struct tok_v lines[2] = {{",", 1, 2}, {": ", 2, 2}};
+    tok_jdumpd(w, o, v, ind, ascii, sep != NULL ? sep : ind < 0 ? flat : lines, 0);
 }
 
 /* The output of a set block from here: written to the rest of o's buffer
@@ -6134,7 +6136,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     }
     if (tok_jtrue(tv)) {
         tok_put(&o, "<tools>", 7);
-        tok_jdump(&o, &o, tv, -1L, false);
+        tok_jdump(&o, &o, tv, -1L, false, NULL);
         tok_put(&o, "</tools>", 8);
         f0 = tv;
         s0 = tok_jfor(&o, f0);
@@ -6156,7 +6158,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
                 }
             }
             if (tok_jhas(&o, tok_jget(&o, t0, "function", 8), "parameters", 10)) {
-                tok_jdump(&o, &o, tok_jget(&o, tok_jget(&o, t0, "function", 8), "parameters", 10), 2L, false);
+                tok_jdump(&o, &o, tok_jget(&o, tok_jget(&o, t0, "function", 8), "parameters", 10), 2L, false, NULL);
                 v6 = (tok_jtrue(tok_jget(&o, tok_jget(&o, tok_jget(&o, t0, "function", 8), "parameters", 10), "required", 8)) ? tok_jget(&o, tok_jget(&o, tok_jget(&o, t0, "function", 8), "parameters", 10), "required", 8) : (struct tok_v){0, 0, 4});
                 f1 = tok_jget(&o, tok_jget(&o, tok_jget(&o, t0, "function", 8), "parameters", 10), "properties", 10);
                 s1 = tok_jfor(&o, f1);
@@ -6258,7 +6260,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     }
     if (tok_iu_def(v18)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     if (tok_iu_def(v18)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
-    tok_jdump(&o, &o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(tok_iu_true(v18) ? tok_jlong(&o, v18) : (struct tok_v){"none", 4, 2}), (tok_iu_true(v18) ? tok_jlong(&o, v18) : ((false) ? (struct tok_v){"true", 4, 3} : (struct tok_v){"false", 5, 3}))}), 2, 4), -1L, false);
+    tok_jdump(&o, &o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(tok_iu_true(v18) ? tok_jlong(&o, v18) : (struct tok_v){"none", 4, 2}), (tok_iu_true(v18) ? tok_jlong(&o, v18) : ((false) ? (struct tok_v){"true", 4, 3} : (struct tok_v){"false", 5, 3}))}), 2, 4), -1L, false, NULL);
     v19 = (tok_iu_true(v18) ? v18 : 0L);
     tok_put_v(&o, tok_idigit(v19, 10000UL));
     tok_put_v(&o, tok_idigit(v19, 1000UL));
@@ -6542,7 +6544,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         for (i1 = 0, c1 = s1 ? tok_jfirst(f1) : 0; i1 < s1; i1++, c1 = tok_jnext(f1, c1)) {
             t1 = tok_jitem(&o, f1, c1);
             (void)t1;
-            tok_jdump(&o, &o, t1, -1L, false);
+            tok_jdump(&o, &o, t1, -1L, false, NULL);
         }
         f1 = tok_jfield(st, &o, i0, 4);
         s1 = tok_jfor(&o, f1);
@@ -6556,7 +6558,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
                 (void)t2;
                 tok_jput(&o, t2);
                 tok_put(&o, "=", 1);
-                tok_jdump(&o, &o, tok_jmember(&o, f2, c2), -1L, false);
+                tok_jdump(&o, &o, tok_jmember(&o, f2, c2), -1L, false, NULL);
             }
             f2 = tok_jget(&o, t1, "function", 8);
             s2 = f2.k ? tok_jitems(&o, f2) : 0;
@@ -6746,7 +6748,8 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         if (tok_jhas(&o, t0, "r", 1)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
         tok_put(&o, ">", 1);
     }
-    tok_jdump(&o, &o, v49, -1L, false);
+    tok_jdump(&o, &o, v49, -1L, false, NULL);
+    tok_jdump(&o, &o, v49, -1L, false, (const struct tok_v[]){{",", 1, 2}, {":", 1, 2}});
     v50 = (long)(st->n - 0);
     tok_put_v(&o, tok_digit(v50, 10000UL));
     tok_put_v(&o, tok_digit(v50, 1000UL));

@@ -1381,14 +1381,25 @@ def replace_args(e: ir.Filter) -> tuple[ir.Expr, ir.Expr, ir.Expr | None] | None
     return bound["old"], bound["new"], bound.get("count")
 
 
+def json_separators(e: ir.Filter) -> tuple[str, str] | None:
+    """tojson's separators (item, key) if given as a list (a tuple) of two
+    string constants, else None."""
+    x = e.kwargs.get("separators")
+    if not isinstance(x, ir.List) or len(x.items) != 2:
+        return None
+    a, b = (i.value if isinstance(i, ir.Const) else None for i in x.items)
+    return (a, b) if isinstance(a, str) and isinstance(b, str) else None
+
+
 def json_options(e: ir.Filter) -> bool | None:
     """*e*'s ensure_ascii (tojson; transformers' default false) where its
     options are known and, but for it, keep Python's json.dumps of a scalar
     as without them: no positional ones, indent an int or none, sort_keys
-    and ensure_ascii a bool; else None."""
+    and ensure_ascii a bool, separators two string constants; else None."""
     ok = {"indent": lambda v: v is None or type(v) is int,
           "sort_keys": lambda v: type(v) is bool, "ensure_ascii": lambda v: type(v) is bool}
-    if e.args or not all(k in ok and isinstance(x, ir.Const) and ok[k](x.value)
+    if e.args or not all(k == "separators" and json_separators(e) is not None
+                         or k in ok and isinstance(x, ir.Const) and ok[k](x.value)
                          for k, x in e.kwargs.items()):
         return None
     x = e.kwargs.get("ensure_ascii")
