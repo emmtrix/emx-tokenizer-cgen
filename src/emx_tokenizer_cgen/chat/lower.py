@@ -671,6 +671,9 @@ class Lowering:
                 args.append(ir.Const(default.value))
             else:
                 return ir.Unsupported(f"macro {name} with a default not a constant")
+        defs = self.macros[name]
+        if isinstance(defs, str) or len(defs) != 1:  # (one function per name)
+            return ir.Unsupported(f"macro {name} defined twice")
         fn = self.functions.get(name)
         if fn is None:
             fn = self.functions[name] = ir.Macro(name)
@@ -678,8 +681,6 @@ class Lowering:
             # (its body for all calls: as in the branches of its definition,
             # where every call is (see _macro); a macro it calls defined
             # in an if there maybe not defined)
-            defs = self.macros[name]
-            assert not isinstance(defs, str) and len(defs) == 1  # (see _macro_call)
             saved, self.scopes = self.scopes, [scope]
             branch, self.branch = self.branch, defs[0][0]
             self.expanding.append(name)
