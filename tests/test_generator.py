@@ -3534,6 +3534,22 @@ def test_chat_split_length(chat):
         assert chat(template)([*msgs]) == _reference(template, msgs, False), msgs
 
 
+def test_chat_method_of_concat(chat):
+    """A str method of ``a ~ b`` (of ``a + b`` of strings): of the string
+    joined (in scratch) as of any string."""
+    from test_chat_differential import _reference
+
+    template = (
+        "{% for m in messages %}[{{ (m.role ~ ',' ~ m.content).split(',')[1] }}"
+        "{{ (m.role ~ ',' ~ m.content).split(',') | length }}"
+        "{% for x in (m.content ~ ';' ~ m.role).split(';') %}<{{ x }}>{% endfor %}"
+        "{{ (' ' ~ m.content ~ ' ').strip() }}|{{ ('x' ~ m.role).startswith('xa') }}"
+        "{{ (m.role + m.content).endswith('b') }}{{ (m.role ~ m.content).replace('a', '.') }}]"
+        "{% endfor %}")
+    for msgs in ([("a", "b,c"), ("ab", "")], [("x", " a\u4e2d b ")]):
+        assert chat(template)([*msgs]) == _reference(template, msgs, False), msgs
+
+
 def test_chat_map_filter(chat):
     """map of a filter name (upper, lower, capitalize, title, trim) as a list: the filter of each
     item (Python's str of it first) of Python's iteration of the operand (a
