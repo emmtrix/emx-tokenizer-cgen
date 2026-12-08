@@ -3357,7 +3357,7 @@ def test_chat_lower_invalid_utf8(chat):
 
 
 def test_chat_map_filter(chat):
-    """map of a filter name (upper, trim) as a list: the filter of each
+    """map of a filter name (upper, lower, trim) as a list: the filter of each
     item (Python's str of it first) of Python's iteration of the operand (a
     list's, an array's items, an object's keys, a string's characters; of
     it false (none, undefined, 0, "") no items; another number: Jinja's
