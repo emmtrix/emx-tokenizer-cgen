@@ -695,7 +695,7 @@ class Analysis:
             # item before had (Python's set: an unhashable item fails); a
             # generator, translated as a list only (see emit).
             self._whole(a, "filter unique")
-            return replace(of("list", err=True), md=a.md)
+            return of("list", err=True)
         if e.name in _STR_FILTERS and not e.args and not e.kwargs and a.kinds \
                 and a.kinds <= {"str", "undefined", "none", "bool", "int"}:
             # Python's str.strip (str.upper, ...) of Jinja's string of it

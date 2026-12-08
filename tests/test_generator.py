@@ -4020,6 +4020,14 @@ def test_chat_unique(chat):
         for msgs in ([("user", "Aa\u00df"), ("User", "x"), ("user", None)], [("u", None)]):
             assert chat(template)([*msgs], tools=tools, text_cap=20000) \
                 == _reference(template, msgs, False, tools=tools), (template, msgs)
+    # With case_sensitive the kept items are the keys (no array of keys:
+    # a scratch of 5000 bytes holds 100 items of the list and the result)
+    template = "{% for t in tools %}{{ t['a'] | unique(true) | list | length }}{% endfor %}"
+    assert chat(template)([("u", "x")], tools=json.dumps([{"a": list(range(100))}]),
+                          text_cap=5000) == "100"
+    # Two methods: not translated (a method holds no identity, as in ==)
+    template = "{% for t in tools %}{{ [t.keys, t.keys] | unique | list | length }}{% endfor %}"
+    assert chat(template)([("u", "x")], tools=tools) == -2
     # With an attribute, not as a list (a generator): not translated
     for template in ("{{ tools | unique(attribute='x') | list }}", "{{ tools | unique }}",
                      "{{ tools | unique(false, 'x') | list }}"):

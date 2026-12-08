@@ -1884,9 +1884,12 @@ _helper("junique", ("jlist", "vitems", "valloc", "jeq", "lower"), r"""
 /* Jinja's unique of v as a list (case sensitive cs): the items of Python's
  * list of v (see P_jlist) whose key no item before had, as Python's set
  * (P_jeq: 1, 1.0, True one key); without cs a string's key its lower
- * (P_lower).  An unhashable item (a list, a dict, an array, an object):
- * Python's error (the error flag).  In scratch; a comparison per pair of
- * items. */
+ * (P_lower; with cs the key the item itself, the kept items compared).  An
+ * unhashable item (a list, a dict, an array, an object): Python's error
+ * (the error flag); two methods not translated (the error flag, as P_jeq:
+ * a method holds no identity).  In scratch.  Serial (rule 9): each item
+ * compared with the kept ones in turn (Python's set as a scan: at most
+ * n (n - 1) / 2 comparisons, n up to 65536 items). */
 static struct P_v P_junique(struct P_out *o, struct P_v v, bool cs)
 {
     struct P_v l = P_jlist(o, v), r = {0, 0, 4}, k, *keys, *items;
@@ -1895,8 +1898,8 @@ static struct P_v P_junique(struct P_out *o, struct P_v v, bool cs)
     if (l.k != 4 || l.n == 0)
         return l;
     a = P_vitems(l);
-    keys = P_valloc(o, l.n);
     items = P_valloc(o, l.n);
+    keys = cs ? items : P_valloc(o, l.n);
     if (keys == NULL || items == NULL)  /* (scratch full) */
         return r;
     for (i = 0; i < l.n; i++) {

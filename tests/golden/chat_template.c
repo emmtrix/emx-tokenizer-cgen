@@ -4521,9 +4521,12 @@ static struct tok_v tok_lower(struct tok_out *o, struct tok_v v)
 /* Jinja's unique of v as a list (case sensitive cs): the items of Python's
  * list of v (see tok_jlist) whose key no item before had, as Python's set
  * (tok_jeq: 1, 1.0, True one key); without cs a string's key its lower
- * (tok_lower).  An unhashable item (a list, a dict, an array, an object):
- * Python's error (the error flag).  In scratch; a comparison per pair of
- * items. */
+ * (tok_lower; with cs the key the item itself, the kept items compared).  An
+ * unhashable item (a list, a dict, an array, an object): Python's error
+ * (the error flag); two methods not translated (the error flag, as tok_jeq:
+ * a method holds no identity).  In scratch.  Serial (rule 9): each item
+ * compared with the kept ones in turn (Python's set as a scan: at most
+ * n (n - 1) / 2 comparisons, n up to 65536 items). */
 static struct tok_v tok_junique(struct tok_out *o, struct tok_v v, bool cs)
 {
     struct tok_v l = tok_jlist(o, v), r = {0, 0, 4}, k, *keys, *items;
@@ -4532,8 +4535,8 @@ static struct tok_v tok_junique(struct tok_out *o, struct tok_v v, bool cs)
     if (l.k != 4 || l.n == 0)
         return l;
     a = tok_vitems(l);
-    keys = tok_valloc(o, l.n);
     items = tok_valloc(o, l.n);
+    keys = cs ? items : tok_valloc(o, l.n);
     if (keys == NULL || items == NULL)  /* (scratch full) */
         return r;
     for (i = 0; i < l.n; i++) {
