@@ -336,6 +336,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " a get of the tools + a get (Python's + by kinds);"
         " for k, v in x | dictsort of the tools;"
         " a slice of a value of the tools (a list, a string);"
+        " a split set to a variable;"
         " min / max of a list of ints;"
         " upper (Python's, its full case mapping); lower (a final sigma); capitalize; title;"
         " replace (a count); a method of a ~ b (split); the replace method; split | length;"
@@ -519,6 +520,7 @@ _CHAT_TEMPLATE = """\
     {{- messages[0].role | capitalize }}{{ (messages[0].role ~ '-x yZ') | title }}
     {{- messages[0].role | replace('s', 'S', 1) }}{{ (messages[0].role ~ ',x').split(',')[1] }}
     {{- messages[0].role.replace('e', 'E', 1) }}{{ messages[0].role.split('s') | length }}
+    {%- set sp = messages[0].role.split('s') %}{{ sp | length }}{{ sp[-1] }}
     {{- [messages | length, 2] | min }}{{ [messages[0].role | length, 1, 3] | max }}
     {{- [{'a': messages[0].role}, {}] | map(attribute='a', default='-') | list | join(',') }}
     {%- for m in messages | rejectattr('role', 'eq', 'system') %}{{ loop.index }}{% endfor %}
