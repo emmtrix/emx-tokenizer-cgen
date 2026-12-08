@@ -2748,10 +2748,11 @@ class _Compiler:
         # (x first: it may read the string itself)
         self._local_seg(key, self._string_parts([t]))
         cols = []
+        empty = f'(struct {p}_v){{"", 0, 2}}'  # (a string: not undefined, see P_in_acc)
         for seg in old:
             if seg[0] == "local":
                 for k in range(seg[2]):
-                    self.emit(f"{seg[1]}[{k}] = (struct {p}_v){{0, 0, 0}};")
+                    self.emit(f"{seg[1]}[{k}] = {empty};")
             elif seg[0] == "items":
                 self.emit(f"{seg[3]} = 0;")
             else:  # (its loop translated: its columns known)
@@ -2760,7 +2761,7 @@ class _Compiler:
             self.j = True
             self.emit("for (j = 0; j < st->n; j++) {")
             for col in cols:
-                self.emit(f"    st->msgs[j].r[{col}] = (struct {p}_v){{0, 0, 0}};")
+                self.emit(f"    st->msgs[j].r[{col}] = {empty};")
             self.emit("}")
 
     def _init(self, init: str | None) -> None:
