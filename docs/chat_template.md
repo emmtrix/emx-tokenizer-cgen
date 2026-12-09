@@ -1,0 +1,390 @@
+# Chat templates
+
+`generate(..., chat_template=...)` translates a Jinja chat template to the C
+function `<prefix>_chat_render` (the [C API](../README.md#c-api)).  The
+render follows jinja2 as transformers' `apply_chat_template` runs it: the
+same text, and a failing render (`TOK_CHAT_ERROR`) where Jinja raises an
+error.  What is not translated raises `UnsupportedError("chat template:
+...")` at generation; a template reading the tools in a way not translated
+is translated without them (rendering with tools then fails,
+`TOK_CHAT_TOOLS_REFUSED`).
+
+Scratch below means the rest of the caller's text buffer; where it is too
+small the render returns `(size_t)-1`.
+
+## Contents
+
+- [Inputs](#inputs)
+- [Statements](#statements)
+- [Macros](#macros)
+- [Namespaces](#namespaces)
+- [Expressions](#expressions)
+- [Filters](#filters)
+- [String methods](#string-methods)
+- [Tests](#tests)
+- [Values of the tools](#values-of-the-tools)
+- [Lists and dicts built at render time](#lists-and-dicts-built-at-render-time)
+- [Not translated](#not-translated)
+- [Golden example](#golden-example)
+
+## Inputs
+
+- **Messages:** the fields `role`, `content`, `reasoning_content`
+  (`tok_chat_add`); other string fields by `tok_chat_set`; JSON fields
+  (`tool_calls`) by `tok_chat_set_json`, read as the tools.
+- **Tools:** the caller's JSON text per render (NULL: none), validated,
+  then read in place (see [Values of the tools](#values-of-the-tools)).
+- **`add_generation_prompt`**, the special tokens (`bos_token`, ...),
+  `raise_exception`.
+- **`strftime_now`** of a constant format (`%Y %y %m %d %e %j %b %B %a %A
+  %%`) of the caller's date.
+- **Other names** the template does not set (nor transformers passes, e.g.
+  `custom_tools`, `date_string`): undefined.
+
+## Statements
+
+- **`for` over the messages**, also over `messages[k:]` and
+  `messages[::-1]`.
+- **`for` over `range(...)`:** ints, also values of the tools as Python's
+  int; a constant step; more than 100000 items: the render fails.
+- **`for ... if`:** a test of the item and of the outer scope; `loop`
+  counts the items it passes.
+- **`for` over `x | selectattr(attr, test, args)` / `rejectattr`:** as
+  `for ... if` of the test of the item's `attr` (Jinja's getitem per part
+  of the path).  Of none or a false value of the tools (`0`, `false`,
+  `""`, `[]`) no items; of a template's int or bool not translated.
+- **`loop`:** `index`, `index0`, `first`, `last`, ...; of a `for` over the
+  messages also `previtem` / `nextitem` (the message before / after,
+  undefined at the first / last); of a `for ... if` `previtem` is the item
+  it passed before, `nextitem` is not translated.
+- **`if` / `elif` / `else`:** a test narrows what the branches know of a
+  variable or a message's field, also of `a if c else b` (a `get`: as of
+  either branch where `c` holds), e.g. `is string` narrows the else to
+  undefined.
+- **`set`:** Jinja's scoping; an int set in a branch is undefined where
+  unset.  A `set` never read is removed where it cannot fail (e.g.
+  `messages | selectattr(...) | list`).
+- **`set x` ... `endset`:** the body's output, as a macro's without
+  parameters called there (its sets end with it).  A body of `for`s or
+  namespace attribute sets (also `set x = f(...)` of such a macro) runs in
+  place, its output in the rest of the output buffer (too small: the render
+  returns `(size_t)-1`), then in scratch.
+
+## Macros
+
+- **Expanded at each call;** the output is a string: texts, outputs and
+  `if`s left after folding, a `set` in the body.  Defaults and keyword
+  arguments.
+- **Called as an output of its own:** also `for`s and a `set` in a branch,
+  in place.
+- **Called in an expression** (of an output, a `set`, an `if`; an `elif`'s
+  where reached): evaluated first and captured before it, as a `set`
+  block, where it is the operand of a filter, a test, an attribute, a
+  method, the left operand, or a macro call's first argument not a
+  constant (evaluated before its body): `f(x) | trim`, `f(x) ~ '.'`,
+  `g(f(x))`.
+- **Arguments:** a value of the tools is read as one (its output Python's
+  `str`); a message argument that may fail is evaluated at the call.
+- **Defined in an `if`:** called in its branch; called where the
+  definition maybe did not run (in an output): the render fails where it
+  did not.
+- **Calling itself** (directly or through others): a C function; its
+  arguments are values as of the tools, its defaults constants, its output
+  written in place or as a string in scratch (rendered twice: a call
+  counting 8 calls).  At most 64 calls deep (the generated C has no other
+  recursion); deeper, the render fails.
+
+## Namespaces
+
+- **Attributes:** flags, ints (`+` / `-`; checked at run time where the
+  analysis cannot bound them to 32 bits), strings.  Attributes may also be
+  set after `namespace()` at the top level.
+- **Scopes:** a `namespace()` in a `for` or `if` is a new one each time;
+  one name in more than one scope (a macro's at each call, a for body's,
+  the template's) is one each; a symbol set again at the top level
+  (outside any `for` or `if`) is a new one from there on (an attribute of
+  the old one only undefined).
+- **Growing strings** (set to `a + b`, also in `namespace()`; in a macro
+  also of itself: a new string in scratch; of itself + strings past it
+  where it was allocated last: linear):
+  - in the `for` over the messages: kept as references in the caller's
+    messages;
+  - in a `for` over a value of the tools (at the top level): its parts per
+    item in scratch;
+  - set again to a string (at the top level, also in an `if`; also to
+    another growing string): its value from there on;
+  - a part of `a + b` (set, written), or set to a variable or another
+    attribute: its value as of there, copied to scratch;
+  - its truth value, compared, tested, also of `a + b` with it and of `a
+    if c else b` with it (a branch maybe not a string: its use per
+    branch); `in` of it (either side).
+
+## Expressions
+
+- **Comparisons:** `==`, `!=`, `<`, `<=`, `>`, `>=`.
+  - `in` / `not in` of a list or tuple of constants: `==` of each.
+  - `==` / `!=` of two messages: the same one is equal, two differing in a
+    string field the template reads (or in one set or not) are not equal;
+    else the render fails (a field the C API drops, a JSON field's value).
+- **`and` / `or` / `not`, `a if c else b`:** of operands of one kind, of
+  strings and values: the operand, a value; of other kinds (strings, ints
+  also maybe undefined, bools) the operand as a value; of ints and ints
+  maybe undefined such an int.
+- **`+`:**
+  - of strings: a concatenation (also of an int with a count or a checked
+    operation in it: its decimal once, in scratch);
+  - of ints: a sum; `+` / `-` of a value of the tools (also maybe none or
+    undefined: a `get`, a conditional) and an int: Python's int of an int
+    or a bool; of a decimal or an int beyond 32 bits the render fails;
+  - of values of the tools (also maybe ints, bools, none): Python's `+` by
+    their kinds;
+  - of an operand of any other kind (maybe a list, maybe a string):
+    Python's `+` by the kinds at the render;
+  - of lists: see [below](#lists-and-dicts-built-at-render-time).
+- **`*` of ints:** also of a value of the tools as for `+`; beyond 32 bits
+  or of a value of the tools a string or list repetition: the render
+  fails.
+- **`%`, unary `-`** of ints; a bool in int arithmetic (`+`, `-`, `*`,
+  `%`, unary `-`) is Python's 1 / 0.
+- **`~` and `| string`:** Python's `str`: of an int a constant only; of a
+  value of the tools or of operands of different kinds a number as Python
+  prints it, `True`, `False`, `None`; of an array, an object, a list or
+  dict built at render time Python's `repr` (also written, joined;
+  printable as `str.isprintable` of the generating Python says).
+- **Indexing:**
+  - `messages[k]`: k an int (< 0 from the end), a bool as 0 / 1, undefined
+    (an undefined message); k a value of the tools or a list's item as
+    Jinja's getitem (an int, also negative; a bool as 0 / 1; out of range,
+    a decimal, none, undefined, a list, a dict: undefined; a string: the
+    render fails);
+  - `messages[k:]` (k as there; undefined: the render fails), also of a
+    slice of them;
+  - a string's `[k]` (its code point; out of range undefined; k as for
+    `messages[k]`) and slice `[a:b]` (code points; int bounds); an
+    attribute a string lacks is undefined;
+  - a list or tuple of constants (`[c, ...][i]`): i evaluated once (but a
+    string of parts), Python's index of an int or a bool, else undefined;
+    of ints, an index the analysis bounds to the list.
+
+## Filters
+
+- **`length`:** of the messages; of a string its code points (of `a ~ b`
+  the whole string, in scratch); of lists, dicts and values of the tools.
+- **`default` / `d`:** `x if x is defined else d`; with a constant
+  `boolean` true `x if x else d`; d evaluated as Jinja does.
+- **`safe`:** a Markup of the string: written, `~`, compared, joined as it.
+- **`trim`:** of `a + b` part by part; of another value Python's `str` of
+  it (as `| string`).
+- **`upper`:** Python's `str.upper` of the string of it (as `| string`):
+  the full case mapping of Unicode 15.1, e.g. `ß` to `SS`, in scratch.
+- **`lower`:** Python's `str.lower` as there: e.g. `İ` to `i̇`, a capital
+  sigma final (a cased letter before it, none after it, case-ignorable ones
+  skipped) `ς`.
+- **`capitalize`:** Python's `str.capitalize` as there: the first code
+  point's title case (e.g. `ǆ` to `ǅ`, `ß` to `Ss`), the rest as `lower`.
+- **`title`:** Jinja's: per word (split at whitespace, `-`, `(`, `{`, `[`,
+  `<`) its first code point's `upper`, the rest's `lower` of it alone.
+- **`min` / `max`** of a list literal of ints: Python's; of an empty list
+  undefined.
+- **`replace(old, new, count)`:** Python's `str.replace` of the strings of
+  them (as `| string`); `count` an int (a bool as one; none or left out:
+  all; of mixed kinds beyond ±(2^31 − 1) the render fails); in scratch, a
+  comparison of `old` at each place (its length times the string's).
+- **`map(attribute='a.b', default=d) | list`:** per item Jinja's getitem
+  of each part (ASCII digits an int index); missing: undefined, with a
+  constant default the default; of undefined the render fails; of a false
+  value no items; in scratch.
+- **`map('upper')` / `'lower'` / `'capitalize'` / `'title'` / `'trim'` as
+  a `| list`:** the filter of Python's `str` of each item of Python's
+  iteration of it (a list's, an array's items, an object's keys, a
+  string's characters); of a false value (none, undefined, `0`, `""`) no
+  items; an item a method: the render fails; in scratch.
+- **`unique` as a `| list`:** Jinja's `do_unique` without `attribute`: an
+  item is kept where no item before it had the same key (as Python's
+  `set`: `1`, `1.0`, `True` one key); without `case_sensitive` (a
+  constant) a string's key is its `str.lower`; an item a list or dict: the
+  render fails.
+- **`sort(reverse, case_sensitive, attribute)`** (constants, positional or
+  as keywords): Jinja's `do_sort`, a stable sort over Python's iteration
+  of it; `attribute` a path as for `map`; keys compared as Python does
+  (strings by code points, numbers and bools by value); keys Python cannot
+  compare (a string and a number, none and another): the render fails.
+- **`dictsort`, `items`, `tojson`, `join`, `list`:** see the tools and the
+  lists below.
+- **`selectattr` / `rejectattr`** of the messages (of a string field: a
+  test of `equalto`, `ne`, `defined`, `undefined`, `none`, `string` or its
+  truth) as a list: indexed, its `length` and truth; as the iterable of a
+  `for` see [Statements](#statements).
+
+## String methods
+
+Of a string (also of `a ~ b` / `a + b` of strings: joined, in scratch):
+
+- `startswith` / `endswith` of a constant;
+- `strip` / `lstrip` / `rstrip` of whitespace or constant ASCII characters;
+- `split` of a constant separator: indexed (a piece; out of range
+  undefined), in a `for` (its pieces) and its `length` (their count);
+- `replace(old, new[, count])` (positional): Python's `str.replace` of
+  strings, as `| replace`; `count` an int or a bool; arguments also values
+  of the tools, by their kind at the render; of none, undefined, an
+  argument not a string (a count not an int): the render fails.
+
+## Tests
+
+- `defined` / `undefined`, `none`, `string`, `number` (an int, a bool; of a
+  value of the tools a number, a bool), `boolean`, `integer`, `float`,
+  `mapping`, `iterable` (undefined: iterable), `sequence` (as Jinja's: a
+  string, undefined, the messages, a message, a list, a dict; not a loop).
+- The tests of a comparison (`eq` / `equalto` / `==`, `ne`, `lt`, `le`,
+  `gt`, `ge` and their aliases, `in`): as the comparison.
+
+## Values of the tools
+
+The tools (a JSON array, at most 64 containers deep, numbers without an
+exponent; the render validates it) and the messages' JSON fields
+(`tool_calls`) are read in place:
+
+- `tojson` with `indent` / `ensure_ascii` / `separators` (a constant tuple
+  or list of two strings) as `json.dumps`;
+- `for` over an array (an object's keys); `for k, v in x.items()` and `x |
+  items` (its members; of undefined `| items` none); `for k, v in x |
+  dictsort` (by the key; `case_sensitive`, `reverse` constants; keys first
+  differing in a character not ASCII, not case sensitive: the render fails;
+  each item a scan of the members: quadratic in them; of a non-mapping the
+  render fails);
+- `x.keys()` / `x.values()` of an object in a `for`, `in`, `length`,
+  `list`, `join`; `x.get(k, d)` as Python's `dict.get` (also of a message
+  and a dict built at render time);
+- `.attr` / `['key']` / `[k]` (of a string: its code point; k a string or
+  int known at the render: the member, the item, of a method's name the
+  method, as Jinja's getitem);
+- truth, `length`, `==` with a string, `<` / `<=` / `>` / `>=` with an int
+  (numbers, bools by value), `in` (a key, an item equal to a value (also
+  not a constant; an int, a bool by value), a substring);
+- `a or b` / `a and b` of them (a value); the tests above; `set`;
+- a string with escapes and a kept `tojson` are written to scratch.
+
+## Lists and dicts built at render time
+
+- **Literals** of strings, none, int and bool constants, values of the
+  tools, lists, dicts, messages (a dict of the fields set: the keys the
+  template reads of a value are fields the C API sets; what reads all its
+  keys, its `length`, `tojson`, `for`, `repr`, is not translated).
+- **`+` of lists**, also of an array of the tools or the messages, a
+  conditional, a variable (also one set to the messages elsewhere: a list
+  of dicts there) or a namespace attribute.
+- **Filters:** `join` (of strings, numbers, bools; of a string its
+  characters, of a dict, an object its keys; a separator of any value:
+  Python's `str` of it), `list` (items, keys, characters), `tojson` (with
+  `indent` / `ensure_ascii` / `separators`), `length`.
+- **Else:** truth, tests, `for` (`items()`), `keys()` / `values()` (as of
+  the tools), `.attr` / `['key']` / `[k]` (of a string: its code point),
+  `'key' in`, `in` of an item (an int, a bool by value; an int known at the
+  render in no scratch).
+- **Storage:** their items views in scratch (a list appended to in a
+  `for`: linear in its items, also of dicts and lists); an int known only
+  at the render as a value (an item, a macro's argument) its JSON text
+  there.
+
+## Not translated
+
+Raises `UnsupportedError` at generation, or the render fails where noted:
+
+- **Values:** dict keys other than string constants; ints beyond ±(2^31 −
+  1) (the render fails); JSON numbers with an exponent or more than 15
+  significant digits (the render fails); content parts.
+- **Strings:** other string methods; `split` but indexed, in a `for` or
+  its `length`; a method of a growing namespace string; `+` of a `| safe`
+  string or its methods with arguments (Markup escapes the other operand).
+- **Namespaces:** a growing string attribute of a `namespace()` in a `for`
+  or `if`; a `namespace()` set in more than one place of one scope (an
+  `if`'s branches); a growing string attribute of a name more than one
+  `namespace()` sets.
+- **Macros:** one with a `for`, a namespace attribute set or a `set` in a
+  branch left after folding, in an expression where not evaluated first
+  (`'a' ~ f(x)`, a branch of `a if c else b`, `and` / `or`); setting a
+  growing string attribute; recursive ones reading the tools, the date or
+  `add_generation_prompt`, with a default not a constant, defined in more
+  than one branch, or calling one defined in an `if` inside the one of
+  their definition; `caller`; a macro reading a template variable or named
+  like a global.
+- **Statements:** a `set` block with a filter; leaving its loop (`break`,
+  `continue`) in a `set` block.
+- **`strftime_now`** of other conversions (`%H`, ...) or of a format not
+  constant.
+- **Filters:** most others; a `selectattr` of a JSON field but in a `for`;
+  of the tools `items()` and `| items` but in a `for`; `unique` with `attribute` or but as a `| list`;
+  `sort` with an `attribute` of a comma or a negative int.
+
+## Golden example
+
+[`tests/golden/chat_template.c`](../tests/golden/chat_template.c) is the
+C code of one template ([`golden_cases.py`](../tests/golden_cases.py);
+prompts:
+[`chat_template.chat.json`](../tests/golden/chat_template.chat.json))
+with a case per feature:
+
+- for over the messages
+- if / elif / else
+- ==, !=, and, or, not
+- + of strings
+- loop.first / last / index0
+- is defined
+- bos_token / eos_token
+- add_generation_prompt
+- raise_exception
+- set (in if / else, in the for body; of a + b)
+- messages[0] / [-1] / [1:] / [loop.index0 - 1]
+- for over messages[::-1]
+- messages | length
+- namespace (a flag set after namespace(), a counter + 1 per message, a sum
+  of loop.index (checked: beyond 32 bits the render fails), a string growing
+  in the for, also in a reversed for; compared, a part of a + b, its truth
+  value, a + b of it compared, two of them compared, a if c else b of it: a
+  part of a + b, tested per branch; in of it)
+- a if c else b (a part of a + b)
+- is string narrowing the else to undefined (its [0] failing)
+- % and unary - of ints
+- trim (of a + b: part by part; of another value Python's `str` of it, as
+  `| string`)
+- is iterable (undefined: iterable)
+- is sequence (as Jinja's: a string, undefined, the messages, a message, a
+  list, a dict; not a loop)
+- is mapping
+- [k] of a string (its code point; out of range undefined)
+- a string's slice [a:b] (code points; of int bounds)
+- an attribute a string lacks (undefined)
+- tojson in an output (of a string, none, a bool; an operand of its a + b)
+- string (of a string, none, undefined, a bool)
+- safe (~ of it)
+- a string's startswith / endswith / strip / lstrip / rstrip (of whitespace,
+  of ASCII characters)
+- split(sep)[k] (a piece, out of range undefined)
+- a macro (a default, a keyword argument, a set in it, a set of its output
+  of several parts; its if kept: content maybe undefined; one with a for;
+  one of a value of the tools)
+- strftime_now (defined; of a constant format, the caller's date)
+- names the template does not set (custom_tools, date_string: undefined)
+- the tools (tojson with indent, a for, an attribute, in; set from
+  custom_tools in a branch folded away)
+- a set of selectattr of the messages never read (removed: it cannot fail)
+- a list of rejectattr of messages[1:] (its truth, length, [-1])
+- in of a message (its keys: the fields set) and of strings
+- == of two messages
+- not in of a list of constants
+- reasoning_content (set, left out)
+- min / max of a list of ints
+- a macro defined in an if (also one calling itself)
+- a growing string in a for over the tools
+- a growing string set again
+- a growing string a part of another
+- tojson with separators
+- a string set over a value of the tools (v = v | tojson)
+- unique (case_sensitive) | list
+- sort (reverse, case_sensitive, attribute)
+- messages[k] and a string's [k] of a value of the tools (Jinja's getitem)
+- a call of a macro defined in an if where it maybe did not run (in an
+  output: the render fails where it did not)
+- a macro of a message argument that may fail
+- + of an operand of any kind (Python's + at the render)
+- folded: a variable of a constant, a test the C API rules out
