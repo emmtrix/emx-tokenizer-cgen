@@ -30,7 +30,9 @@ pinned set of popular Hugging Face models against `tokenizers` and
 - rendering a few conversations to the prompts of `apply_chat_template`,
   also for the chat templates of further models.
 
-Its first table has the current numbers.
+Its first table has the current numbers.  The same checks of the 500
+most downloaded text-generation models, run by hand
+(`tools/hf_status.py`): [docs/hf_status.md](docs/hf_status.md).
 
 ### Tokenizer
 
@@ -229,6 +231,7 @@ python -m venv .venv
 .venv/bin/python tools/fetch_tokenizers.py    # ~300 MB, pinned revisions (+ configs, chat templates)
 .venv/bin/python tools/support_status.py      # tests/data/support_status.md
 .venv/bin/python tools/update_golden.py       # tests/golden/; review the diff
+.venv/bin/python tools/hf_status.py          # docs/hf_status.md (by hand; ~3 GB cache)
 ```
 
 How features are added (test first, data first, the report) and the rules
