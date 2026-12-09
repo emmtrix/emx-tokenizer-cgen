@@ -89,3 +89,85 @@ def test_model_status(tmp_path):
     (tmp_path / "tokenizer.json").unlink()
     (tmp_path / "tokenizer_config.json").write_text("{}")
     assert hf_status.model_status(tmp_path) == (("–", ""), ("–", ""))
+
+
+def test_page_counts_listed_models():
+    # The intro states the models listed, not --top; a model not checked
+    # (🔒: gated, or its download failed) has its reason listed.
+    rows = [_row(1, "a/x"), _row(2, "b/y", "🔒", "download: HTTPError 403", "🔒",
+                                 "download: HTTPError 403")]
+    page = hf_status.page(rows, {"date": "d", "top": 500, "tokenizers": "0.1",
+                                 "transformers": "0.2", "commit": "abc"})
+    assert "The 2 most downloaded" in page
+    assert "| 1 | download: HTTPError 403 |" in page
+
+
+def test_fetch_error(tmp_path, monkeypatch):
+    # A download failing (not a 404): the reason, the run goes on.
+    import email.message
+    import urllib.error
+
+    def get(path, missing=None):
+        raise urllib.error.HTTPError(path, 403, "Forbidden", email.message.Message(), None)
+
+    monkeypatch.setattr(hf_status, "_get", get)
+    assert hf_status.fetch("a/x", "abc", tmp_path, False) \
+        == "download: HTTPError: HTTP Error 403: Forbidden"
+    assert hf_status.fetch("a/x", "abc", tmp_path, True) == "gated"
+
+
+class _Panic(BaseException):
+    pass
+
+
+def test_guarded(tmp_path, monkeypatch):
+    # A check raising even a BaseException (pyo3's PanicException) or
+    # running past the timeout: its reason, for both cells.
+    def panic(d):
+        raise _Panic("boom")
+
+    monkeypatch.setattr(hf_status, "model_status", panic)
+    assert hf_status.guarded(tmp_path) == (("❌", "_Panic: boom"), ("❌", "_Panic: boom"))
+
+    def slow(d):
+        import time
+        time.sleep(5)
+
+    monkeypatch.setattr(hf_status, "model_status", slow)
+    assert hf_status.guarded(tmp_path, timeout=1) == (("❌", "timeout"), ("❌", "timeout"))
+
+
+def _ok(d, timeout=0):
+    return ("✅", ""), ("–", "")
+
+
+def test_statuses_cached(tmp_path, monkeypatch):
+    # The status of a digest is kept on disk: a second run reads it.
+    monkeypatch.setattr(hf_status, "guarded", _ok)  # (by name to the workers)
+    first = {"abc": tmp_path}
+    assert hf_status.statuses(first, tmp_path / "c", 1, "k") == {"abc": (("✅", ""), ("–", ""))}
+    monkeypatch.setattr(hf_status, "guarded", lambda d, timeout=0: pytest.fail("checked"))
+    assert hf_status.statuses(first, tmp_path / "c", 1, "k") == {"abc": (("✅", ""), ("–", ""))}
+
+
+def test_versions(monkeypatch):
+    # The page names the versions run: other ones installed fail the run.
+    import record_oracle
+    monkeypatch.setattr(record_oracle, "TOKENIZERS_VERSION", "0.0.0")
+    with pytest.raises(SystemExit):
+        hf_status.check_versions()
+
+
+@pytest.mark.skipif(shutil.which("gcc") is None, reason="gcc")
+def test_model_status_unreadable_and_empty_extra(tmp_path):
+    # A tokenizer.json tokenizers cannot read: ❌ with its reason (not –);
+    # an empty additional template is no template (the config's renders).
+    pytest.importorskip("transformers")
+    (tmp_path / "tokenizer.json").write_text("{}")
+    template = "{% for m in messages %}{{ m.role }};{% endfor %}"
+    (tmp_path / "tokenizer_config.json").write_text(json.dumps({"chat_template": template}))
+    (tmp_path / "additional_chat_templates").mkdir()
+    (tmp_path / "additional_chat_templates" / "foo.jinja").write_text("")
+    tok, chat = hf_status.model_status(tmp_path)
+    assert tok[0] == "❌" and tok[1].startswith("tokenizers: ")
+    assert chat[0].startswith("✅ ")

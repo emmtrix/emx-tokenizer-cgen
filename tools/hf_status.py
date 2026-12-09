@@ -32,6 +32,7 @@ import argparse
 import datetime
 import hashlib
 import json
+import signal
 import subprocess
 import sys
 import tempfile
@@ -119,7 +120,7 @@ def tokenizer_status(d: Path) -> tuple[str, str]:
     try:
         entry = record_oracle.tokenizer_entry(path, config)
     except Exception as exc:  # noqa: BLE001 - tokenizers cannot read it
-        return "–", "tokenizers: " + _reason(exc)
+        return "❌", "tokenizers: " + _reason(exc)
     tok = json.loads(path.read_text(encoding="utf-8"))
     try:
         support_status.check(tok, config, record_oracle.TEXTS, entry)
@@ -148,15 +149,19 @@ def chat_status(d: Path) -> tuple[str, str]:
             if p.exists() and p.stat().st_size:
                 (t / p.relative_to(d)).parent.mkdir(exist_ok=True)
                 (t / p.relative_to(d)).write_bytes(p.read_bytes())
+        if not (config or {}).get("chat_template") and not any(
+                p.suffix == ".jinja" for p in t.rglob("*")):
+            return "–", ""  # (no template: transformers need not load it)
         try:
             expected = record_oracle.render_chats(t, fast=True)
         except Exception as exc:  # noqa: BLE001 - transformers cannot load it
-            return "–", "transformers: " + _reason(exc)
+            return "❌", "transformers: " + _reason(exc)
     if expected is None:
         return "–", ""
     main = d / "chat_template.jinja"
     extras = {p.stem: p.read_text(encoding="utf-8")
-              for p in sorted((d / "additional_chat_templates").glob("*.jinja"))}
+              for p in sorted((d / "additional_chat_templates").glob("*.jinja"))
+              if p.stat().st_size}  # (empty: none, as transformers sees them)
     template = select_template(config, main.read_text(encoding="utf-8")
                                if main.exists() else None, extras)
     chats = record_oracle.CHATS
@@ -180,6 +185,101 @@ def model_status(d: Path) -> tuple[tuple[str, str], tuple[str, str]]:
     return tokenizer_status(d), chat_status(d)
 
 
+def guarded(d: Path, timeout: int = 1800) -> tuple[tuple[str, str], tuple[str, str]]:
+    """:func:`model_status` of *d*; where it raises (also a
+    ``BaseException``: pyo3's ``PanicException``) or runs longer than
+    *timeout* seconds (``SIGALRM``: a subprocess running is killed) its
+    reason for both cells."""
+    def alarm(signum, frame):
+        raise _Timeout
+
+    old = signal.signal(signal.SIGALRM, alarm)
+    signal.alarm(timeout)
+    try:
+        return model_status(d)
+    except _Timeout:
+        return ("❌", "timeout"), ("❌", "timeout")
+    except KeyboardInterrupt:
+        raise
+    except BaseException as exc:  # noqa: BLE001 - reported, not raised
+        return ("❌", _reason(exc)), ("❌", _reason(exc))
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, old)
+
+
+class _Timeout(Exception):
+    pass
+
+
+Status = tuple[tuple[str, str], tuple[str, str]]
+
+
+def statuses(first: dict[str, Path], cache: Path, jobs: int | None, key: str) -> dict[str, Status]:
+    """The status of the files of every digest of *first* (its directory),
+    each kept in *cache* under the digest and *key* (the generator and the
+    oracle): a run broken off goes on where it stopped."""
+    cache.mkdir(parents=True, exist_ok=True)
+    out: dict[str, Status] = {}
+    todo = {}
+    for digest, d in first.items():
+        path = cache / f"{digest}_{key}.json"
+        if path.exists():
+            tok, chat = json.loads(path.read_text(encoding="utf-8"))
+            out[digest] = (tok[0], tok[1]), (chat[0], chat[1])
+        else:
+            todo[digest] = d
+    with ProcessPoolExecutor(jobs) as pool:
+        futures = {digest: pool.submit(guarded, d) for digest, d in todo.items()}
+        for digest, f in futures.items():
+            try:
+                out[digest] = f.result()
+            except Exception as exc:  # noqa: BLE001 - a worker died (BrokenProcessPool)
+                out[digest] = ("❌", _reason(exc)), ("❌", _reason(exc))
+                continue
+            (cache / f"{digest}_{key}.json").write_text(json.dumps(out[digest]),
+                                                        encoding="utf-8")
+    return out
+
+
+def _key() -> str:
+    """The key of a status: the generator's sources, this tool's, the
+    oracle's versions."""
+    import record_oracle
+
+    h = hashlib.sha256(f"{record_oracle.TOKENIZERS_VERSION} "
+                       f"{record_oracle.TRANSFORMERS_VERSION}".encode())
+    for p in sorted([*(ROOT / "src").rglob("*.py"), *(ROOT / "tools").glob("*.py"),
+                     *(ROOT / "tests" / "data").glob("*.py")]):
+        h.update(p.read_bytes())
+    return h.hexdigest()[:16]
+
+
+def check_versions() -> None:
+    """Exit where ``tokenizers`` or ``transformers`` is not the version the
+    page names (``record_oracle``'s)."""
+    import record_oracle
+    import tokenizers
+    import transformers
+
+    for name, have, want in (("tokenizers", tokenizers.__version__,
+                              record_oracle.TOKENIZERS_VERSION),
+                             ("transformers", transformers.__version__,
+                              record_oracle.TRANSFORMERS_VERSION)):
+        if have != want:
+            sys.exit(f"{name} {want} expected, {have} installed")
+
+
+def fetch(model: str, revision: str, cache: Path, gated: bool) -> Path | str:
+    """:func:`fetch_model`, or the reason the model is not checked (gated,
+    a download failing)."""
+    try:
+        d = fetch_model(model, revision, cache, gated)
+    except Exception as exc:  # noqa: BLE001 - not checked, the run goes on
+        return "download: " + _reason(exc)
+    return "gated" if d is None else d
+
+
 def _digest(d: Path) -> str:
     """The digest of the files of *d*: the same, the same status."""
     h = hashlib.sha256()
@@ -198,14 +298,14 @@ def page(rows: Sequence[Row], meta: dict[str, str | int]) -> str:
     ``tokenizers`` and ``transformers`` versions, the generator's
     ``commit``)."""
     rows = sorted(rows, key=lambda r: r.rank)
-    gated = sum(r.tokenizer == "🔒" for r in rows)
+    unchecked = [r for r in rows if r.tokenizer == "🔒"]
     with_tok = [r for r in rows if r.tokenizer not in ("–", "🔒")]
     with_chat = [r for r in rows if r.chat not in ("–", "🔒")]
     tok_ok = sum(r.tokenizer == "✅" for r in with_tok)
     chat_ok = sum(r.chat.startswith("✅") for r in with_chat)
     md = ["# Hugging Face model status", "",
           "<!-- Generated by tools/hf_status.py (run by hand) - do not edit. -->", "",
-          f"The {meta['top']} most downloaded text-generation models of Hugging Face"
+          f"The {len(rows)} most downloaded text-generation models of Hugging Face"
           f" on {meta['date']}, each at its revision of then, checked as"
           " [`support_status.md`](../tests/data/support_status.md) checks its models:"
           f" against `tokenizers {meta['tokenizers']}` and"
@@ -213,12 +313,13 @@ def page(rows: Sequence[Row], meta: dict[str, str | int]) -> str:
           f" `{meta['commit']}`.  *Tokenizer*: the texts of the corpus encoded,"
           " decoded (at once and streaming) as `tokenizers`, the special token ids;"
           " – without a `tokenizer.json`.  *Chat template*: the conversations of the"
-          " chat corpus rendered as `apply_chat_template`; – without one.  🔒: gated,"
-          " not checked.", "",
-          "| Models | Gated | Tokenizer | Chat template |", "|---:|---:|---:|---:|",
-          f"| {len(rows)} | {gated} | {tok_ok} of {len(with_tok)} |"
+          " chat corpus rendered as `apply_chat_template`; – without one.  🔒: not"
+          " checked (gated, a download failing).", "",
+          "| Models | Not checked | Tokenizer | Chat template |", "|---:|---:|---:|---:|",
+          f"| {len(rows)} | {len(unchecked)} | {tok_ok} of {len(with_tok)} |"
           f" {chat_ok} of {len(with_chat)} |", ""]
     for title, reasons in (
+            ("Not checked", Counter(r.tokenizer_reason for r in unchecked)),
             ("Tokenizer not supported", Counter(r.tokenizer_reason for r in with_tok
                                                 if r.tokenizer != "✅")),
             ("Chat template not supported", Counter(r.chat_reason for r in with_chat
@@ -255,29 +356,29 @@ def list_models(top: int, cache: Path) -> tuple[str, list[dict]]:
 def main(argv: Sequence[str] | None = None) -> None:
     import record_oracle
 
+    check_versions()
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--top", type=int, default=500)
     ap.add_argument("--cache", type=Path, default=CACHE)
     ap.add_argument("--jobs", type=int, default=None)
     args = ap.parse_args(argv)
     date, models = list_models(args.top, args.cache)
-    dirs = {m["id"]: fetch_model(m["id"], m["sha"], args.cache, m["gated"]) for m in models}
+    dirs = {m["id"]: fetch(m["id"], m["sha"], args.cache, m["gated"]) for m in models}
     digests: dict[str, str] = {}
     first: dict[str, Path] = {}
     for model, d in dirs.items():
-        if d is not None:
+        if isinstance(d, Path):
             digests[model] = _digest(d)
             first.setdefault(digests[model], d)
-    with ProcessPoolExecutor(args.jobs) as pool:
-        futures = {digest: pool.submit(model_status, d) for digest, d in first.items()}
-        status = {digest: f.result() for digest, f in futures.items()}
+    status = statuses(first, args.cache / "status", args.jobs, _key())
     rows = []
     for rank, m in enumerate(models, 1):
+        d = dirs[m["id"]]
         (tok, tok_reason), (chat, chat_reason) = status[digests[m["id"]]] \
-            if m["id"] in digests else (("🔒", "gated"), ("🔒", "gated"))
+            if isinstance(d, Path) else (("🔒", d), ("🔒", d))
         rows.append(Row(rank, m["id"], m["sha"], m["downloads"], tok, tok_reason, chat,
                         chat_reason))
-    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT,
+    commit = subprocess.run(["git", "describe", "--always", "--dirty"], cwd=ROOT,
                             capture_output=True, text=True).stdout.strip()
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(page(rows, {"date": date, "top": args.top, "commit": commit,
