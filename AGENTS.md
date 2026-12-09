@@ -80,7 +80,9 @@ python tools/fetch_tokenizers.py && python tools/support_status.py
 A change of the generated code shows in the golden files: run
 `python tools/update_golden.py` and check the diff of `tests/golden/*.c`
 (CI regenerates them as well, see rule 3 of the test-first support status).
-A new feature gets a golden case in `tests/golden_cases.py`.
+A new feature gets a golden case in `tests/golden_cases.py`; a chat-template
+feature also an entry in [`docs/chat_template.md`](docs/chat_template.md)
+(its section and the golden example).
 
 ## Conventions
 
