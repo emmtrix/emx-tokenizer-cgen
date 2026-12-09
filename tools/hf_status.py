@@ -38,8 +38,9 @@ import sys
 import tempfile
 from collections import Counter
 from collections.abc import Sequence
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
+from importlib.metadata import version
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -188,8 +189,9 @@ def model_status(d: Path) -> tuple[tuple[str, str], tuple[str, str]]:
 def guarded(d: Path, timeout: int = 1800) -> tuple[tuple[str, str], tuple[str, str]]:
     """:func:`model_status` of *d*; where it raises (also a
     ``BaseException``: pyo3's ``PanicException``) or runs longer than
-    *timeout* seconds (``SIGALRM``: a subprocess running is killed) its
-    reason for both cells."""
+    *timeout* seconds (``SIGALRM``: a subprocess running is killed; a
+    native call, e.g. of tokenizers, is interrupted only where it returns)
+    its reason for both cells."""
     def alarm(signum, frame):
         raise _Timeout
 
@@ -208,7 +210,7 @@ def guarded(d: Path, timeout: int = 1800) -> tuple[tuple[str, str], tuple[str, s
         signal.signal(signal.SIGALRM, old)
 
 
-class _Timeout(Exception):
+class _Timeout(BaseException):  # (past the checks' except Exception)
     pass
 
 
@@ -218,37 +220,42 @@ Status = tuple[tuple[str, str], tuple[str, str]]
 def statuses(first: dict[str, Path], cache: Path, jobs: int | None, key: str) -> dict[str, Status]:
     """The status of the files of every digest of *first* (its directory),
     each kept in *cache* under the digest and *key* (the generator and the
-    oracle): a run broken off goes on where it stopped."""
+    oracle; a timeout, depending on the load, not): a run broken off goes on
+    where it stopped.  A worker dying (``BrokenProcessPool``: every check
+    not done fails with it) ends the run."""
     cache.mkdir(parents=True, exist_ok=True)
     out: dict[str, Status] = {}
     todo = {}
     for digest, d in first.items():
         path = cache / f"{digest}_{key}.json"
-        if path.exists():
+        try:
             tok, chat = json.loads(path.read_text(encoding="utf-8"))
             out[digest] = (tok[0], tok[1]), (chat[0], chat[1])
-        else:
+        except (OSError, ValueError):  # none yet, or cut short
             todo[digest] = d
     with ProcessPoolExecutor(jobs) as pool:
-        futures = {digest: pool.submit(guarded, d) for digest, d in todo.items()}
-        for digest, f in futures.items():
-            try:
-                out[digest] = f.result()
-            except Exception as exc:  # noqa: BLE001 - a worker died (BrokenProcessPool)
-                out[digest] = ("❌", _reason(exc)), ("❌", _reason(exc))
+        futures = {pool.submit(guarded, d): digest for digest, d in todo.items()}
+        for f in as_completed(futures):
+            digest = futures[f]
+            out[digest] = f.result()
+            if "timeout" in (out[digest][0][1], out[digest][1][1]):
                 continue
-            (cache / f"{digest}_{key}.json").write_text(json.dumps(out[digest]),
-                                                        encoding="utf-8")
+            path = cache / f"{digest}_{key}.json"
+            path.with_suffix(".part").write_text(json.dumps(out[digest]), encoding="utf-8")
+            path.with_suffix(".part").replace(path)
     return out
 
 
 def _key() -> str:
     """The key of a status: the generator's sources, this tool's, the
-    oracle's versions."""
+    corpora, the versions of the oracle, emx-regex-cgen, jinja2 and gcc."""
+    import jinja2
     import record_oracle
 
+    gcc = subprocess.run(["gcc", "--version"], capture_output=True, text=True).stdout
     h = hashlib.sha256(f"{record_oracle.TOKENIZERS_VERSION} "
-                       f"{record_oracle.TRANSFORMERS_VERSION}".encode())
+                       f"{record_oracle.TRANSFORMERS_VERSION} {version('emx-regex-cgen')} "
+                       f"{jinja2.__version__} {gcc.splitlines()[:1]}".encode())
     for p in sorted([*(ROOT / "src").rglob("*.py"), *(ROOT / "tools").glob("*.py"),
                      *(ROOT / "tests" / "data").glob("*.py")]):
         h.update(p.read_bytes())
@@ -359,20 +366,20 @@ def _commit() -> str:
     def git(*a: str) -> subprocess.CompletedProcess:
         return subprocess.run(["git", *a], cwd=ROOT, capture_output=True, text=True)
 
+    head = git("rev-parse", "--short", "HEAD").stdout.strip() or "unknown"
     dirty = git("diff", "--quiet", "HEAD", "--", ".", ":(exclude)docs/hf_status.md")
-    return git("rev-parse", "--short", "HEAD").stdout.strip() \
-        + ("-dirty" if dirty.returncode else "")
+    return head + ("-dirty" if dirty.returncode == 1 else "")
 
 
 def main(argv: Sequence[str] | None = None) -> None:
     import record_oracle
 
-    check_versions()
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--top", type=int, default=500)
     ap.add_argument("--cache", type=Path, default=CACHE)
     ap.add_argument("--jobs", type=int, default=None)
     args = ap.parse_args(argv)
+    check_versions()
     date, models = list_models(args.top, args.cache)
     dirs = {m["id"]: fetch(m["id"], m["sha"], args.cache, m["gated"]) for m in models}
     digests: dict[str, str] = {}

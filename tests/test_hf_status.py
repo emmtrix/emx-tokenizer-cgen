@@ -171,3 +171,34 @@ def test_model_status_unreadable_and_empty_extra(tmp_path):
     tok, chat = hf_status.model_status(tmp_path)
     assert tok[0] == "❌" and tok[1].startswith("tokenizers: ")
     assert chat[0].startswith("✅ ")
+
+
+def _swallowing(d):
+    # A check catching Exception around a hang (as tokenizer_status does
+    # around gcc and the generated program).
+    import time
+    try:
+        time.sleep(5)
+    except Exception:  # noqa: BLE001
+        return ("x", ""), ("x", "")
+
+
+def test_timeout_not_swallowed(tmp_path, monkeypatch):
+    monkeypatch.setattr(hf_status, "model_status", _swallowing)
+    assert hf_status.guarded(tmp_path, timeout=1) == (("❌", "timeout"), ("❌", "timeout"))
+
+
+def _timeout(d, timeout=0):
+    return ("❌", "timeout"), ("❌", "timeout")
+
+
+def test_statuses_timeout_not_kept(tmp_path, monkeypatch):
+    # A timeout depends on the load: checked again next run; a cache file
+    # cut short (a run broken off): checked again.
+    monkeypatch.setattr(hf_status, "guarded", _timeout)
+    hf_status.statuses({"abc": tmp_path}, tmp_path / "c", 1, "k")
+    assert not list((tmp_path / "c").glob("*.json"))
+    (tmp_path / "c" / "abc_k.json").write_text('[["')
+    monkeypatch.setattr(hf_status, "guarded", _ok)
+    assert hf_status.statuses({"abc": tmp_path}, tmp_path / "c", 1, "k") \
+        == {"abc": (("✅", ""), ("–", ""))}
