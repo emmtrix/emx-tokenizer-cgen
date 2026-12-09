@@ -353,6 +353,17 @@ def list_models(top: int, cache: Path) -> tuple[str, list[dict]]:
     return date, json.loads(path.read_text())
 
 
+def _commit() -> str:
+    """The generator's commit, ``-dirty`` with changes of tracked files but
+    the page's."""
+    def git(*a: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["git", *a], cwd=ROOT, capture_output=True, text=True)
+
+    dirty = git("diff", "--quiet", "HEAD", "--", ".", ":(exclude)docs/hf_status.md")
+    return git("rev-parse", "--short", "HEAD").stdout.strip() \
+        + ("-dirty" if dirty.returncode else "")
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     import record_oracle
 
@@ -378,8 +389,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             if isinstance(d, Path) else (("🔒", d), ("🔒", d))
         rows.append(Row(rank, m["id"], m["sha"], m["downloads"], tok, tok_reason, chat,
                         chat_reason))
-    commit = subprocess.run(["git", "describe", "--always", "--dirty"], cwd=ROOT,
-                            capture_output=True, text=True).stdout.strip()
+    commit = _commit()
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(page(rows, {"date": date, "top": args.top, "commit": commit,
                                "tokenizers": record_oracle.TOKENIZERS_VERSION,
