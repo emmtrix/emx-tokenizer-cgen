@@ -136,15 +136,16 @@ small the render returns `(size_t)-1`.
   - of ints: a sum; `+` / `-` of a value of the tools (also maybe none or
     undefined: a `get`, a conditional) and an int: Python's int of an int
     or a bool; of a decimal or an int beyond 32 bits the render fails;
-  - of values of the tools (also maybe ints, bools, none): Python's `+` by
-    their kinds;
+  - of values of the tools (also maybe ints, bools, none: of a
+    conditional, a `get`): Python's `+` by their kinds, of numbers as for
+    ints;
   - of an operand of any other kind (maybe a list, maybe a string):
     Python's `+` by the kinds at the render (a list so made set to a
     variable or written: the render fails, a known gap);
   - of lists: see [below](#lists-and-dicts-built-at-render-time).
 - **`*` of ints:** also of a value of the tools as for `+`; beyond 32 bits
   or of a value of the tools a string or list repetition: the render
-  fails.
+  fails; of a template string not translated.
 - **`%`, unary `-`** of ints; a bool in int arithmetic (`+`, `-`, `*`,
   `%`, unary `-`) is Python's 1 / 0.
 - **`~` and `| string`:** Python's `str`: of an int a constant only; of a
@@ -156,10 +157,11 @@ small the render returns `(size_t)-1`.
   - `messages[k]`: k an int (< 0 from the end), a bool as 0 / 1, undefined
     (an undefined message); k a value of the tools or a list's item as
     Jinja's getitem (an int, also negative; a bool as 0 / 1; out of range,
-    a decimal, none, undefined, a list, a dict: undefined; a string: the
-    render fails);
-  - `messages[k:]` (k as there; undefined: the render fails), also of a
-    slice of them;
+    a decimal, none, undefined, a list, a dict: undefined; a string as
+    Jinja's getattr: a name the list lacks undefined, a method's name or
+    one starting with `_`: the render fails);
+  - `messages[k:]` (k an int, a bool, undefined: the render fails), also
+    of a slice of them;
   - a string's `[k]` (its code point; out of range undefined; k as for
     `messages[k]`) and slice `[a:b]` (code points; int bounds); an
     attribute a string lacks is undefined;
@@ -291,7 +293,8 @@ exponent; the render validates it) and the messages' JSON fields
 
 Raises `UnsupportedError` at generation, or the render fails where noted:
 
-- **Values:** dict keys other than string constants; ints beyond ±(2^31 −
+- **Values:** dict keys other than string constants; `messages[k:]` with
+  k a value of the tools; ints beyond ±(2^31 −
   1) (the render fails); JSON numbers with an exponent or more than 15
   significant digits (the render fails); content parts.
 - **Strings:** other string methods; `split` but indexed, in a `for` or
@@ -314,7 +317,8 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
 - **`strftime_now`** of other conversions (`%H`, ...) or of a format not
   constant.
 - **Filters:** most others; a `selectattr` of a JSON field but in a `for`;
-  of the tools `items()` and `| items` but in a `for`; `unique` with `attribute` or but as a `| list`;
+  of the tools `items()` and `| items` but in a `for`; `unique` with
+  `attribute` or other than as a `| list`;
   `sort` with an `attribute` of a comma or a negative int, arguments not
   constants or too many arguments.
 
