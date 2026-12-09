@@ -139,7 +139,8 @@ small the render returns `(size_t)-1`.
   - of values of the tools (also maybe ints, bools, none): Python's `+` by
     their kinds;
   - of an operand of any other kind (maybe a list, maybe a string):
-    Python's `+` by the kinds at the render;
+    Python's `+` by the kinds at the render (a list so made set to a
+    variable or written: the render fails, a known gap);
   - of lists: see [below](#lists-and-dicts-built-at-render-time).
 - **`*` of ints:** also of a value of the tools as for `+`; beyond 32 bits
   or of a value of the tools a string or list repetition: the render
@@ -314,7 +315,8 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   constant.
 - **Filters:** most others; a `selectattr` of a JSON field but in a `for`;
   of the tools `items()` and `| items` but in a `for`; `unique` with `attribute` or but as a `| list`;
-  `sort` with an `attribute` of a comma or a negative int.
+  `sort` with an `attribute` of a comma or a negative int, arguments not
+  constants or too many arguments.
 
 ## Golden example
 
