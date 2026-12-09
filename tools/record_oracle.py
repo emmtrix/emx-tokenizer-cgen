@@ -125,13 +125,10 @@ def chat_model(model: str) -> dict[str, Any]:
 
 
 def chat(model: str) -> list | None:
-    """The prompt text of every conversation of the chat corpus, or
-    ``{"error": message}`` where the template rejects it itself
-    (``raise_exception``), ``{"unsupported": message}`` where rendering fails
-    otherwise (e.g. a message format the template does not expect); ``None``
-    without a chat template.  A model of ``chat_models.py``: with the stub
-    tokenizer (transformers' fast tokenizer: its own class may need files
-    it does not have; the special tokens are the config's all the same)."""
+    """:func:`render_chats` of *model*'s files.  A model of
+    ``chat_models.py``: with the stub tokenizer (transformers' fast
+    tokenizer: its own class may need files it does not have; the special
+    tokens are the config's all the same)."""
     with tempfile.TemporaryDirectory() as tmp:
         if model in CHAT_MODELS:
             fetch_chat(model)
@@ -146,8 +143,19 @@ def chat(model: str) -> list | None:
             Path(tmp, "additional_chat_templates").mkdir(exist_ok=True)
             shutil.copy(extra_template_path(model, name),
                         f"{tmp}/additional_chat_templates/{name}.jinja")
-        hf = (PreTrainedTokenizerFast if model in CHAT_MODELS
-              else AutoTokenizer).from_pretrained(tmp)
+        return render_chats(Path(tmp), fast=model in CHAT_MODELS)
+
+
+def render_chats(directory: Path, fast: bool = False) -> list | None:
+    """The prompt text of every conversation of the chat corpus of the
+    tokenizer in *directory* (its ``tokenizer.json``,
+    ``tokenizer_config.json``, chat templates), or ``{"error": message}``
+    where the template rejects it itself (``raise_exception``),
+    ``{"unsupported": message}`` where rendering fails otherwise (e.g. a
+    message format the template does not expect); ``None`` without a chat
+    template.  *fast*: transformers' fast tokenizer, not the config's
+    class."""
+    hf = (PreTrainedTokenizerFast if fast else AutoTokenizer).from_pretrained(str(directory))
     if hf is None or not hf.chat_template:
         return None
     out = []
@@ -170,6 +178,31 @@ def chat(model: str) -> list | None:
     return out
 
 
+def tokenizer_entry(path: Path, config: dict | None) -> dict[str, Any]:
+    """The oracle entry of the ``tokenizer.json`` at *path* (its texts of
+    the corpus; *config* its ``tokenizer_config.json``) but its revision
+    and chats."""
+    tok = tokenizers.Tokenizer.from_file(str(path))
+    ids = [tok.encode(text).ids for text in TEXTS]
+    added = tok.get_added_tokens_decoder()
+    entry: dict[str, Any] = {
+        "ids": ids,
+        "decoded": [tok.decode(i) for i in ids],
+        "decoded_special": [tok.decode(i, skip_special_tokens=False) for i in ids],
+        "stream": [stream(tok, i, True) for i in ids],
+        "stream_special": [stream(tok, i, False) for i in ids],
+        "roles": roles(tok, config),
+        "special": sorted(i for i, t in added.items() if t.special),
+    }
+    if (config or {}).get("clean_up_tokenization_spaces") is True:
+        hf = PreTrainedTokenizerFast(
+            tokenizer_file=str(path), clean_up_tokenization_spaces=True,
+            clean_up_tokenization_spaces_for_bpe_even_though_it_will_corrupt_output=True)
+        for key, skip in (("decoded_cleanup", True), ("decoded_special_cleanup", False)):
+            entry[key] = [hf.decode(i, skip_special_tokens=skip) for i in ids]
+    return entry
+
+
 def main() -> None:
     if tokenizers.__version__ != TOKENIZERS_VERSION:
         sys.exit(f"tokenizers {TOKENIZERS_VERSION} expected, {tokenizers.__version__} installed")
@@ -179,26 +212,8 @@ def main() -> None:
     setattr(chat_template_utils, "datetime", _FixedDate)  # strftime_now of the templates: DATE
     models: dict[str, dict[str, Any]] = {}
     for model, revision in MODELS.items():
-        tok = tokenizers.Tokenizer.from_file(str(fetch(model)))
-        ids = [tok.encode(text).ids for text in TEXTS]
         config = json.loads(config_path(model).read_text(encoding="utf-8"))
-        added = tok.get_added_tokens_decoder()
-        models[model] = {
-            "revision": revision,
-            "ids": ids,
-            "decoded": [tok.decode(i) for i in ids],
-            "decoded_special": [tok.decode(i, skip_special_tokens=False) for i in ids],
-            "stream": [stream(tok, i, True) for i in ids],
-            "stream_special": [stream(tok, i, False) for i in ids],
-            "roles": roles(tok, config),
-            "special": sorted(i for i, t in added.items() if t.special),
-        }
-        if (config or {}).get("clean_up_tokenization_spaces") is True:
-            hf = PreTrainedTokenizerFast(
-                tokenizer_file=str(fetch(model)), clean_up_tokenization_spaces=True,
-                clean_up_tokenization_spaces_for_bpe_even_though_it_will_corrupt_output=True)
-            for key, skip in (("decoded_cleanup", True), ("decoded_special_cleanup", False)):
-                models[model][key] = [hf.decode(i, skip_special_tokens=skip) for i in ids]
+        models[model] = {"revision": revision, **tokenizer_entry(fetch(model), config)}
         rendered = chat(model)
         if rendered is not None:
             models[model]["chat"] = rendered
