@@ -4997,6 +4997,14 @@ def test_chat_str_split_maxsplit(chat):
         chat("{% for m in messages %}{{ m.content.split('a', loop.index)[0] }}{% endfor %}")
     with pytest.raises(UnsupportedError, match="method split of str"):
         chat("{% for m in messages %}{{ m.content.split('a', '1')[0] }}{% endfor %}")
+    # (one out of a C long's range of every target, 32 bits: not translated;
+    # Python's OverflowError beyond its own)
+    for m in ("2147483648", "10 ** 30", "-2147483649", "-9223372036854775809"):
+        with pytest.raises(UnsupportedError, match="method split of str"):
+            chat("{% for m in messages %}{{ m.content.split('a', " + m + ")[-1] }}"
+                 "{{ 'a,b'.split(',', " + m + ")[-1] }}{% endfor %}")
+    assert chat("{% for m in messages %}{{ m.content.split('a', 2147483647)[-1] }}"
+                "{{ m.content.split('a', -2147483648)[-1] }}{% endfor %}")([("u", "bab")]) == "bb"
 
 
 def test_chat_namespace_attr_set_later(chat):

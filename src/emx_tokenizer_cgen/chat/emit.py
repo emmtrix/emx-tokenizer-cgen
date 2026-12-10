@@ -1551,7 +1551,7 @@ class _Compiler:
         arg = e.args[0].value if e.args and isinstance(e.args[0], ir.Const) else None
         assert arg is None or isinstance(arg, str)  # (see string_method)
         if e.name == "split":  # its pieces: indexed (see _item), in a for (_split_for), length
-            assert arg is not None  # (one argument: see string_method)
+            assert arg is not None  # (its separator: see string_method)
             msplit = split_max(e)
             assert msplit is not None  # (see string_method)
             return _T("strs", t.c, sep=arg.encode("utf-8"), msplit=msplit)

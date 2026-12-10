@@ -258,8 +258,8 @@ a variable set to one or to none, or not set: none, undefined, not
 
 - `startswith` / `endswith` of a constant;
 - `strip` / `lstrip` / `rstrip` of whitespace or constant ASCII characters;
-- `split` of a constant separator (and a constant int `maxsplit`,
-  positional or keyword: at most that many pieces split off left to
+- `split` of a constant separator (and a constant int `maxsplit` of
+  32 bits, positional or keyword: at most that many pieces split off left to
   right, the last the rest; negative: every separator): indexed (a piece;
   out of range undefined), in a `for` (its pieces) and its `length`
   (their count);
@@ -349,8 +349,9 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   (not narrowed) written, compared, as a value, its methods, and its tests
   and attributes but of a variable.
 - **Strings:** other string methods; `split` but indexed, in a `for` or
-  its `length`, of a `maxsplit` not a constant int; a method of a growing namespace string; `+` of a `| safe`
-  string or its methods with arguments (Markup escapes the other operand).
+  its `length`, of a `maxsplit` not a constant int of 32 bits; a method of
+  a growing namespace string; `+` of a `| safe` string or its methods with
+  arguments (Markup escapes the other operand).
 - **Namespaces:** a growing string attribute of a `namespace()` in a `for`
   or `if`; a `namespace()` set in more than one place of one scope (an
   `if`'s branches); a growing string attribute of a name more than one

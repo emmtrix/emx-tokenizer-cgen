@@ -1485,7 +1485,8 @@ def string_method(e: ir.Method) -> str | None:
 def split_max(e: ir.Method) -> int | None:
     """Of ``split(sep[, maxsplit])`` (positional or keyword): its maxsplit, a
     constant int (a bool as one; negative: every separator, -1), None if it
-    is not one (or the arguments are others)."""
+    is not one (or the arguments are others) or out of a 32-bit C long's
+    range (the C's argument on every target)."""
     given = e.args[1:] + [e.kwargs[k] for k in e.kwargs if k == "maxsplit"]
     if len(e.args) > 2 or set(e.kwargs) - {"maxsplit"} or len(given) > 1:
         return None
@@ -1493,6 +1494,8 @@ def split_max(e: ir.Method) -> int | None:
         return -1
     m = given[0]
     if not isinstance(m, ir.Const) or not isinstance(m.value, int):  # (a bool an int)
+        return None
+    if not -2**31 <= m.value < 2**31:
         return None
     return max(int(m.value), -1)
 
