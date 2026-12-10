@@ -844,10 +844,19 @@ class Analysis:
     def _expr_Param(self, e: ir.Param, env: Env) -> V:
         return self.params[e.macro][e.index]
 
+    def _items(self, exprs: list[ir.Expr], env: Env) -> list[V]:
+        """The values of a literal's items; a generator (| items as a value)
+        as an item not translated: an item's value lost its flag, so its
+        iteration (see emit) would not be refused."""
+        items = [self.expr(x, env) for x in exprs]
+        if any(v.gen for v in items):
+            raise TemplateUnsupported("a generator (| items as a value) as an item of a literal")
+        return items
+
     def _expr_List(self, e: ir.List, env: Env) -> V:
         """A list literal: of strings (none, undefined) kind slist, else
         list."""
-        items = [self.expr(x, env) for x in e.items]
+        items = self._items(e.items, env)
         if all(v.kinds and v.kinds <= {"str", "none", "undefined"} for v in items):
             return of("slist", err=any(v.err for v in items))
         # (an item a message, a list of them: 1; by an int their items)
@@ -856,7 +865,7 @@ class Analysis:
 
     def _expr_Dict(self, e: ir.Dict, env: Env) -> V:
         """A dict literal: a value as of the tools (json)."""
-        items = [self.expr(x, env) for _, x in e.items]
+        items = self._items([x for _, x in e.items], env)
         md = max([self._escape(*items), *(v.md for v in items)])
         md = min(md + 1, _MD_DEEP) if md else 0
         return replace(of("json", err=any(v.err for v in items)), md=md)

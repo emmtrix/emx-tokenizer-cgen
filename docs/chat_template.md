@@ -325,7 +325,8 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
 - **Filters:** most others; a `selectattr` of a JSON field but in a `for`;
   of the tools `items()` but in a `for`; `| items` as a value iterated
   (but `for k, v in x | items`: `list`, `join`, `in`, a `for` of one
-  target, also through a variable or a macro's argument), as a string
+  target, also through a variable or a macro's argument) or an item of
+  a list or dict literal, as a string
   (Jinja's: its address) the render fails; `unique` with
   `attribute` or other than as a `| list`;
   `sort` with an `attribute` of a comma or a negative int, arguments not

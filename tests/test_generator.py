@@ -6967,6 +6967,9 @@ def test_chat_items_value(chat):
     for body in ("{{ g | list }}", "{{ g | join }}", "{{ 'k' in g }}",
                  "{% for p in g %}{{ p[0] }}{% endfor %}",
                  "{% for p in tools[0] | items %}{{ p[0] }}{% endfor %}",
-                 "{% macro f(x) %}{{ x | list }}{% endmacro %}{{ f(g) }}"):
+                 "{% macro f(x) %}{{ x | list }}{% endmacro %}{{ f(g) }}",
+                 # (also as an item of a list, a dict literal)
+                 "{% set l = [g] %}{{ l[0] | list }}",
+                 "{% set d = {'a': g} %}{% for p in d.a %}{{ p[0] }}{% endfor %}"):
         with pytest.raises(UnsupportedError, match="generator"):
             chat("{% set g = tools[0] | items %}" + body)
