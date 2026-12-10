@@ -472,6 +472,8 @@ _CHAT_TEMPLATE = """\
     {%- if tools %}{% set gj = tools[0].type %}{% endif %}{{ gj }}
 {%- for t in tools or [] %}{{ loop.previtem.type if not loop.first }}
     {{- loop.nextitem.function.name if not loop.last }}{% endfor %}
+{%- for m in messages %}{% if m.role == 'function' %}{% for k, v in m.content.items() %}{{ k }}
+    {%- endfor %}{% endif %}{% endfor %}
 {%- for t in tools or [] %}{% for k, v in t.function | dictsort %}{{ k }}{% endfor %}
     {%- if t.strict is boolean %}(b){% elif t.strict is integer %}(i){% endif %}
     {%- if t.strict is false %}(f){% endif %}{{ add_generation_prompt is true }}

@@ -1355,6 +1355,27 @@ def test_chat_json_items(chat):
         assert render(msgs) == _reference(template, msgs, False) == -2
 
 
+def test_chat_items_of_string(chat):
+    # for k, v in x.items() / x | items of a string, none, undefined: Jinja's
+    # error (a string's attribute items undefined, called); of undefined
+    # | items no items (a content left out: undefined).
+    from test_chat_differential import _reference
+    template = ("{% for m in messages %}{{ m.role }}{% if m.role == 's' %}"
+                "{% for k, v in m.content.items() %}{{ k }}{% endfor %}{% endif %}"
+                "{% if m.role == 'n' %}{% for k, v in none.items() %}{{ k }}{% endfor %}{% endif %}"
+                "{% if m.role == 'u' %}{% for k, v in m.x.items() %}{{ k }}{% endfor %}{% endif %}"
+                "{% if m.role == 'f' %}{% for k, v in m.content | items %}{{ k }}{% endfor %}"
+                "{% endif %}{% if m.role == 'g' %}{% for k, v in none | items %}{{ k }}{% endfor %}"
+                "{% endif %}{% for k, v in m.x | items %}{{ k }}{% endfor %};{% endfor %}")
+    render = chat(template)
+    for msgs, failing in (([("a", "b"), ("c", None)], False), ([("a", "b"), ("s", "x")], True),
+                          ([("s", "")], True), ([("n", "x")], True), ([("u", "x")], True),
+                          ([("f", "x")], True), ([("f", None)], False), ([("g", "x")], True)):
+        ref = _reference(template, msgs, False)
+        assert (ref == -2) == failing
+        assert render(msgs) == ref
+
+
 def test_chat_json_slice(chat):
     # x[a:b:c] of a value of the tools (Python's subscript, not Jinja's
     # getitem): of an array, a list the list of its items (Python's
