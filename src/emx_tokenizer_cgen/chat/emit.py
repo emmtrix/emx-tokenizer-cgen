@@ -451,7 +451,7 @@ class _Compiler:
         self.frames: list[_Frame] = [_Frame(0)]
         self.decls: list[str] = []  # C declarations of the variables
         self.ropes: set[str] = set(ropes)  # the names set to a "cat" somewhere
-        self.msgn_names: set[str] = set()  # the names set to a message and to none (msgn)
+        self.msgn_syms: set[ir.Sym] = set()  # those set to a message and to none (msgn)
         self.parts: dict[str, int] = {}  # per cat variable: most parts so far
         # Namespaces (set in one place, maybe in a for or if: there its
         # attributes set again each time): per name its attributes,
@@ -565,14 +565,15 @@ class _Compiler:
     def _none(self) -> _T:
         return _T("str", f"(struct {self.p}_v){{0, 0, 1}}", known=1)
 
-    @staticmethod
-    def _msgn(t: _T) -> str | None:
+    def _msgn(self, t: _T) -> str | None:
         """*t* as the index of a message or none (kind msgn): of a message
-        its index, of none _NONE_MSG; else None."""
+        its index, of none _NONE_MSG, of undefined st->n (evaluated: it
+        may set the error flag); else None."""
         if t.kind in ("msg", "msgn"):
             return t.c
-        if t.kind == "str" and t.known == 1:
-            return _NONE_MSG
+        if t.kind == "str" and t.known in (0, 1):
+            c = _NONE_MSG if t.known == 1 else "st->n"
+            return c if t.c in (self._none().c, self._undefined().c) else f"((void)({t.c}), {c})"
         return None
 
     def _literal(self, value: str) -> _T:
@@ -2714,7 +2715,7 @@ class _Compiler:
             return
         if t.kind == "cat":  # a rope after all (see _Rope)
             raise _Rope(sym.name)
-        if sym.name in self.msgn_names:  # (see _msgn)
+        if sym in self.msgn_syms:  # (see _msgn)
             m = self._msgn(t)
             if m is None:
                 raise TemplateUnsupported(f"variable {sym.name} set to msgn and {_kind(t)}")
@@ -2750,7 +2751,8 @@ class _Compiler:
                 init = f"{c} = {self._as_iu(outer).c};"
             elif outer is not None and (outer.kind == t.kind and (
                     outer.spec, outer.listed, outer.sep) == (t.spec, t.listed, t.sep)
-                    or (outer.kind, t.kind) == ("str", "jv")):  # (a string a value too)
+                    or (outer.kind, t.kind) in (("str", "jv"), ("msg", "msgn"))):
+                # (a string a value too; a message one or none)
                 init = f"{c} = {outer.c};"  # (a split, a selection: read as the new one's)
                 if end is not None:
                     init += f" {end} = {self._end(outer)};"
@@ -3525,13 +3527,17 @@ class _Compiler:
                          for key, value in s.expr.attrs if self._dynamic(value)}
         self.jv_attrs |= {(s.name, s.attr) for s in ir.walk(stmts)
                           if isinstance(s, ir.SetAttr) and self._dynamic(s.expr)}
-        # A variable set to a message and to none (also by one conditional):
-        # kind msgn (its every value).
-        named: dict[str, set[str]] = {}
+        # A variable set to a message and to none (also by one conditional;
+        # its value before its first set its outer symbol's): kind msgn
+        # (its every value).
+        own: dict[ir.Sym, set[str]] = {}
         for s in sets:
-            named.setdefault(s.sym.name, set()).update(self.values.get(s.expr, TOP).kinds)
-        self.msgn_names = {name for name, kinds in named.items()
-                           if {"msg", "none"} <= kinds <= {"msg", "none", "undefined"}}
+            own.setdefault(s.sym, set()).update(self.values.get(s.expr, TOP).kinds)
+
+        def sym_kinds(sym: ir.Sym | None) -> set[str]:
+            return set() if sym is None else own.get(sym, set()) | sym_kinds(sym.outer)
+        self.msgn_syms = {sym for sym in own
+                          if {"msg", "none"} <= sym_kinds(sym) <= {"msg", "none", "undefined"}}
         for s in ir.walk(stmts):
             if isinstance(s, ir.SetAttr) and self._appends(s.name, s.attr, s.expr) \
                     and self.values.get(s.expr, TOP).kinds != {"int"} \

@@ -460,6 +460,7 @@ _CHAT_TEMPLATE = """\
 {%- for m in messages %}{{ gv(m.role) }}{% endfor %}{{ gw.n }}
 {%- set gb = none %}{% if messages | length > 1 %}{% set gb = messages[1] %}{% endif %}
 {%- if gb and gb.content %}<{{ gb.content }}>{% endif %}{{ gb is none }}{{ gb.role }}
+{%- set gb = messages[-1] if messages | length > 2 else none %}{{ gb is none }}{{ gb.role }}
 {%- set gk = namespace(s='') %}{% for m in messages %}{% if gk.s and m.role != 'user' %}
     {%- set gk.s = gk.s + '+' + m.role %}{% else %}{% set gk.s = m.role ~ ':' %}{% endif %}
     {%- endfor %}{{ gk.s }}

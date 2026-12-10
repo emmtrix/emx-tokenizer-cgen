@@ -6720,6 +6720,9 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     }
     if (v34 == ((size_t)-1)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     tok_put_v(&o, (v34 == ((size_t)-1) ? (struct tok_v){0, 0, 0} : tok_field(st, &o, v34, 0)));
+    v34 = ((tok_cmp((long)(st->n - 0), 2L) > 0) ? tok_at(st, 0, st->n, -1L) : ((size_t)-1));
+    if (v34 == ((size_t)-1)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
+    tok_put_v(&o, (v34 == ((size_t)-1) ? (struct tok_v){0, 0, 0} : tok_field(st, &o, v34, 0)));
     tok_cat(v35, 1, (const struct tok_v[]){(struct tok_v){"", 0, 2}}, 1);
     s0 = 0;
     for (i0 = s0; i0 < st->n; i0++) {

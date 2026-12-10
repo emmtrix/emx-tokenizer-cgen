@@ -1503,10 +1503,20 @@ def test_chat_message_or_none(chat):
                 "{%- for m in messages %}{% set nx = messages[loop.index0 + 1] if not loop.last "
                 "else none %}{% if nx is not none and nx.role == 'tool' %}T{% endif %}"
                 "{{ nx is none }}{{ nx.role }}{% if nx %}{{ nx.content }}{% endif %},{% endfor %}")
+    # (a for's own variable of the name; set to undefined too; a message
+    # set to none in a for, its outer one a message)
+    template2 = ("{% set s = none %}{% if messages %}{% set s = messages[0] %}{% endif %}"
+                 "{% if messages | length > 2 %}{% set s = undefined_name %}{% endif %}"
+                 "{% for m in messages %}{% set s = m.role %}{{ s }}{% endfor %}"
+                 "[{{ s.role }}]{{ s is none }}{{ s is defined }}"
+                 "{% set t = messages[0] if messages else none %}"
+                 "{% for m in messages %}{% if loop.last %}{% set t = none %}{% endif %}"
+                 "{{ t.role }}{{ t is none }}{% endfor %}")
     for msgs in ([], [("user", "x")], [("system", "p"), ("user", "x")], [("system", "")],
                  [("user", "x"), ("tool", "r"), ("assistant", "y")]):
         for agp in (False, True):
-            assert chat(template)(msgs, agp) == _reference(template, msgs, agp), (msgs, agp)
+            for t in (template, template2):
+                assert chat(t)(msgs, agp) == _reference(t, msgs, agp), (t, msgs, agp)
 
 
 def test_chat_macro_in_if(chat):
