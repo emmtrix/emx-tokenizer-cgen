@@ -66,6 +66,9 @@ class V:
     # dicts (at most, by string keys; _MD_DEEP: or deeper).
     md: int = 0
     safe: bool = False  # it may be a Markup (safe's: see Analysis.expr)
+    # It may be a generator (Jinja's items filter as a value; of kind json:
+    # a value at the render, see P_jgen), not iterated (see emit).
+    gen: bool = False
 
     def exact(self) -> bool:
         """One known scalar value (undefined counts as one)."""
@@ -84,7 +87,7 @@ class V:
         lo, hi = _hull(self, other)
         return V(self.kinds | other.kinds, value, self.err or other.err,
                  a if a == b else None, lo, hi, max(self.md, other.md),
-                 self.safe or other.safe)
+                 self.safe or other.safe, self.gen or other.gen)
 
     def widen(self, new: V) -> V:
         """The join with *new*, a bound that moved unbounded (a loop's

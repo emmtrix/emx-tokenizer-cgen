@@ -369,6 +369,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " a call of a macro defined in an if where it maybe did not run (Jinja's binding);"
         " a macro of a message argument that may fail (messages[k] of a value);"
         " + of an operand of any kind (Python's + by the kinds at the render);"
+        " | items as a value (a generator: no attributes but its methods, iterable);"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
         _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<|im_start|>", {}),
                                   ("<|im_end|>", {})]),
@@ -465,6 +466,9 @@ _CHAT_TEMPLATE = """\
     {%- endfor %}
 {%- if tools %}{% macro gt(t) %}[{{ t.type }}]{% endmacro %}{% endif %}
 {%- for t in tools or [] %}{{ gt(t) }}{% endfor %}
+{%- macro gi(s) %}{% if s.name is defined %}N{% endif %}{% if s.send is defined %}S{% endif %}
+    {%- if s is iterable %}I{% endif %}{% if s is mapping %}M{% endif %}{% endmacro %}
+{%- for t in tools or [] %}{{ gi(t.function | items) }}{% endfor %}
 {%- set ns = namespace(roles='') %}
 {%- set ns.user = false %}
 {%- set users = messages | selectattr('role', 'equalto', 'user') | list %}

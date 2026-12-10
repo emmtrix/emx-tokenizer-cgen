@@ -639,13 +639,13 @@ static struct P_v P_jget(struct P_out *o, struct P_v v, const char *k, size_t kn
 
 _helper("jattr", ("jget", "dkey"), r"""
 /* v.k (item false) / v[k] (item true; k a string, kn bytes) where k names
- * an attribute of a dict, a list, a string or a number (Jinja's sandbox: of
- * a dict its member first for v[k], the attribute first for v.k; else the
- * attribute): codes, 2 bits each for a dict, a list, a string, a number or
- * bool (from bit 0), 0 no such attribute (the member or undefined), 1 a
- * method (a value of its own: kind -1), 2 a mutating one (the sandbox's
- * undefined), 3 not translated (the error flag).  Of none, undefined, a
- * method as P_jget. */
+ * an attribute of a dict, a list, a string, a number or a generator (Jinja's
+ * sandbox: of a dict its member first for v[k], the attribute first for v.k;
+ * else the attribute): codes, 2 bits each for a dict, a list, a string, a
+ * number or bool, a generator (from bit 0), 0 no such attribute (the member
+ * or undefined), 1 a method (a value of its own: kind -1), 2 a mutating one
+ * (the sandbox's undefined), 3 not translated (the error flag).  Of none,
+ * undefined, a method as P_jget. */
 static struct P_v P_jattr(struct P_out *o, struct P_v v, const char *k, size_t kn, bool item,
                           unsigned codes)
 {
@@ -660,6 +660,8 @@ static struct P_v P_jattr(struct P_out *o, struct P_v v, const char *k, size_t k
         t = 2;
     else if (v.k == 3)
         t = 3;
+    else if (v.k == -2)
+        t = 4;
     else
         return P_jget(o, v, k, kn);
     codes = codes >> (2 * t) & 3;
@@ -802,6 +804,20 @@ static bool P_jhasv(struct P_out *o, struct P_v a, struct P_v v)
 }
 """)
 
+_helper("jgen", (), r"""
+/* Jinja's items filter of v as a value: a generator (kind -2; of v, also no
+ * mapping, its error only when iterated).  It is true (see P_jtrue), its
+ * attributes those of P_jattr, its tests P_jtest's; its iteration (also
+ * length, a list of it) Python's error or not translated (the error flag),
+ * as its str (its address). */
+static struct P_v P_jgen(struct P_v v)
+{
+    struct P_v g = {"", 0, -2};
+    (void)v;
+    return g;
+}
+""")
+
 _helper("jtrue", ("jsp",), r"""
 /* Python's truth value of v (a method: true). */
 static bool P_jtrue(struct P_v v)
@@ -829,10 +845,12 @@ _helper("jtest", (), r"""
  * sequence (1, 2: an array, an object, a list, a dict, a string,
  * undefined), number (3: a number, a bool), boolean (4: true, false),
  * integer (5: a number without fraction or exponent), float (6: one
- * with). */
+ * with); of a generator only iterable. */
 static bool P_jtest(struct P_v v, int what)
 {
     size_t i;
+    if (v.k == -2)
+        return what == 1;
     if (what >= 4) {
         if (v.k != 3 || v.p[0] == '{' || v.p[0] == '[' || v.p[0] == 'n')
             return false;

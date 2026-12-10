@@ -78,7 +78,7 @@ render counts as rendered); ✅ all of them.  It does not count for
 
 ## Chat template not supported (0)
 
-## Chat templates of further models (70 of 71)
+## Chat templates of further models (71 of 71)
 
 The models of [`chat_models.py`](chat_models.py): one per distinct chat
 template of the most downloaded text-generation models, checked for its
@@ -117,7 +117,7 @@ chat template only (as *Chat template* above, with a stub
 | microsoft/Phi-4-mini-instruct | ✅ 7 of 7 |
 | mlx-community/Qwen2.5-Coder-7B-Instruct-4bit | ✅ 7 of 7 |
 | moonshotai/Kimi-K2-Instruct | ✅ 7 of 7 |
-| NousResearch/Hermes-3-Llama-3.1-8B | ❌ 6 of 7 |
+| NousResearch/Hermes-3-Llama-3.1-8B | ✅ 7 of 7 |
 | nvidia/Gemma-4-26B-A4B-NVFP4 | ✅ 7 of 7 |
 | nvidia/Nemotron-Labs-Diffusion-8B | ✅ 7 of 7 |
 | nvidia/Nemotron-Mini-4B-Instruct | ✅ 7 of 7 |
@@ -158,10 +158,6 @@ chat template only (as *Chat template* above, with a stub
 | zai-org/GLM-5 | ✅ 7 of 7 |
 | zai-org/GLM-5.2 | ✅ 7 of 7 |
 | zai-org/GLM-5.3 | ✅ 7 of 7 |
-
-| Reason | Models |
-|---|---:|
-| `renders other prompts` | 1 |
 
 ## Components
 

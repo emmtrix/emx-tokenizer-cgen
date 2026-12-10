@@ -2827,13 +2827,13 @@ static struct tok_v tok_jget(struct tok_out *o, struct tok_v v, const char *k, s
 }
 
 /* v.k (item false) / v[k] (item true; k a string, kn bytes) where k names
- * an attribute of a dict, a list, a string or a number (Jinja's sandbox: of
- * a dict its member first for v[k], the attribute first for v.k; else the
- * attribute): codes, 2 bits each for a dict, a list, a string, a number or
- * bool (from bit 0), 0 no such attribute (the member or undefined), 1 a
- * method (a value of its own: kind -1), 2 a mutating one (the sandbox's
- * undefined), 3 not translated (the error flag).  Of none, undefined, a
- * method as tok_jget. */
+ * an attribute of a dict, a list, a string, a number or a generator (Jinja's
+ * sandbox: of a dict its member first for v[k], the attribute first for v.k;
+ * else the attribute): codes, 2 bits each for a dict, a list, a string, a
+ * number or bool, a generator (from bit 0), 0 no such attribute (the member
+ * or undefined), 1 a method (a value of its own: kind -1), 2 a mutating one
+ * (the sandbox's undefined), 3 not translated (the error flag).  Of none,
+ * undefined, a method as tok_jget. */
 static struct tok_v tok_jattr(struct tok_out *o, struct tok_v v, const char *k, size_t kn, bool item,
                           unsigned codes)
 {
@@ -2848,6 +2848,8 @@ static struct tok_v tok_jattr(struct tok_out *o, struct tok_v v, const char *k, 
         t = 2;
     else if (v.k == 3)
         t = 3;
+    else if (v.k == -2)
+        t = 4;
     else
         return tok_jget(o, v, k, kn);
     codes = codes >> (2 * t) & 3;
@@ -3079,6 +3081,18 @@ static bool tok_jhasv(struct tok_out *o, struct tok_v a, struct tok_v v)
     return false;
 }
 
+/* Jinja's items filter of v as a value: a generator (kind -2; of v, also no
+ * mapping, its error only when iterated).  It is true (see tok_jtrue), its
+ * attributes those of tok_jattr, its tests tok_jtest's; its iteration (also
+ * length, a list of it) Python's error or not translated (the error flag),
+ * as its str (its address). */
+static struct tok_v tok_jgen(struct tok_v v)
+{
+    struct tok_v g = {"", 0, -2};
+    (void)v;
+    return g;
+}
+
 /* Python's truth value of v (a method: true). */
 static bool tok_jtrue(struct tok_v v)
 {
@@ -3103,10 +3117,12 @@ static bool tok_jtrue(struct tok_v v)
  * sequence (1, 2: an array, an object, a list, a dict, a string,
  * undefined), number (3: a number, a bool), boolean (4: true, false),
  * integer (5: a number without fraction or exponent), float (6: one
- * with). */
+ * with); of a generator only iterable. */
 static bool tok_jtest(struct tok_v v, int what)
 {
     size_t i;
+    if (v.k == -2)
+        return what == 1;
     if (what >= 4) {
         if (v.k != 3 || v.p[0] == '{' || v.p[0] == '[' || v.p[0] == 'n')
             return false;
@@ -5857,6 +5873,7 @@ static const struct { const char *s; size_t n; unsigned codes; } tok_attrs[] = {
     {"casefold", 8, 16u},
     {"center", 6, 16u},
     {"clear", 5, 10u},
+    {"close", 5, 256u},
     {"conjugate", 9, 192u},
     {"copy", 4, 5u},
     {"count", 5, 20u},
@@ -5872,6 +5889,9 @@ static const struct { const char *s; size_t n; unsigned codes; } tok_attrs[] = {
     {"fromhex", 7, 192u},
     {"fromkeys", 8, 1u},
     {"get", 3, 1u},
+    {"gi_running", 10, 768u},
+    {"gi_suspended", 12, 768u},
+    {"gi_yieldfrom", 12, 768u},
     {"hex", 3, 192u},
     {"imag", 4, 192u},
     {"index", 5, 20u},
@@ -5912,6 +5932,7 @@ static const struct { const char *s; size_t n; unsigned codes; } tok_attrs[] = {
     {"rpartition", 10, 16u},
     {"rsplit", 6, 16u},
     {"rstrip", 6, 16u},
+    {"send", 4, 256u},
     {"setdefault", 10, 2u},
     {"sort", 4, 8u},
     {"split", 5, 16u},
@@ -5919,6 +5940,7 @@ static const struct { const char *s; size_t n; unsigned codes; } tok_attrs[] = {
     {"startswith", 10, 16u},
     {"strip", 5, 16u},
     {"swapcase", 8, 16u},
+    {"throw", 5, 256u},
     {"title", 5, 16u},
     {"to_bytes", 8, 192u},
     {"translate", 9, 16u},
@@ -6697,6 +6719,16 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         } else {
             return TOK_CHAT_ERROR;
         }
+    }
+    f0 = (tok_jtrue(tv) ? tv : (struct tok_v){0, 0, 4});
+    s0 = tok_jfor(&o, f0);
+    for (i0 = 0, c0 = s0 ? tok_jfirst(f0) : 0; i0 < s0; i0++, c0 = tok_jnext(f0, c0)) {
+        t0 = tok_jitem(&o, f0, c0);
+        (void)t0;
+        tok_put_v(&o, ((void)(tok_jgen(tok_jget(&o, t0, "function", 8))), ((tok_jget(&o, tok_jgen(tok_jget(&o, t0, "function", 8)), "name", 4).k != 0) ? (struct tok_v){"N", 1, 2} : (struct tok_v){"", 0, 2})));
+        tok_put_v(&o, ((tok_jattr(&o, tok_jgen(tok_jget(&o, t0, "function", 8)), "send", 4, false, 256u).k != 0) ? (struct tok_v){"S", 1, 2} : (struct tok_v){"", 0, 2}));
+        tok_put_v(&o, (tok_jtest(tok_jgen(tok_jget(&o, t0, "function", 8)), 1) ? (struct tok_v){"I", 1, 2} : (struct tok_v){"", 0, 2}));
+        tok_put_v(&o, (tok_jtest(tok_jgen(tok_jget(&o, t0, "function", 8)), 0) ? (struct tok_v){"M", 1, 2} : (struct tok_v){"", 0, 2}));
     }
     v34 = false;
     v35 = 0L;
