@@ -474,6 +474,9 @@ _CHAT_TEMPLATE = """\
     {{- loop.nextitem.function.name if not loop.last }}{% endfor %}
 {%- for m in messages %}{% if m.role == 'function' %}{% for k, v in m.content.items() %}{{ k }}
     {%- endfor %}{% endif %}{% endfor %}
+{%- macro gp(t) %}{% for k in t %}{{ k }}.{% endfor %}{% endmacro %}{% set gd = namespace(l=[]) %}
+    {%- for t in tools or [] %}{% set gd.l = gd.l + [gp(t.type)] %}{% endfor %}
+    {{- gd.l | join(',') }}
 {%- for t in tools or [] %}{% for k, v in t.function | dictsort %}{{ k }}{% endfor %}
     {%- if t.strict is boolean %}(b){% elif t.strict is integer %}(i){% endif %}
     {%- if t.strict is false %}(f){% endif %}{{ add_generation_prompt is true }}

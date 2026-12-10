@@ -86,9 +86,12 @@ small the render returns `(size_t)-1`.
   where reached): evaluated first and captured before it, as a `set`
   block, where it is the operand of a filter, a test, an attribute, a
   method, the left operand, the right operand after a left one constant
-  in the template (not a variable set to one), or a macro call's first
-  argument not a constant (evaluated before its body): `f(x) | trim`,
-  `f(x) ~ '.'`, `'\n' ~ f(x)`, `g(f(x))`.
+  in the template (not a variable set to one), the right operand after a
+  left one reading a variable (an attribute of one, a `for`'s item) where
+  the call sets no namespace attribute but of a namespace it makes itself
+  (the read the same before and after it), the first item of a list, or a
+  macro call's first argument not a constant (evaluated before its body):
+  `f(x) | trim`, `f(x) ~ '.'`, `'\n' ~ f(x)`, `ns.l + [f(x)]`, `g(f(x))`.
 - **Arguments:** a value of the tools is read as one (its output Python's
   `str`); a message argument that may fail is evaluated at the call.
 - **Template variables:** read (an attribute of a namespace set) as
@@ -468,4 +471,6 @@ with a case per feature:
   not set)
 - a macro of a for as the right operand after a constant left one
   (`'|' ~ f(x)`: captured first)
+- a macro of a for in a list as the right operand after a namespace
+  attribute (`gd.l + [gp(t.type)]`: captured first)
 - folded: a variable of a constant, a test the C API rules out

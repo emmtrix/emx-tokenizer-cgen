@@ -3794,6 +3794,45 @@ def test_chat_macro_of_statements_in_expression(chat):
             generate(_BYTES, chat_template=h + "{{ " + expr + " }}{{ ns.c }}")
 
 
+def test_chat_macro_call_after_read(chat):
+    """A call of a macro whose body is not one expression as the right
+    operand after a left one reading a variable (an attribute of one), or
+    in a list literal (its items evaluated in order): captured first where
+    the call sets no namespace attribute but of a namespace it makes itself
+    (the read the same before and after it; LFM3's tools_ns.lines +
+    [tool_to_json(fn)])."""
+    from test_chat_differential import _reference
+
+    f = "{% macro f(t) %}{% for k in t %}{{ k }};{% endfor %}{% endmacro %}"
+    j = ("{% macro j(t) %}{% set n = namespace(s='') %}{% for k in t %}"
+         "{% set n.s = n.s ~ k ~ '/' %}{% endfor %}{{ n.s }}{% endmacro %}")
+    tools = [{"type": "function", "function": {"name": "w", "description": "d"}},
+             {"type": "function", "function": {"name": "v"}}]
+    for template in (f + "{% set L = namespace(lines=[]) %}{% for t in tools or [] %}"
+                         "{% set L.lines = L.lines + [f(t.function)] %}{% endfor %}"
+                         "{{ L.lines | join(',') }}",
+                     j + "{% set L = namespace(lines=[]) %}{% for t in tools or [] %}"
+                         "{% set L.lines = L.lines + [j(t.function)] %}{% endfor %}"
+                         "{{ L.lines | join(',') }}|{{ L.lines | length }}",
+                     f + "{% set p = 'a' %}{{ p ~ f(messages[0].role if messages else '') }}"
+                         "{% for m in messages %}{{ m.role ~ f(m.content) }}{% endfor %}",
+                     f + "{{ [f(tools[0] if tools else {}), 'x'] | join('-') }}"):
+        for msgs in ([("user", "a")], [("system", "s"), ("assistant", "b")], []):
+            for t in (None, tools):
+                ref = _reference(template, msgs, False, tools=t)
+                assert ref != -2, (template, msgs)
+                assert chat(template)([*msgs], tools=t) == ref, (template, msgs, t)
+    # The call setting an attribute of a namespace not its own (the read
+    # before it may see another value): not translated
+    g = ("{% set ns = namespace(c=0) %}{% macro g(n) %}{% for m in messages %}"
+         "{% set n.c = n.c + 1 %}{% endfor %}x{% endmacro %}")
+    for template in (g + "{{ ns.c ~ g(ns) }}{{ ns.c }}",
+                     g + "{% set p = 'a' %}{{ p ~ g(ns) ~ ns.c }}{{ ns.c }}",
+                     g + "{% macro k(n) %}<{{ g(n) }}>{% endmacro %}{{ ns.c ~ k(ns) }}"):
+        with pytest.raises(UnsupportedError, match="left after folding"):
+            generate(_BYTES, chat_template=template)
+
+
 def test_chat_set_block_statements(chat):
     """A set block (or a set of a macro's call) whose body is not one
     expression (a for, a namespace attribute set): its body run in place,
