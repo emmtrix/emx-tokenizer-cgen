@@ -162,7 +162,8 @@ small the render returns `(size_t)-1`.
     Jinja's getattr: a name the list lacks undefined, a method's name or
     one starting with `_`: the render fails);
   - `messages[k:]` (k an int, a bool, undefined: the render fails), also
-    of a slice of them;
+    of a slice of them, and a conditional of two of them (`messages[1:] if
+    c else messages`);
   - a string's `[k]` (its code point; out of range undefined; k as for
     `messages[k]`) and slice `[a:b]` (code points; int bounds); an
     attribute a string lacks is undefined;
@@ -406,6 +407,7 @@ with a case per feature:
 - + of an operand of any kind (Python's + at the render)
 - `| items` as a value (a generator: no attributes but its methods,
   iterable)
+- a conditional of two slices of the messages
 - a macro of a for as the right operand after a constant left one
   (`'|' ~ f(x)`: captured first)
 - folded: a variable of a constant, a test the C API rules out

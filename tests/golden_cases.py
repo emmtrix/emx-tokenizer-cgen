@@ -327,7 +327,8 @@ CASES: dict[str, tuple[str, dict]] = {
         " a recursive macro (a function); a variable of the messages and a list in a macro;"
         " a code point of a string in a value (v[k]); default (d, boolean); value < int;"
         " value + int, value - int; an int known at the render as a value (d + 1);"
-        " messages[k:] of k < 0, of an int known at the render, of a bool; messages[k] of a bool,"
+        " messages[k:] of k < 0, of an int known at the render, of a bool; a conditional of two;"
+        " messages[k] of a bool,"
         " of an int maybe undefined; an int set in a branch (maybe undefined);"
         " safe (a Markup: ~ of it); a constant list's index evaluated once;"
         " an int with a call in a string (its decimal in scratch);"
@@ -397,6 +398,7 @@ _CHAT_TEMPLATE = """\
 {%- else %}
     {%- set loop_messages = messages %}
 {%- endif %}
+{%- set cm = messages[1:] if messages[0].role == 'system' else messages %}{{ cm | length }}
 {%- if system is defined %}<|im_start|>system{{ sep }}{{ system }}<|im_end|>
 {% endif %}
 {%- if tools %}<tools>{{ tools | tojson }}</tools>

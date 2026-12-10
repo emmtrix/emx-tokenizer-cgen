@@ -2709,6 +2709,17 @@ def test_chat_messages_slice(chat):
                 "{% for m in messages[messages | length > 2:] %}{{ m.role }}{% endfor %}")
     for msgs in ([], [("a", "")], [("a", ""), ("b", "")], [("a", ""), ("b", ""), ("c", "")]):
         assert chat(template)(msgs) == _reference(template, msgs, False)
+    # A conditional of two of them: the one of the test (NVIDIA-Nemotron-
+    # Nano-9B-v2's messages = messages[1:] if ... else messages).
+    template = ("{% set messages = messages[1:] if messages and messages[0].role == 's' "
+                "else messages %}{% for m in messages %}{{ m.role }}{% endfor %}|"
+                "{{ messages | length }}{{ (messages[2:] if messages | length > 2 else "
+                "messages[1:])[0].role | default('-') }}|"
+                "{% for m in (messages if messages else messages[1:]) %}{{ loop.last }}"
+                "{% endfor %}")
+    for msgs in ([], [("s", "")], [("s", ""), ("u", ""), ("a", "")], [("u", ""), ("a", "")],
+                 [("u", ""), ("a", ""), ("b", ""), ("c", "")]):
+        assert chat(template)(msgs) == _reference(template, msgs, False), msgs
 
 
 def test_chat_set_concat(chat):

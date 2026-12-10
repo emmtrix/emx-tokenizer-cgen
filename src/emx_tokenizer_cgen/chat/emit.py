@@ -1941,9 +1941,9 @@ class _Compiler:
         if a.kind != b.kind and {a.kind, b.kind} <= _VALUE_KINDS:
             # Of different kinds: the branch taken as a value.
             return _T("jv", f"({c} ? {self._as_jv(a, 'branch')} : {self._as_jv(b, 'branch')})")
-        if a.kind != b.kind or a.kind not in ("str", "int", "bool"):
+        if a.kind != b.kind or a.kind not in ("str", "int", "bool", "msgs"):
             raise TemplateUnsupported(f"conditional of {_kind(a)} and {_kind(b)}")
-        return _T(a.kind, f"({c} ? {a.c} : {b.c})")
+        return _T(a.kind, f"({c} ? {a.c} : {b.c})")  # (msgs: the index of its first)
 
     def _split(self, e: ir.Expr) -> ir.CondExpr | None:
         """*e* if a conditional of a growing string and a value maybe not a
