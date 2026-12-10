@@ -5792,6 +5792,11 @@ def test_chat_set_str_and_bool(chat):
             ref = _reference(template, msgs, False)
             assert ref != -2, (template, msgs)
             assert chat(template)(msgs) == ref, (template, msgs)
+    # `*` of such a variable: maybe a string (Python repeats it), not
+    # translated.
+    with pytest.raises(UnsupportedError, match=r"\* of a value maybe a string"):
+        chat("{% set x = messages[0].content %}{% if messages | length > 1 %}"
+             "{% set x = false %}{% endif %}{{ x * 2 }}")
 
 
 def test_chat_set_str_and_jv(chat):

@@ -729,8 +729,16 @@ class _Compiler:
 
     def _mul(self, e: ir.BinOp) -> _T:
         """``a * b`` of ints (an int and a value of the tools: see P_jint),
-        checked at run time where it may not fit (see _fits)."""
-        a, b = (self._int(self._jint(self.jexpr(x)), x) for x in (e.left, e.right))
+        checked at run time where it may not fit (see _fits).  A value
+        maybe a string (a string variable set again to a bool or an int)
+        is not translated: Python repeats the string."""
+        ts = []
+        for x in (e.left, e.right):
+            t = self.jexpr(x)
+            if t.kind == "jv" and "str" in self.values.get(x, TOP).kinds:
+                raise TemplateUnsupported("* of a value maybe a string")
+            ts.append(self._int(self._jint(t), x))
+        a, b = ts
         if a.kind != "int" or b.kind != "int":
             raise TemplateUnsupported(f"* of {a.kind} and {b.kind}")
         if self._fits(self._bounds(e)):
