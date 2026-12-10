@@ -3204,6 +3204,19 @@ def test_chat_rope_or_none(chat):
     assert chat(template)([("user", "a")]) == _reference(template, [("user", "a")], False)
     template = "{% if messages %}{% set c = '<' + messages[0].role %}{% endif %}[{{ c | length }}]"
     assert chat(template)([]) == _reference(template, [], False) == "[0]"
+    # Every use that joins it, of none and of undefined (also where Jinja
+    # renders: an output, trim, a test, of undefined a filter); a slice of
+    # undefined (of none refused, see test_chat_str_slice).
+    tails = ["{{ c }}|{{ c | trim }}|{{ c is none }}|{{ c is defined }}", "{{ c | last }}",
+             "{{ c | list }}", "{{ c | join('-') }}", "{{ c | tojson }}",
+             "{{ c.replace('<', '>') }}", "{{ c | replace('<', '>') }}"]
+    for head, tail in [*(("{% set c = none %}", x) for x in tails),
+                       *(("", x) for x in [*tails, "{{ c[1:] }}"])]:
+        template = (head + "{% if messages %}{% set c = '<' + messages[0].role %}{% endif %}["
+                    + tail + "]")
+        render = chat(template)
+        for msgs in ([], [("user", "a")]):
+            assert render(msgs) == _reference(template, msgs, False), (template, msgs)
 
 
 def test_chat_int_checked(chat):
