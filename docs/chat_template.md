@@ -63,8 +63,10 @@ small the render returns `(size_t)-1`.
   undefined; so do the left operand of `and` / `or` the right one and the
   test of `a if c else b` its branches (`x and x.a`: x truthy, not none).
 - **`set`:** Jinja's scoping; an int set in a branch is undefined where
-  unset.  A `set` never read is removed where it cannot fail (e.g.
-  `messages | selectattr(...) | list`).
+  unset.  A string variable set to a value of the tools (or a message's JSON
+  field) is that value from there (read as a string before).  A `set`
+  never read is removed where it cannot fail (e.g. `messages |
+  selectattr(...) | list`).
 - **`set x` ... `endset`:** the body's output, as a macro's without
   parameters called there (its sets end with it).  A body of `for`s or
   namespace attribute sets (also `set x = f(...)` of such a macro) runs in
@@ -455,6 +457,7 @@ with a case per feature:
 - a slice of a + b of strings (a variable set to one)
 - a variable set to a + b of strings or to none (`is none`, its length, a method)
 - a variable set to `a and b` of the messages and a bool (its truth value)
+- a variable set to a string, then to a value of the tools
 - a namespace attribute not in its namespace() set in an if (undefined where
   not set)
 - a macro of a for as the right operand after a constant left one

@@ -5604,6 +5604,25 @@ def test_chat_set_cond(chat):
             chat(template)
 
 
+def test_chat_set_str_and_jv(chat):
+    # A variable set to a string and then to a JSON value (llm-jp: tool_name =
+    # message.name, else tool_group.names[i]): a value from there (read as a
+    # string before, in the order of the template).
+    from test_chat_differential import _reference
+    template = ("{% for m in messages %}{% if m.content %}{% set n = m.content %}"
+                "{% elif tools %}{% set n = tools[0].name %}{% else %}{% set n = none %}"
+                "{% endif %}{% if n is none %}-{% else %}{{ n }}{% endif %};{% endfor %}|"
+                "{% set r = messages[0].role if messages else 'x' %}{{ r | length }}"
+                "{{ r.startswith('u') }}{% if tools %}{% set r = tools[-1].name %}{% endif %}"
+                "{{ r }}{{ r | tojson }}")
+    render = chat(template)
+    for msgs in ([], [("user", "a")], [("user", None), ("system", "")]):
+        for tools in (None, [{"name": "f"}], [{"name": 3}, {"name": None}], [{"name": [1]}]):
+            kw = {} if tools is None else {"tools": tools}
+            ref = _reference(template, msgs, False, **kw)
+            assert ref != -2
+            assert render(msgs, **kw) == ref
+
 def test_chat_in_constant_list(chat):
     # `x in [c, ...]` (a list or tuple of constants; `not in`): x equal to
     # one of them (Python's ==: undefined equal to none of them).
