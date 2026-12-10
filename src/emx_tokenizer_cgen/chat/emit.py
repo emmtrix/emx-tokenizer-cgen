@@ -2785,6 +2785,11 @@ class _Compiler:
             t = self._as_iu(t)
         elif var.kind == "jv" and t.kind == "str":
             pass  # (a string a value too)
+        elif var.kind == "str" and t.kind == "jv" and var.spec is None:
+            # Read as a string before (in the order of the template: Jinja's
+            # for scope), a value from here (the same C variable: a string a
+            # value too).
+            var = self.vars[sym] = _T("jv", var.c)
         elif var.kind != t.kind or (var.spec, var.listed, var.sep) != (t.spec, t.listed, t.sep):
             raise TemplateUnsupported(f"variable {sym.name} set to {var.kind} and {t.kind}")
         if var.kind == "msgs" and var.end is None and t.end is not None:

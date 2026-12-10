@@ -468,6 +468,8 @@ _CHAT_TEMPLATE = """\
 {%- set gh = messages and messages[0].role == 'system' %}{% if not gh %}(no system){% endif %}
 {%- set gu = none %}{% if messages | length > 1 %}{% set gu = '<' + messages[1].role %}{% endif %}
     {{- gu is none }}{{ gu | length if gu is not none }}{% if gu %}{{ gu.strip() }}{% endif %}
+{%- set gj = messages[0].role if messages else '' %}{{ gj | length }}
+    {%- if tools %}{% set gj = tools[0].type %}{% endif %}{{ gj }}
 {%- for t in tools or [] %}{% for k, v in t.function | dictsort %}{{ k }}{% endfor %}
     {%- if t.strict is boolean %}(b){% elif t.strict is integer %}(i){% endif %}
     {%- if t.strict is false %}(f){% endif %}{{ add_generation_prompt is true }}
