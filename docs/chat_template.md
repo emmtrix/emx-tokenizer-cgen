@@ -312,7 +312,8 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   or `if`; a `namespace()` set in more than one place of one scope (an
   `if`'s branches); a growing string attribute of a name more than one
   `namespace()` sets; an attribute not in its `namespace()` set in a `for`,
-  or in an `if` to a flag or to a growing string.
+  or in an `if` to other than a string, an int or a value of the tools (a
+  flag, a list, ...) or to a growing string.
 - **Macros:** one with a `for`, a namespace attribute set or a `set` in a
   branch left after folding, in an expression where not evaluated first
   (`x ~ f(x)`, a branch of `a if c else b`, `and` / `or`); setting a
