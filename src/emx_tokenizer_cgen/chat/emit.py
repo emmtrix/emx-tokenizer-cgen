@@ -42,10 +42,10 @@ from jinja2.sandbox import modifies_known_mutable
 
 from . import ir, jsonrt, runtime
 from .analyze import (
-    FIRST_LAST,
     Values,
     absent,
     attr_test,
+    first_last,
     json_options,
     json_separators,
     map_attribute,
@@ -1155,7 +1155,7 @@ class _Compiler:
             loop = self.counters[e.obj.loop]
             return _T("jv", loop["item"] if e.key.value == 0 else loop["member"])
         kinds = self.values.get(e.obj, TOP).kinds
-        if e.of_filter and kinds - FIRST_LAST:  # (see analyze)
+        if e.of_filter and not first_last(kinds):  # (see analyze)
             raise TemplateUnsupported(f"filter {e.of_filter} of " + " and ".join(sorted(kinds)))
         obj = self.jexpr(e.obj)
         if e.of_filter and obj.kind in ("str", "cat"):  # | first, | last of a string

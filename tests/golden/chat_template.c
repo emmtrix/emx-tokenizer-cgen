@@ -6665,6 +6665,8 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     if (st->n > 0) {
         tok_put_v(&o, tok_field(st, &o, tok_at(st, 0, st->n, -1L), 0));
         tok_put_v(&o, tok_fchar(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0), -1L));
+    }
+    if ((st->n > 0) && (tok_field(st, &o, tok_at(st, 0, st->n, -1L), 1).k == 2)) {
         if (tok_fchar(&o, tok_strip(&o, tok_split(&o, tok_field(st, &o, tok_at(st, 0, st->n, -1L), 1), "</think>", 8, -1L), 0, 0, 3), 0L).k != 0) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     }
     f0 = (tok_jtrue(tv) ? tv : (struct tok_v){0, 0, 4});

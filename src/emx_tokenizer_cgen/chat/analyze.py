@@ -288,7 +288,7 @@ class Analysis:
     def _expr_Getitem(self, e: ir.Getitem, env: Env) -> V:
         obj = self.expr(e.obj, env)
         key = self.expr(e.key, env) if not isinstance(e.key, ir.Slice) else None
-        if e.of_filter and obj.kinds - FIRST_LAST:
+        if e.of_filter and not first_last(obj.kinds):
             # | first, | last: as item 0, -1 only of a sequence (of a dict
             # its key; of a generator, a selection, its item): refused where
             # translated (see emit)
@@ -1234,8 +1234,8 @@ def _path(e: ir.Expr, is_field: Callable[[str], bool]) -> tuple | None:
         return ("path", e.loop)
     if isinstance(e, ir.Getattr):
         key = e.attr if is_field(e.attr) else ("attr", e.attr)  # (a field: either)
-    elif isinstance(e, ir.Getitem) and _key(e.key) is not None:
-        key = _key(e.key)
+    elif isinstance(e, ir.Getitem) and _key(e.key) is not None and not e.of_filter:
+        key = _key(e.key)  # (| first, | last: not x[0], x[-1] of none, undefined)
     else:
         return None
     obj = _path(e.obj, is_field)
@@ -1617,9 +1617,12 @@ def _jsonish(v: V) -> bool:
     return bool(v.kinds & _DYNAMIC) and v.kinds <= _DYNAMIC | {"none", "undefined"}
 
 
-# The kinds | first, | last of are translated as an item (0, -1; of a
-# string, none, undefined see P_fchar).
-FIRST_LAST = frozenset({"msgs", "strs", "str", "undefined", "none"})
+def first_last(kinds: frozenset[str]) -> bool:
+    """``| first`` / ``| last`` of *kinds* translated: as item 0 / -1 of the
+    messages, of a split's pieces (not maybe undefined, none: their item's
+    semantics, not the filter's); of a string, none, undefined see
+    P_fchar."""
+    return kinds in ({"msgs"}, {"strs"}) or kinds <= {"str", "none", "undefined"}
 
 
 def _stringish(v: V) -> bool:
