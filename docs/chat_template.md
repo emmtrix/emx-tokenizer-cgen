@@ -43,8 +43,8 @@ small the render returns `(size_t)-1`.
 
 ## Statements
 
-- **`for` over the messages**, also over `messages[k:]` and
-  `messages[::-1]`.
+- **`for` over the messages**, also over `messages[k:]`, `messages[a:b]`
+  and `messages[::-1]`.
 - **`for` over `range(...)`:** ints, also values of the tools as Python's
   int; a constant step; more than 100000 items: the render fails.
 - **`for ... if`:** a test of the item and of the outer scope; `loop`
@@ -162,9 +162,12 @@ small the render returns `(size_t)-1`.
     a decimal, none, undefined, a list, a dict: undefined; a string as
     Jinja's getattr: a name the list lacks undefined, a method's name or
     one starting with `_`: the render fails);
-  - `messages[k:]` (k an int, a bool, undefined: the render fails), also
-    of a slice of them, and a conditional of two of them (`messages[1:] if
-    c else messages`);
+  - `messages[a:b]`, `messages[k:]`, `messages[:k]` (a bound an int, a
+    bool, none; undefined: the render fails; < 0 from the end, as
+    Python's), also of a slice of them, and a conditional of two of them
+    (`messages[1:] if c else messages`; of an end only both of one
+    expression); a variable of one set again in an if or a for
+    (`messages = messages[:-1]`);
   - a string's `[k]` (its code point; out of range undefined; k as for
     `messages[k]`) and slice `[a:b]` (code points; int bounds); an
     attribute a string lacks is undefined;
@@ -303,7 +306,9 @@ exponent; the render validates it) and the messages' JSON fields
 Raises `UnsupportedError` at generation, or the render fails where noted:
 
 - **Values:** dict keys other than string constants; `messages[k:]` with
-  k a value of the tools; ints beyond ±(2^31 −
+  k a value of the tools; a slice of the messages with a step (but a
+  `for` over `[::-1]`); a slice of the messages with an end as a value,
+  in `selectattr` / `rejectattr`; ints beyond ±(2^31 −
   1) (the render fails); JSON numbers with an exponent or more than 15
   significant digits (the render fails); content parts.
 - **Strings:** other string methods; `split` but indexed, in a `for` or
@@ -411,6 +416,7 @@ with a case per feature:
 - `| items` as a value (a generator: no attributes but its methods,
   iterable)
 - a conditional of two slices of the messages
+- a slice of the messages with an end (`[:-1]`, `[1:3]`), set again in an if
 - a namespace attribute not in its namespace() set in an if (undefined where
   not set)
 - a macro of a for as the right operand after a constant left one

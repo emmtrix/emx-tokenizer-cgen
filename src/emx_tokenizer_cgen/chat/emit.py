@@ -257,6 +257,7 @@ class _T:
     # ensure_ascii, separators (C)
     spec: str | None = None  # kind "sel" (of the messages from c on): its test (see _selection)
     listed: bool = False  # kind "sel": a list (indexed), not a generator
+    end: str | None = None  # kind "msgs": the index past its last (None: st->n)
 
     def pieces(self) -> list[_T]:
         """The parts of a "cat" (its parts known), else [self]."""
@@ -459,6 +460,7 @@ class _Compiler:
         # The variables maybe undefined where an int (iu), with the ones
         # whose value they have before their set (see _iu_sym).
         self.iu_syms: set[ir.Sym] = set()
+        self.ended: set[ir.Sym] = set()  # maybe set to messages with an end (see _ended)
         # Per acc: its value after its initial string, in program order:
         # ("local", C array, parts) of an append at the top level, ("slots",
         # loop, columns, rev) of the appends in a for over the messages (per
@@ -485,6 +487,7 @@ class _Compiler:
         self.ploops: set[int] = set()  # of a for with a test (p: the items passed)
         self.mloops: set[int] = set()  # of those counting their items ahead (m)
         self.qloops: set[int] = set()  # of those reading loop.previtem (q, r)
+        self.eloops: set[int] = set()  # of those over messages with an end (e)
         self.rloops: set[int] = set()  # the depths of a for over a range (b: its start)
         self.no_tools: str | None = None  # why the tools were not translated
         self.refused: tuple[str, ...] = ()  # the JSON fields not translated
@@ -967,6 +970,8 @@ class _Compiler:
         set (a list of theirs: see P_msgv), else itself."""
         if t.kind not in ("msg", "msgs"):
             return t
+        if t.end is not None:
+            raise TemplateUnsupported("a slice of the messages with an end as a value")
         p = self.p
         call = "msgv" if t.kind == "msg" else "msgsv"
         self.helpers.add(call)
@@ -1211,7 +1216,7 @@ class _Compiler:
                 return _T("bool", f"({pos} == 0)")
             if key == "last":
                 return _T("bool", f"({rest} == 0)")
-            if key in ("previtem", "nextitem") and n == "st->n":  # of the messages
+            if key in ("previtem", "nextitem") and obj.loop.get("msgs"):  # of the messages
                 # The message before, after (st->n: undefined, at the first,
                 # the last); of a for ... if the one it passed last (r{d}).
                 if "prev" in obj.loop:
@@ -1361,6 +1366,11 @@ class _Compiler:
                   f"{{{c_string(b)}, {len(b)}, 2}}}}"
         return (max(k, 0) if isinstance(k, int) else -1), ascii_, sep
 
+    @staticmethod
+    def _end(t: _T) -> str:
+        """The index past the last of the messages *t* (C)."""
+        return "st->n" if t.end is None else t.end
+
     def _msgs_item(self, obj: _T, arg: ir.Expr) -> _T:
         """``messages[k]`` (a message: its index, st->n when out of range,
         undefined in Jinja; k a value: see P_jmidx) and ``messages[k:]`` (k < 0: from the end)."""
@@ -1372,22 +1382,34 @@ class _Compiler:
                 return sign + self._expr_Const(e).c if e.value else "0L"
             return None
         if isinstance(arg, ir.Slice):
-            if arg.stop is not None or arg.step is not None:
-                raise TemplateUnsupported("slice of the messages other than [k:]")
-            none = arg.start is None or isinstance(arg.start, ir.Const) and arg.start.value is None
-            start = "0L" if none else const(arg.start)
-            if start is None:  # an int known at the render (undefined: Jinja's
-                # error), a bool (Python's int)
-                assert arg.start is not None
-                if self.values.get(arg.start, TOP).kinds == {"bool"}:
-                    t = _T("int", f"({self.truth(arg.start)} ? 1L : 0L)")
-                else:
-                    t = self._int(self.expr(arg.start), arg.start)
-                if t.kind != "int":
-                    raise TemplateUnsupported(f"slice of the messages from {t.kind}")
-                start = t.c
-            self.helpers.add("from")
-            return _T("msgs", f"{self.p}_from(st, {obj.c}, {start})")
+            if arg.step is not None:
+                raise TemplateUnsupported("slice of the messages with a step")
+
+            def bound(x: ir.Expr | None, what: str) -> str | None:
+                if x is None or isinstance(x, ir.Const) and x.value is None:
+                    return None
+                k = const(x)
+                if k is None:  # an int known at the render (undefined: Jinja's
+                    # error), a bool (Python's int)
+                    if self.values.get(x, TOP).kinds == {"bool"}:
+                        t = _T("int", f"({self.truth(x)} ? 1L : 0L)")
+                    else:
+                        t = self._int(self.expr(x), x)
+                    if t.kind != "int":
+                        raise TemplateUnsupported(f"slice of the messages {what} {t.kind}")
+                    k = t.c
+                return k
+            # (Jinja evaluates the start first, then the stop)
+            start, stop = bound(arg.start, "from"), bound(arg.stop, "to")
+            end = self._end(obj)
+            c = obj.c
+            if start is not None:
+                self.helpers.add("from")
+                c = f"{self.p}_from({obj.c}, {end}, {start})"
+            if stop is None:
+                return _T("msgs", c, end=obj.end)
+            self.helpers |= {"from", "to"}
+            return _T("msgs", c, end=f"{self.p}_to({c}, {obj.c}, {end}, {stop})")
         k = const(arg)
         if k is None:  # an int known at the render, a bool (Python's int)
             if self.values.get(arg, TOP).kinds == {"bool"}:
@@ -1401,7 +1423,7 @@ class _Compiler:
                 raise TemplateUnsupported(f"index of the messages of {t.kind}")
             k = t.c  # (iu: undefined _UNDEF_INT out of range: Jinja's undefined)
         self.helpers.add("at")
-        return _T("msg", f"{self.p}_at(st, {obj.c}, {k})")
+        return _T("msg", f"{self.p}_at(st, {obj.c}, {self._end(obj)}, {k})")
 
     def _view(self, e: ir.Expr, use: str = "list") -> _T | None:
         """``x.keys()``, ``x.values()`` of a value of the tools (an object, a
@@ -1510,6 +1532,8 @@ class _Compiler:
             return _T(t.kind, t.c, spec=t.spec, listed=True)
         if t.kind != "msgs" or not attr_test(e):
             raise TemplateUnsupported(f"filter {e.name} of {t.kind}")
+        if t.end is not None:
+            raise TemplateUnsupported(f"filter {e.name} of a slice of the messages with an end")
         name, *test = (x.value for x in e.args if isinstance(x, ir.Const))
         assert isinstance(name, str)  # (see attr_test)
         if "." in name or name.isdigit() or name in runtime.JSON_FIELDS \
@@ -1668,7 +1692,7 @@ class _Compiler:
             if t.kind == "cat":  # (a + b of strings: one, in scratch)
                 t = _T("str", self._joined(t))
             if t.kind == "msgs":
-                return _T("int", f"(long)(st->n - {t.c})")
+                return _T("int", f"(long)({self._end(t)} - {t.c})")
             if t.kind == "sel":
                 self.helpers |= {"sel_ok", "sel_len"}
                 return _T("int", f"(long){self.p}_sel_len(st, {t.c}, {t.spec})")
@@ -1811,7 +1835,7 @@ class _Compiler:
             self.helpers.add("true_acc")
             return f"{self.p}_true_acc(st, {self._segments(t)})"
         if t.kind == "msgs":
-            return f"(st->n > {t.c})"
+            return f"({self._end(t)} > {t.c})"
         if t.kind == "sel":  # (a generator: true)
             self.helpers |= {"sel_ok", "sel_len"}
             return f"({self.p}_sel_len(st, {t.c}, {t.spec}) > 0)" if t.listed else "true"
@@ -1944,7 +1968,10 @@ class _Compiler:
             return _T("jv", f"({c} ? {self._as_jv(a, 'branch')} : {self._as_jv(b, 'branch')})")
         if a.kind != b.kind or a.kind not in ("str", "int", "bool", "msgs"):
             raise TemplateUnsupported(f"conditional of {_kind(a)} and {_kind(b)}")
-        return _T(a.kind, f"({c} ? {a.c} : {b.c})")  # (msgs: the index of its first)
+        if a.end != b.end:  # (its test evaluated once: of one end)
+            raise TemplateUnsupported("conditional of slices of the messages with an end")
+        return _T(a.kind, f"({c} ? {a.c} : {b.c})", end=a.end)  # (msgs: the index of its
+        # first)
 
     def _split(self, e: ir.Expr) -> ir.CondExpr | None:
         """*e* if a conditional of a growing string and a value maybe not a
@@ -2623,14 +2650,20 @@ class _Compiler:
             # Zero (str: undefined) from the start: never read indeterminate.
             ctype, zero = ctypes[t.kind]
             self.decls.append(f"{ctype} {c} = {zero};")
+            end = None
+            if t.kind == "msgs" and (sym in self.ended or t.end is not None):
+                end = f"v{len(self.decls)}"  # (its end: st->n where set to none)
+                self.decls.append(f"size_t {end} = 0;")
             var = self.vars[sym] = _T(t.kind, c, spec=t.spec, listed=t.listed,  # (sel: its test)
-                                      sep=t.sep)  # (strs: its separator)
+                                      sep=t.sep, end=end)  # (strs: its separator)
             if outer is not None and t.kind == "iu" and _undefined_or_int(outer):
                 init = f"{c} = {self._as_iu(outer).c};"
             elif outer is not None and (outer.kind == t.kind and (
                     outer.spec, outer.listed, outer.sep) == (t.spec, t.listed, t.sep)
                     or (outer.kind, t.kind) == ("str", "jv")):  # (a string a value too)
                 init = f"{c} = {outer.c};"  # (a split, a selection: read as the new one's)
+                if end is not None:
+                    init += f" {end} = {self._end(outer)};"
             elif outer is not None:  # its C value not the new one's: read before
                 # the set (not sure), not translated (see _value)
                 self.lost.add(sym)
@@ -2649,7 +2682,22 @@ class _Compiler:
             pass  # (a string a value too)
         elif var.kind != t.kind or (var.spec, var.listed, var.sep) != (t.spec, t.listed, t.sep):
             raise TemplateUnsupported(f"variable {sym.name} set to {var.kind} and {t.kind}")
-        self.emit(f"{var.c} = {t.c};")
+        if var.kind == "msgs" and var.end is None and t.end is not None:
+            raise TemplateUnsupported(f"variable {sym.name} set to a slice of the messages "
+                                      "with an end")
+        if var.kind == "msgs" and var.end is not None:
+            # Its start and end of the old ones (x = x[a:b]): the end first,
+            # in a temporary.
+            end = self._end(t)
+            if re.search(rf"\b(?:{var.c}|{var.end})\b", t.c + end):
+                tmp = f"v{len(self.decls)}"
+                self.decls.append(f"size_t {tmp} = 0;")
+                self.emit(f"{tmp} = {end};")
+                end = tmp
+            self.emit(f"{var.c} = {t.c};")
+            self.emit(f"{var.end} = {end};")
+        else:
+            self.emit(f"{var.c} = {t.c};")
         if t.kind == "strs":  # a split of none, undefined: Jinja's error at the set
             self.emit(f"if ({var.c}.k != 2)")
             self.emit(f"    {self._fail()}")
@@ -2998,12 +3046,17 @@ class _Compiler:
         self.depth += 1
         self.loops = max(self.loops, self.depth)
         self.emit(f"{start} = {it.c};")
-        self.counters[s] = {"i": i, "start": start, "n": "st->n", "rev": rev}
+        n = "st->n"
+        if it.end is not None:  # (evaluated once, after its start)
+            n = f"e{self.depth - 1}"
+            self.eloops.add(self.depth - 1)
+            self.emit(f"{n} = {it.end};")
+        self.counters[s] = {"i": i, "start": start, "n": n, "rev": rev, "msgs": True}
         if rev:  # from the last message down to start
             # (i + 1: past 0 i wraps to SIZE_MAX, i + 1 to 0)
-            self._head(s, f"{i} = st->n - 1; {i} + 1 > {start}; {i}--", [])
+            self._head(s, f"{i} = {n} - 1; {i} + 1 > {start}; {i}--", [])
         else:
-            self._head(s, f"{i} = {start}; {i} < st->n; {i}++", [])
+            self._head(s, f"{i} = {start}; {i} < {n}; {i}++", [])
         self.frames.append(_Frame(len(self.lines), indent=self.indent + 1))
         self.block(s.body)
         self.frames.pop()
@@ -3038,7 +3091,7 @@ class _Compiler:
         self.ploops.add(d)
         loop = self.counters[s]
         loop.update(pos=f"(p{d} - 1)", rest=f"(m{d} - p{d})", len=f"m{d}")
-        prev = loop["n"] == "st->n" and any(  # (of the messages: the one passed last)
+        prev = loop.get("msgs", False) and any(  # (of the messages: the one passed last)
             isinstance(a, ir.Getattr) and isinstance(a.obj, ir.LoopVar) and a.obj.loop is s
             and a.attr == "previtem" for x in ir.walk(s.body) for e in ir.stmt_exprs(x)
             for a in ir.exprs(e))
@@ -3331,12 +3384,30 @@ class _Compiler:
                     kinds = self.values.get(a, TOP).kinds
                     if isinstance(a, ir.Name) and kinds in ({"int", "undefined"}, TOP.kinds):
                         self._iu_sym(a.sym)
+        self._ended(stmts)
         self.resets = {(s.name, s.attr) for s in ir.walk(stmts) if isinstance(s, ir.SetAttr)
                        and (s.name, s.attr) in self.accs
                        and not self._appends(s.name, s.attr, s.expr)}
         for s in stmts:
             self.stmt(s)
         return self._source()
+
+    def _ended(self, stmts: list[ir.Stmt]) -> None:
+        """The symbols a set may bind to a slice of the messages with an end
+        (one of a stop; a variable of one), and those of their names in the
+        enclosing scopes (their value before the set is theirs): a C
+        variable of the end too (see _assign)."""
+        sets = [s for s in ir.walk(stmts) if isinstance(s, ir.Set)]
+        while True:
+            more = {s.sym for s in sets if s.sym not in self.ended and any(
+                isinstance(a, ir.Slice) and a.stop is not None
+                or isinstance(a, ir.Name) and a.sym in self.ended for a in ir.exprs(s.expr))}
+            if not more:
+                return
+            for sym in more:
+                while sym is not None:
+                    self.ended.add(sym)
+                    sym = sym.outer
 
     def _iu_sym(self, sym: ir.Sym | None) -> None:
         """*sym* an int maybe undefined (iu), and the symbols of its name in
@@ -3357,6 +3428,7 @@ class _Compiler:
                  ] if self.loops else []
         counts = [f"p{d}" for d in sorted(self.ploops)] + [f"m{d}" for d in sorted(self.mloops)]
         counts += [f"q{d}, r{d}" for d in sorted(self.qloops)]
+        counts += [f"e{d}" for d in sorted(self.eloops)]
         if counts:
             decls.append(f"    size_t {', '.join(counts)};")
         if self.rloops:
