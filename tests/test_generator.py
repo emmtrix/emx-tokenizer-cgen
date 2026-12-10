@@ -5622,6 +5622,16 @@ def test_chat_set_str_and_jv(chat):
             ref = _reference(template, msgs, False, **kw)
             assert ref != -2
             assert render(msgs, **kw) == ref
+    # Of a message's JSON field.
+    template = ("{% for m in messages %}{% set n = m.role %}{{ n | length }}"
+                "{% if m.tool_calls %}{% set n = m.tool_calls[0].name %}{% endif %}"
+                "{{ n }}{{ n | tojson }};{% endfor %}")
+    render = chat(template)
+    for msgs in ([("user", "a")], [("assistant", "", {"tool_calls": [{"name": "f"}]}),
+                                   ("user", "b", {"tool_calls": [{"name": 3}]})]):
+        ref = _reference(template, msgs, False)
+        assert ref != -2
+        assert render(msgs) == ref
 
 def test_chat_in_constant_list(chat):
     # `x in [c, ...]` (a list or tuple of constants; `not in`): x equal to
