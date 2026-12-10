@@ -1484,6 +1484,41 @@ def test_chat_macro_reading_template_variables(chat):
                 (template, messages)
 
 
+def test_chat_message_or_none(chat):
+    # A variable of a message or none (MiniMax-M2.5: system_message = none,
+    # messages[0] in an if; LFM3: messages[i + 1] if not loop.last else
+    # none): its truth value, tests, attributes (of none undefined), also
+    # where narrowed (x and x.a, x is not none and ...), a macro's
+    # argument; outputs: jinja2's.
+    from test_chat_differential import _reference
+    template = ("{%- set s = none %}{% set c = messages %}"
+                "{%- if messages and messages[0].role == 'system' %}{% set s = messages[0] %}"
+                "{% set c = messages[1:] %}{% endif %}"
+                "{%- macro b(x) %}{% if x and x.content %}<{{ x.content }}>{% else %}d{% endif %}"
+                "{% if x and x.date %}{{ x.date }}{% endif %}{% endmacro %}"
+                "{{- b(s) }}|{{ s is none }}{{ s is not none }}{{ s is defined }}"
+                "{{ s is undefined }}{{ s is mapping }}{% if s %}S{% endif %}"
+                "{% if not s %}N{% endif %}"
+                "|{{ s.role }}|{{ s.role if s else '-' }}|{{ c | length }}|"
+                "{%- for m in messages %}{% set nx = messages[loop.index0 + 1] if not loop.last "
+                "else none %}{% if nx is not none and nx.role == 'tool' %}T{% endif %}"
+                "{{ nx is none }}{{ nx.role }}{% if nx %}{{ nx.content }}{% endif %},{% endfor %}")
+    # (a for's own variable of the name; set to undefined too; a message
+    # set to none in a for, its outer one a message)
+    template2 = ("{% set s = none %}{% if messages %}{% set s = messages[0] %}{% endif %}"
+                 "{% if messages | length > 2 %}{% set s = undefined_name %}{% endif %}"
+                 "{% for m in messages %}{% set s = m.role %}{{ s }}{% endfor %}"
+                 "[{{ s.role }}]{{ s is none }}{{ s is defined }}"
+                 "{% set t = messages[0] if messages else none %}"
+                 "{% for m in messages %}{% if loop.last %}{% set t = none %}{% endif %}"
+                 "{{ t.role }}{{ t is none }}{% endfor %}")
+    for msgs in ([], [("user", "x")], [("system", "p"), ("user", "x")], [("system", "")],
+                 [("user", "x"), ("tool", "r"), ("assistant", "y")]):
+        for agp in (False, True):
+            for t in (template, template2):
+                assert chat(t)(msgs, agp) == _reference(t, msgs, agp), (t, msgs, agp)
+
+
 def test_chat_macro_in_if(chat):
     # A macro defined in an if (GLM 5: tool_to_json in {% if tools %}):
     # defined where that branch ran, so a call in the branch after it, also
@@ -5790,6 +5825,10 @@ def test_chat_and_or_chain(chat):
     ("{% macro f() %}{% for m in messages %}{{ m.role }}{% endfor %}{% endmacro %}"
      "{{ (messages | length) ~ f() }}", "macro f with a for left after folding"),
     ("{{ messages | first }}", "output of msg"),
+    ("{% set s = none %}{% if messages %}{% set s = messages[0] %}{% endif %}{{ s }}",
+     "output of msgn"),
+    ("{{ (messages[0] if messages else none).role }}",
+     "attribute role of a message or none not a variable"),
     # A dict's attribute (its method in Jinja), not a field.
     ("{% for m in messages %}{{ m.values }}{% endfor %}", "attribute values of a message"),
     ("{{ messages[0]['get'] is defined }}", "attribute get of a message"),

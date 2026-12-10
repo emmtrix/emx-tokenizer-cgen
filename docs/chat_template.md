@@ -60,7 +60,8 @@ small the render returns `(size_t)-1`.
 - **`if` / `elif` / `else`:** a test narrows what the branches know of a
   variable or a message's field, also of `a if c else b` (a `get`: as of
   either branch where `c` holds), e.g. `is string` narrows the else to
-  undefined.
+  undefined; so do the left operand of `and` / `or` the right one and the
+  test of `a if c else b` its branches (`x and x.a`: x truthy, not none).
 - **`set`:** Jinja's scoping; an int set in a branch is undefined where
   unset.  A `set` never read is removed where it cannot fail (e.g.
   `messages | selectattr(...) | list`).
@@ -138,6 +139,9 @@ small the render returns `(size_t)-1`.
   strings and values: the operand, a value; of other kinds (strings, ints
   also maybe undefined, bools) the operand as a value; of ints and ints
   maybe undefined such an int.
+- **A message or none** (a variable set to both, `m if c else none`): its
+  truth value, `is none` / `defined` / `mapping`, its attributes (of none
+  undefined); narrowed to a message (`x and x.a`) a message.
 - **`+`:**
   - of strings: a concatenation (also of an int with a count or a checked
     operation in it: its decimal once, in scratch);
@@ -324,7 +328,9 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   in `selectattr` / `rejectattr`; a slice with an end of a slice not in a
   variable (`messages[1:][:1]`: set it first); ints beyond ±(2^31 −
   1) (the render fails); JSON numbers with an exponent or more than 15
-  significant digits (the render fails); content parts.
+  significant digits (the render fails); content parts; a message or none
+  (not narrowed) written, compared, as a value, its methods, and its tests
+  and attributes but of a variable.
 - **Strings:** other string methods; `split` but indexed, in a `for` or
   its `length`; a method of a growing namespace string; `+` of a `| safe`
   string or its methods with arguments (Markup escapes the other operand).
@@ -437,6 +443,7 @@ with a case per feature:
 - `is true` / `is false` of a bool and of a value of the tools
 - `first` / `last` of a split's pieces, of the messages, of a string
 - a macro reading a template variable and setting a namespace attribute
+- a message or none (a variable, a conditional), narrowed by `and`
 - a growing string set again in a for over the messages (in an if's else)
 - a namespace attribute not in its namespace() set in an if (undefined where
   not set)

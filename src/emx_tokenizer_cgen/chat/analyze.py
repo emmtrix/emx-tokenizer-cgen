@@ -529,13 +529,14 @@ class Analysis:
         return of("bool", value=ANY if t is None else not t, err=a.err)
 
     # Jinja's `and` / `or` give an operand; the right one is not evaluated
-    # when the left decides.
+    # when the left decides (evaluated: where the left's truth value is the
+    # other, see _narrow).
     def _expr_And(self, e: ir.And, env: Env) -> V:
         a = self.expr(e.left, env)
         t = a.truth()
         if t is False and not a.err:  # (else not folded: the right is translated)
             return a
-        b = self.expr(e.right, env)
+        b = self.expr(e.right, self._narrow(env, e.left, True))
         if t is True:
             return b.failing(a.err)
         # a (falsy) or b: falsy if b is.
@@ -546,7 +547,7 @@ class Analysis:
         t = a.truth()
         if t is True and not a.err:  # (else not folded: the right is translated)
             return a
-        b = self.expr(e.right, env)
+        b = self.expr(e.right, self._narrow(env, e.left, False))
         if t is False:
             return b.failing(a.err)
         # a (truthy) or b: truthy if b is.
@@ -556,8 +557,9 @@ class Analysis:
         test = self.expr(e.test, env)
         t = test.truth()
         if t is not None and not test.err:  # one branch evaluated
-            return self.expr(e.then if t else e.else_, env)
-        a, b = self.expr(e.then, env), self.expr(e.else_, env)
+            return self.expr(e.then if t else e.else_, self._narrow(env, e.test, t))
+        a = self.expr(e.then, self._narrow(env, e.test, True))
+        b = self.expr(e.else_, self._narrow(env, e.test, False))
         if a.kinds & {"msg"} and b.kinds & _DYNAMIC or b.kinds & {"msg"} and a.kinds & _DYNAMIC:
             # Of a message and a value: a value (see emit)
             md = max(self._escape(a, b), a.md, b.md)
@@ -1050,6 +1052,10 @@ class Analysis:
                 kinds = passing("defined", outcome)
                 path += (test.left.value,)
                 env[path] = env.get(path, kinds) & kinds
+            return env
+        if isinstance(test, ir.Name) and outcome:  # truthy: not none, not undefined
+            kinds = passing("none", False) & passing("defined", True)
+            env[test.sym] = replace(self.read(test.sym, env).restrict(kinds), err=False)
             return env
         if not isinstance(test, ir.Test) or test.args or test.kwargs:
             return env

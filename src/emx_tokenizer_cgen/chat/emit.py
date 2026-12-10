@@ -13,6 +13,7 @@ Every expression gets a type at translation time:
 * ``iu``: an int or undefined (an item of a list out of range): a C
   ``long``, undefined the value _UNDEF_INT (no int's: see _LONG_MAX);
 * ``msgs``: the messages from an index on; ``msg``: one message (its index);
+  ``msgn``: one message or none (none the index _NONE_MSG);
 * ``loop``: the ``loop`` of a ``for`` over the messages (or the tools);
 * ``jv``: a value of the caller's tools (a C ``struct <p>_v``: a string,
   none, undefined, else kind 3, its JSON text; see :mod:`.jsonrt`), read
@@ -212,6 +213,9 @@ def _listy(kinds: AbstractSet[str]) -> bool:
     """Of the kinds a value of ``+`` of lists may have (a list, of the tools
     an array), one a list."""
     return bool(kinds & {"slist", "list"}) and kinds <= {"slist", "list", "json"}
+
+
+_NONE_MSG = "((size_t)-1)"  # a message or none (kind msgn): none (out of range, see _item)
 
 
 def _kind(t: _T) -> str:
@@ -447,6 +451,7 @@ class _Compiler:
         self.frames: list[_Frame] = [_Frame(0)]
         self.decls: list[str] = []  # C declarations of the variables
         self.ropes: set[str] = set(ropes)  # the names set to a "cat" somewhere
+        self.msgn_syms: set[ir.Sym] = set()  # those set to a message and to none (msgn)
         self.parts: dict[str, int] = {}  # per cat variable: most parts so far
         # Namespaces (set in one place, maybe in a for or if: there its
         # attributes set again each time): per name its attributes,
@@ -560,6 +565,17 @@ class _Compiler:
     def _none(self) -> _T:
         return _T("str", f"(struct {self.p}_v){{0, 0, 1}}", known=1)
 
+    def _msgn(self, t: _T) -> str | None:
+        """*t* as the index of a message or none (kind msgn): of a message
+        its index, of none _NONE_MSG, of undefined st->n (evaluated: it
+        may set the error flag); else None."""
+        if t.kind in ("msg", "msgn"):
+            return t.c
+        if t.kind == "str" and t.known in (0, 1):
+            c = _NONE_MSG if t.known == 1 else "st->n"
+            return c if t.c in (self._none().c, self._undefined().c) else f"((void)({t.c}), {c})"
+        return None
+
     def _literal(self, value: str) -> _T:
         data = value.encode("utf-8")
         if len(data) > LITERAL_MAX:
@@ -581,7 +597,10 @@ class _Compiler:
         method = getattr(self, f"_expr_{type(e).__name__}", None)
         if method is None:
             raise TemplateUnsupported(f"expression {_jinja_type(e)}")
-        return method(e)
+        t = method(e)
+        if t.kind == "msgn" and "none" not in self.values.get(e, TOP).kinds:
+            return _T("msg", t.c)  # (narrowed: x and x.a, x is not none and ...)
+        return t
 
     def _expr_Unsupported(self, e: ir.Unsupported) -> _T:
         raise TemplateUnsupported(e.reason)
@@ -1186,6 +1205,14 @@ class _Compiler:
         constant *arg*)."""
         if obj.kind == "jv":
             return self._json_item(obj, key, arg)
+        if obj.kind == "msgn" and key is not None:  # of none undefined (Jinja's getattr)
+            if not _VAR.fullmatch(obj.c):  # (read twice)
+                raise TemplateUnsupported(f"attribute {key} of a message or none not a variable")
+            t = self._item(_T("msg", obj.c), key, arg)
+            if t.kind not in ("str", "jv"):
+                raise TemplateUnsupported(f"attribute {key} of a message or none")
+            return _T(t.kind, f"({obj.c} == {_NONE_MSG} ? (struct {self.p}_v){{0, 0, 0}} "
+                              f": {t.c})")
         if obj.kind == "ns" and arg is None:
             attrs = self.ns[obj.c]
             if key not in attrs:  # Jinja: undefined
@@ -1878,7 +1905,7 @@ class _Compiler:
         if t.kind == "sel":  # (a generator: true)
             self.helpers |= {"sel_ok", "sel_len"}
             return f"({self.p}_sel_len(st, {t.c}, {t.spec}) > 0)" if t.listed else "true"
-        if t.kind == "msg":  # a dict, not empty; undefined out of range
+        if t.kind in ("msg", "msgn"):  # a dict, not empty; undefined, none out of range
             return f"({t.c} < st->n)"
         raise TemplateUnsupported(f"truth value of {t.kind}")
 
@@ -2002,6 +2029,12 @@ class _Compiler:
                 return _T("int", f"({c} ? {a.c} : {b.c})")
             ca, cb = (_UNDEF_INT if x.kind == "str" else x.c for x in (a, b))
             return _T("iu", f"({c} ? {ca} : {cb})")
+        ma, mb = self._msgn(a), self._msgn(b)
+        if ma is not None and mb is not None and {a.kind, b.kind} & {"msg", "msgn"}:
+            # A message (or none) and a message or none: the index (none's
+            # _NONE_MSG); of messages only a message.
+            kind = "msg" if a.kind == b.kind == "msg" else "msgn"
+            return _T(kind, f"({c} ? {ma} : {mb})")
         if a.kind != b.kind and {a.kind, b.kind} <= _VALUE_KINDS:
             # Of different kinds: the branch taken as a value.
             return _T("jv", f"({c} ? {self._as_jv(a, 'branch')} : {self._as_jv(b, 'branch')})")
@@ -2243,7 +2276,7 @@ class _Compiler:
                 return _T("bool", f"((void)({c}), {'true' if value else 'false'})")
             return self._known(t, value)
         if e.name == "mapping":  # a message (a dict) in range; nothing else
-            if t.kind == "msg":
+            if t.kind in ("msg", "msgn"):
                 return _T("bool", f"({t.c} < st->n)")
             if t.kind in ("acc", "loop", "ns"):
                 return _T("bool", "false")
@@ -2264,6 +2297,14 @@ class _Compiler:
         elif t.kind in ("acc", "segs") and e.name in ("defined", "undefined", "none", "string"):
             # A growing string (+ strings): always a string.
             return self._known(t, e.name in ("defined", "string"))
+        elif t.kind == "msgn" and e.name in ("defined", "undefined", "none"):
+            # (out of range: none its own index, else undefined)
+            c = {"defined": f"({t.c} < st->n || {t.c} == {_NONE_MSG})",
+                 "undefined": f"({t.c} >= st->n && {t.c} != {_NONE_MSG})",
+                 "none": f"({t.c} == {_NONE_MSG})"}[e.name]
+            if not _VAR.fullmatch(t.c):  # (evaluated twice)
+                raise TemplateUnsupported(f"test {e.name} of a message or none not a variable")
+            return _T("bool", c)
         elif t.kind == "msg" and e.name in ("defined", "undefined"):
             return _T("bool", f"({t.c} {'<' if e.name == 'defined' else '>='} st->n)")
         elif t.kind != "cond" and e.name in ("defined", "undefined", "none", "string"):
@@ -2674,9 +2715,14 @@ class _Compiler:
             return
         if t.kind == "cat":  # a rope after all (see _Rope)
             raise _Rope(sym.name)
+        if sym in self.msgn_syms:  # (see _msgn)
+            m = self._msgn(t)
+            if m is None:
+                raise TemplateUnsupported(f"variable {sym.name} set to msgn and {_kind(t)}")
+            t = _T("msgn", m)
         ctypes = {"str": (f"struct {self.p}_v", "{0, 0, 0}"), "bool": ("bool", "false"),
                   "int": ("long", "0"), "iu": ("long", _UNDEF_INT),
-                  "msgs": ("size_t", "0"), "msg": ("size_t", "0"),
+                  "msgs": ("size_t", "0"), "msg": ("size_t", "0"), "msgn": ("size_t", "0"),
                   "sel": ("size_t", "0"), "jv": (f"struct {self.p}_v", "{0, 0, 0}"),
                   "strs": (f"struct {self.p}_v", "{0, 0, 0}")}  # (a split: its string)
         if t.kind not in ctypes:
@@ -2705,7 +2751,8 @@ class _Compiler:
                 init = f"{c} = {self._as_iu(outer).c};"
             elif outer is not None and (outer.kind == t.kind and (
                     outer.spec, outer.listed, outer.sep) == (t.spec, t.listed, t.sep)
-                    or (outer.kind, t.kind) == ("str", "jv")):  # (a string a value too)
+                    or (outer.kind, t.kind) in (("str", "jv"), ("msg", "msgn"))):
+                # (a string a value too; a message one or none)
                 init = f"{c} = {outer.c};"  # (a split, a selection: read as the new one's)
                 if end is not None:
                     init += f" {end} = {self._end(outer)};"
@@ -3480,6 +3527,17 @@ class _Compiler:
                          for key, value in s.expr.attrs if self._dynamic(value)}
         self.jv_attrs |= {(s.name, s.attr) for s in ir.walk(stmts)
                           if isinstance(s, ir.SetAttr) and self._dynamic(s.expr)}
+        # A variable set to a message and to none (also by one conditional;
+        # its value before its first set its outer symbol's): kind msgn
+        # (its every value).
+        own: dict[ir.Sym, set[str]] = {}
+        for s in sets:
+            own.setdefault(s.sym, set()).update(self.values.get(s.expr, TOP).kinds)
+
+        def sym_kinds(sym: ir.Sym | None) -> set[str]:
+            return set() if sym is None else own.get(sym, set()) | sym_kinds(sym.outer)
+        self.msgn_syms = {sym for sym in own
+                          if {"msg", "none"} <= sym_kinds(sym) <= {"msg", "none", "undefined"}}
         for s in ir.walk(stmts):
             if isinstance(s, ir.SetAttr) and self._appends(s.name, s.attr, s.expr) \
                     and self.values.get(s.expr, TOP).kinds != {"int"} \
