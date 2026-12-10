@@ -1469,7 +1469,16 @@ def test_chat_macro_reading_template_variables(chat):
             "{% set x = messages[0].role %}{% macro f(c) %}{% if c %}{% set x = 'z' %}"
             "{% endif %}[{{ x }}]{% endmacro %}{{ f(false) }}{{ f(messages | length > 1) }}",
             "{% set x = messages[0].role %}{% set y %}{% if messages | length > 1 %}"
-            "{% set x = 'z' %}{% endif %}[{{ x }}]{% endset %}{{ y }}{{ x }}"):
+            "{% set x = 'z' %}{% endif %}[{{ x }}]{% endset %}{{ y }}{{ x }}",
+            # (a concatenation: its parts copied)
+            "{% set x = messages[0].role ~ 'q' %}{% macro f(c) %}{% if c %}"
+            "{% set x = x ~ 'z' %}{% endif %}[{{ x }}]{% endmacro %}{{ f(messages | length > 1) }}",
+            "{% set x = messages[0].role %}{% macro g(c) %}{% if c %}{% set x = x ~ 'g' %}"
+            "{% endif %}<{{ x }}>{% endmacro %}{% macro f(c) %}{{ g(c) }}{% endmacro %}"
+            "{{ f(messages | length > 1) }}{% set y %}{{ g(messages | length > 1) }}{% endset %}"
+            "{{ y }}",
+            "{% set x = messages[0].role ~ 'q' %}{% macro f(c) %}{% if c %}{% set x = 'z' %}"
+            "{% endif %}[{{ x }}]{% endmacro %}{{ f(messages | length > 1) }}"):
         for messages in ([("user", "a")], [("user", "a"), ("assistant", "b")]):
             assert chat(template)(messages) == _reference(template, messages, False), \
                 (template, messages)

@@ -2988,7 +2988,8 @@ class _Compiler:
         """Insert *init* at the start of the scope (a for body: every
         iteration; a macro body translated in place: the call, after what
         the template set before it)."""
-        frame = max([self.frames[-1], *self.body_frames[-1:]], key=lambda f: f.insert)
+        # (the innermost: a macro body's, if as far down, called first in a for)
+        frame = max([*self.body_frames[-1:], self.frames[-1]], key=lambda f: f.insert)
         if init:
             self.lines.insert(frame.insert, "    " * frame.indent + init)
             for f in self.frames + self.body_frames:  # later insertion points move down
@@ -3009,7 +3010,8 @@ class _Compiler:
             self.decls.append(c)  # the size when all is translated
             self.parts[c] = 1
             var = self.vars[sym] = _T("cat", c)
-            if len(self.frames) > 1:  # per iteration: the outer value, or undefined
+            if len(self.frames) > 1 or self.bodies:  # per iteration (call): the outer
+                # value, or undefined
                 src = outer if outer is not None and outer.kind in ("str", "cat") else \
                     _T("str", f"(struct {self.p}_v){{0, 0, 0}}")
                 self.parts[c] = len(src.pieces())
