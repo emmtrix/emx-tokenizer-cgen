@@ -135,6 +135,16 @@ _STRIP = {"type": "Strip", "content": " ", "start": 1, "stop": 0}
 
 _MERGES = ["a b", "ab c"]
 
+# <s> $A </s>, the added tokens 258 and 259.
+_TEMPLATE = {
+    "type": "TemplateProcessing",
+    "single": [{"SpecialToken": {"id": "<s>", "type_id": 0}},
+               {"Sequence": {"id": "A", "type_id": 0}},
+               {"SpecialToken": {"id": "</s>", "type_id": 0}}],
+    "pair": [{"Sequence": {"id": "A", "type_id": 0}}],
+    "special_tokens": {"<s>": {"id": "<s>", "ids": [258], "tokens": ["<s>"]},
+                       "</s>": {"id": "</s>", "ids": [259], "tokens": ["</s>"]}}}
+
 # The date of strftime_now in the chats (a leap day: %j after February).
 DATE = (2024, 2, 29)
 
@@ -183,14 +193,18 @@ CASES: dict[str, tuple[str, dict]] = {
     "template_processing": (
         "TemplateProcessing: `<s> $A </s>`; special token constants with the roles of a"
         " tokenizer_config.json (CONFIGS)",
-        _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {})], post={
-            "type": "TemplateProcessing",
-            "single": [{"SpecialToken": {"id": "<s>", "type_id": 0}},
-                       {"Sequence": {"id": "A", "type_id": 0}},
-                       {"SpecialToken": {"id": "</s>", "type_id": 0}}],
-            "pair": [{"Sequence": {"id": "A", "type_id": 0}}],
-            "special_tokens": {"<s>": {"id": "<s>", "ids": [258], "tokens": ["<s>"]},
-                               "</s>": {"id": "</s>", "ids": [259], "tokens": ["</s>"]}}}),
+        _byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {})], post=_TEMPLATE),
+    ),
+    "truncation_padding": (
+        "truncation (max_length 6 less the 2 special tokens, the first ids) and padding"
+        " (Fixed 5, to a multiple of 3: 6, in front) of encode; post-processor as"
+        " template_processing",
+        {**_byte_bpe(_MERGES, added=[("<s>", {}), ("</s>", {}), ("<pad>", {})],
+                     post=_TEMPLATE),
+         "truncation": {"direction": "Right", "max_length": 6, "strategy": "LongestFirst",
+                        "stride": 0},
+         "padding": {"strategy": {"Fixed": 5}, "direction": "Left", "pad_to_multiple_of": 3,
+                     "pad_id": 260, "pad_type_id": 0, "pad_token": "<pad>"}},
     ),
     "cleanup": (
         "decode with transformers' clean-up (clean_up_tokenization_spaces), forced for BPE"

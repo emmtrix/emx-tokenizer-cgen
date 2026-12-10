@@ -7,7 +7,8 @@ Supported so far: BPE, byte-level (GPT-2 style) or over characters
 ``Punctuation`` and ``ByteLevel`` pre-tokenizers (splits also after
 ByteLevel), ``Metaspace`` (split false) for BPE over characters, added
 tokens and the special tokens of ``TemplateProcessing``,
-``RobertaProcessing`` and ``BertProcessing``; the chat template
+``RobertaProcessing`` and ``BertProcessing``, ``truncation`` and
+``padding`` (of one text); the chat template
 (:mod:`.chat`).  Everything else raises
 :class:`UnsupportedError` with the reason.
 
@@ -25,7 +26,9 @@ from the byte fallback of Replace, Prepend and Metaspace) and with
 BertNormalizer and Precompiled (*k* from their growth, 5 for
 bert-base-uncased, 147 for t5-base), *k* stated in the generated code,
 plus the number of special tokens the post-processor adds (*ids* is also
-the workspace of BPE, Unigram and the normalizers).
+the workspace of BPE, Unigram and the normalizers; truncation cuts the
+encoded text, so it lowers no bound), with padding at least the fixed
+length (rounded up to the multiple) or plus the multiple less 1.
 """
 
 from __future__ import annotations
@@ -428,6 +431,43 @@ def _special_ids(node: dict | None) -> tuple[list[int], list[int]]:
     return before, after
 
 
+def _cut_pad(tok: dict, nspecial: int) -> tuple[int | None, bool, tuple[int, int, bool, int]
+                                                      | None]:
+    """tokenizers' truncation and padding of one text with *nspecial*
+    special tokens: the most ids of the text (None: all), whether its last
+    are kept, and the padding (the fixed length or 0, else the multiple of
+    the length, whether in front, the id), None for none."""
+    limit, last = None, False
+    trunc = tok.get("truncation")
+    if trunc is not None:
+        if trunc["strategy"] == "OnlySecond":
+            # (tokenizers fails to cut one text)
+            raise UnsupportedError("truncation strategy OnlySecond")
+        # (with fewer than the special tokens tokenizers 0.23.3 cuts nothing)
+        if trunc["max_length"] >= nspecial:
+            limit = trunc["max_length"] - nspecial
+            if 0 < limit <= trunc["stride"]:
+                # (tokenizers panics when it cuts)
+                raise UnsupportedError("truncation stride >= max_length less the special "
+                                       "tokens")
+            last = trunc["direction"] == "Left"
+    pad = tok.get("padding")
+    if pad is None:
+        return limit, last, None
+    # Fixed pads to its length rounded up to the multiple, BatchLongest one
+    # text only to the multiple.
+    multiple = pad.get("pad_to_multiple_of") or 0
+    if isinstance(pad["strategy"], dict):
+        fixed = pad["strategy"]["Fixed"]
+        fixed = -(-fixed // multiple) * multiple if multiple > 1 else fixed
+        multiple = 0
+    else:
+        fixed = 0
+    if not fixed and multiple <= 1:
+        return limit, last, None
+    return limit, last, (fixed, multiple, pad["direction"] == "Left", pad["pad_id"])
+
+
 # The roles of tokenizer_config.json (``<role>_token``) that get a constant.
 SPECIAL_ROLES = ("bos", "eos", "unk", "pad", "sep", "cls", "mask")
 
@@ -520,10 +560,8 @@ def _wordpiece_model(tok: dict) -> bool:
 def _check_unsupported(tok: dict) -> _Norm:
     """Raise for what is not supported; returns the normalizer."""
     norm = _normalizer(tok.get("normalizer"))
-    _special_ids(tok.get("post_processor"))
-    for key in ("truncation", "padding"):
-        if tok.get(key) is not None:
-            raise UnsupportedError(key)
+    before, after = _special_ids(tok.get("post_processor"))
+    _cut_pad(tok, len(before) + len(after))
     model = tok["model"]
     if _wordpiece_model(tok):
         if _byte_level(tok):
@@ -2271,33 +2309,72 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
         per_byte = math.ceil((per_byte + Fraction(1, 4)) * g + Fraction(3, 4))
     bound = (f"{per_byte} * len" if per_byte > 1 else "len") + (
         f" + {nspecial}" if nspecial else "")
-    if nspecial:
-        # The post-processor's special tokens around those of the text.
-        out.append(_c_array("uint32_t", f"{p}_special", before + after))
+    limit, last, padding = _cut_pad(tok, nspecial)
+    whole = ("\n * (also with truncation: the text is encoded whole)" if limit is not None
+             else "")
+    if padding:
+        fixed, multiple, front, pad_id = padding
+        bound = (f"max({bound}, {fixed})" if fixed else bound) + (
+            f" + {multiple - 1}" if multiple > 1 else "")
+    if nspecial or limit is not None or padding:
         none = f"{p.upper()}_NONE"
-        body = "\n".join([
-            f"    size_t i, n = {len(before)};",
-            f"    if (cap < {nspecial})",
-            f"        return {none};",
-            *([f"    for (i = 0; i < {len(before)}; i++)",
-               f"        ids[i] = {p}_special[i];"] if before else []),
+        lines = [f"    size_t i, n = {len(before)};"]
+        if nspecial:
+            # The post-processor's special tokens around those of the text.
+            out.append(_c_array("uint32_t", f"{p}_special", before + after))
+            lines += [f"    if (cap < {nspecial})", f"        return {none};"]
+        if before:
+            lines += [f"    for (i = 0; i < {len(before)}; i++)",
+                      f"        ids[i] = {p}_special[i];"]
+        lines += [
             "    if (len != 0)",
             f"        n = {stages[-1]}((const unsigned char *)text, len, ids,"
-            f" cap - {len(after)}, n);",
+            f" cap - {len(after)}, n);" if after else
+            f"        n = {stages[-1]}((const unsigned char *)text, len, ids, cap, n);",
             f"    if (n == {none})",
             "        return n;",
-            *([f"    for (i = 0; i < {len(after)}; i++)",
-               f"        ids[n + i] = {p}_special[{len(before)} + i];"] if after
-              else ["    (void)i;"]),
-            f"    return n + {len(after)};",
-        ])
+        ]
+        if limit is not None:
+            # The text's first (or last) limit ids.
+            keep, cut = len(before) + limit, f"        n = {len(before) + limit};"
+            if last and limit:
+                lines += [f"    if (n > {keep}) {{", f"        for (i = 0; i < {limit}; i++)",
+                          f"            ids[{len(before)} + i] = ids[n - {limit} + i];",
+                          cut, "    }"]
+            else:
+                lines += [f"    if (n > {keep})", cut]
+        if after:
+            lines += [f"    for (i = 0; i < {len(after)}; i++)",
+                      f"        ids[n + i] = {p}_special[{len(before)} + i];"]
+            lines += [f"    n += {len(after)};"] if padding else []
+        if padding:
+            # To the fixed length or to a multiple; in front or behind.
+            lines += ["    {", "        size_t m = n;"]
+            if fixed:
+                lines += [f"        if (m < {fixed})", f"            m = {fixed};"]
+            if multiple > 1:
+                lines += [f"        m += ({multiple} - m % {multiple}) % {multiple};"]
+            lines += ["        if (m > cap)", f"            return {none};"]
+            if front:
+                lines += ["        for (i = m; i-- > m - n;)",
+                          "            ids[i] = ids[i - (m - n)];",
+                          "        for (i = 0; i < m - n; i++)",
+                          f"            ids[i] = {pad_id}u;"]
+            else:
+                lines += ["        for (i = n; i < m; i++)", f"            ids[i] = {pad_id}u;"]
+            lines += ["        n = m;", "    }"]
+        lines.append(f"    return n + {len(after)};" if after and not padding
+                     else "    return n;")
+        if not (before or after or padding or (last and limit)):
+            lines.insert(1, "    (void)i;")
+        body = "\n".join(lines)
     else:
         body = f"""    if (len == 0)
         return 0;
     return {stages[-1]}((const unsigned char *)text, len, ids, cap, 0);"""
     out.append(f"""
 /* Encode text[0, len) to token ids.  Returns their number, or (size_t)-1
- * when cap is too small; cap >= {bound} always suffices. */
+ * when cap is too small; cap >= {bound} always suffices{whole}. */
 size_t {p}_encode(const char *text, size_t len, uint32_t *ids, size_t cap)
 {{
 {body}

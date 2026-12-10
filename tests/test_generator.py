@@ -471,6 +471,80 @@ def test_cap_special(encoder):
     assert encode("ab ab", cap=3) == -1
 
 
+def _trunc(max_length, direction="Right", strategy="LongestFirst", stride=0):
+    return {"direction": direction, "max_length": max_length, "strategy": strategy,
+            "stride": stride}
+
+
+def _pad(strategy="BatchLongest", direction="Left", multiple=None):
+    return {"strategy": strategy, "direction": direction, "pad_to_multiple_of": multiple,
+            "pad_id": 300, "pad_type_id": 0, "pad_token": "<pad>"}
+
+
+_TEXTS = ["", "a", "ab ab", "ab ab ab b"]
+
+
+@pytest.mark.parametrize(("post", "truncation", "padding", "expected"), [
+    # The text's ids are cut to max_length less the special tokens (3): the
+    # first (Right) ...
+    (True, _trunc(5), None, [[257, 258, 257], [257, 97, 258, 257], [257, 256, 32, 258, 257],
+                             [257, 256, 32, 258, 257]]),
+    # ... or the last (Left) ...
+    (True, _trunc(5, "Left"), None, [[257, 258, 257], [257, 97, 258, 257],
+                                     [257, 32, 256, 258, 257], [257, 32, 98, 258, 257]]),
+    # ... none with max_length below the special tokens, all at it.
+    (True, _trunc(2), None, [[257, 258, 257], [257, 97, 258, 257],
+                             [257, 256, 32, 256, 258, 257],
+                             [257, 256, 32, 256, 32, 256, 32, 98, 258, 257]]),
+    (True, _trunc(3, "Left"), None, [[257, 258, 257]] * 4),
+    # OnlyFirst is LongestFirst for one text; the stride only makes overflows.
+    (True, _trunc(5, strategy="OnlyFirst", stride=1), None,
+     [[257, 258, 257], [257, 97, 258, 257], [257, 256, 32, 258, 257],
+      [257, 256, 32, 258, 257]]),
+    # BatchLongest pads one text only to a multiple, ...
+    (True, None, _pad(), [[257, 258, 257], [257, 97, 258, 257], [257, 256, 32, 256, 258, 257],
+                          [257, 256, 32, 256, 32, 256, 32, 98, 258, 257]]),
+    (True, None, _pad(multiple=4), [
+        [300, 257, 258, 257], [257, 97, 258, 257], [300, 300, 257, 256, 32, 256, 258, 257],
+        [300, 300, 257, 256, 32, 256, 32, 256, 32, 98, 258, 257]]),
+    # ... Fixed to its length (then to a multiple) after the special tokens.
+    (True, None, _pad({"Fixed": 8}, "Right"), [
+        [257, 258, 257, 300, 300, 300, 300, 300], [257, 97, 258, 257, 300, 300, 300, 300],
+        [257, 256, 32, 256, 258, 257, 300, 300],
+        [257, 256, 32, 256, 32, 256, 32, 98, 258, 257]]),
+    (True, None, _pad({"Fixed": 8}, multiple=3), [
+        [300] * 6 + [257, 258, 257], [300] * 5 + [257, 97, 258, 257],
+        [300] * 3 + [257, 256, 32, 256, 258, 257],
+        [257, 256, 32, 256, 32, 256, 32, 98, 258, 257]]),
+    (True, _trunc(5), _pad({"Fixed": 7}), [
+        [300] * 4 + [257, 258, 257], [300] * 3 + [257, 97, 258, 257],
+        [300, 300, 257, 256, 32, 258, 257], [300, 300, 257, 256, 32, 258, 257]]),
+    (False, _trunc(2, "Left"), _pad({"Fixed": 4}, "Right"), [
+        [300] * 4, [97, 300, 300, 300], [32, 256, 300, 300], [32, 98, 300, 300]]),
+    (False, _trunc(0), _pad(direction="Right", multiple=2), [[]] * 4),
+    # (Fixed 0 pads nothing, also with a multiple)
+    (False, None, _pad({"Fixed": 0}, multiple=4), [[], [97], [256, 32, 256],
+                                                    [256, 32, 256, 32, 256, 32, 98]]),
+])
+def test_truncation_padding(encoder, post, truncation, padding, expected):
+    """encode truncates, then pads as tokenizers' encode of one text."""
+    tokenizer = _post(_template("<s>", "$A", "</s>")) if post else _tokenizer(["a b"])
+    tokenizer.update(truncation=truncation, padding=padding)
+    encode = encoder(tokenizer)
+    assert [encode(text) for text in _TEXTS] == expected
+
+
+def test_cap_truncation_padding(encoder):
+    """cap >= (bound without truncation, or the padded length) suffices; the
+    text is encoded whole before it is cut."""
+    tokenizer = _post(_template("<s>", "$A", "</s>"))
+    tokenizer.update(truncation=_trunc(5), padding=_pad({"Fixed": 8}, multiple=3))
+    encode = encoder(tokenizer)
+    assert encode("ab ab", cap=9) == [300] * 4 + [257, 256, 32, 258, 257]
+    assert encode("ab ab", cap=8) == -1
+    assert encode("ab ab ab b", cap=10 + 3) == [300] * 4 + [257, 256, 32, 258, 257]
+
+
 def test_cap_nfc(encoder):
     """With NFC, cap >= 4 * len suffices, also for the longest expansions
     (U+0390: 1.5 code points per byte, U+1D1C0: 3 bytes per byte)."""
@@ -1013,6 +1087,11 @@ def test_decode_stream_any_ids_are_safe(streamer):
         _template("$A"), _template("$A")]}), "two post-processors"),
     (lambda t: t.update(post_processor={"type": "Custom"}), "post-processor Custom"),
     (lambda t: t["model"].update(byte_fallback=True), "byte-level BPE with byte_fallback"),
+    (lambda t: t.update(truncation=_trunc(4, strategy="OnlySecond")),
+     "truncation strategy OnlySecond"),
+    # (tokenizers panics when it cuts a text with stride >= max_length less
+    # the special tokens)
+    (lambda t: t.update(truncation=_trunc(4, stride=4)), "truncation stride"),
     (lambda t: t.update(pre_tokenizer={"type": "Metaspace", "replacement": "_", "split": True}),
      "Metaspace with split"),
     (lambda t: t.update(pre_tokenizer={"type": "Metaspace", "replacement": "_", "split": False},

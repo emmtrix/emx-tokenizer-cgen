@@ -43,6 +43,7 @@ most downloaded text-generation models, run by hand
 | Pre-tokenizer | `ByteLevel`, `Split`, `Digits`, `Punctuation`, `Metaspace`, `BertPreTokenizer`, `WhitespaceSplit`; `Metaspace` with `split` (Unigram, last, prepend_scheme always / never) | `Metaspace` with `split` for BPE / WordPiece, before other pre-tokenizers or with prepend_scheme first |
 | Added tokens | special and normalized, `lstrip` / `rstrip` | |
 | Post-processor | the special tokens of `TemplateProcessing`, `RobertaProcessing`, `BertProcessing` | |
+| Truncation, padding | of `encode` (one text): `truncation` (`LongestFirst`, `OnlyFirst`; `direction`), `padding` (`Fixed`, `pad_to_multiple_of`; `direction`) | `OnlySecond`; a `stride` >= `max_length` less the special tokens |
 | Decoder | `ByteLevel`; `Replace`, `ByteFallback`, `Fuse`, `Strip` (SentencePiece); `WordPiece` (with its `cleanup`); `Metaspace` (alone); none; transformers' clean-up (`clean_up_tokenization_spaces`, for BPE only with `clean_up_bpe=True`) | `Metaspace` in a `Sequence` |
 | Special tokens | a constant per role of `tokenizer_config.json` (BOS, EOS, UNK, PAD, ...) and per special added token | |
 
@@ -205,6 +206,7 @@ files, checked by `tests/test_golden.py`, rewritten by
 | Added tokens: special (not normalized, lstrip / rstrip) and normalized | [added_tokens.json](tests/golden/added_tokens.json) | [added_tokens.c](tests/golden/added_tokens.c) |
 | The NFC normalizer (Unicode 9.0 tables) | [nfc.json](tests/golden/nfc.json) | [nfc.c](tests/golden/nfc.c) |
 | TemplateProcessing: `<s> $A </s>`; special token constants with the roles of a tokenizer_config.json | [template_processing.json](tests/golden/template_processing.json) | [template_processing.c](tests/golden/template_processing.c) |
+| truncation (max_length 6 less the 2 special tokens, the first ids) and padding (Fixed 5, to a multiple of 3: 6, in front) of encode; post-processor as template_processing | [truncation_padding.json](tests/golden/truncation_padding.json) | [truncation_padding.c](tests/golden/truncation_padding.c) |
 | BPE over characters: a character without a token is dropped; no decoder: the tokens joined by ' ' | [char_bpe.json](tests/golden/char_bpe.json) | [char_bpe.c](tests/golden/char_bpe.c) |
 | BPE over characters with byte_fallback and a fused unknown token; decoders ByteFallback, Fuse | [char_byte_fallback.json](tests/golden/char_byte_fallback.json) | [char_byte_fallback.c](tests/golden/char_byte_fallback.c) |
 | gemma: Replace ' ' by U+2581; the Split at ' ' never matches and is left out; decoders Replace, ByteFallback, Fuse | [char_replace_split.json](tests/golden/char_replace_split.json) | [char_replace_split.c](tests/golden/char_replace_split.c) |
