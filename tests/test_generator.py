@@ -4697,7 +4697,12 @@ def test_chat_str_slice(chat):
                              ("{% for m in messages %}{{ m.role[(1 if m.content else none):] }}"
                               "{% endfor %}", "slice of a string by str"),  # (a value)
                              ("{% for m in messages %}{{ (m.content if m.role else none)[1:] }}"
-                              "{% endfor %}", "slice of none")]:
+                              "{% endfor %}", "slice of none"),
+                             ("{% set c = none %}{% if messages %}"
+                              "{% set c = '<' + messages[0].role %}{% endif %}{{ c[1:] }}",
+                              "slice of none"),  # (of a + b or none)
+                             ("{% for m in messages %}{% set c = none if m.role == 'x' else '<' + "
+                              "m.role %}{{ c[1:] }}{% endfor %}", "slice of none")]:
         with pytest.raises(UnsupportedError, match=reason):
             chat(template)
 
