@@ -1438,6 +1438,52 @@ def test_chat_recursive_macro_in_if(chat):
                  "{% macro w() %}a{% endmacro %}" + end)
 
 
+def test_chat_macro_reading_template_variables(chat):
+    # A macro reads (sets an attribute of) a template variable: Jinja's the
+    # top level's at the call (not a for's; an if's at the top level),
+    # its own set starting from it; outputs: jinja2's (Qwen3.6's
+    # process_thinking_toggles setting ns.enable_thinking).
+    from test_chat_differential import _reference
+    template = ("{% set ns = namespace(e=true, n=0) %}{% set x = 'a' %}"
+                "{% macro t(c) %}{% if 'off' in c %}{% set ns.e = false %}"
+                "{% elif 'on' in c %}{% set ns.e = true %}{% endif %}"
+                "{% set ns.n = ns.n + 1 %}{{ c | trim }}{% endmacro %}"
+                "{% macro r() %}{{ x }}{% set x = x ~ '!' %}{{ x }}{% endmacro %}"
+                "{% macro g() %}<{{ x }}>{% endmacro %}"
+                "{% macro h(x) %}{{ g() }}{{ x }}{% endmacro %}"
+                "{{ r() }}{{ h('p') }}"
+                "{% for m in messages %}{% set x = 'loop' %}{{ t(m.content) }}"
+                "{{ ns.e }}{{ g() }}{% endfor %}"
+                "{% if messages | length > 1 %}{% set x = 'b' %}{% endif %}{{ g() }}{{ r() }}"
+                "{{ ns.n }}{{ x }}")
+    for messages in ([("user", " on ")], [("user", "off"), ("assistant", " x "), ("user", "on")]):
+        for agp in (False, True):
+            assert chat(template)(messages, agp) == _reference(template, messages, agp), \
+                (messages, agp)
+    # A set in the macro maybe not run: its own copy starts from the top
+    # level's value at the call (also in a set block, also a value known
+    # only at run time).
+    for template in (
+            "{% set x = 'a' %}{% macro f(c) %}{% if c %}{% set x = 'z' %}{% endif %}"
+            "[{{ x }}]{% endmacro %}{{ f(messages | length > 1) }}",
+            "{% set x = messages[0].role %}{% macro f(c) %}{% if c %}{% set x = 'z' %}"
+            "{% endif %}[{{ x }}]{% endmacro %}{{ f(false) }}{{ f(messages | length > 1) }}",
+            "{% set x = messages[0].role %}{% set y %}{% if messages | length > 1 %}"
+            "{% set x = 'z' %}{% endif %}[{{ x }}]{% endset %}{{ y }}{{ x }}",
+            # (a concatenation: its parts copied)
+            "{% set x = messages[0].role ~ 'q' %}{% macro f(c) %}{% if c %}"
+            "{% set x = x ~ 'z' %}{% endif %}[{{ x }}]{% endmacro %}{{ f(messages | length > 1) }}",
+            "{% set x = messages[0].role %}{% macro g(c) %}{% if c %}{% set x = x ~ 'g' %}"
+            "{% endif %}<{{ x }}>{% endmacro %}{% macro f(c) %}{{ g(c) }}{% endmacro %}"
+            "{{ f(messages | length > 1) }}{% set y %}{{ g(messages | length > 1) }}{% endset %}"
+            "{{ y }}",
+            "{% set x = messages[0].role ~ 'q' %}{% macro f(c) %}{% if c %}{% set x = 'z' %}"
+            "{% endif %}[{{ x }}]{% endmacro %}{{ f(messages | length > 1) }}"):
+        for messages in ([("user", "a")], [("user", "a"), ("assistant", "b")]):
+            assert chat(template)(messages) == _reference(template, messages, False), \
+                (template, messages)
+
+
 def test_chat_macro_in_if(chat):
     # A macro defined in an if (GLM 5: tool_to_json in {% if tools %}):
     # defined where that branch ran, so a call in the branch after it, also
@@ -5685,8 +5731,10 @@ def test_chat_and_or_chain(chat):
      "{% set x = false %}"
      "{% endif %}{% if x %}{% endif %}", "variable x maybe not set"),
     ("{{ messages[:1] }}", "output of msgs"),
-    ("{% set x = 'a' %}{% macro f() %}{{ x }}{% endmacro %}{{ f() }}",
-     "macro f reading variable x"),
+    # A macro calling itself (one function for all calls) reading a
+    # template variable (Jinja's: the top level's at each call).
+    ("{% set x = 'a' %}{% macro f(n) %}{{ x }}{% if n %}{{ f(n - 1) }}{% endif %}{% endmacro %}"
+     "{{ f(2) }}", "macro f reading variable x"),
     ("{% macro f() %}{{ caller() }}{% endmacro %}{{ f() }}", "macro f reading caller"),
     ("{% if messages %}{% macro f() %}a{% endmacro %}{% endif %}{{ f() | upper }}",
      "macro f maybe not defined"),

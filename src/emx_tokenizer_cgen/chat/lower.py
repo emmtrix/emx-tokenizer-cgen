@@ -180,6 +180,10 @@ class Lowering:
         # are in (a str: refused, why)
         self.macros: dict[str, list[tuple[_Branch, nodes.Macro]] | str] = {}
         self.expanding: list[str] = []  # the macros being expanded (innermost last)
+        # per macro being lowered (innermost last): the template's top-level
+        # scope its names resolve to (Jinja's: at the call), None for a
+        # function's (one body for all calls: not translated)
+        self.tops: list[_Scope | None] = []
         self.functions: dict[str, ir.Macro] = {}  # the macros calling themselves
         self.template_names: set[str] = set()  # the names the template sets
         self.branch: _Branch = ()  # the if branches lowered in (outermost first)
@@ -208,7 +212,12 @@ class Lowering:
             if e is not None:
                 return e
         if self.expanding and name in self.template_names:
-            return ir.Unsupported(f"macro {self.expanding[-1]} reading variable {name}")
+            top = self.tops[-1]
+            if top is None:
+                return ir.Unsupported(f"macro {self.expanding[-1]} reading variable {name}")
+            e = top.own(name)
+            assert e is not None  # (a name the template sets: a symbol of the top)
+            return e
         if self.expanding and name in ("caller", "varargs", "kwargs"):
             return ir.Unsupported(f"macro {self.expanding[-1]} reading {name}")
         if name in self.globals:  # a node per use
@@ -673,8 +682,10 @@ class Lowering:
         if name in self.functions or self._recursive(name):
             return self._fn_call(name, macro, given)
         scope = _Scope({})
+        top = self.scopes[0] if not self.expanding else self.tops[-1]
         saved, self.scopes = self.scopes, [scope]
         self.expanding.append(name)
+        self.tops.append(top)
         defaults = dict(zip(names[len(names) - len(macro.defaults):], macro.defaults))
         params = []
         for n in names:  # a default: evaluated in the macro (the parameters before it)
@@ -692,6 +703,7 @@ class Lowering:
                                    and not isinstance(p.initial, ir.Undefined))]
         body = self.block(macro.body)
         self.expanding.pop()
+        self.tops.pop()
         self.scopes = saved
         lead = next((i for i, a in enumerate(args) if not isinstance(a, ir.Const)), len(args))
         return ir.MacroCall(name, params, args, body, lead)
@@ -743,6 +755,7 @@ class Lowering:
             saved, self.scopes = self.scopes, [scope]
             branch, self.branch = self.branch, defs[0][0]
             self.expanding.append(name)
+            self.tops.append(None)
             for i, n in enumerate(names):
                 fn.params.append(ir.Sym(n, initial=ir.Param(fn, i)))
                 scope.syms[n] = fn.params[-1]
@@ -751,5 +764,6 @@ class Lowering:
                     scope.syms[n] = self._local(n, scope)
             fn.body = self.block(macro.body)
             self.expanding.pop()
+            self.tops.pop()
             self.scopes, self.branch = saved, branch
         return ir.FnCall(fn, args)
