@@ -179,8 +179,9 @@ small the render returns `(size_t)-1`.
     expression), its `| list`; a variable of one set again in an if or a
     for (`messages = messages[:-1]`);
   - a string's `[k]` (its code point; out of range undefined; k as for
-    `messages[k]`) and slice `[a:b]` (code points; int bounds); an
-    attribute a string lacks is undefined;
+    `messages[k]`) and slice `[a:b]` (code points; int bounds; the slice
+    also of an `a + b` of strings); an attribute a string lacks is
+    undefined;
   - a list or tuple of constants (`[c, ...][i]`): i evaluated once (but a
     string of parts), Python's index of an int or a bool, else undefined;
     of ints, an index the analysis bounds to the list.
@@ -445,6 +446,7 @@ with a case per feature:
 - a macro reading a template variable and setting a namespace attribute
 - a message or none (a variable, a conditional), narrowed by `and`
 - a growing string set again in a for over the messages (in an if's else)
+- a slice of a + b of strings (a variable set to one)
 - a namespace attribute not in its namespace() set in an if (undefined where
   not set)
 - a macro of a for as the right operand after a constant left one

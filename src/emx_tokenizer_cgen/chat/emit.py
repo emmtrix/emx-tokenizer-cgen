@@ -1191,6 +1191,8 @@ class _Compiler:
             self.helpers |= {"char", "fchar"}
             return _T("str", f"{self.p}_fchar(&o, {obj.c}, "
                              f"{'0L' if e.of_filter == 'first' else '-1L'})")
+        if obj.kind == "cat" and isinstance(e.key, ir.Slice):  # (a + b of strings: one)
+            obj = _T("str", self._joined(obj))
         if obj.kind == "str" and isinstance(e.key, ir.Slice) \
                 and "none" in self.values.get(e.obj, TOP).kinds:
             # Python's error, but Jinja's optimizer folds a constant
