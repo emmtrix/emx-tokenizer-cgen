@@ -3180,6 +3180,32 @@ def test_chat_rope_by_kind(chat):
     assert render([("a", None)]) == -2
 
 
+def test_chat_rope_or_none(chat):
+    # A variable set to a + b of strings or to none: none, not the string
+    # "None", where it is read as one string (a method, a filter, a test).
+    from test_chat_differential import _reference
+
+    template = ("{% set c = none %}{% if messages %}{% set c = '<' + messages[0].role + ' ' %}"
+                "{% endif %}[{{ c is none }}|{{ c }}|{{ c.strip() }}|{{ c | first }}|"
+                "{{ c | length }}|{{ c.startswith('<') }}|{{ c | trim }}]")
+    render = chat(template)
+    for msgs in ([("user", "a")], [("\u00e9b", "x"), ("a", "y")]):
+        assert render(msgs) == _reference(template, msgs, False)
+    assert render([]) == -2  # none.strip(): Jinja's error
+    for tail in ["{{ c | first }}", "{{ c | length }}", "{{ c.startswith('N') }}"]:
+        template = ("{% set c = none %}{% if messages %}{% set c = '<' + messages[0].role %}"
+                    "{% endif %}" + tail)
+        assert chat(template)([]) == -2
+        assert chat(template)([("user", "a")]) == _reference(template, [("user", "a")], False)
+    # Or undefined (not set): undefined, not "".
+    template = ("{% if messages %}{% set c = '<' + messages[0].role %}{% endif %}"
+                "[{{ c | length }}|{{ c | first }}|{{ c.strip() }}]")
+    assert chat(template)([]) == -2  # undefined.strip(): Jinja's error
+    assert chat(template)([("user", "a")]) == _reference(template, [("user", "a")], False)
+    template = "{% if messages %}{% set c = '<' + messages[0].role %}{% endif %}[{{ c | length }}]"
+    assert chat(template)([]) == _reference(template, [], False) == "[0]"
+
+
 def test_chat_int_checked(chat):
     # Int arithmetic the analysis cannot bound to 32 bits (a counter growing
     # per message by 2^16: 2^16 messages; in a nested for; set through a

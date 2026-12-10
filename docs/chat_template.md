@@ -243,7 +243,9 @@ small the render returns `(size_t)-1`.
 
 ## String methods
 
-Of a string (also of `a ~ b` / `a + b` of strings: joined, in scratch):
+Of a string (also of `a ~ b` / `a + b` of strings: joined, in scratch; of
+a variable set to one or to none, or not set: none, undefined, not
+`"None"` or `""`, as also for `| first` / `| last` / `| length`):
 
 - `startswith` / `endswith` of a constant;
 - `strip` / `lstrip` / `rstrip` of whitespace or constant ASCII characters;
@@ -447,6 +449,7 @@ with a case per feature:
 - a message or none (a variable, a conditional), narrowed by `and`
 - a growing string set again in a for over the messages (in an if's else)
 - a slice of a + b of strings (a variable set to one)
+- a variable set to a + b of strings or to none (`is none`, its length, a method)
 - a namespace attribute not in its namespace() set in an if (undefined where
   not set)
 - a macro of a for as the right operand after a constant left one
