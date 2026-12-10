@@ -43,7 +43,7 @@ most downloaded text-generation models, run by hand
 | Pre-tokenizer | `ByteLevel`, `Split`, `Digits`, `Punctuation`, `Metaspace`, `BertPreTokenizer`, `WhitespaceSplit`; `Metaspace` with `split` (Unigram, last, prepend_scheme always / never) | `Metaspace` with `split` for BPE / WordPiece, before other pre-tokenizers or with prepend_scheme first |
 | Added tokens | special and normalized, `lstrip` / `rstrip` | |
 | Post-processor | the special tokens of `TemplateProcessing`, `RobertaProcessing`, `BertProcessing` | |
-| Truncation, padding | of `encode` (one text): `truncation` (`LongestFirst`, `OnlyFirst`; `direction`), `padding` (`Fixed`, `pad_to_multiple_of`; `direction`) | `OnlySecond`; a `stride` the text's cut would fail on |
+| Truncation, padding | of `encode` (one text): `truncation` (`LongestFirst`, `OnlyFirst`; `direction`), `padding` (`Fixed`, `pad_to_multiple_of`; `direction`) | `OnlySecond`; a `stride` >= `max_length` less the special tokens |
 | Decoder | `ByteLevel`; `Replace`, `ByteFallback`, `Fuse`, `Strip` (SentencePiece); `WordPiece` (with its `cleanup`); `Metaspace` (alone); none; transformers' clean-up (`clean_up_tokenization_spaces`, for BPE only with `clean_up_bpe=True`) | `Metaspace` in a `Sequence` |
 | Special tokens | a constant per role of `tokenizer_config.json` (BOS, EOS, UNK, PAD, ...) and per special added token | |
 

@@ -911,7 +911,8 @@ static const uint32_t tok_special[2] = {
 
 
 /* Encode text[0, len) to token ids.  Returns their number, or (size_t)-1
- * when cap is too small; cap >= max(len + 2, 6) always suffices. */
+ * when cap is too small; cap >= max(len + 2, 6) always suffices
+ * (also with truncation: the text is encoded whole). */
 size_t tok_encode(const char *text, size_t len, uint32_t *ids, size_t cap)
 {
     size_t i, n = 1;

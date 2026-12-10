@@ -7,7 +7,8 @@ Supported so far: BPE, byte-level (GPT-2 style) or over characters
 ``Punctuation`` and ``ByteLevel`` pre-tokenizers (splits also after
 ByteLevel), ``Metaspace`` (split false) for BPE over characters, added
 tokens and the special tokens of ``TemplateProcessing``,
-``RobertaProcessing`` and ``BertProcessing``; the chat template
+``RobertaProcessing`` and ``BertProcessing``, ``truncation`` and
+``padding`` (of one text); the chat template
 (:mod:`.chat`).  Everything else raises
 :class:`UnsupportedError` with the reason.
 
@@ -25,7 +26,9 @@ from the byte fallback of Replace, Prepend and Metaspace) and with
 BertNormalizer and Precompiled (*k* from their growth, 5 for
 bert-base-uncased, 147 for t5-base), *k* stated in the generated code,
 plus the number of special tokens the post-processor adds (*ids* is also
-the workspace of BPE, Unigram and the normalizers).
+the workspace of BPE, Unigram and the normalizers; truncation cuts the
+encoded text, so it lowers no bound), with padding at least the fixed
+length (rounded up to the multiple) or plus the multiple less 1.
 """
 
 from __future__ import annotations
@@ -440,7 +443,8 @@ def _cut_pad(tok: dict, nspecial: int) -> tuple[int | None, bool, tuple[int, int
         if trunc["strategy"] == "OnlySecond":
             # (tokenizers fails to cut one text)
             raise UnsupportedError("truncation strategy OnlySecond")
-        if trunc["max_length"] >= nspecial:  # (else tokenizers cuts nothing)
+        # (with fewer than the special tokens tokenizers 0.23.3 cuts nothing)
+        if trunc["max_length"] >= nspecial:
             limit = trunc["max_length"] - nspecial
             if 0 < limit <= trunc["stride"]:
                 # (tokenizers panics when it cuts)
@@ -2306,6 +2310,8 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
     bound = (f"{per_byte} * len" if per_byte > 1 else "len") + (
         f" + {nspecial}" if nspecial else "")
     limit, last, padding = _cut_pad(tok, nspecial)
+    whole = ("\n * (also with truncation: the text is encoded whole)" if limit is not None
+             else "")
     if padding:
         fixed, multiple, front, pad_id = padding
         bound = (f"max({bound}, {fixed})" if fixed else bound) + (
@@ -2368,7 +2374,7 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
     return {stages[-1]}((const unsigned char *)text, len, ids, cap, 0);"""
     out.append(f"""
 /* Encode text[0, len) to token ids.  Returns their number, or (size_t)-1
- * when cap is too small; cap >= {bound} always suffices. */
+ * when cap is too small; cap >= {bound} always suffices{whole}. */
 size_t {p}_encode(const char *text, size_t len, uint32_t *ids, size_t cap)
 {{
 {body}

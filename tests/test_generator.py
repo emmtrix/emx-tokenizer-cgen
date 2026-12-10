@@ -471,7 +471,6 @@ def test_cap_special(encoder):
     assert encode("ab ab", cap=3) == -1
 
 
-
 def _trunc(max_length, direction="Right", strategy="LongestFirst", stride=0):
     return {"direction": direction, "max_length": max_length, "strategy": strategy,
             "stride": stride}
@@ -544,6 +543,7 @@ def test_cap_truncation_padding(encoder):
     assert encode("ab ab", cap=9) == [300] * 4 + [257, 256, 32, 258, 257]
     assert encode("ab ab", cap=8) == -1
     assert encode("ab ab ab b", cap=10 + 3) == [300] * 4 + [257, 256, 32, 258, 257]
+
 
 def test_cap_nfc(encoder):
     """With NFC, cap >= 4 * len suffices, also for the longest expansions
