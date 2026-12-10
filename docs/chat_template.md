@@ -375,7 +375,8 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   which only the truth value is known (of the messages and a bool) printed,
   compared or set again to another kind than a bool; a variable set to a
   bool or an int, then to a string; `*` of a string variable set again to
-  a bool or an int (Python repeats the string); a namespace attribute set
+  a bool or an int (Python repeats the string), `+` of it but with a string
+  (Python's of strings or of ints); a namespace attribute set
   to a string and to a bool or an int.
 - **`strftime_now`** of other conversions (`%H`, ...) or of a format not
   constant.

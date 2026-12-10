@@ -5797,6 +5797,17 @@ def test_chat_set_str_and_bool(chat):
     with pytest.raises(UnsupportedError, match=r"\* of a value maybe a string"):
         chat("{% set x = messages[0].content %}{% if messages | length > 1 %}"
              "{% set x = false %}{% endif %}{{ x * 2 }}")
+    # `+` of it: Python's of strings or of ints, not translated; with a
+    # string, of strings (else Jinja's error).
+    template = ("{% set x = messages[0].content %}{% if messages | length > 1 %}"
+                "{% set x = 3 %}{% endif %}{{ x + 'a' }}")
+    for msgs in ([("user", "b")], [("user", "b"), ("user", "c")]):
+        assert chat(template)(msgs) == _reference(template, msgs, False), msgs
+    assert _reference(template, [("user", "b")], False) != -2
+    for add in ("x + x", "1 + x"):
+        with pytest.raises(UnsupportedError, match=r"\+ of a value maybe a string"):
+            chat("{% set x = messages[0].content %}{% if messages | length > 1 %}"
+                 "{% set x = 3 %}{% endif %}{{ " + add + " }}")
 
 
 def test_chat_set_str_and_jv(chat):

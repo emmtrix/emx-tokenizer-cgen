@@ -796,6 +796,7 @@ class _Compiler:
             for t in typed[1:]:
                 c = f"{self.p}_{call}(&o, {c}, {t.c})"
             return _T("jv", c)
+        self._str_or_number_add(e)
         if self.values.get(e, TOP).kinds == {"int"} and any("json" in k for k in ks):
             # Ints and values of the tools (maybe none, undefined: a get, a
             # conditional; see analyze): Python's + of ints, as one value
@@ -832,6 +833,16 @@ class _Compiler:
                     else self._seg_list(_T("cat", "", parts=self._string_parts([t])))
             return _T("segs", "", segs=segs)
         return _T("cat", "", parts=self._string_parts(typed))
+
+    def _str_or_number_add(self, e: ir.BinOp) -> None:
+        """Refuses ``a + b`` of a value maybe a string, maybe a number (a
+        string variable set again to a bool or an int) and no operand surely
+        a string: Python's + of strings or of ints.  (With one surely a
+        string: the strings', each checked.)"""
+        ks = [self.values.get(x, TOP).kinds for x in _operands(e)]
+        if any("str" in k and k & {"int", "bool"} and "json" not in k for k in ks) \
+                and all(k != {"str"} for k in ks):
+            raise TemplateUnsupported("+ of a value maybe a string or a number")
 
     def _values_sum(self, e: ir.BinOp) -> bool:
         """Whether *e* (a ``+``) is of values of the tools (maybe undefined,
@@ -2497,6 +2508,7 @@ class _Compiler:
         undefined) raises an error in Jinja.  An operand ``x | tojson`` (as
         in an output of it alone) is a string: written escaped, its error
         the error flag."""
+        self._str_or_number_add(e)
         typed = []
         for x in _operands(e):
             json = self._json_operand(x)
