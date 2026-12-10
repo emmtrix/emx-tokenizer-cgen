@@ -1906,7 +1906,8 @@ class _Compiler:
 
     def _expr_CondExpr(self, e: ir.CondExpr) -> _T:
         """``a if c else b``: C's ``c ? a : b`` (only the branch taken is
-        evaluated, as in Jinja), of two strings, ints or bools."""
+        evaluated, as in Jinja), of two strings, ints or bools, or of two
+        slices of the messages (the index of the first message taken)."""
         c = self.truth(e.test)
         a, b = self.jexpr(e.then), self.jexpr(e.else_)
         if "jv" in (a.kind, b.kind) and "msg" in (a.kind, b.kind):  # a message as a value
@@ -1941,9 +1942,9 @@ class _Compiler:
         if a.kind != b.kind and {a.kind, b.kind} <= _VALUE_KINDS:
             # Of different kinds: the branch taken as a value.
             return _T("jv", f"({c} ? {self._as_jv(a, 'branch')} : {self._as_jv(b, 'branch')})")
-        if a.kind != b.kind or a.kind not in ("str", "int", "bool"):
+        if a.kind != b.kind or a.kind not in ("str", "int", "bool", "msgs"):
             raise TemplateUnsupported(f"conditional of {_kind(a)} and {_kind(b)}")
-        return _T(a.kind, f"({c} ? {a.c} : {b.c})")
+        return _T(a.kind, f"({c} ? {a.c} : {b.c})")  # (msgs: the index of its first)
 
     def _split(self, e: ir.Expr) -> ir.CondExpr | None:
         """*e* if a conditional of a growing string and a value maybe not a
