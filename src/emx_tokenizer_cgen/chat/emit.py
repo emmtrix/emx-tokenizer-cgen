@@ -490,6 +490,9 @@ class _Compiler:
         # Their starts (each call's): a symbol of the body starting from
         # its outer symbol's value copies it there (see _init).
         self.body_frames: list[_Frame] = []
+        # A growing string set again in a loop: the C variable of the row
+        # of its last set (see _reset_in_for).
+        self.reset_rows: dict[tuple[int, tuple[str, str]], str] = {}
         self.ploops: set[int] = set()  # of a for with a test (p: the items passed)
         self.mloops: set[int] = set()  # of those counting their items ahead (m)
         self.qloops: set[int] = set()  # of those reading loop.previtem (q, r)
@@ -2951,31 +2954,45 @@ class _Compiler:
 
     def _reset(self, name: str, attr: str, value: ir.Expr) -> None:
         """``{% set ns.a = x %}`` of a growing string (x a string): its
-        value x from here on (at the top level; its start a segment, see
-        _new_attr): x a segment of its own (evaluated first), the parts of
-        its segments before cleared."""
+        value x from here on (its start a segment, see _new_attr): x a
+        segment of its own (evaluated first), the parts of its segments
+        before cleared.  In a for over the messages (at the top level) x
+        its columns of the current message, like an append's; of the loop's
+        segment the columns of the messages visited cleared (the current
+        one's too: its appends before)."""
         key = (name, attr)
-        if self.depth or len(self.frames) > 1:
+        in_for = self.depth == 1 and len(self.frames) == 2 and self.item_segs is None
+        if (self.depth or len(self.frames) > 1) and not in_for:
             raise TemplateUnsupported(f"growing namespace attribute {attr} set in a for")
         t = self.expr(value)
+        if in_for and t.kind in ("acc", "segs"):
+            raise TemplateUnsupported(f"growing namespace attribute {attr} set to "
+                                      "a growing string in a for")
         sure = self.values.get(value, TOP).kinds == {"str"}  # (a test narrowing it)
         if t.kind not in ("str", "cat", "acc", "segs") or t.kind == "str" and t.data is None \
                 and not t.string and not sure:
             kind = t.kind if t.kind != "str" else "a value maybe not a string"
             raise TemplateUnsupported(f"growing namespace attribute {attr} set to {kind}")
-        p = self.p
         old = list(self.segments.get(key, []))
+        if in_for:
+            self._reset_in_for(key, old, self._string_parts([t]))
+            return
         # (x first: it may read the string itself)
         self._local_seg(key, self._string_parts([t]))
+        self._clear_segs(old)
+
+    def _clear_segs(self, old: list, skip: tuple | None = None) -> None:
+        """The parts of segments *old* (but *skip*) cleared: of a loop's
+        (translated: its columns known) of every message."""
+        empty = f'(struct {self.p}_v){{"", 0, 2}}'  # (a string: not undefined, see P_in_acc)
         cols = []
-        empty = f'(struct {p}_v){{"", 0, 2}}'  # (a string: not undefined, see P_in_acc)
         for seg in old:
             if seg[0] == "local":
                 for k in range(seg[2]):
                     self.emit(f"{seg[1]}[{k}] = {empty};")
             elif seg[0] == "items":
                 self.emit(f"{seg[3]} = 0;")
-            else:  # (its loop translated: its columns known)
+            elif seg is not skip:
                 cols += seg[2]
         if cols:
             self.j = True
@@ -2983,6 +3000,49 @@ class _Compiler:
             for col in cols:
                 self.emit(f"    st->msgs[j].r[{col}] = {empty};")
             self.emit("}")
+
+    def _reset_in_for(self, key: tuple[str, str], old: list, parts: list[_T]) -> None:
+        """The set of growing string *key* to *parts* in a for over the
+        messages (see _reset): the parts in temporaries first (they may
+        read the string), then cleared: the segments *old* but the loop's
+        (at the first set in the loop: nothing appends to them in it), of
+        the loop's the columns (all of them once translated) of the
+        messages visited since its last set (the current one's too: its
+        appends before); then the parts its new columns of the current
+        message.  (Linear: each message's columns cleared at most twice.)"""
+        p = self.p
+        loop = next(seg for seg in old if seg[0] == "slots" and seg[1] == self.loop_id)
+        rb = self.reset_rows.get((self.loop_id, key))
+        if rb is None:  # the row (bound) of its last set; none yet: SIZE_MAX
+            rb = self.reset_rows[(self.loop_id, key)] = f"v{len(self.decls)}"
+            self.decls.append(f"size_t {rb} = (size_t)-1;")
+        new = list(range(self.slots, self.slots + len(parts)))
+        self.slots += len(parts)
+        self.emit("{")
+        self.indent += 1
+        for col, part in zip(new, parts):  # (named by their column: unique)
+            self.emit(f"struct {p}_v rs{col} = {part.c};")
+        self.emit(f"if ({rb} == (size_t)-1) {{")
+        self.indent += 1
+        self._clear_segs(old, loop)
+        # (a reversed loop: from the last message down; rb past the rows)
+        self.emit(f"{rb} = {'st->n' if loop[3] else '0'};")
+        self.indent -= 1
+        self.emit("}")
+        self.j = True
+        self.helpers.add("clear_cols")
+        self.markers[id(loop)] = loop
+        if loop[3]:
+            self.emit(f"{p}_clear_cols(st, i0, {rb}, {_COLS}{id(loop)}\0);")
+            self.emit(f"{rb} = i0 + 1;")
+        else:
+            self.emit(f"{p}_clear_cols(st, {rb}, i0 + 1, {_COLS}{id(loop)}\0);")
+            self.emit(f"{rb} = i0;")
+        loop[2].extend(new)
+        for col in new:
+            self.emit(f"st->msgs[i0].r[{col}] = rs{col};")
+        self.indent -= 1
+        self.emit("}")
 
     def _init(self, init: str | None) -> None:
         """Insert *init* at the start of the scope (a for body: every
