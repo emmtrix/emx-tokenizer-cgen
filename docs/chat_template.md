@@ -99,7 +99,8 @@ small the render returns `(size_t)-1`.
 
 - **Attributes:** flags, ints (`+` / `-`; checked at run time where the
   analysis cannot bound them to 32 bits), strings.  Attributes may also be
-  set after `namespace()` at the top level.
+  set after `namespace()` at the top level, or in an `if` there (a string,
+  an int, a value of the tools: undefined where not set).
 - **Scopes:** a `namespace()` in a `for` or `if` is a new one each time;
   one name in more than one scope (a macro's at each call, a for body's,
   the template's) is one each; a symbol set again at the top level
@@ -310,7 +311,8 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
 - **Namespaces:** a growing string attribute of a `namespace()` in a `for`
   or `if`; a `namespace()` set in more than one place of one scope (an
   `if`'s branches); a growing string attribute of a name more than one
-  `namespace()` sets.
+  `namespace()` sets; an attribute not in its `namespace()` set in a `for`,
+  or in an `if` to a flag or to a growing string.
 - **Macros:** one with a `for`, a namespace attribute set or a `set` in a
   branch left after folding, in an expression where not evaluated first
   (`x ~ f(x)`, a branch of `a if c else b`, `and` / `or`); setting a
@@ -406,6 +408,8 @@ with a case per feature:
 - + of an operand of any kind (Python's + at the render)
 - `| items` as a value (a generator: no attributes but its methods,
   iterable)
+- a namespace attribute not in its namespace() set in an if (undefined where
+  not set)
 - a macro of a for as the right operand after a constant left one
   (`'|' ~ f(x)`: captured first)
 - folded: a variable of a constant, a test the C API rules out
