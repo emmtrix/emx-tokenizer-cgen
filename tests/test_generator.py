@@ -2716,7 +2716,9 @@ def test_chat_messages_slice(chat):
                 "{{ messages | length }}{{ (messages[2:] if messages | length > 2 else "
                 "messages[1:])[0].role | default('-') }}|"
                 "{% for m in (messages if messages else messages[1:]) %}{{ loop.last }}"
-                "{% endfor %}")
+                "{% endfor %}|{% for m in (messages[1:] if messages | length > 2 else messages)"
+                "[::-1] %}{{ m.role }}{% endfor %}|{{ (messages[2:] if messages else messages)"
+                " | selectattr('role', 'equalto', 'b') | list | length }}")
     for msgs in ([], [("s", "")], [("s", ""), ("u", ""), ("a", "")], [("u", ""), ("a", "")],
                  [("u", ""), ("a", ""), ("b", ""), ("c", "")]):
         assert chat(template)(msgs) == _reference(template, msgs, False), msgs

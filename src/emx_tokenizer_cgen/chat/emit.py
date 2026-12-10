@@ -1906,7 +1906,8 @@ class _Compiler:
 
     def _expr_CondExpr(self, e: ir.CondExpr) -> _T:
         """``a if c else b``: C's ``c ? a : b`` (only the branch taken is
-        evaluated, as in Jinja), of two strings, ints or bools."""
+        evaluated, as in Jinja), of two strings, ints or bools, or of two
+        slices of the messages (the index of the first message taken)."""
         c = self.truth(e.test)
         a, b = self.jexpr(e.then), self.jexpr(e.else_)
         if "jv" in (a.kind, b.kind) and "msg" in (a.kind, b.kind):  # a message as a value
