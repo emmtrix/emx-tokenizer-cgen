@@ -57,8 +57,8 @@ small the render returns `(size_t)-1`.
   messages also `previtem` / `nextitem` (the message before / after,
   undefined at the first / last); of a `for ... if` `previtem` is the item
   it passed before, `nextitem` is not translated; of a `for` over a value of
-  the tools (not `for ... if`, not of `items()` / `dictsort`) the item
-  before / after.
+  the tools (not `for ... if`, not of `items()` / `| items` / `dictsort`)
+  the item before / after.
 - **`if` / `elif` / `else`:** a test narrows what the branches know of a
   variable or a message's field, also of `a if c else b` (a `get`: as of
   either branch where `c` holds), e.g. `is string` narrows the else to

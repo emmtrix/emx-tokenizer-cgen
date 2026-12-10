@@ -2355,6 +2355,12 @@ def test_chat_loop_previtem_json(chat):
         ref = _reference(template, [("u", "a")], False, **kw)
         assert ref != -2
         assert render([("u", "a")], **kw) == ref
+    # Read again: the next item once per item (an object's key in scratch).
+    template = "{% for k in tools[0] %}" + "{{ loop.nextitem | length }}" * 40 + ";{% endfor %}"
+    tools = [{"a\n" * 20: 1, "b\n" * 20: 2, "c": 3}]
+    assert chat(template)([("u", "a")], tools=tools, cap=1000, text_cap=1000) == _reference(
+        template, [("u", "a")], False, tools=tools)
+
 
 def test_chat_trim_of_value(chat):
     # trim of any value: Python's str of it stripped (of a list, a dict, an

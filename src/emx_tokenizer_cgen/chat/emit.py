@@ -502,6 +502,7 @@ class _Compiler:
         self.mloops: set[int] = set()  # of those counting their items ahead (m)
         self.qloops: set[int] = set()  # of those reading loop.previtem (q, r)
         self.uloops: set[int] = set()  # for over the tools reading loop.previtem (u)
+        self.wloops: set[int] = set()  # for over the tools reading loop.nextitem (w)
         self.eloops: set[int] = set()  # of those over messages with an end (e)
         self.rloops: set[int] = set()  # the depths of a for over a range (b: its start)
         self.no_tools: str | None = None  # why the tools were not translated
@@ -3438,20 +3439,24 @@ class _Compiler:
             self.counters[s]["member"] = f"{p}_jmember(&o, f{d}, c{d})"
         # loop.previtem / nextitem (an array's elements, a string's
         # characters; not of a for ... if): the item before (u{d}: t{d} kept
-        # from the iteration before) / after, at the first / last undefined.
-        prev = any(isinstance(a, ir.Getattr) and isinstance(a.obj, ir.LoopVar)
-                   and a.obj.loop is s and a.attr == "previtem"
-                   for x in ir.walk(s.body) for e in ir.stmt_exprs(x) for a in ir.exprs(e))
+        # from the iteration before) / after (w{d}: once per item, an
+        # object's key in scratch), at the first / last undefined.
+        reads = {a.attr for x in ir.walk(s.body) for e in ir.stmt_exprs(x) for a in ir.exprs(e)
+                 if isinstance(a, ir.Getattr) and isinstance(a.obj, ir.LoopVar)
+                 and a.obj.loop is s and a.attr in ("previtem", "nextitem")}
         setup = []
         if not items and order is None and s.test is None:
             undef = f"(struct {p}_v){{0, 0, 0}}"
-            self.counters[s]["jprev"] = {
-                "nextitem": f"(i{d} + 1 < s{d} ? {p}_jitem(&o, f{d}, {p}_jnext(f{d}, c{d})) "
-                            f": {undef})"}
-            if prev:
+            self.counters[s]["jprev"] = {}
+            if "previtem" in reads:
                 self.uloops.add(d)
                 self.counters[s]["jprev"]["previtem"] = f"u{d}"
                 setup.append(f"u{d} = i{d} ? t{d} : {undef};")
+            if "nextitem" in reads:
+                self.wloops.add(d)
+                self.counters[s]["jprev"]["nextitem"] = f"w{d}"
+                setup.append(f"w{d} = i{d} + 1 < s{d} ? {p}_jitem(&o, f{d}, {p}_jnext(f{d}, c{d}))"
+                             f" : {undef};")
         if order is None:
             first, next_ = f"{p}_jfirst(f{d})", f"{p}_jnext(f{d}, c{d})"
         else:
@@ -3648,7 +3653,8 @@ class _Compiler:
             decls.append("    size_t j;")
         for d in sorted(self.jloops):
             decls.append(f"    const char *c{d};")
-            decls.append(f"    struct {p}_v f{d}, t{d}{f', u{d}' if d in self.uloops else ''};")
+            decls.append(f"    struct {p}_v f{d}, t{d}{f', u{d}' if d in self.uloops else ''}"
+                         f"{f', w{d}' if d in self.wloops else ''};")
         if self.tools:
             decls.append(f"    struct {p}_v tv;")
         decls += [f"    struct {p}_v {d}[{self.parts[d]}] = {{{{0, 0, 0}}}};" if d in self.parts
