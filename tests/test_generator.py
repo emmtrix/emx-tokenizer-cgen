@@ -1375,6 +1375,7 @@ def test_chat_items_of_string(chat):
         assert (ref == -2) == failing
         assert render(msgs) == ref
 
+
 def test_chat_json_slice(chat):
     # x[a:b:c] of a value of the tools (Python's subscript, not Jinja's
     # getitem): of an array, a list the list of its items (Python's

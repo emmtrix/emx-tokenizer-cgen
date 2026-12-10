@@ -6833,7 +6833,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     }
     s0 = 0;
     for (i0 = s0; i0 < st->n; i0++) {
-        if (tok_eq(tok_field(st, &o, i0, 0), (struct tok_v){"tool", 4, 2})) {
+        if (tok_eq(tok_field(st, &o, i0, 0), (struct tok_v){"function", 8, 2})) {
             return TOK_CHAT_ERROR;
         }
     }
