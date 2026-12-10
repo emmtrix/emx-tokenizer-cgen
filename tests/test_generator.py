@@ -3794,6 +3794,70 @@ def test_chat_macro_of_statements_in_expression(chat):
             generate(_BYTES, chat_template=h + "{{ " + expr + " }}{{ ns.c }}")
 
 
+def test_chat_macro_call_after_read(chat):
+    """A call of a macro whose body is not one expression as the right
+    operand after a left one reading a variable (an attribute of one), or
+    in a list literal (its items evaluated in order): captured first where
+    the call sets no namespace attribute but of a namespace it makes itself
+    (the read the same before and after it; LFM3's tools_ns.lines +
+    [tool_to_json(fn)])."""
+    from test_chat_differential import _reference
+
+    f = "{% macro f(t) %}{% for k in t %}{{ k }};{% endfor %}{% endmacro %}"
+    j = ("{% macro j(t) %}{% set n = namespace(s='') %}{% for k in t %}"
+         "{% set n.s = n.s ~ k ~ '/' %}{% endfor %}{{ n.s }}{% endmacro %}")
+    tools = [{"type": "function", "function": {"name": "w", "description": "d"}},
+             {"type": "function", "function": {"name": "v"}}]
+    for template in (f + "{% set L = namespace(lines=[]) %}{% for t in tools or [] %}"
+                         "{% set L.lines = L.lines + [f(t.function)] %}{% endfor %}"
+                         "{{ L.lines | join(',') }}",
+                     j + "{% set L = namespace(lines=[]) %}{% for t in tools or [] %}"
+                         "{% set L.lines = L.lines + [j(t.function)] %}{% endfor %}"
+                         "{{ L.lines | join(',') }}|{{ L.lines | length }}",
+                     f + "{% set p = 'a' %}{{ p ~ f(messages[0].role if messages else '') }}"
+                         "{% for m in messages %}{{ m.role ~ f(m.content) }}{% endfor %}",
+                     f + "{{ [f(tools[0] if tools else {}), 'x'] | join('-') }}",
+                     # (a call setting a namespace attribute as a list's first
+                     # item: evaluated before the rest, also as an argument)
+                     "{% set ns = namespace(c=0) %}{% macro h(n) %}{% set n.c = n.c + 1 %}"
+                     "h{% endmacro %}{% macro g(a, b) %}{{ a | join }}|{{ b }}{% endmacro %}"
+                     "{{ g([h(ns)], ns.c) }}{{ [h(ns), 'q'] | join(ns.c | string) }}{{ ns.c }}"):
+        for msgs in ([("user", "a")], [("system", "s"), ("assistant", "b")], []):
+            for t in (None, tools):
+                ref = _reference(template, msgs, False, tools=t)
+                assert ref != -2, (template, msgs)
+                assert chat(template)([*msgs], tools=t) == ref, (template, msgs, t)
+    # The call setting an attribute of a namespace not its own (the read
+    # before it may see another value): not translated
+    g = ("{% set ns = namespace(c=0) %}{% macro g(n) %}{% for m in messages %}"
+         "{% set n.c = n.c + 1 %}{% endfor %}x{% endmacro %}")
+    for template in (g + "{{ ns.c ~ g(ns) }}{{ ns.c }}",
+                     g + "{% set p = 'a' %}{{ p ~ g(ns) ~ ns.c }}{{ ns.c }}",
+                     g + "{% macro k(n) %}<{{ g(n) }}>{% endmacro %}{{ ns.c ~ k(ns) }}",
+                     # (a parameter set to a namespace after its attribute set)
+                     "{% set ns = namespace(c=0) %}{% macro h(n) %}{% set n.c = n.c + 1 %}"
+                     "{% set n = namespace(c=5) %}h{% endmacro %}{{ ns.c ~ h(ns) }}{{ ns.c }}"):
+        with pytest.raises(UnsupportedError, match="left after folding"):
+            generate(_BYTES, chat_template=template)
+    # The effects seen through a macro function's body (a macro calling
+    # itself) and a namespace variable set to another value
+    from emx_tokenizer_cgen.chat import ir
+
+    ns, n = ir.Sym("ns"), ir.Sym("n", initial=ir.Undefined())  # (as lowered: a local)
+    read = ir.Getattr(ir.Name(ns), "c")
+    r = ir.Macro("r", body=[ir.SetAttr(ns, "ns", "c", ir.Const(1))])
+    q = ir.Macro("q", body=[ir.Out(ir.MacroCall("i", [], [], [ir.SetAttr(ns, "ns", "c",
+                                                                      ir.Const(1))]))])
+    calls = (ir.MacroCall("f", [], [], [ir.Out(ir.FnCall(r, []))]),
+             ir.MacroCall("f", [], [], [ir.Out(ir.FnCall(q, []))]),
+             ir.MacroCall("f", [], [], [ir.Set(n, ir.Namespace([])), ir.Set(n, ir.Name(ns)),
+                                        ir.SetAttr(n, "n", "c", ir.Const(1))]))
+    assert [ir.BinOp("add", read, c).read_left for c in calls] == [False, False, False]
+    own = ir.MacroCall("f", [], [], [ir.Set(n, ir.Namespace([])),
+                                     ir.SetAttr(n, "n", "c", ir.Const(1))])
+    assert ir.BinOp("add", read, own).read_left
+
+
 def test_chat_set_block_statements(chat):
     """A set block (or a set of a macro's call) whose body is not one
     expression (a for, a namespace attribute set): its body run in place,

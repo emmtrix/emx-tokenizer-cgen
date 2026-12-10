@@ -158,16 +158,21 @@ class BinOp(Expr):
     """*op*: jinja2's name of the operator (``add``, ``sub``, ...);
     *const_left*: whether *left* is a constant in the template (see
     first_call; set where built, kept by the folding: the analysis and the
-    translation see the same)."""
+    translation see the same); *read_left*: whether *left* reads a variable
+    the call evaluated first in *right* does not set (see _read_before; so
+    set and kept)."""
 
     op: str
     left: Expr
     right: Expr
     const_left: bool | None = None
+    read_left: bool | None = None
 
     def __post_init__(self) -> None:
         if self.const_left is None:
             self.const_left = _constant(self.left)
+        if self.read_left is None:
+            self.read_left = _read_before(self.left, self.right)
 
 
 @dataclass(eq=False)
@@ -474,7 +479,10 @@ def first_call(e: Expr) -> MacroCall | None:
     test's, an attribute's object, the left of an operator, the test of a
     conditional, a temporary's value; the right of an operator after a
     left one constant in the template, both evaluated always: a
-    constant's evaluation nothing to come before), if any."""
+    constant's evaluation nothing to come before; after a left one
+    reading a variable, or an attribute of one, where the call of the
+    right sets no namespace attribute but of one it makes: the read the
+    same before and after it), the first item of a list literal, if any."""
     while True:
         if isinstance(e, MacroCall):
             return e
@@ -482,8 +490,10 @@ def first_call(e: Expr) -> MacroCall | None:
             e = e.operand
         elif isinstance(e, (Getattr, Getitem, Method)):
             e = e.obj
-        elif isinstance(e, BinOp) and e.const_left:
+        elif isinstance(e, BinOp) and (e.const_left or e.read_left):
             e = e.right
+        elif isinstance(e, List) and e.items:
+            e = e.items[0]
         elif isinstance(e, Compare) and e.const_left:
             e = e.ops[0][1]
         elif isinstance(e, (BinOp, Compare, And, Or)):
@@ -494,6 +504,55 @@ def first_call(e: Expr) -> MacroCall | None:
             e = e.value
         else:
             return None
+
+
+def _read_before(left: Expr, right: Expr) -> bool:
+    """*left* a variable's read (of an attribute of one), its value the
+    same after the call evaluated first in *right* (see first_call): that
+    call (its arguments, the calls in its body) sets no namespace attribute
+    but of a namespace the call makes itself (a macro's parameters, its
+    caller's variables, read only)."""
+    while isinstance(left, Filter) and left.name == "string" and not left.args and not left.kwargs:
+        left = left.operand  # (``~``'s operand, lowered so)
+    while isinstance(left, Getattr):
+        left = left.obj
+    call = first_call(right) if isinstance(left, (Name, Item)) else None
+    if call is None:
+        return False
+    sets: dict[Sym, list[Expr]] = {}
+    attrs: list[Sym | None] = []
+    todo: list[MacroCall | FnCall] = [call]
+    seen: set[int] = set()
+    while todo:  # (each call's body once: a macro function's calls itself)
+        x = todo.pop()
+        body, key = (x.body, id(x)) if isinstance(x, MacroCall) else (x.macro.body, id(x.macro))
+        if key in seen:
+            continue
+        seen.add(key)
+        for e in x.args:
+            todo.extend(c for c in exprs(e) if isinstance(c, (MacroCall, FnCall)))
+        for s in walk(body):
+            if isinstance(s, Set):
+                sets.setdefault(s.sym, []).append(s.expr)
+            elif isinstance(s, SetAttr):
+                attrs.append(s.sym)
+            for e in stmt_exprs(s):
+                todo.extend(c for c in exprs(e) if isinstance(c, (MacroCall, FnCall)))
+    return all(sym is not None and _own_namespace(sym, sets) for sym in attrs)
+
+
+def _own_namespace(sym: Sym, sets: dict[Sym, list[Expr]]) -> bool:
+    """*sym* a namespace a call makes (*sets*: the values its variables are
+    set to in it): set to one only, as the scopes it starts from (*outer*,
+    a for's body in it), the first of them undefined where it starts (not
+    a parameter, not one of the template; its attribute set before that
+    Jinja's error)."""
+    while True:
+        if not all(isinstance(v, Namespace) for v in sets.get(sym, [])):
+            return False
+        if sym.outer is None:
+            return sym in sets and isinstance(sym.initial, Undefined)
+        sym = sym.outer
 
 
 def first_calls(e: Expr) -> list[MacroCall]:
