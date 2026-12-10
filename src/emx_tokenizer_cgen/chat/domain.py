@@ -132,6 +132,8 @@ class V:
         """The test ``is <name>``, if the same for every value it may have."""
         if name not in TESTS or "other" in self.kinds or not self.kinds:
             return None
+        if name in ("true", "false") and self.kinds == {"bool"} and self.value is not ANY:
+            return bool(self.value) is (name == "true")  # (a bool known: its value)
         seen = {_test(name, kind) for kind in self.kinds}
         return seen.pop() if len(seen) == 1 else None
 

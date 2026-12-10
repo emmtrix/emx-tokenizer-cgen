@@ -1699,6 +1699,10 @@ def test_chat_test_true_false(chat):
         for agp in (False, True):
             assert chat(template)(messages, agp, tools=tools) \
                 == _reference(template, messages, agp, tools=tools), (messages, agp)
+    # Of a bool known when translating: folded (a branch not taken not
+    # translated: | first refused).
+    assert chat("{% set f = false %}{% if f is true %}{{ messages | first }}{% endif %}"
+                "{% if f is not false %}{{ messages | first }}{% endif %}x")([("u", "")]) == "x"
 
 
 def test_chat_mixed_kinds_as_value(chat):
