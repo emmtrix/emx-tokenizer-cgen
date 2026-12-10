@@ -1367,13 +1367,17 @@ class _Compiler:
 
     def _joined(self, t: _T) -> str:
         """The string *t* (kind cat: a + b of strings) as one, in scratch
-        (a join of its parts)."""
+        (a join of its parts); of a variable set to none or undefined (its
+        first part's kind, see _expr_Test) that, not "None" or ""."""
         p = self.p
         self.helpers.add("join")
         parts = ", ".join(q.c for q in t.pieces())
-        return (f"{p}_join(&o, (struct {p}_v){{(const char *)(const void *)"
-                f"(const struct {p}_v[]){{{parts}}}, {len(t.pieces())}, 4}}, "
-                f"(struct {p}_v){{\"\", 0, 2}})")
+        joined = (f"{p}_join(&o, (struct {p}_v){{(const char *)(const void *)"
+                  f"(const struct {p}_v[]){{{parts}}}, {len(t.pieces())}, 4}}, "
+                  f"(struct {p}_v){{\"\", 0, 2}})")
+        if t.c in self.parts:  # (a variable)
+            return f"({t.c}[0].k < 2 ? {t.c}[0] : {joined})"
+        return joined
 
     def _grown(self, t: _T) -> _T:
         """The string *t* (kind cat: a + b of strings) as one, in scratch:
