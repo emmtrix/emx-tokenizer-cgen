@@ -7,7 +7,7 @@
   "error": "TemplateError: no content"
  },
  {
-  "error": "TemplateError: unknown role"
+  "error": "UndefinedError: 'str object' has no attribute 'items'"
  },
  "26 Jul040 (Thursday 29 February 2024, day 060)1FalseFalse[\"none\", false]0u=1(user1)1TrueFalseur,~1user!5<1>userrTrue0user1TrueTrueuser:use(no system)True4user(user last)^u<one0=1<s>[\"user\"]True(seus)[user]<urFalse>(seq)-Trueuser!(talk)(last msg)(1 same)12(dict)(se)<u|er>>1<1<|im_start|>user\n(first) 1<|im_end|>\n[user ]{-}(def)(same)[name f](4)user/end<user1True>[{\"r\": \"user\", \"n\": 1}][{\"r\":\"user\",\"n\":1}]1Falsenone[none]False4True1False1ku.s.e.r4userf(user(g2)1)0<USERSSU,S,E,Ruserς σUserUser-X YzuSerxusEr22er14<1>(1)(2)user,-1[user]<user>| user (one user)",
  "26 Jul040 (Thursday 29 February 2024, day 060)2TrueTrue[2, 2]2u=1(assistant2)1TrueTrueur,at,~auser!5<a>assistantrTrue0user0assistant2<b>FalseassistantTrueuser:+assistantuseassistan(no system)False10<assistant4user(assistant last)user^au<usertwo0=1[1 others, last assistant]<s>[\"user\"]True[user](seq)-Trueuser!(talk)(1 same)a2(dict)(se)<|im_start|>user\n(first) a<|im_end|>\n(ssistanas)(even)(3)(-)<atFalse>(seq)-True(talk)(last msg)(1 same)(many)b2(dict)<a|tant>>b<b<|im_start|>assistant → b</s><|im_end|>\n[<user assistant >](more){user assistant }(def)(10)user/assistant/end<user1True><assistant1True>[{\"r\": \"user\", \"n\": 1}, {\"r\": \"assistant\", \"n\": 1}][{\"r\":\"user\",\"n\":1},{\"r\":\"assistant\",\"n\":1}]2Falsenone[none]Trueassistant4True9True1Falseaku.s.e.rbka.s.s.i.s.t.a.n.t49userassistantf(user(g2)1)0<ASSISTANTSSU,S,E,Rassistantς σUserUser-X YzuSerxusEr22er24<1>(1)(2)user,-12[user  assistant]<user  assistant>| user  assistant (long)",

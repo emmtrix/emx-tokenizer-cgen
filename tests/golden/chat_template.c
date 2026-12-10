@@ -6831,6 +6831,12 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_jput(&o, (!(i0 - 0 == 0) ? tok_jget(&o, u0, "type", 4) : (struct tok_v){0, 0, 0}));
         tok_jput(&o, (!(s0 - 1 - i0 == 0) ? tok_jget(&o, tok_jget(&o, w0, "function", 8), "name", 4) : (struct tok_v){0, 0, 0}));
     }
+    s0 = 0;
+    for (i0 = s0; i0 < st->n; i0++) {
+        if (tok_eq(tok_field(st, &o, i0, 0), (struct tok_v){"tool", 4, 2})) {
+            return TOK_CHAT_ERROR;
+        }
+    }
     f0 = (tok_jtrue(tv) ? tv : (struct tok_v){0, 0, 4});
     s0 = tok_jfor(&o, f0);
     for (i0 = 0, c0 = s0 ? tok_jfirst(f0) : 0; i0 < s0; i0++, c0 = tok_jnext(f0, c0)) {

@@ -3166,6 +3166,10 @@ class _Compiler:
             if obj.kind == "jv":  # an object's members
                 self._json_for(s, obj, items=True)
                 return
+            if obj.kind == "str":  # (a string's, none's, undefined's attribute
+                # items undefined, called: Jinja's error)
+                self.emit(self._fail())
+                return
         if isinstance(s.iter, ir.Filter) and s.iter.name == "dictsort" and s.unpack == 2:
             # Jinja's dictsort: a mapping's members sorted by key (see
             # P_jsnext); of anything else (also undefined) it fails
@@ -3183,6 +3187,10 @@ class _Compiler:
             # undefined no items
             obj = self.jexpr(s.iter.operand)
             if obj.kind == "str" and obj.known == 0 and not s.else_:  # undefined
+                return
+            if obj.kind == "str" and not s.else_:  # a string's, none's: Jinja's error
+                self.emit(f"if ({obj.c}.k)")
+                self.emit(f"    {self._fail()}")
                 return
             if obj.kind != "jv":
                 raise TemplateUnsupported(f"filter items of {obj.kind}")

@@ -282,7 +282,8 @@ exponent; the render validates it) and the messages' JSON fields
 - `tojson` with `indent` / `ensure_ascii` / `separators` (a constant tuple
   or list of two strings) as `json.dumps`;
 - `for` over an array (an object's keys); `for k, v in x.items()` and `x |
-  items` (its members; of undefined `| items` none); `for k, v in x |
+  items` (its members; of undefined `| items` none; of a template's string,
+  none, of undefined `items()` the render fails); `for k, v in x |
   dictsort` (by the key; `case_sensitive`, `reverse` constants; keys first
   differing in a character not ASCII, not case sensitive: the render fails;
   each item a scan of the members: quadratic in them; of a non-mapping the
@@ -461,6 +462,7 @@ with a case per feature:
 - a variable set to `a and b` of the messages and a bool (its truth value)
 - a variable set to a string, then to a value of the tools
 - loop.previtem / loop.nextitem of a for over the tools
+- for over items() of a string (the render fails)
 - a namespace attribute not in its namespace() set in an if (undefined where
   not set)
 - a macro of a for as the right operand after a constant left one
