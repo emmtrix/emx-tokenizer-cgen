@@ -361,7 +361,8 @@ CASES: dict[str, tuple[str, dict]] = {
         " a namespace() set again at the top level;"
         " map('upper') / map('trim') | list;"
         " a macro of a for in an expression (f(x) | trim: captured first), in an if's, elif's test;"
-        " such a call the first argument of a call (g(f(x)));"
+        " such a call the first argument of a call (g(f(x))), the right operand after a constant"
+        " ('|' ~ f(x));"
         " a string set over a value of the tools (v = v | tojson);"
         " unique (case_sensitive) | list;"
         " sort (reverse, case_sensitive, attribute);"
@@ -585,7 +586,7 @@ _CHAT_TEMPLATE = """\
     {%- endif %}
 {%- macro roles(ms) %}{% for m in ms %} {{ m.role }} {% endfor %}{% endmacro %}
 {%- if messages %}[{{ roles(messages) | trim }}]{% endif %}
-{%- macro br(t) %}<{{ t | trim }}>{% endmacro %}{{ br(roles(messages)) }}
+{%- macro br(t) %}<{{ t | trim }}>{% endmacro %}{{ br(roles(messages)) }}{{ '|' ~ roles(messages) }}
 {%- if (roles(messages) | trim) == 'user' %}(one user)
     {%- elif roles(messages) | length > 9 %}(long){% endif %}
 {%- if add_generation_prompt and messages[-1].role != 'assistant' %}

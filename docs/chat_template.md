@@ -80,9 +80,10 @@ small the render returns `(size_t)-1`.
 - **Called in an expression** (of an output, a `set`, an `if`; an `elif`'s
   where reached): evaluated first and captured before it, as a `set`
   block, where it is the operand of a filter, a test, an attribute, a
-  method, the left operand, or a macro call's first argument not a
-  constant (evaluated before its body): `f(x) | trim`, `f(x) ~ '.'`,
-  `g(f(x))`.
+  method, the left operand, the right operand after a left one constant
+  in the template (not a variable set to one), or a macro call's first
+  argument not a constant (evaluated before its body): `f(x) | trim`,
+  `f(x) ~ '.'`, `'\n' ~ f(x)`, `g(f(x))`.
 - **Arguments:** a value of the tools is read as one (its output Python's
   `str`); a message argument that may fail is evaluated at the call.
 - **Defined in an `if`:** called in its branch; called where the
@@ -312,7 +313,7 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   `namespace()` sets.
 - **Macros:** one with a `for`, a namespace attribute set or a `set` in a
   branch left after folding, in an expression where not evaluated first
-  (`'a' ~ f(x)`, a branch of `a if c else b`, `and` / `or`); setting a
+  (`x ~ f(x)`, a branch of `a if c else b`, `and` / `or`); setting a
   growing string attribute; recursive ones reading the tools, the date or
   `add_generation_prompt`, with a default not a constant, defined in more
   than one branch, or calling one defined in an `if` inside the one of
@@ -405,4 +406,6 @@ with a case per feature:
 - + of an operand of any kind (Python's + at the render)
 - `| items` as a value (a generator: no attributes but its methods,
   iterable)
+- a macro of a for as the right operand after a constant left one
+  (`'|' ~ f(x)`: captured first)
 - folded: a variable of a constant, a test the C API rules out
