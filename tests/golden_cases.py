@@ -455,6 +455,9 @@ _CHAT_TEMPLATE = """\
 {%- if messages %}{{ (messages | last).role }}{{ messages[0].role | last }}{% endif %}
 {%- if messages and messages[-1].content is string %}
     {{- (messages[-1].content.split('</think>') | last).strip() | first is defined }}{% endif %}
+{%- set gw = namespace(n=0) %}
+{%- macro gv(c) %}{% set gw.n = gw.n + 1 %}{{ gy.k[0] }}{{ c }}{% endmacro %}
+{%- for m in messages %}{{ gv(m.role) }}{% endfor %}{{ gw.n }}
 {%- for t in tools or [] %}{% for k, v in t.function | dictsort %}{{ k }}{% endfor %}
     {%- if t.strict is boolean %}(b){% elif t.strict is integer %}(i){% endif %}
     {%- if t.strict is false %}(f){% endif %}{{ add_generation_prompt is true }}

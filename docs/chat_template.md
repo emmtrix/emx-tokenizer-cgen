@@ -86,6 +86,10 @@ small the render returns `(size_t)-1`.
   `f(x) ~ '.'`, `'\n' ~ f(x)`, `g(f(x))`.
 - **Arguments:** a value of the tools is read as one (its output Python's
   `str`); a message argument that may fail is evaluated at the call.
+- **Template variables:** read (an attribute of a namespace set) as
+  Jinja's: the top level's binding at the call (not a `for`'s around it;
+  an `if`'s at the top level is one), a `set` in the macro starting from
+  it.
 - **Defined in an `if`:** called in its branch; called where the
   definition maybe did not run (in an output): the render fails where it
   did not.
@@ -334,8 +338,8 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   growing string attribute; recursive ones reading the tools, the date or
   `add_generation_prompt`, with a default not a constant, defined in more
   than one branch, or calling one defined in an `if` inside the one of
-  their definition; `caller`; a macro reading a template variable or named
-  like a global.
+  their definition or reading a template variable; `caller`; a macro
+  named like a global.
 - **Statements:** a `set` block with a filter; leaving its loop (`break`,
   `continue`) in a `set` block.
 - **`strftime_now`** of other conversions (`%H`, ...) or of a format not
@@ -428,6 +432,7 @@ with a case per feature:
 - a slice of the messages with an end (`[:-1]`, `[1:3]`), set again in an if
 - `is true` / `is false` of a bool and of a value of the tools
 - `first` / `last` of a split's pieces, of the messages, of a string
+- a macro reading a template variable and setting a namespace attribute
 - a namespace attribute not in its namespace() set in an if (undefined where
   not set)
 - a macro of a for as the right operand after a constant left one
