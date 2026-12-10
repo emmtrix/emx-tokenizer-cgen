@@ -5587,6 +5587,10 @@ def test_chat_and_or_chain(chat):
     ("{% if %}", "syntax error"),
     ("{% for m in messages %}{{ loop.index + 4294967296 }}{% endfor %}",
      "integer 4294967296"),
+    # loop.nextitem of a for with a test: the next item that passes it, not
+    # translated (alone too, not only with loop.previtem).
+    ("{% for m in messages if m.role != 'z' %}{{ loop.nextitem is defined }}{% endfor %}",
+     "loop.nextitem of a for with a test"),
 ])
 def test_chat_unsupported(template, reason):
     with pytest.raises(UnsupportedError, match=f"chat template: {reason}"):

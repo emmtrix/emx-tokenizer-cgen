@@ -1213,10 +1213,11 @@ class _Compiler:
                 return _T("bool", f"({rest} == 0)")
             if key in ("previtem", "nextitem") and n == "st->n":  # of the messages
                 # The message before, after (st->n: undefined, at the first,
-                # the last); of a for ... if the one it passed last (r{d}).
+                # the last); of a for ... if the one it passed last (r{d}),
+                # not the next one that passes (not translated).
+                if key == "nextitem" and "pos" in obj.loop:
+                    raise TemplateUnsupported("loop.nextitem of a for with a test")
                 if "prev" in obj.loop:
-                    if key == "nextitem":
-                        raise TemplateUnsupported("loop.nextitem of a for with a test")
                     return _T("msg", obj.loop["prev"])
                 step = "+" if (key == "nextitem") != obj.loop["rev"] else "-"
                 end = rest if key == "nextitem" else pos
