@@ -452,6 +452,8 @@ _CHAT_TEMPLATE = """\
 {%- macro gz(t) %}{{ '<' + t + '>' }}{% endmacro %}
 {%- set gy = namespace(k=[0]) %}{% set gx = messages[gy.k[0]] %}
 {%- if gx.content is string %}{{ gz(gx.content) }}{% endif %}
+{%- if messages %}{{ (messages | last).role }}{{ messages[0].role | last }}
+    {{- (messages[-1].content.split('</think>') | last).strip() | first is defined }}{% endif %}
 {%- for t in tools or [] %}{% for k, v in t.function | dictsort %}{{ k }}{% endfor %}
     {%- if t.strict is boolean %}(b){% elif t.strict is integer %}(i){% endif %}
     {%- if t.strict is false %}(f){% endif %}{{ add_generation_prompt is true }}

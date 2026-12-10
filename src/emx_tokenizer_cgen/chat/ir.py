@@ -141,6 +141,9 @@ class Method(Expr):
 class Getitem(Expr):
     obj: Expr
     key: Expr
+    # "first" / "last": of ``| first`` (key 0), ``| last`` (key -1); Jinja's
+    # the same only of a sequence (see analyze)
+    of_filter: str = ""
 
 
 @dataclass(eq=False)

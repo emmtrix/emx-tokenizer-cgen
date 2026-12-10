@@ -840,6 +840,22 @@ static struct {p}_v {p}_char(struct {p}_out *o, struct {p}_v v, long k)
     return u;
 }}
 """)
+    if "fchar" in used:  # (after char)
+        helpers.append(f"""
+/* Jinja's v | first (k 0), v | last (k -1) of a string: its code point
+ * k; of an empty string, of undefined undefined; of none the error flag
+ * (Python's iter, reversed of None). */
+static struct {p}_v {p}_fchar(struct {p}_out *o, struct {p}_v v, long k)
+{{
+    struct {p}_v u = {{0, 0, 0}};
+    if (v.k != 2) {{
+        if (v.k == 1)
+            o->err = true;
+        return u;
+    }}
+    return {p}_char(o, v, k);
+}}
+""")
     if "msg_eq" in used:
         helpers.append(f"""
 /* Python's a == b of messages (dicts; st->n: undefined, equal only to

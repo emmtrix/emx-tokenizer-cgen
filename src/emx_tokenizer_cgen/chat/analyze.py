@@ -288,6 +288,18 @@ class Analysis:
     def _expr_Getitem(self, e: ir.Getitem, env: Env) -> V:
         obj = self.expr(e.obj, env)
         key = self.expr(e.key, env) if not isinstance(e.key, ir.Slice) else None
+        if e.of_filter and obj.kinds - FIRST_LAST:
+            # | first, | last: as item 0, -1 only of a sequence (of a dict
+            # its key; of a generator, a selection, its item): refused where
+            # translated (see emit)
+            return TOP
+        if e.of_filter and obj.kinds and obj.kinds <= {"str", "none", "undefined"}:
+            # Of a string its code point 0, -1 (of an empty one, of undefined
+            # undefined; of none Python's error: see P_fchar).
+            err = obj.err or "none" in obj.kinds
+            if obj.exact() and isinstance(obj.value, str) and obj.value:
+                return of("str", value=obj.value[0 if e.of_filter == "first" else -1], err=err)
+            return of(*({"str", "undefined"} if "str" in obj.kinds else {"undefined"}), err=err)
         if obj.kinds == {"undefined"}:  # nor an item
             return FAILS
         if _jsonish(obj) and isinstance(e.key, ir.Slice):
@@ -1603,6 +1615,11 @@ def sort_options(e: ir.Filter) -> tuple[bool, bool, list[str | int]] | None:
 def _jsonish(v: V) -> bool:
     """*v* a value of the tools, a list or dict (or none, undefined)."""
     return bool(v.kinds & _DYNAMIC) and v.kinds <= _DYNAMIC | {"none", "undefined"}
+
+
+# The kinds | first, | last of are translated as an item (0, -1; of a
+# string, none, undefined see P_fchar).
+FIRST_LAST = frozenset({"msgs", "strs", "str", "undefined", "none"})
 
 
 def _stringish(v: V) -> bool:

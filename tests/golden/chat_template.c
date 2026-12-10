@@ -1843,6 +1843,20 @@ static struct tok_v tok_char(struct tok_out *o, struct tok_v v, long k)
     return u;
 }
 
+/* Jinja's v | first (k 0), v | last (k -1) of a string: its code point
+ * k; of an empty string, of undefined undefined; of none the error flag
+ * (Python's iter, reversed of None). */
+static struct tok_v tok_fchar(struct tok_out *o, struct tok_v v, long k)
+{
+    struct tok_v u = {0, 0, 0};
+    if (v.k != 2) {
+        if (v.k == 1)
+            o->err = true;
+        return u;
+    }
+    return tok_char(o, v, k);
+}
+
 /* Python's a == b of messages (dicts; st->n: undefined, equal only to
  * undefined): the same one equal; differing in a field the template reads
  * (set or not, a string) not equal; else not translated (a field the C
@@ -6647,6 +6661,11 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, ((void)(tok_field(st, &o, v32, 1)), (struct tok_v){"<", 1, 2}));
         tok_put_v(&o, tok_s(&o, tok_field(st, &o, v32, 1)));
         tok_put(&o, ">", 1);
+    }
+    if (st->n > 0) {
+        tok_put_v(&o, tok_field(st, &o, tok_at(st, 0, st->n, -1L), 0));
+        tok_put_v(&o, tok_fchar(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0), -1L));
+        if (tok_fchar(&o, tok_strip(&o, tok_split(&o, tok_field(st, &o, tok_at(st, 0, st->n, -1L), 1), "</think>", 8, -1L), 0, 0, 3), 0L).k != 0) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     }
     f0 = (tok_jtrue(tv) ? tv : (struct tok_v){0, 0, 4});
     s0 = tok_jfor(&o, f0);
