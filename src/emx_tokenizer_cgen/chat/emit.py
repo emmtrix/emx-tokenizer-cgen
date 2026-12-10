@@ -1157,7 +1157,7 @@ class _Compiler:
                 parts += [_T("str", f"({c} ? {x.c} : {y.c})") for x, y in zip(pa, pb)]
             elif isinstance(s, ir.Set) and top and not isinstance(s.expr, ir.Namespace):
                 t = self.expr(s.expr)
-                if t.kind not in ("str", "cat", "int", "bool"):
+                if t.kind not in ("str", "cat", "int", "bool", "cond"):
                     raise TemplateUnsupported(f"{_named(name)} set of {t.kind}")
                 if self.values.get(s.expr, TOP).err:
                     c = ", ".join(f"(void)({x.c})" for x in t.pieces()) if t.kind == "cat" \
@@ -2729,6 +2729,10 @@ class _Compiler:
         var = self.vars.get(sym)
         if t.kind == "bool" and var is not None and var.kind == "cond":
             t = _T("cond", t.c)  # (a bool a condition too: only its truth read)
+        elif t.kind == "cond" and var is not None and var.kind == "bool":
+            # Read as a bool before (Jinja's for scope: in the order of the
+            # template), from here only its truth.
+            var = self.vars[sym] = _T("cond", var.c)
         ctypes = {"str": (f"struct {self.p}_v", "{0, 0, 0}"), "bool": ("bool", "false"),
                   "cond": ("bool", "false"),  # (its truth value: see _and_or)
                   "int": ("long", "0"), "iu": ("long", _UNDEF_INT),

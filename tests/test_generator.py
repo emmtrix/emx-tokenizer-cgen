@@ -5576,8 +5576,8 @@ def test_chat_and_or_value(chat):
 def test_chat_set_cond(chat):
     # A variable set to `a and b` / `a or b` of operands of no common kind
     # (Apodex: has_system = (messages and messages[0].role == 'system')):
-    # only its truth value, as of the expression (set again to a bool too; a
-    # for's own).
+    # only its truth value, as of the expression (set again to a bool too, or
+    # set after a bool: as a bool before; a for's, a macro's own).
     from test_chat_differential import _reference
     template = ("{% set has_system = (messages and messages[0].role == 'system') %}"
                 "{% set inject = not has_system %}{{ inject }}|"
@@ -5585,20 +5585,21 @@ def test_chat_set_cond(chat):
                 "{% for m in messages %}{% set c = m.content and messages %}"
                 "{% if c %}{{ loop.index }}{% endif %}{% set c = loop.last %}{% if c %}L{% endif %}"
                 "{% endfor %}|{% set k = messages or 1 %}{% if messages | length > 1 %}"
-                "{% set k = messages | length > 2 %}{% endif %}{{ not k }}")
+                "{% set k = messages | length > 2 %}{% endif %}{{ not k }}|"
+                "{% set b = false %}{{ b }}{% if messages | length > 1 %}{% set b = true %}{{ b }}"
+                "{% else %}{% set b = messages and true %}{% endif %}{{ 'b' if b }}|"
+                "{% macro g() %}{% set h = messages and messages[-1].role == 'system' %}"
+                "{% if h %}S{% endif %}{% endmacro %}{{ g() }}")
     render = chat(template)
     for msgs in ([], [("system", "a")], [("user", None), ("system", "")],
                  [("a", ""), ("b", "x"), ("c", None)]):
         assert render(msgs) == _reference(template, msgs, False)
-    # Not translated: its output, a comparison, set again to another kind (a
-    # bool variable set to one: printed as a bool before).
+    # Not translated: its output, a comparison, set again to another kind.
     for template, reason in [
             ("{% set h = messages and true %}{{ h }}", "output of cond"),
-            ("{% set h = messages and true %}{{ h == true }}", "cond"),
+            ("{% set h = messages and true %}{{ h == true }}", "comparison eq of cond"),
             ("{% set h = messages and true %}{% if h %}x{% endif %}{% set h = 'a' %}{{ h }}",
-             "set to cond and str"),
-            ("{% set h = true %}{% set h = messages and true %}{% if h %}x{% endif %}",
-             "set to bool and cond")]:
+             "set to cond and str")]:
         with pytest.raises(UnsupportedError, match=reason):
             chat(template)
 

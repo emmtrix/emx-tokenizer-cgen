@@ -139,7 +139,8 @@ small the render returns `(size_t)-1`.
   strings and values: the operand, a value; of other kinds (strings, ints
   also maybe undefined, bools) the operand as a value; of ints and ints
   maybe undefined such an int; of others (the messages, a message) only
-  its truth value, also set to a variable (also set to a bool after).
+  its truth value, also set to a variable (also set to a bool before or
+  after: before the set read as a bool).
 - **A message or none** (a variable set to both, `m if c else none`): its
   truth value, `is none` / `defined` / `mapping`, its attributes (of none
   undefined); narrowed to a message (`x and x.a`) a message.
@@ -357,8 +358,7 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
 - **Statements:** a `set` block with a filter; leaving its loop (`break`,
   `continue`) in a `set` block; a variable set to `a and b` / `a or b` of
   which only the truth value is known (of the messages and a bool) printed,
-  compared, set again to another kind than a bool, a bool variable set to
-  one, or set in a macro.
+  compared or set again to another kind than a bool.
 - **`strftime_now`** of other conversions (`%H`, ...) or of a format not
   constant.
 - **Filters:** most others; `first` / `last` of a value of the tools, of a
