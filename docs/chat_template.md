@@ -80,9 +80,10 @@ small the render returns `(size_t)-1`.
 - **Called in an expression** (of an output, a `set`, an `if`; an `elif`'s
   where reached): evaluated first and captured before it, as a `set`
   block, where it is the operand of a filter, a test, an attribute, a
-  method, the left operand, the right operand after a constant left
-  one, or a macro call's first argument not a constant (evaluated before
-  its body): `f(x) | trim`, `f(x) ~ '.'`, `'\n' ~ f(x)`, `g(f(x))`.
+  method, the left operand, the right operand after a left one constant
+  in the template (not a variable set to one), or a macro call's first
+  argument not a constant (evaluated before its body): `f(x) | trim`,
+  `f(x) ~ '.'`, `'\n' ~ f(x)`, `g(f(x))`.
 - **Arguments:** a value of the tools is read as one (its output Python's
   `str`); a message argument that may fail is evaluated at the call.
 - **Defined in an `if`:** called in its branch; called where the

@@ -152,11 +152,19 @@ class Slice(Expr):
 
 @dataclass(eq=False)
 class BinOp(Expr):
-    """*op*: jinja2's name of the operator (``add``, ``sub``, ...)."""
+    """*op*: jinja2's name of the operator (``add``, ``sub``, ...);
+    *const_left*: whether *left* is a constant in the template (see
+    first_call; set where built, kept by the folding: the analysis and the
+    translation see the same)."""
 
     op: str
     left: Expr
     right: Expr
+    const_left: bool | None = None
+
+    def __post_init__(self) -> None:
+        if self.const_left is None:
+            self.const_left = _constant(self.left)
 
 
 @dataclass(eq=False)
@@ -166,8 +174,15 @@ class Neg(Expr):
 
 @dataclass(eq=False)
 class Compare(Expr):
+    """*const_left*: as BinOp's."""
+
     left: Expr
     ops: list[tuple[str, Expr]]
+    const_left: bool | None = None
+
+    def __post_init__(self) -> None:
+        if self.const_left is None:
+            self.const_left = _constant(self.left)
 
 
 @dataclass(eq=False)
@@ -442,8 +457,9 @@ def stmt_exprs(s: Stmt):
 
 
 def _constant(e: Expr) -> bool:
-    """*e* a constant, also as a string (``~``'s operand, lowered so):
-    evaluated before the analysis and after the folding alike."""
+    """*e* a constant, also as a string (``~``'s operand, lowered so).
+    Of the template, where an operator is built (a constant the folding
+    makes, e.g. of a variable, is not one before the analysis)."""
     while isinstance(e, Filter) and e.name == "string" and not e.args and not e.kwargs:
         e = e.operand
     return isinstance(e, Const)
@@ -454,8 +470,8 @@ def first_call(e: Expr) -> MacroCall | None:
     of it (on the path of the operands evaluated first: a filter's, a
     test's, an attribute's object, the left of an operator, the test of a
     conditional, a temporary's value; the right of an operator after a
-    constant left one, both evaluated always: a constant's evaluation
-    nothing to come before), if any."""
+    left one constant in the template, both evaluated always: a
+    constant's evaluation nothing to come before), if any."""
     while True:
         if isinstance(e, MacroCall):
             return e
@@ -463,9 +479,9 @@ def first_call(e: Expr) -> MacroCall | None:
             e = e.operand
         elif isinstance(e, (Getattr, Getitem, Method)):
             e = e.obj
-        elif isinstance(e, BinOp) and _constant(e.left):
+        elif isinstance(e, BinOp) and e.const_left:
             e = e.right
-        elif isinstance(e, Compare) and _constant(e.left):
+        elif isinstance(e, Compare) and e.const_left:
             e = e.ops[0][1]
         elif isinstance(e, (BinOp, Compare, And, Or)):
             e = e.left

@@ -3435,6 +3435,10 @@ def test_chat_macro_of_statements_in_expression(chat):
                      # (an argument after one not a constant, also one
                      # folded to a constant)
                      f + w + "{{ w(messages | length, f(messages)) }}",
+                     # (a left operand folded to a constant: not one in the
+                     # template, the call not first)
+                     g + "{% set p = 'a' %}{{ p ~ g(ns) ~ ns.c }}{{ ns.c }}",
+                     g + "{% set p = 1 %}{{ p < (g(ns) | length) }}{{ ns.c }}",
                      # (g acting in an argument not first: see below)
                      g + w + "{% set x = w(ns.c, g(ns)) %}{{ x }}{{ ns.c }}"):
         with pytest.raises(UnsupportedError, match="left after folding|argument acting"):
