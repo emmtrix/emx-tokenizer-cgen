@@ -358,7 +358,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " upper (Python's, its full case mapping); lower (a final sigma); capitalize; title;"
         " replace (a count); a method of a ~ b (split); the replace method; split | length;"
         " map(attribute=, default=) | list; for over rejectattr (a comparison test);"
-        " a namespace() set again at the top level;"
+        " a namespace() set again at the top level; an attribute not in it set in an if;"
         " map('upper') / map('trim') | list;"
         " a macro of a for in an expression (f(x) | trim: captured first), in an if's, elif's test;"
         " such a call the first argument of a call (g(f(x))), the right operand after a constant"
@@ -560,6 +560,8 @@ _CHAT_TEMPLATE = """\
 {%- endfor %}{{ gs.s }}
 {%- if not tools %}{% set gs.s = 'none' %}{% endif %}{{ gs.s }}
 {%- set hs = namespace(s='[') %}{% set hs.s = hs.s + gs.s + ']' %}{{ hs.s }}
+{%- set ni = namespace() %}{% if messages | length > 1 %}{% set ni.a = messages[1].role %}
+    {%- endif %}{{ ni.a is defined }}{{ ni.a }}
 {%- for d in messages + [{'role': 'x'}] %}{{ d['role'] | length }}{{ 'content' in d }}{% endfor %}
 {%- for m in messages %}{{ (m.content | list) | join('.') }}
     {{- ({'k': m.role} | list) | join }}{{ m.role | join('.') }}{% endfor %}
