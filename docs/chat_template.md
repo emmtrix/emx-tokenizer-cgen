@@ -266,8 +266,9 @@ exponent; the render validates it) and the messages' JSON fields
   not a constant; an int, a bool by value), a substring);
 - `a or b` / `a and b` of them (a value); the tests above; `set`;
 - `x | items` as a value (Hermes-3: a macro's argument): Jinja's generator,
-  of any `x`: its attributes and items undefined but its methods (`send`,
-  `throw`, `close`; other `gi_*` attributes not translated: the render
+  of any `x`: its attributes and items undefined (also `gi_frame`,
+  `gi_code`: the sandbox's) but its methods (`send`, `throw`, `close`;
+  `gi_running`, `gi_suspended`, `gi_yieldfrom` not translated: the render
   fails), true, `iterable` (not `sequence`, `mapping`, `string`, `none`);
   `length`, `tojson` fail (Python's error);
 - a string with escapes and a kept `tojson` are written to scratch.
@@ -323,8 +324,9 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   constant.
 - **Filters:** most others; a `selectattr` of a JSON field but in a `for`;
   of the tools `items()` but in a `for`; `| items` as a value iterated
-  (`list`, `join`, `in`, a `for` over a variable of it) or as a string
-  (Jinja's: its address): the render fails; `unique` with
+  (but `for k, v in x | items`: `list`, `join`, `in`, a `for` of one
+  target, also through a variable or a macro's argument), as a string
+  (Jinja's: its address) the render fails; `unique` with
   `attribute` or other than as a `| list`;
   `sort` with an `attribute` of a comma or a negative int, arguments not
   constants or too many arguments.

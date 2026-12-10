@@ -642,11 +642,10 @@ _helper("jattr", ("jget", "dkey"), r"""
  * an attribute of a dict, a list, a string, a number or a generator (Jinja's
  * sandbox: of a dict its member first for v[k], the attribute first for v.k;
  * else the attribute): codes, 2 bits each for a dict, a list, a string, a
- * number or bool, a generator (from bit 0), 0 no such attribute (the member or
- * undefined), 1 a
- * method (a value of its own: kind -1), 2 a mutating one (the sandbox's
- * undefined), 3 not translated (the error flag).  Of none, undefined, a
- * method as P_jget. */
+ * number or bool, a generator (from bit 0), 0 no such attribute (the member
+ * or undefined), 1 a method (a value of its own: kind -1), 2 a mutating one
+ * (the sandbox's undefined), 3 not translated (the error flag).  Of none,
+ * undefined, a method as P_jget. */
 static struct P_v P_jattr(struct P_out *o, struct P_v v, const char *k, size_t kn, bool item,
                           unsigned codes)
 {

@@ -1426,7 +1426,10 @@ class _Compiler:
         return _T("jv", f"{self.p}_jview(&o, {obj.c}, {values})")
 
     def _viewed(self, e: ir.Expr, use: str = "list") -> _T:
-        """jexpr of *e*, a dict view (see _view) as its list."""
+        """jexpr of *e*, a dict view (see _view) as its list.  A generator
+        (``| items`` as a value) not translated: its items iterated once."""
+        if self.values.get(e, TOP).gen:
+            raise TemplateUnsupported(f"a generator (| items as a value) iterated ({use})")
         t = self._view(e, use)
         return self.jexpr(e) if t is None else t
 

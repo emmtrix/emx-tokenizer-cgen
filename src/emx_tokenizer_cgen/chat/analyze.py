@@ -730,11 +730,12 @@ class Analysis:
             # method an error).
             self._repr(a, f"filter {e.name}")
             return replace(of("str", err=True), safe=e.name == "safe")
-        if e.name == "items" and not e.args and not e.kwargs and _jsonish(a):
-            # Jinja's items filter: a mapping's members (of undefined none;
-            # else fails), as the method items
+        if e.name == "items" and not e.args and not e.kwargs and a.kinds:
+            # Jinja's items filter: a generator of a mapping's members (of
+            # undefined none; else it fails when iterated); true (a for over
+            # it: see Analysis._for, emit).
             self._whole(a, "filter items")
-            return of("json", err=True)
+            return replace(of("json", err=a.err), truthy=True, gen=True)
         if e.name == "dictsort" and _jsonish(a):
             # Jinja's dictsort: a mapping's members sorted (else fails)
             self._whole(a, "filter dictsort")
