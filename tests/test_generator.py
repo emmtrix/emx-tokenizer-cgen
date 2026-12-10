@@ -3279,7 +3279,16 @@ def test_chat_acc_reset_in_for(chat):
                 "{%- set ns.u = ns.u + '!' %}"
                 "{%- for m in messages[1:][::-1] %}{% set ns.u = ns.u + m.role %}"
                 "{% if m.role == 'a' %}{% set ns.u = 'r' ~ loop.index %}{% endif %}"
-                "{% set ns.u = ns.u + '.' %}{% endfor %}{{ ns.u }}")
+                "{% set ns.u = ns.u + '.' %}{% endfor %}{{ ns.u }}"
+                # (set again several times, in two places: since the last set)
+                "{%- for m in messages %}{% set ns.t = ns.t + m.role %}"
+                "{% if loop.index0 == 0 or loop.index0 == 2 or loop.index0 == 4 %}"
+                "{% set ns.t = '(' ~ loop.index %}"
+                "{% elif m.role == 'u' %}{% set ns.t = '<' ~ loop.index %}{% endif %}"
+                "{% set ns.t = ns.t + ',' %}{% endfor %}{{ ns.t }}"
+                "{%- for m in messages[::-1] %}{% set ns.s = ns.s + m.role %}"
+                "{% if loop.index == 2 or loop.index == 4 %}{% set ns.s = '' ~ loop.index %}"
+                "{% endif %}{% endfor %}{{ ns.s }}")
     render = chat(template)
     for msgs in ([("u", "x")], [("u", "")], [("u", "x"), ("a", "y")],
                  [("s", "p"), ("u", ""), ("a", "x"), ("u", "z"), ("a", "w")]):
