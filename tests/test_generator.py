@@ -2770,6 +2770,13 @@ def test_chat_messages_slice(chat):
     for msgs in ([], [("s", "")], [("s", ""), ("u", ""), ("a", "")],
                  [("u", ""), ("a", ""), ("z", ""), ("c", ""), ("d", "")]):
         assert chat(template)(msgs) == _reference(template, msgs, False), msgs
+    # A test of one evaluates its end too (a stop that fails: Jinja's error).
+    for test in ("defined", "none", "iterable", "mapping"):
+        for z in ("ns.z", "ns.z + 1"):  # (0: the render fails)
+            template = ("{% set ns = namespace(z=0) %}{{ messages[:1 % (" + z + ")] is "
+                        + test + " }}")
+            for msgs in ([], [("a", "")]):
+                assert chat(template)(msgs) == _reference(template, msgs, False), (test, msgs)
 
 
 def test_chat_set_concat(chat):

@@ -1373,6 +1373,13 @@ class _Compiler:
         return f"{self.p}_to({start}, {', '.join(to)})"
 
     @staticmethod
+    def _number(t: _T) -> str:
+        """*t* (an int, a bool, a message index, the messages) evaluated as
+        a number (C): of a slice of the messages with an end its end too
+        (its stop may fail)."""
+        return t.c if t.end is None else f"{t.c} + {t.end}"
+
+    @staticmethod
     def _end(t: _T) -> str:
         """The index past the last of the messages *t* (C)."""
         return "st->n" if t.end is None else t.end
@@ -2122,7 +2129,7 @@ class _Compiler:
             t = self._piece(t)
         if t.kind in ("int", "bool", "msgs", "msg"):  # a number: compared, never 2
             self.helpers.add("cmp")
-            return f"({self.p}_cmp((long)({t.c}), 0L) == 2)"
+            return f"({self.p}_cmp((long)({self._number(t)}), 0L) == 2)"
         if t.kind in ("str", "cat"):  # (every part evaluated) no kind 3
             c = f"(({self._literal_array(t)})[0])" if t.kind == "cat" else t.c
             return f"({c}.k == 3)"
@@ -2176,7 +2183,8 @@ class _Compiler:
         evaluated (an int, a message index may fail: % 0)."""
         if t.kind in ("int", "iu", "bool", "msgs", "msg"):  # a number: compared, never 2
             self.helpers.add("cmp")
-            return _T("bool", f"({self.p}_cmp((long)({t.c}), 0L) {'!=' if value else '=='} 2)")
+            return _T("bool", f"({self.p}_cmp((long)({self._number(t)}), 0L) "
+                              f"{'!=' if value else '=='} 2)")
         if t.kind == "strs":  # its string evaluated: a list (of none, undefined: fails)
             return _T("bool", f"({self._piece(t).c}.k {'==' if value else '!='} 2)")
         if t.kind == "segs":  # its parts evaluated (one not a string: the error flag)
