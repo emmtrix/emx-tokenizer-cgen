@@ -2335,6 +2335,33 @@ def test_chat_loop_previtem_nextitem(chat):
             assert chat(template)(msgs) == _reference(template, msgs, False), (template, msgs)
 
 
+def test_chat_loop_previtem_json(chat):
+    # loop.previtem / loop.nextitem of a for over a value of the tools (an
+    # array's elements, a string's characters; LFM3: a tool response's
+    # items): the item before / after, at the first / last undefined.
+    from test_chat_differential import _reference
+    template = ("{% for t in tools or [] %}{{ loop.previtem is defined }}"
+                "{% if not loop.first %}{{ loop.previtem.name }}{% endif %}>{{ t.name }}>"
+                "{% if not loop.last %}{{ loop.nextitem.name }}{% endif %}"
+                "{{ loop.nextitem is undefined }}{% if t.name is string %}{% for c in t.name %}"
+                "{{ loop.previtem | d('.') }}{{ c }}{{ loop.nextitem | d('$') }}{% endfor %}"
+                "{% endif %}"
+                "{% if loop.previtem is mapping and loop.previtem.get('type') == 'r' %}R"
+                "{% endif %}{{ loop.previtem | tojson if not loop.first }};{% endfor %}")
+    render = chat(template)
+    for tools in (None, [], [{"name": "f"}], [{"name": "ab", "type": "r"}, {"name": 3},
+                                              {"name": "xyz"}, "s"]):
+        kw = {} if tools is None else {"tools": tools}
+        ref = _reference(template, [("u", "a")], False, **kw)
+        assert ref != -2
+        assert render([("u", "a")], **kw) == ref
+    # Read again: the next item once per item (an object's key in scratch).
+    template = "{% for k in tools[0] %}" + "{{ loop.nextitem | length }}" * 40 + ";{% endfor %}"
+    tools = [{"a\n" * 20: 1, "b\n" * 20: 2, "c": 3}]
+    assert chat(template)([("u", "a")], tools=tools, cap=1000, text_cap=1000) == _reference(
+        template, [("u", "a")], False, tools=tools)
+
+
 def test_chat_trim_of_value(chat):
     # trim of any value: Python's str of it stripped (of a list, a dict, an
     # array, an object their repr; of a number, a bool, none Python's str).

@@ -470,6 +470,8 @@ _CHAT_TEMPLATE = """\
     {{- gu is none }}{{ gu | length if gu is not none }}{% if gu %}{{ gu.strip() }}{% endif %}
 {%- set gj = messages[0].role if messages else '' %}{{ gj | length }}
     {%- if tools %}{% set gj = tools[0].type %}{% endif %}{{ gj }}
+{%- for t in tools or [] %}{{ loop.previtem.type if not loop.first }}
+    {{- loop.nextitem.function.name if not loop.last }}{% endfor %}
 {%- for t in tools or [] %}{% for k, v in t.function | dictsort %}{{ k }}{% endfor %}
     {%- if t.strict is boolean %}(b){% elif t.strict is integer %}(i){% endif %}
     {%- if t.strict is false %}(f){% endif %}{{ add_generation_prompt is true }}

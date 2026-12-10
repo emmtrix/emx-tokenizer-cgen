@@ -56,7 +56,9 @@ small the render returns `(size_t)-1`.
 - **`loop`:** `index`, `index0`, `first`, `last`, ...; of a `for` over the
   messages also `previtem` / `nextitem` (the message before / after,
   undefined at the first / last); of a `for ... if` `previtem` is the item
-  it passed before, `nextitem` is not translated.
+  it passed before, `nextitem` is not translated; of a `for` over a value of
+  the tools (not `for ... if`, not of `items()` / `| items` / `dictsort`)
+  the item before / after.
 - **`if` / `elif` / `else`:** a test narrows what the branches know of a
   variable or a message's field, also of `a if c else b` (a `get`: as of
   either branch where `c` holds), e.g. `is string` narrows the else to
@@ -458,6 +460,7 @@ with a case per feature:
 - a variable set to a + b of strings or to none (`is none`, its length, a method)
 - a variable set to `a and b` of the messages and a bool (its truth value)
 - a variable set to a string, then to a value of the tools
+- loop.previtem / loop.nextitem of a for over the tools
 - a namespace attribute not in its namespace() set in an if (undefined where
   not set)
 - a macro of a for as the right operand after a constant left one
