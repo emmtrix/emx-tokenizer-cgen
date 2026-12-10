@@ -118,7 +118,9 @@ small the render returns `(size_t)-1`.
   - in a `for` over a value of the tools (at the top level): its parts per
     item in scratch;
   - set again to a string (at the top level, also in an `if`; also to
-    another growing string): its value from there on;
+    another growing string; in the `for` over the messages at the top
+    level, also in an `if`, to a string not growing): its value from there
+    on;
   - a part of `a + b` (set, written), or set to a variable or another
     attribute: its value as of there, copied to scratch;
   - its truth value, compared, tested, also of `a + b` with it and of `a
@@ -331,7 +333,9 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   `if`'s branches); a growing string attribute of a name more than one
   `namespace()` sets; an attribute not in its `namespace()` set in a `for`,
   or in an `if` to other than a string, an int or a value of the tools (a
-  flag, a list, ...) or to a growing string.
+  flag, a list, ...) or to a growing string; a growing string attribute
+  set again in a nested `for`, a `for` other than over the messages, or in
+  a `for` to a growing string.
 - **Macros:** one with a `for`, a namespace attribute set or a `set` in a
   branch left after folding, in an expression where not evaluated first
   (`x ~ f(x)`, a branch of `a if c else b`, `and` / `or`); setting a
@@ -433,6 +437,7 @@ with a case per feature:
 - `is true` / `is false` of a bool and of a value of the tools
 - `first` / `last` of a split's pieces, of the messages, of a string
 - a macro reading a template variable and setting a namespace attribute
+- a growing string set again in a for over the messages (in an if's else)
 - a namespace attribute not in its namespace() set in an if (undefined where
   not set)
 - a macro of a for as the right operand after a constant left one

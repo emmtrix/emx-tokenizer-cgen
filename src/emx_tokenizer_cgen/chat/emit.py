@@ -2951,13 +2951,20 @@ class _Compiler:
 
     def _reset(self, name: str, attr: str, value: ir.Expr) -> None:
         """``{% set ns.a = x %}`` of a growing string (x a string): its
-        value x from here on (at the top level; its start a segment, see
-        _new_attr): x a segment of its own (evaluated first), the parts of
-        its segments before cleared."""
+        value x from here on (its start a segment, see _new_attr): x a
+        segment of its own (evaluated first), the parts of its segments
+        before cleared.  In a for over the messages (at the top level) x
+        its columns of the current message, like an append's; of the loop's
+        segment the columns of the messages visited cleared (the current
+        one's too: its appends before)."""
         key = (name, attr)
-        if self.depth or len(self.frames) > 1:
+        in_for = self.depth == 1 and len(self.frames) == 2 and self.item_segs is None
+        if (self.depth or len(self.frames) > 1) and not in_for:
             raise TemplateUnsupported(f"growing namespace attribute {attr} set in a for")
         t = self.expr(value)
+        if in_for and t.kind in ("acc", "segs"):
+            raise TemplateUnsupported(f"growing namespace attribute {attr} set to "
+                                      "a growing string in a for")
         sure = self.values.get(value, TOP).kinds == {"str"}  # (a test narrowing it)
         if t.kind not in ("str", "cat", "acc", "segs") or t.kind == "str" and t.data is None \
                 and not t.string and not sure:
@@ -2965,10 +2972,13 @@ class _Compiler:
             raise TemplateUnsupported(f"growing namespace attribute {attr} set to {kind}")
         p = self.p
         old = list(self.segments.get(key, []))
+        empty = f'(struct {p}_v){{"", 0, 2}}'  # (a string: not undefined, see P_in_acc)
+        if in_for:
+            self._reset_in_for(key, old, self._string_parts([t]))
+            return
         # (x first: it may read the string itself)
         self._local_seg(key, self._string_parts([t]))
         cols = []
-        empty = f'(struct {p}_v){{"", 0, 2}}'  # (a string: not undefined, see P_in_acc)
         for seg in old:
             if seg[0] == "local":
                 for k in range(seg[2]):
@@ -2983,6 +2993,46 @@ class _Compiler:
             for col in cols:
                 self.emit(f"    st->msgs[j].r[{col}] = {empty};")
             self.emit("}")
+
+    def _reset_in_for(self, key: tuple[str, str], old: list, parts: list[_T]) -> None:
+        """The set of growing string *key* to *parts* in a for over the
+        messages (see _reset): the parts in temporaries first (they may
+        read the string), the segments *old* cleared (the loop's: its
+        columns, all of them once translated, of the messages visited),
+        then the parts its new columns of the current message."""
+        p = self.p
+        loop = next(seg for seg in old if seg[0] == "slots" and seg[1] == self.loop_id)
+        empty = f'(struct {p}_v){{"", 0, 2}}'
+        new = list(range(self.slots, self.slots + len(parts)))
+        self.slots += len(parts)
+        self.emit("{")
+        self.indent += 1
+        for col, part in zip(new, parts):  # (named by their column: unique)
+            self.emit(f"struct {p}_v rs{col} = {part.c};")
+        cols = []
+        for seg in old:
+            if seg[0] == "local":
+                for k in range(seg[2]):
+                    self.emit(f"{seg[1]}[{k}] = {empty};")
+            elif seg[0] == "items":
+                self.emit(f"{seg[3]} = 0;")
+            elif seg is not loop:
+                cols += seg[2]
+        self.j = True
+        if cols:
+            self.emit("for (j = 0; j < st->n; j++) {")
+            for col in cols:
+                self.emit(f"    st->msgs[j].r[{col}] = {empty};")
+            self.emit("}")
+        self.helpers.add("clear_cols")
+        self.markers[id(loop)] = loop
+        rows = "i0, st->n" if loop[3] else "0, i0 + 1"  # (a reversed loop: from the last down)
+        self.emit(f"{p}_clear_cols(st, {rows}, {_COLS}{id(loop)}\0);")
+        loop[2].extend(new)
+        for col in new:
+            self.emit(f"st->msgs[i0].r[{col}] = rs{col};")
+        self.indent -= 1
+        self.emit("}")
 
     def _init(self, init: str | None) -> None:
         """Insert *init* at the start of the scope (a for body: every

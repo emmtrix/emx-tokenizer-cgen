@@ -3259,6 +3259,34 @@ def test_chat_acc_reset(chat):
                 == _reference(template, msgs, False, tools), (msgs, tools)
 
 
+def test_chat_acc_reset_in_for(chat):
+    # A growing string set again in a for over the messages (Qwen3.6:
+    # leading.content = content in the else of the if appending): its value
+    # from there on (the parts of the iterations before and of this one so
+    # far cleared, also of the appends before the loop and of other loops);
+    # outputs: jinja2's.
+    from test_chat_differential import _reference
+    template = ("{%- set ns = namespace(s='<', t='', u='') %}"
+                "{%- set ns.s = ns.s + 'pre' %}"
+                "{%- for m in messages %}{% set ns.u = ns.u + m.role %}{% endfor %}"
+                "{%- for m in messages %}{% set ns.t = ns.t + 'a' %}"
+                "{% if m.content %}{% if ns.s %}{% set ns.s = ns.s + '+' + m.content %}"
+                "{% else %}{% set ns.s = m.content ~ '' %}{% endif %}{% endif %}"
+                "{% if loop.index0 == 1 %}{% set ns.s = '' %}{% set ns.u = '[' ~ m.role ~ ']' %}"
+                "{% endif %}{% set ns.t = ns.t + ns.s + ';' %}{{ ns.s }}|{% endfor %}"
+                "{{ ns.s }}#{{ ns.t }}#{{ ns.u }}#{{ ns.s == '' }}{{ 'x' in ns.s }}"
+                # (a reversed loop, over a slice: the rows visited so far cleared)
+                "{%- set ns.u = ns.u + '!' %}"
+                "{%- for m in messages[1:][::-1] %}{% set ns.u = ns.u + m.role %}"
+                "{% if m.role == 'a' %}{% set ns.u = 'r' ~ loop.index %}{% endif %}"
+                "{% set ns.u = ns.u + '.' %}{% endfor %}{{ ns.u }}")
+    render = chat(template)
+    for msgs in ([("u", "x")], [("u", "")], [("u", "x"), ("a", "y")],
+                 [("s", "p"), ("u", ""), ("a", "x"), ("u", "z"), ("a", "w")]):
+        for agp in (False, True):
+            assert render(msgs, agp) == _reference(template, msgs, agp), (msgs, agp)
+
+
 def test_chat_acc_part(chat):
     # A growing string a part of another one's append or set (Granite 4.1:
     # ns.system_message + '\\n\\n' + ns.tools_system_message): its string as
@@ -5695,7 +5723,11 @@ def test_chat_and_or_chain(chat):
      "{% endif %}{{ ns.a }}", "namespace ns set in more than one place"),
     ("{% set ns = namespace({'a': 1}) %}{{ ns.a }}", "namespace ns with arguments"),
     ("{% set ns = namespace(s='') %}{% for m in messages %}{% set ns.s = ns.s + 'a' %}"
-     "{% set ns.s = 'b' %}{% endfor %}", "growing namespace attribute s set in a for"),
+     "{% for n in messages %}{% set ns.s = 'b' %}{% endfor %}{% endfor %}",
+     "growing namespace attribute s set in a for"),
+    ("{% set ns = namespace(s='') %}{% for m in messages %}{% set ns.s = ns.s + 'a' %}"
+     "{% set ns.s = ns.s ~ '' if m.content else 'b' %}{% endfor %}",
+     "growing namespace attribute s set to a growing string in a for"),
     ("{% set ns = namespace(s='') %}{% set ns.s = ns.s + 'a' %}{% set ns.s = 1 %}",
      "growing namespace attribute s set to int"),
     ("{% set ns = namespace(s=none) %}{% set ns.s = ns.s + 'a' %}",

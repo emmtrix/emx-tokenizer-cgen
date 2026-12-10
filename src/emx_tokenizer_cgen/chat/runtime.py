@@ -1005,6 +1005,19 @@ struct {p}_seg {{
     int r;
 }};
 """)
+    if "clear_cols" in used:
+        helpers.append(f"""
+/* A growing string set again in a loop: its columns c[0, nc) of the
+ * messages [from, to) empty strings (not undefined, see in_acc). */
+static void {p}_clear_cols(struct {p}_chat *st, size_t from, size_t to, size_t nc,
+                           const int *c)
+{{
+    size_t j, k;
+    for (j = from; j < to; j++)
+        for (k = 0; k < nc; k++)
+            st->msgs[j].r[c[k]] = (struct {p}_v){{"", 0, 2}};
+}}
+""")
     if "true_acc" in used:
         cols = """
         for (m = 0; m < st->n; m++)
