@@ -538,9 +538,21 @@ def _read_before(left: Expr, right: Expr) -> bool:
                 attrs.append(s.sym)
             for e in stmt_exprs(s):
                 todo.extend(c for c in exprs(e) if isinstance(c, (MacroCall, FnCall)))
-    # (a namespace the call makes: a variable set to one only)
-    return all(sym is not None and sym in sets
-               and all(isinstance(v, Namespace) for v in sets[sym]) for sym in attrs)
+    return all(sym is not None and _own_namespace(sym, sets) for sym in attrs)
+
+
+def _own_namespace(sym: Sym, sets: dict[Sym, list[Expr]]) -> bool:
+    """*sym* a namespace a call makes (*sets*: the values its variables are
+    set to in it): set to one only, as the scopes it starts from (*outer*,
+    a for's body in it), the first of them undefined where it starts (not
+    a parameter, not one of the template; its attribute set before that
+    Jinja's error)."""
+    while True:
+        if not all(isinstance(v, Namespace) for v in sets.get(sym, [])):
+            return False
+        if sym.outer is None:
+            return sym in sets and isinstance(sym.initial, Undefined)
+        sym = sym.outer
 
 
 def first_calls(e: Expr) -> list[MacroCall]:

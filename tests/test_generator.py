@@ -3833,14 +3833,17 @@ def test_chat_macro_call_after_read(chat):
          "{% set n.c = n.c + 1 %}{% endfor %}x{% endmacro %}")
     for template in (g + "{{ ns.c ~ g(ns) }}{{ ns.c }}",
                      g + "{% set p = 'a' %}{{ p ~ g(ns) ~ ns.c }}{{ ns.c }}",
-                     g + "{% macro k(n) %}<{{ g(n) }}>{% endmacro %}{{ ns.c ~ k(ns) }}"):
+                     g + "{% macro k(n) %}<{{ g(n) }}>{% endmacro %}{{ ns.c ~ k(ns) }}",
+                     # (a parameter set to a namespace after its attribute set)
+                     "{% set ns = namespace(c=0) %}{% macro h(n) %}{% set n.c = n.c + 1 %}"
+                     "{% set n = namespace(c=5) %}h{% endmacro %}{{ ns.c ~ h(ns) }}{{ ns.c }}"):
         with pytest.raises(UnsupportedError, match="left after folding"):
             generate(_BYTES, chat_template=template)
     # The effects seen through a macro function's body (a macro calling
     # itself) and a namespace variable set to another value
     from emx_tokenizer_cgen.chat import ir
 
-    ns, n = ir.Sym("ns"), ir.Sym("n")
+    ns, n = ir.Sym("ns"), ir.Sym("n", initial=ir.Undefined())  # (as lowered: a local)
     read = ir.Getattr(ir.Name(ns), "c")
     r = ir.Macro("r", body=[ir.SetAttr(ns, "ns", "c", ir.Const(1))])
     q = ir.Macro("q", body=[ir.Out(ir.MacroCall("i", [], [], [ir.SetAttr(ns, "ns", "c",
