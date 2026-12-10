@@ -1196,6 +1196,8 @@ class _Compiler:
             # Python's error, but Jinja's optimizer folds a constant
             # expression by its getitem (undefined)
             raise TemplateUnsupported("slice of none")
+        if obj.kind == "cat" and isinstance(e.key, ir.Slice):  # (a + b of strings: one)
+            obj = _T("str", self._joined(obj))
         key = e.key.value if isinstance(e.key, ir.Const) and isinstance(e.key.value, str) \
             else None
         return self._item(obj, key, e.key)

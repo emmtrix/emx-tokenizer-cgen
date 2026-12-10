@@ -4679,6 +4679,18 @@ def test_chat_str_slice(chat):
     # A step none: none; a constant bound (folded): of the messages too.
     render = chat("{% set k = 1 %}{% for m in messages[k:] %}{{ m.role[1:3:none] }}{% endfor %}")
     assert render([("a", "x"), ("user", "y")]) == "se"
+    from test_chat_differential import _reference
+
+    # Of a + b of strings (LFM3: content = "<think></think>" + content, then
+    # content[:(content | length) - (tag | length)]), also of a variable set to one.
+    template = ("{% for m in messages %}{% set c = '<t>' + m.content %}"
+                "[{{ c[:(c | length) - 2] }}|{{ (m.role + m.content)[1:4] }}|{{ c[-3:] }}|"
+                "{{ ('\u00e9' ~ m.role ~ loop.index)[1:] }}]{% endfor %}")
+    render = chat(template)
+    msgs = [("user", "\u00e9xyz"), ("a", "")]
+    assert render(msgs) == _reference(template, msgs, False) == \
+        "[<t>\u00e9x|ser|xyz|user1][<||<t>|a2]"
+    assert render([("u", None)]) == -2  # '<t>' + none: Jinja's error
     for template, reason in [("{{ messages[0].role[::2] }}", "slice of a string with a step"),
                              ("{{ messages[0].role[messages[0].role:] }}",
                               "slice of a string by str"),
