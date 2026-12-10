@@ -465,6 +465,7 @@ _CHAT_TEMPLATE = """\
     {%- set gk.s = gk.s + '+' + m.role %}{% else %}{% set gk.s = m.role ~ ':' %}{% endif %}
     {%- endfor %}{{ gk.s }}
 {%- for m in messages %}{% set gc = '<' + m.role %}{{ gc[1:(gc | length) - 1] }}{% endfor %}
+{%- set gh = messages and messages[0].role == 'system' %}{% if not gh %}(no system){% endif %}
 {%- set gu = none %}{% if messages | length > 1 %}{% set gu = '<' + messages[1].role %}{% endif %}
     {{- gu is none }}{{ gu | length if gu is not none }}{% if gu %}{{ gu.strip() }}{% endif %}
 {%- for t in tools or [] %}{% for k, v in t.function | dictsort %}{{ k }}{% endfor %}
