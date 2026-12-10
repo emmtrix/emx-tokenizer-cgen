@@ -83,6 +83,10 @@ _NOT_MAPPING = SCALARS | {"msgs", "strs", "slist", "list", "range"}
 _NUMBER_ATTRS = frozenset({"as_integer_ratio", "bit_count", "bit_length", "conjugate",
                            "denominator", "from_bytes", "fromhex", "hex", "imag",
                            "is_integer", "numerator", "real", "to_bytes"})
+# A generator's methods and other attributes (gi_frame, gi_code: the
+# sandbox's undefined).
+_GENERATOR_METHODS = frozenset({"close", "send", "throw"})
+_GENERATOR_ATTRS = frozenset({"gi_running", "gi_suspended", "gi_yieldfrom"})
 
 
 def _arg_calls(e: ir.Expr):
@@ -113,10 +117,11 @@ def _named(name: str) -> str:
 
 def _method_codes(key: str) -> int:
     """P_jattr's codes of the attribute *key*: 2 bits each for a dict, a
-    list, a string, a number or bool (from bit 0), 0 none, 1 a method, 2 a
-    mutating one (the sandbox's undefined), 3 not translated: an attribute
-    of a number (int's and float's differ by Python version), one of a
-    newer Python than _METHODS'.  Not of the generator's Python."""
+    list, a string, a number or bool, a generator (from bit 0), 0 none, 1 a
+    method, 2 a mutating one (the sandbox's undefined), 3 not translated: an
+    attribute of a number (int's and float's differ by Python version), one
+    of a newer Python than _METHODS', a generator's not a method.  Not of the
+    generator's Python."""
     codes = 0
     for i, (methods, obj) in enumerate(zip(_METHODS, ({}, [], ""))):
         if key in methods:
@@ -125,13 +130,18 @@ def _method_codes(key: str) -> int:
             codes |= 3 << 2 * i
     if key in _NUMBER_ATTRS or any(hasattr(x, key) for x in (0, 0.0, False)):
         codes |= 3 << 6
+    if key in _GENERATOR_METHODS:
+        codes |= 1 << 8
+    elif key in _GENERATOR_ATTRS:
+        codes |= 3 << 8
     return codes
 
 
 def _jgetk_text() -> str:
     """The C of P_jgetk: v[k] of a value of the tools, k known at the
     render (the codes of P_jattr per attribute name, see _method_codes)."""
-    names = sorted(n for n in set().union(*_METHODS, _NUMBER_ATTRS) if _method_codes(n))
+    names = sorted(n for n in set().union(*_METHODS, _NUMBER_ATTRS, _GENERATOR_METHODS,
+                                               _GENERATOR_ATTRS) if _method_codes(n))
     rows = ",\n".join(f"    {{{c_string(n.encode())}, {len(n)}, {_method_codes(n)}u}}"
                       for n in names)
     return r"""
@@ -1757,6 +1767,13 @@ class _Compiler:
             if t.kind == "str" and not e.args and not e.kwargs:  # (or none)
                 self.helpers.add("toint")
                 return _T("int", f"{self.p}_toint(&o, {t.c})")
+        if e.name == "items" and not e.args and not e.kwargs:
+            # Jinja's items filter as a value (a for's: see _for): a
+            # generator, of any operand (no mapping fails when iterated),
+            # see P_jgen.
+            t = self._as_jv(self.jexpr(e.operand), "filter items")
+            self.helpers.add("jgen")
+            return _T("jv", f"{self.p}_jgen({t})")
         raise TemplateUnsupported(f"filter {e.name}")
 
     def truth(self, e: ir.Expr) -> str:

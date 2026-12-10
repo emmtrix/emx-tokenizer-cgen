@@ -265,6 +265,11 @@ exponent; the render validates it) and the messages' JSON fields
   (numbers, bools by value), `in` (a key, an item equal to a value (also
   not a constant; an int, a bool by value), a substring);
 - `a or b` / `a and b` of them (a value); the tests above; `set`;
+- `x | items` as a value (Hermes-3: a macro's argument): Jinja's generator,
+  of any `x`: its attributes and items undefined but its methods (`send`,
+  `throw`, `close`; other `gi_*` attributes not translated: the render
+  fails), true, `iterable` (not `sequence`, `mapping`, `string`, `none`);
+  `length`, `tojson` fail (Python's error);
 - a string with escapes and a kept `tojson` are written to scratch.
 
 ## Lists and dicts built at render time
@@ -317,7 +322,9 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
 - **`strftime_now`** of other conversions (`%H`, ...) or of a format not
   constant.
 - **Filters:** most others; a `selectattr` of a JSON field but in a `for`;
-  of the tools `items()` and `| items` but in a `for`; `unique` with
+  of the tools `items()` but in a `for`; `| items` as a value iterated
+  (`list`, `join`, `in`, a `for` over a variable of it) or as a string
+  (Jinja's: its address): the render fails; `unique` with
   `attribute` or other than as a `| list`;
   `sort` with an `attribute` of a comma or a negative int, arguments not
   constants or too many arguments.
@@ -393,4 +400,6 @@ with a case per feature:
   output: the render fails where it did not)
 - a macro of a message argument that may fail
 - + of an operand of any kind (Python's + at the render)
+- `| items` as a value (a generator: no attributes but its methods,
+  iterable)
 - folded: a variable of a constant, a test the C API rules out

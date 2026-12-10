@@ -6913,3 +6913,54 @@ def test_chat_safe_filter(chat):
 def test_chat_safe_refused(template, reason):
     with pytest.raises(UnsupportedError, match=reason):
         generate(_BYTES, chat_template=template)
+
+
+def test_chat_items_value(chat):
+    # Jinja's items filter as a value (not a for's): a generator (Hermes-3's
+    # json_to_python_type(json_spec | items)), created of any operand (its
+    # error, of no mapping, only when iterated): attributes and items
+    # undefined but its methods (send, throw, close; gi_frame, gi_code: the
+    # sandbox's undefined), true, iterable, no sequence, mapping, string,
+    # none; length, tojson fail (Python's TypeError); outputs: jinja2's.
+    from test_chat_differential import _reference
+    template = (
+        "{%- macro t(s) %}{% if s.type is defined %}D{% endif %}"
+        "{% if s.type is iterable %}I{% endif %}{% if s %}T{% endif %}"
+        "{% if s is iterable %}i{% endif %}{% if s is sequence %}q{% endif %}"
+        "{% if s is mapping %}m{% endif %}{% if s is string %}s{% endif %}"
+        "{% if s is none %}n{% endif %}{% if s is defined %}d{% endif %}"
+        "{% if s.send is defined %}S{% endif %}{% if s['close'] is defined %}C{% endif %}"
+        "{% if s['type'] is defined %}K{% endif %}{% if s.gi_frame is defined %}F{% endif %}"
+        "{% if s.keys is defined %}Y{% endif %}{% endmacro %}"
+        "{%- for tool in tools %}{{ t(tool.parameters | items) }}|{{ t(tool.parameters) }}|"
+        "{{ t(tool.x | items) }}|{{ t(tool.parameters.type | items) }};{% endfor %}"
+        "{%- set g = messages[0].role | items %}{{ t(g) }}")
+    render = chat(template)
+    msgs = [("u", "x")]
+    for tools in ([], [{"parameters": {"type": "array", "items": {"type": "string"}}},
+                       {"parameters": {"type": ["string", "null"]}}, {"parameters": {}}]):
+        assert render(msgs, tools=json.dumps(tools)) == _reference(template, msgs, False, tools)
+    # Hermes-3's macro: the type of an array's items read off the generator
+    # (undefined: a Union of nothing).
+    template = (
+        "{%- macro j(s) %}{%- set m = {'string': 'str', 'integer': 'int'} %}"
+        "{%- if m[s.type] is defined %}{{- m[s.type] }}"
+        "{%- elif s.type == 'array' %}{{- 'list[' + j(s | items) + ']' }}"
+        "{%- elif s.type is iterable %}{{- 'Union[' }}{%- for x in s.type %}{{- j({'type': x}) }}"
+        "{%- if not loop.last %},{% endif %}{%- endfor %}{{- ']' }}"
+        "{%- else %}{{- 'Any' }}{%- endif %}{%- endmacro %}"
+        "{%- for tool in tools %}{{ j(tool) }};{% endfor %}")
+    render = chat(template)
+    tools = [{"type": "array", "items": {"type": "string"}}, {"type": ["string", "integer"]},
+             {"type": "integer"}, {"type": "array"}]
+    assert render(msgs, tools=json.dumps(tools)) == _reference(template, msgs, False, tools)
+    # length, tojson: Jinja's error.
+    for op in ("length", "tojson"):
+        template = "{% for tool in tools %}{{ (tool | items) | OP }}{% endfor %}".replace(
+            "OP", op)
+        assert _reference(template, msgs, False, [{}]) == -2
+        assert chat(template)(msgs, tools="[{}]") == -2
+    # Its str (jinja2: its address) and its iteration (once: its pairs) not
+    # translated: the render fails.
+    for body in ("{{ g }}", "{{ g | list }}", "{{ g | join }}", "{{ 'k' in g }}"):
+        assert chat("{% set g = tools[0] | items %}" + body)(msgs, tools='[{"a": 1}]') == -2
