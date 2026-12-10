@@ -2726,7 +2726,11 @@ class _Compiler:
             if m is None:
                 raise TemplateUnsupported(f"variable {sym.name} set to msgn and {_kind(t)}")
             t = _T("msgn", m)
+        var = self.vars.get(sym)
+        if t.kind == "bool" and var is not None and var.kind == "cond":
+            t = _T("cond", t.c)  # (a bool a condition too: only its truth read)
         ctypes = {"str": (f"struct {self.p}_v", "{0, 0, 0}"), "bool": ("bool", "false"),
+                  "cond": ("bool", "false"),  # (its truth value: see _and_or)
                   "int": ("long", "0"), "iu": ("long", _UNDEF_INT),
                   "msgs": ("size_t", "0"), "msg": ("size_t", "0"), "msgn": ("size_t", "0"),
                   "sel": ("size_t", "0"), "jv": (f"struct {self.p}_v", "{0, 0, 0}"),
@@ -2735,7 +2739,6 @@ class _Compiler:
             raise TemplateUnsupported(f"set of {t.kind}")
         if t.kind == "sel" and not t.listed:  # (Jinja's generator: its first use consumes it)
             raise TemplateUnsupported("set of a selection not a list")
-        var = self.vars.get(sym)
         if var is None and sym in self.iu_syms and _undefined_or_int(t):
             t = self._as_iu(t)  # (set to undefined somewhere)
         if var is None:

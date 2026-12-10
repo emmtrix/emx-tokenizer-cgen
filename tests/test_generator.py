@@ -5573,6 +5573,36 @@ def test_chat_and_or_value(chat):
         assert render(msgs) == _reference(template, msgs, False)
 
 
+def test_chat_set_cond(chat):
+    # A variable set to `a and b` / `a or b` of operands of no common kind
+    # (Apodex: has_system = (messages and messages[0].role == 'system')):
+    # only its truth value, as of the expression (set again to a bool too; a
+    # for's own).
+    from test_chat_differential import _reference
+    template = ("{% set has_system = (messages and messages[0].role == 'system') %}"
+                "{% set inject = not has_system %}{{ inject }}|"
+                "{% if has_system %}S{% endif %}{{ 'y' if has_system else 'n' }}|"
+                "{% for m in messages %}{% set c = m.content and messages %}"
+                "{% if c %}{{ loop.index }}{% endif %}{% set c = loop.last %}{% if c %}L{% endif %}"
+                "{% endfor %}|{% set k = messages or 1 %}{% if messages | length > 1 %}"
+                "{% set k = messages | length > 2 %}{% endif %}{{ not k }}")
+    render = chat(template)
+    for msgs in ([], [("system", "a")], [("user", None), ("system", "")],
+                 [("a", ""), ("b", "x"), ("c", None)]):
+        assert render(msgs) == _reference(template, msgs, False)
+    # Not translated: its output, a comparison, set again to another kind (a
+    # bool variable set to one: printed as a bool before).
+    for template, reason in [
+            ("{% set h = messages and true %}{{ h }}", "output of cond"),
+            ("{% set h = messages and true %}{{ h == true }}", "cond"),
+            ("{% set h = messages and true %}{% if h %}x{% endif %}{% set h = 'a' %}{{ h }}",
+             "set to cond and str"),
+            ("{% set h = true %}{% set h = messages and true %}{% if h %}x{% endif %}",
+             "set to bool and cond")]:
+        with pytest.raises(UnsupportedError, match=reason):
+            chat(template)
+
+
 def test_chat_in_constant_list(chat):
     # `x in [c, ...]` (a list or tuple of constants; `not in`): x equal to
     # one of them (Python's ==: undefined equal to none of them).
