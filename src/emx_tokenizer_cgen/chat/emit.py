@@ -2764,15 +2764,28 @@ class _Compiler:
                 self._reset(name, attr, s.expr)
             return
         if attr not in attrs:
-            # Set after namespace(): at the top level only (outside any for
-            # or if; so is the namespace) it is set on every path from here on; read
-            # before (translated already) it is undefined, as in Jinja.
-            if len(self.frames) > 1 or self.frames[0].branches:
+            # Set after namespace(): outside any for (so is the namespace;
+            # run once) it is set from here on; read before (translated
+            # already) it is undefined, as in Jinja.  In an if: not on
+            # every path, its C variable undefined where not set (a
+            # string's, a value of the tools' from its start, an int's as
+            # kind iu), read in another branch too.
+            if len(self.frames) > 1:
                 raise TemplateUnsupported(f"namespace attribute {attr} not in its "
-                                          "namespace(), set in a for or if")
+                                          "namespace(), set in a for")
             if self._appends(name, attr, s.expr):
                 raise TemplateUnsupported(f"namespace attribute {attr} read before it is set")
-            self._new_attr(name, attr, self._attr_value(name, attr, s.expr))
+            t = self._attr_value(name, attr, s.expr)
+            if self.frames[0].branches:
+                if (name, attr) in self.accs:  # (its start a part, see _new_attr)
+                    raise TemplateUnsupported(f"growing namespace attribute {attr} started "
+                                              "in an if")
+                if _undefined_or_int(t):
+                    t = self._as_iu(t)
+                elif t.kind not in ("str", "cat", "jv"):
+                    raise TemplateUnsupported(f"namespace attribute {attr} of {t.kind} not "
+                                              "in its namespace(), set in an if")
+            self._new_attr(name, attr, t)
             return
         var = attrs[attr]
         t = self._copied(self._attr_value(name, attr, s.expr))

@@ -4569,9 +4569,41 @@ def test_chat_namespace_attr_set_later(chat):
     # Grown before it is set: Jinja's error (not translated).
     with pytest.raises(UnsupportedError, match="namespace attribute s read before it is set"):
         chat("{% set ns = namespace() %}{% set ns.s = ns.s + 'b' %}{{ ns.s }}")
-    # Set in an if or a for: not on every path (not translated).
-    with pytest.raises(UnsupportedError, match="not in its namespace\\(\\), set in a for or if"):
-        chat("{% set ns = namespace() %}{% if messages %}{% set ns.a = 1 %}{% endif %}"
+    # Set in an if (not on every path): undefined where not set, as in
+    # Jinja (a string's, a value of the tools' C variable starts as
+    # undefined, an int's as kind iu; read before or in another branch:
+    # undefined).  NVIDIA-Nemotron-Nano-9B-v2's non_tool_system_content.
+    from test_chat_differential import _reference
+
+    tools = [{"type": "function", "function": {"name": "w"}}]
+    for body in ("{% if messages and messages[0].role == 'system' %}"
+                 "{% set ns.a = messages[0].content.replace('/x', '').strip() %}"
+                 "{% else %}{% set ns.a = '' %}{% endif %}"
+                 "{% if ns.a is defined and ns.a != '' %}[{{ ns.a }}]{% endif %}",
+                 "{% if messages %}{% set ns.a = messages[-1].role %}{% endif %}"
+                 "{{ ns.a is defined }}<{{ ns.a }}>",
+                 "{% if messages | length > 1 %}{% set ns.a = 'x' %}{% else %}"
+                 "{{ ns.a is defined }}{% endif %}{{ ns.a is defined }}{{ ns.a }}",
+                 "{% if messages %}{% set ns.n = messages | length %}{% endif %}"
+                 "{{ ns.n is defined }}{{ ns.n }}",
+                 "{% if tools %}{% set ns.t = tools[0].function %}{% endif %}"
+                 "{{ ns.t is defined }}{{ ns.t.name }}"):
+        template = "{% set ns = namespace() %}{{ ns.a is defined }}" + body
+        for msgs in ([("system", " s/x "), ("user", "u")], [("user", "u")], []):
+            for tl in (tools, None):
+                assert chat(template)([*msgs], tools=tl and json.dumps(tl)) \
+                    == _reference(template, msgs, False, tools=tl), (template, msgs, tl)
+    # Not translated: a growing string starting in an if (its start a
+    # constant part), a bool (no undefined of its C variable).
+    with pytest.raises(UnsupportedError, match="growing namespace attribute s started in an if"):
+        chat("{% set ns = namespace() %}{% if messages %}{% set ns.s = 'a' %}{% endif %}"
+             "{% for m in messages %}{% set ns.s = ns.s + m.role %}{% endfor %}{{ ns.s }}")
+    with pytest.raises(UnsupportedError, match="attribute f of bool not in its namespace"):
+        chat("{% set ns = namespace() %}{% if messages %}{% set ns.f = true %}{% endif %}"
+             "{{ ns.f is defined }}")
+    # Set in a for: not on every path (not translated).
+    with pytest.raises(UnsupportedError, match="not in its namespace\\(\\), set in a for"):
+        chat("{% set ns = namespace() %}{% for m in messages %}{% set ns.a = 1 %}{% endfor %}"
              "{{ ns.a is defined }}")
 
 
