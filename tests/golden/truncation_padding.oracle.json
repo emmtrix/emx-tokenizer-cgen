@@ -1,0 +1,226 @@
+{
+ "ab c abc": {
+  "ids": [
+   258,
+   256,
+   32,
+   99,
+   32,
+   259
+  ],
+  "decoded": "ab c ",
+  "decoded_special": "<s>ab c </s>",
+  "stream": [
+   null,
+   "ab",
+   " ",
+   "c",
+   " ",
+   null
+  ],
+  "stream_special": [
+   "<s>",
+   "ab",
+   " ",
+   "c",
+   " ",
+   "</s>"
+  ]
+ },
+ "123 4567, x.y": {
+  "ids": [
+   258,
+   49,
+   50,
+   51,
+   32,
+   259
+  ],
+  "decoded": "123 ",
+  "decoded_special": "<s>123 </s>",
+  "stream": [
+   null,
+   "1",
+   "2",
+   "3",
+   " ",
+   null
+  ],
+  "stream_special": [
+   "<s>",
+   "1",
+   "2",
+   "3",
+   " ",
+   "</s>"
+  ]
+ },
+ "é é ²": {
+  "ids": [
+   258,
+   101,
+   204,
+   129,
+   32,
+   259
+  ],
+  "decoded": "é ",
+  "decoded_special": "<s>é </s>",
+  "stream": [
+   null,
+   "e",
+   null,
+   "́",
+   " ",
+   null
+  ],
+  "stream_special": [
+   "<s>",
+   "e",
+   null,
+   "́",
+   " ",
+   "</s>"
+  ]
+ },
+ "<s>ab  <m> xyz</s>": {
+  "ids": [
+   258,
+   258,
+   256,
+   32,
+   32,
+   259
+  ],
+  "decoded": "ab  ",
+  "decoded_special": "<s><s>ab  </s>",
+  "stream": [
+   null,
+   null,
+   "ab",
+   " ",
+   " ",
+   null
+  ],
+  "stream_special": [
+   "<s>",
+   "<s>",
+   "ab",
+   " ",
+   " ",
+   "</s>"
+  ]
+ },
+ "": {
+  "ids": [
+   260,
+   260,
+   260,
+   260,
+   258,
+   259
+  ],
+  "decoded": "",
+  "decoded_special": "<pad><pad><pad><pad><s></s>",
+  "stream": [
+   null,
+   null,
+   null,
+   null,
+   null,
+   null
+  ],
+  "stream_special": [
+   "<pad>",
+   "<pad>",
+   "<pad>",
+   "<pad>",
+   "<s>",
+   "</s>"
+  ]
+ },
+ " a  b": {
+  "ids": [
+   258,
+   32,
+   97,
+   32,
+   32,
+   259
+  ],
+  "decoded": " a  ",
+  "decoded_special": "<s> a  </s>",
+  "stream": [
+   null,
+   " ",
+   "a",
+   " ",
+   " ",
+   null
+  ],
+  "stream_special": [
+   "<s>",
+   " ",
+   "a",
+   " ",
+   " ",
+   "</s>"
+  ]
+ },
+ "qé😀": {
+  "ids": [
+   258,
+   113,
+   195,
+   169,
+   240,
+   259
+  ],
+  "decoded": "qé�",
+  "decoded_special": "<s>qé�</s>",
+  "stream": [
+   null,
+   "q",
+   null,
+   "é",
+   null,
+   null
+  ],
+  "stream_special": [
+   "<s>",
+   "q",
+   null,
+   "é",
+   null,
+   "�</s>"
+  ]
+ },
+ "x , y ! I 'm a ' b .": {
+  "ids": [
+   258,
+   120,
+   32,
+   44,
+   32,
+   259
+  ],
+  "decoded": "x , ",
+  "decoded_special": "<s>x , </s>",
+  "stream": [
+   null,
+   "x",
+   " ",
+   ",",
+   " ",
+   null
+  ],
+  "stream_special": [
+   "<s>",
+   "x",
+   " ",
+   ",",
+   " ",
+   "</s>"
+  ]
+ }
+}
