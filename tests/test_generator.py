@@ -3382,6 +3382,13 @@ def test_chat_macro_of_statements_in_expression(chat):
                      g + "{{ ['a', 'b'][g(ns)] }}{{ ns.c }}",
                      d + "{% for t in tools %}<{{ d(t) | trim }}>{% endfor %}",
                      f + "{{ f(messages) ~ '.' }}",
+                     # (the right operand after a constant left one: Jinja's
+                     # evaluation of it nothing to come before; TwIL-8B's
+                     # '\n' ~ tool_to_json(tool))
+                     f + "{{ 'a' ~ f(messages) }}{{ 'a' ~ f(messages) ~ '.' }}"
+                         "{% set x = '<' ~ f(messages) %}{{ x }}{{ 'ab' + f(messages) }}",
+                     g + "{{ 'a' ~ g(ns) ~ ns.c }}{{ ns.c }}",
+                     d + "{% for t in tools %}{{ '\\n' ~ d(t) }}{% endfor %}",
                      "{% macro k(a) %}{% if a == 'user' %}{% set c = 1 %}{% endif %}{{ c }}"
                      "{% endmacro %}{% for m in messages %}{{ k(m.role) ~ '.' }}{% endfor %}",
                      # (in a macro's body: so is the macro)
@@ -3417,7 +3424,7 @@ def test_chat_macro_of_statements_in_expression(chat):
                 == _reference(template, msgs, False, tools=tools), (template, msgs)
     # Not first (another operand before it), not always (a branch, and /
     # or): not translated
-    for template in (f + "{{ 'a' ~ f(messages) }}",
+    for template in (f + "{{ (messages | length) ~ f(messages) }}",
                      f + "{{ (f(messages) | trim) if messages else 'x' }}x",
                      f + "{{ messages and f(messages) | trim }}",
                      # (decided: the call not first all the same, its effects
@@ -5523,7 +5530,7 @@ def test_chat_and_or_chain(chat):
     ("{% macro f(a) %}{{ a }}{% endmacro %}{{ f(b=2) }}",
      "macro f called with other arguments than its parameters"),
     ("{% macro f() %}{% for m in messages %}{{ m.role }}{% endfor %}{% endmacro %}"
-     "{{ '.' ~ f() }}", "macro f with a for left after folding"),
+     "{{ (messages | length) ~ f() }}", "macro f with a for left after folding"),
     ("{{ messages | first }}", "filter first"),
     # A dict's attribute (its method in Jinja), not a field.
     ("{% for m in messages %}{{ m.values }}{% endfor %}", "attribute values of a message"),

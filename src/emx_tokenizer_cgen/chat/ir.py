@@ -441,11 +441,21 @@ def stmt_exprs(s: Stmt):
             yield s.test
 
 
+def _constant(e: Expr) -> bool:
+    """*e* a constant, also as a string (``~``'s operand, lowered so):
+    evaluated before the analysis and after the folding alike."""
+    while isinstance(e, Filter) and e.name == "string" and not e.args and not e.kwargs:
+        e = e.operand
+    return isinstance(e, Const)
+
+
 def first_call(e: Expr) -> MacroCall | None:
     """The macro call Jinja evaluates first in *e*, before anything else
     of it (on the path of the operands evaluated first: a filter's, a
     test's, an attribute's object, the left of an operator, the test of a
-    conditional, a temporary's value), if any."""
+    conditional, a temporary's value; the right of an operator after a
+    constant left one, both evaluated always: a constant's evaluation
+    nothing to come before), if any."""
     while True:
         if isinstance(e, MacroCall):
             return e
@@ -453,6 +463,10 @@ def first_call(e: Expr) -> MacroCall | None:
             e = e.operand
         elif isinstance(e, (Getattr, Getitem, Method)):
             e = e.obj
+        elif isinstance(e, BinOp) and _constant(e.left):
+            e = e.right
+        elif isinstance(e, Compare) and _constant(e.left):
+            e = e.ops[0][1]
         elif isinstance(e, (BinOp, Compare, And, Or)):
             e = e.left
         elif isinstance(e, CondExpr):
