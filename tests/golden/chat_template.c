@@ -6430,11 +6430,11 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     tok_put_v(&o, tok_digit(v7, 10UL));
     tok_put_v(&o, tok_digit(v7, 1UL));
     v8 = 0;
-    v9 = tok_to(0, 0, st->n, -1L);
+    v9 = tok_to(v8, 0, st->n, -1L);
     if (v9 > v8) {
-        v10 = tok_to(tok_from(v8, v9, 1L), v8, v9, 3L);
-        v8 = tok_from(v8, v9, 1L);
-        v9 = v10;
+        v10 = tok_from(v8, v9, 1L);
+        v9 = tok_to(v10, v8, v9, 3L);
+        v8 = v10;
     }
     s0 = v8;
     e0 = v9;

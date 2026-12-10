@@ -2735,7 +2735,7 @@ def test_chat_messages_slice(chat):
                 "{% for m in messages[2:1] %}x{% endfor %}{{ messages[2:1] | length }}"
                 "{{ messages[-9:9] | length }}{{ messages[:-9] | length }}|"
                 "{% for m in messages[:3][1:] %}{{ m.role }}{% endfor %}"
-                "{% for m in messages[1:][:1] %}{{ m.role }}{% endfor %}"
+                "{% set m1 = messages[1:] %}{% for m in m1[:1] %}{{ m.role }}{% endfor %}"
                 "{% for m in messages[:-1][::-1] %}{{ m.role }}{{ loop.index }}{% endfor %}|"
                 "{% set messages = messages[1:] if messages and messages[0].role == 's' "
                 "else messages %}{% if messages and messages[-1].role == 'a' %}"
@@ -2758,6 +2758,17 @@ def test_chat_messages_slice(chat):
                 "{{ f(messages[1:3]) }}|{{ f(messages[:0]) }}")
     for msgs in ([], [("s", "")], [("s", ""), ("u", ""), ("a", "")],
                  [("u", ""), ("a", ""), ("u", ""), ("c", ""), ("d", "")]):
+        assert chat(template)(msgs) == _reference(template, msgs, False), msgs
+    # Its list (of its end too); a variable of one set again in a for, as
+    # the messages where an if did not run (the outer's end); one of a
+    # slice of one (in a variable: no C expression of its bounds twice).
+    template = ("{{ messages[:-1] | list | length }}{% for m in messages[1:3] | list %}"
+                "{{ m.role }}{% endfor %}|{% set x = messages[:-1] %}{% for m in messages %}"
+                "{% if m.role == 'z' %}{% set x = messages %}{% endif %}{{ x | length }}"
+                "{% endfor %}|{% set y = messages[1:] %}{% for m in y[:1] %}{{ m.role }}"
+                "{% endfor %}{% set z = messages[1:-1] %}{{ z[1:2] | length }}")
+    for msgs in ([], [("s", "")], [("s", ""), ("u", ""), ("a", "")],
+                 [("u", ""), ("a", ""), ("z", ""), ("c", ""), ("d", "")]):
         assert chat(template)(msgs) == _reference(template, msgs, False), msgs
 
 
@@ -5632,6 +5643,8 @@ def test_chat_and_or_chain(chat):
     ("{{ (messages[:1] if messages else messages[:2]) | length }}",
      "conditional of slices of the messages with an end"),
     ("{{ messages[::2] | length }}", "slice of the messages with a step"),
+    ("{{ messages[1:][:1] | length }}",
+     "slice with an end of a slice of the messages not in a variable"),
 ])
 def test_chat_unsupported(template, reason):
     with pytest.raises(UnsupportedError, match=f"chat template: {reason}"):

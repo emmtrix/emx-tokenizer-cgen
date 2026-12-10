@@ -166,8 +166,8 @@ small the render returns `(size_t)-1`.
     bool, none; undefined: the render fails; < 0 from the end, as
     Python's), also of a slice of them, and a conditional of two of them
     (`messages[1:] if c else messages`; of an end only both of one
-    expression); a variable of one set again in an if or a for
-    (`messages = messages[:-1]`);
+    expression), its `| list`; a variable of one set again in an if or a
+    for (`messages = messages[:-1]`);
   - a string's `[k]` (its code point; out of range undefined; k as for
     `messages[k]`) and slice `[a:b]` (code points; int bounds); an
     attribute a string lacks is undefined;
@@ -308,7 +308,8 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
 - **Values:** dict keys other than string constants; `messages[k:]` with
   k a value of the tools; a slice of the messages with a step (but a
   `for` over `[::-1]`); a slice of the messages with an end as a value,
-  in `selectattr` / `rejectattr`; ints beyond ±(2^31 −
+  in `selectattr` / `rejectattr`; a slice with an end of a slice not in a
+  variable (`messages[1:][:1]`: set it first); ints beyond ±(2^31 −
   1) (the render fails); JSON numbers with an exponent or more than 15
   significant digits (the render fails); content parts.
 - **Strings:** other string methods; `split` but indexed, in a `for` or

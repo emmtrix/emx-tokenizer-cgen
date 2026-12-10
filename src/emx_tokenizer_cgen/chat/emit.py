@@ -258,6 +258,8 @@ class _T:
     spec: str | None = None  # kind "sel" (of the messages from c on): its test (see _selection)
     listed: bool = False  # kind "sel": a list (indexed), not a generator
     end: str | None = None  # kind "msgs": the index past its last (None: st->n)
+    to: tuple[str, str, str] | None = None  # kind "msgs" of a slice's end: P_to's
+    # arguments but its start (of a variable of its start: its end, see _to)
 
     def pieces(self) -> list[_T]:
         """The parts of a "cat" (its parts known), else [self]."""
@@ -1366,6 +1368,10 @@ class _Compiler:
                   f"{{{c_string(b)}, {len(b)}, 2}}}}"
         return (max(k, 0) if isinstance(k, int) else -1), ascii_, sep
 
+    def _to(self, start: str, to: tuple[str, str, str]) -> str:
+        """The end of a slice of the messages from *start* (C; see _T.to)."""
+        return f"{self.p}_to({start}, {', '.join(to)})"
+
     @staticmethod
     def _end(t: _T) -> str:
         """The index past the last of the messages *t* (C)."""
@@ -1407,9 +1413,16 @@ class _Compiler:
                 self.helpers.add("from")
                 c = f"{self.p}_from({obj.c}, {end}, {start})"
             if stop is None:
-                return _T("msgs", c, end=obj.end)
+                return _T("msgs", c, end=obj.end, to=obj.to)
+            if not (obj.c == "0" or _VAR.fullmatch(obj.c)) \
+                    or not (obj.end is None or _VAR.fullmatch(obj.end)):
+                # (its bounds' C expressions repeated in its end: of nested
+                # slices without a variable growing twofold per slice)
+                raise TemplateUnsupported("slice with an end of a slice of the messages "
+                                          "not in a variable")
             self.helpers |= {"from", "to"}
-            return _T("msgs", c, end=f"{self.p}_to({c}, {obj.c}, {end}, {stop})")
+            to = (obj.c, end, stop)
+            return _T("msgs", c, end=self._to(c, to), to=to)
         k = const(arg)
         if k is None:  # an int known at the render, a bool (Python's int)
             if self.values.get(arg, TOP).kinds == {"bool"}:
@@ -1529,7 +1542,7 @@ class _Compiler:
         if e.name == "list":
             if e.args or e.kwargs or t.kind not in ("msgs", "sel"):
                 raise TemplateUnsupported(f"filter list of {t.kind}")
-            return _T(t.kind, t.c, spec=t.spec, listed=True)
+            return _T(t.kind, t.c, spec=t.spec, listed=True, end=t.end, to=t.to)
         if t.kind != "msgs" or not attr_test(e):
             raise TemplateUnsupported(f"filter {e.name} of {t.kind}")
         if t.end is not None:
@@ -1970,7 +1983,7 @@ class _Compiler:
             raise TemplateUnsupported(f"conditional of {_kind(a)} and {_kind(b)}")
         if a.end != b.end:  # (its test evaluated once: of one end)
             raise TemplateUnsupported("conditional of slices of the messages with an end")
-        return _T(a.kind, f"({c} ? {a.c} : {b.c})", end=a.end)  # (msgs: the index of its
+        return _T(a.kind, f"({c} ? {a.c} : {b.c})", end=a.end, to=a.to)  # (msgs: the index of its
         # first)
 
     def _split(self, e: ir.Expr) -> ir.CondExpr | None:
@@ -2651,7 +2664,8 @@ class _Compiler:
             ctype, zero = ctypes[t.kind]
             self.decls.append(f"{ctype} {c} = {zero};")
             end = None
-            if t.kind == "msgs" and (sym in self.ended or t.end is not None):
+            if t.kind == "msgs" and (sym in self.ended or t.end is not None or outer is not None
+                                     and outer.kind == "msgs" and outer.end is not None):
                 end = f"v{len(self.decls)}"  # (its end: st->n where set to none)
                 self.decls.append(f"size_t {end} = 0;")
             var = self.vars[sym] = _T(t.kind, c, spec=t.spec, listed=t.listed,  # (sel: its test)
@@ -2686,16 +2700,26 @@ class _Compiler:
             raise TemplateUnsupported(f"variable {sym.name} set to a slice of the messages "
                                       "with an end")
         if var.kind == "msgs" and var.end is not None:
-            # Its start and end of the old ones (x = x[a:b]): the end first,
-            # in a temporary.
-            end = self._end(t)
-            if re.search(rf"\b(?:{var.c}|{var.end})\b", t.c + end):
+            # Its start and end of the old ones (x = x[a:b]): the one set
+            # second first, in a temporary; a slice's end of its start's
+            # variable (evaluated once).
+            old = re.compile(rf"\b(?:{var.c}|{var.end})\b")
+            first, second = (t.c, None) if t.to is not None else (self._end(t), t.c)
+            if old.search(first) or any(old.search(x) for x in t.to or (second or "",)):
                 tmp = f"v{len(self.decls)}"
                 self.decls.append(f"size_t {tmp} = 0;")
-                self.emit(f"{tmp} = {end};")
-                end = tmp
-            self.emit(f"{var.c} = {t.c};")
-            self.emit(f"{var.end} = {end};")
+                self.emit(f"{tmp} = {first};")
+                first = tmp
+            elif t.to is not None:  # (the start first: its end of its variable)
+                self.emit(f"{var.c} = {first};")
+                first = var.c
+            if t.to is not None:
+                self.emit(f"{var.end} = {self._to(first, t.to)};")
+                if first != var.c:
+                    self.emit(f"{var.c} = {first};")
+            else:
+                self.emit(f"{var.c} = {t.c};")
+                self.emit(f"{var.end} = {first};")
         else:
             self.emit(f"{var.c} = {t.c};")
         if t.kind == "strs":  # a split of none, undefined: Jinja's error at the set
@@ -3047,10 +3071,10 @@ class _Compiler:
         self.loops = max(self.loops, self.depth)
         self.emit(f"{start} = {it.c};")
         n = "st->n"
-        if it.end is not None:  # (evaluated once, after its start)
+        if it.end is not None:  # (after its start, of its variable: evaluated once)
             n = f"e{self.depth - 1}"
             self.eloops.add(self.depth - 1)
-            self.emit(f"{n} = {it.end};")
+            self.emit(f"{n} = {it.end if it.to is None else self._to(start, it.to)};")
         self.counters[s] = {"i": i, "start": start, "n": n, "rev": rev, "msgs": True}
         if rev:  # from the last message down to start
             # (i + 1: past 0 i wraps to SIZE_MAX, i + 1 to 0)
