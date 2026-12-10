@@ -519,15 +519,28 @@ def _read_before(left: Expr, right: Expr) -> bool:
     call = first_call(right) if isinstance(left, (Name, Item)) else None
     if call is None:
         return False
-    own, attrs = set(), []
-    for x in exprs(call):
-        if isinstance(x, MacroCall):
-            for s in walk(x.body):
-                if isinstance(s, Set) and isinstance(s.expr, Namespace):
-                    own.add(s.sym)
-                elif isinstance(s, SetAttr):
-                    attrs.append(s.sym)
-    return all(sym is not None and sym in own for sym in attrs)
+    sets: dict[Sym, list[Expr]] = {}
+    attrs: list[Sym | None] = []
+    todo: list[MacroCall | FnCall] = [call]
+    seen: set[int] = set()
+    while todo:  # (each call's body once: a macro function's calls itself)
+        x = todo.pop()
+        body, key = (x.body, id(x)) if isinstance(x, MacroCall) else (x.macro.body, id(x.macro))
+        if key in seen:
+            continue
+        seen.add(key)
+        for e in x.args:
+            todo.extend(c for c in exprs(e) if isinstance(c, (MacroCall, FnCall)))
+        for s in walk(body):
+            if isinstance(s, Set):
+                sets.setdefault(s.sym, []).append(s.expr)
+            elif isinstance(s, SetAttr):
+                attrs.append(s.sym)
+            for e in stmt_exprs(s):
+                todo.extend(c for c in exprs(e) if isinstance(c, (MacroCall, FnCall)))
+    # (a namespace the call makes: a variable set to one only)
+    return all(sym is not None and sym in sets
+               and all(isinstance(v, Namespace) for v in sets[sym]) for sym in attrs)
 
 
 def first_calls(e: Expr) -> list[MacroCall]:
