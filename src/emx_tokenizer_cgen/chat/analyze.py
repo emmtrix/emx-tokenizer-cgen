@@ -1492,12 +1492,15 @@ def split_max(e: ir.Method) -> int | None:
         return None
     if not given:
         return -1
-    m = given[0]
+    m, sign = given[0], 1
+    if isinstance(m, ir.Neg):  # (a negative one: lowered so, folded after the analysis)
+        m, sign = m.operand, -1
     if not isinstance(m, ir.Const) or not isinstance(m.value, int):  # (a bool an int)
         return None
-    if not -2**31 <= m.value < 2**31:
+    value = sign * int(m.value)
+    if not -2**31 <= value < 2**31:
         return None
-    return max(int(m.value), -1)
+    return max(value, -1)
 
 
 # Jinja's tests that never fail (of a string, none, undefined and the

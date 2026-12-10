@@ -4981,7 +4981,8 @@ def test_chat_str_split_maxsplit(chat):
                      "{% for m in messages %}{{ m.content.split('a', 1) | length }}"
                      "{{ m.content.split('a', 2) | first }}/{{ m.content.split('a', 2) | last }}"
                      "{{ m.content.split('a', 0) | length }}{{ m.content.split('a', -2) | length }}"
-                     "{% endfor %}",
+                     "{{ m.content.split('a', -1) | first }}/{{ m.content.split('a', -3) | last }}"
+                     "{{ 'xay'.split('a', -1) | last }}{% endfor %}",
                      "{% for m in messages %}{% for p in m.content.split('a', 2) %}"
                      "<{{ p }}>{{ loop.length }}{% endfor %}{% for p in m.content.split('a', 0) %}"
                      "({{ p }}){% endfor %}{% endfor %}",
