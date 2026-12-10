@@ -6241,7 +6241,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     long b0;
     size_t j;
     const char *c0;
-    struct tok_v f0, t0;
+    struct tok_v f0, t0, u0;
     const char *c1;
     struct tok_v f1, t1;
     const char *c2;
@@ -6821,6 +6821,15 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         v41 = tok_jget(&o, tok_jidx(&o, tv, 0L), "type", 4);
     }
     tok_jput(&o, v41);
+    f0 = (tok_jtrue(tv) ? tv : (struct tok_v){0, 0, 4});
+    s0 = tok_jfor(&o, f0);
+    for (i0 = 0, c0 = s0 ? tok_jfirst(f0) : 0; i0 < s0; i0++, c0 = tok_jnext(f0, c0)) {
+        u0 = i0 ? t0 : (struct tok_v){0, 0, 0};
+        t0 = tok_jitem(&o, f0, c0);
+        (void)t0;
+        tok_jput(&o, (!(i0 - 0 == 0) ? tok_jget(&o, u0, "type", 4) : (struct tok_v){0, 0, 0}));
+        tok_jput(&o, (!(s0 - 1 - i0 == 0) ? tok_jget(&o, tok_jget(&o, (i0 + 1 < s0 ? tok_jitem(&o, f0, tok_jnext(f0, c0)) : (struct tok_v){0, 0, 0}), "function", 8), "name", 4) : (struct tok_v){0, 0, 0}));
+    }
     f0 = (tok_jtrue(tv) ? tv : (struct tok_v){0, 0, 4});
     s0 = tok_jfor(&o, f0);
     for (i0 = 0, c0 = s0 ? tok_jfirst(f0) : 0; i0 < s0; i0++, c0 = tok_jnext(f0, c0)) {
