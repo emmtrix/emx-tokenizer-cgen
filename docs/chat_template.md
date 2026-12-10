@@ -258,8 +258,11 @@ a variable set to one or to none, or not set: none, undefined, not
 
 - `startswith` / `endswith` of a constant;
 - `strip` / `lstrip` / `rstrip` of whitespace or constant ASCII characters;
-- `split` of a constant separator: indexed (a piece; out of range
-  undefined), in a `for` (its pieces) and its `length` (their count);
+- `split` of a constant separator (and a constant int `maxsplit`,
+  positional or keyword: at most that many pieces split off left to
+  right, the last the rest; negative: every separator): indexed (a piece;
+  out of range undefined), in a `for` (its pieces) and its `length`
+  (their count);
 - `replace(old, new[, count])` (positional): Python's `str.replace` of
   strings, as `| replace`; `count` an int or a bool; arguments also values
   of the tools, by their kind at the render; of none, undefined, an
@@ -346,7 +349,7 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   (not narrowed) written, compared, as a value, its methods, and its tests
   and attributes but of a variable.
 - **Strings:** other string methods; `split` but indexed, in a `for` or
-  its `length`; a method of a growing namespace string; `+` of a `| safe`
+  its `length`, of a `maxsplit` not a constant int; a method of a growing namespace string; `+` of a `| safe`
   string or its methods with arguments (Markup escapes the other operand).
 - **Namespaces:** a growing string attribute of a `namespace()` in a `for`
   or `if`; a `namespace()` set in more than one place of one scope (an
@@ -425,6 +428,8 @@ with a case per feature:
 - a string's startswith / endswith / strip / lstrip / rstrip (of whitespace,
   of ASCII characters)
 - split(sep)[k] (a piece, out of range undefined)
+- split(sep, 1)[-1], | length, in a for of split(sep, maxsplit=1) (the last
+  piece the rest)
 - a macro (a default, a keyword argument, a set in it, a set of its output
   of several parts; its if kept: content maybe undefined; one with a for;
   one of a value of the tools)

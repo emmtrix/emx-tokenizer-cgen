@@ -54,6 +54,7 @@ from .analyze import (
     no_attribute,
     replace_args,
     sort_options,
+    split_max,
     string_method,
     unique_case,
     values_add,
@@ -257,6 +258,7 @@ class _T:
     known: int | None = None  # kind "str": its kind when known (0 undefined, 1 none)
     string: bool = False  # kind "str": surely a string (its text known at the render only)
     sep: bytes | None = None  # kind "strs" (a split's pieces of string c): the separator
+    msplit: int = -1  # kind "strs": its maxsplit (-1: every separator)
     segs: list[str] | None = None  # kind "segs": its segments (see _seg_list)
     opts: tuple[int, bool, str] | None = None  # kind "json" of a jv: tojson's indent,
     # ensure_ascii, separators (C)
@@ -1293,7 +1295,7 @@ class _Compiler:
                 sep = obj.sep
                 assert sep is not None
                 return _T("str", f"{self.p}_split(&o, {obj.c}, {c_string(sep)}, {len(sep)}, "
-                                 f"{k.c})")
+                                 f"{k.c}, {obj.msplit}L)")
         if obj.kind == "str" and isinstance(arg, ir.Slice):  # code points a to b
             if not absent(arg.step):
                 raise TemplateUnsupported("slice of a string with a step")
@@ -1550,7 +1552,9 @@ class _Compiler:
         assert arg is None or isinstance(arg, str)  # (see string_method)
         if e.name == "split":  # its pieces: indexed (see _item), in a for (_split_for), length
             assert arg is not None  # (one argument: see string_method)
-            return _T("strs", t.c, sep=arg.encode("utf-8"))
+            msplit = split_max(e)
+            assert msplit is not None  # (see string_method)
+            return _T("strs", t.c, sep=arg.encode("utf-8"), msplit=msplit)
         if e.name in ("startswith", "endswith"):
             self.helpers.add("affix")
             assert arg is not None
@@ -1776,7 +1780,7 @@ class _Compiler:
                 self.helpers.add("nsplit")
                 assert t.sep is not None
                 return _T("int", f"(long){self.p}_nsplit(&o, {t.c}, {c_string(t.sep)}, "
-                                 f"{len(t.sep)})")
+                                 f"{len(t.sep)}, {t.msplit}L)")
             if t.kind == "str":  # its code points, as a for over it counts
                 self.helpers.add("chars")
                 return _T("int", f"(long){self.p}_chars(&o, {t.c})")
@@ -2182,7 +2186,8 @@ class _Compiler:
         undefined: the error flag), a string (kind 2) where it is one."""
         self.helpers.add("split")
         assert t.sep is not None
-        return _T("str", f"{self.p}_split(&o, {t.c}, {c_string(t.sep)}, {len(t.sep)}, 0)")
+        return _T("str", f"{self.p}_split(&o, {t.c}, {c_string(t.sep)}, {len(t.sep)}, 0, "
+                         f"{t.msplit}L)")
 
     def _never(self, t: _T, what: str) -> str:
         """C condition, always false, evaluating *t* (it may fail); *what*:
@@ -2763,11 +2768,12 @@ class _Compiler:
                 end = f"v{len(self.decls)}"  # (its end: st->n where set to none)
                 self.decls.append(f"size_t {end} = 0;")
             var = self.vars[sym] = _T(t.kind, c, spec=t.spec, listed=t.listed,  # (sel: its test)
-                                      sep=t.sep, end=end)  # (strs: its separator)
+                                      sep=t.sep, msplit=t.msplit, end=end)  # (strs: its split)
             if outer is not None and t.kind == "iu" and _undefined_or_int(outer):
                 init = f"{c} = {self._as_iu(outer).c};"
             elif outer is not None and (outer.kind == t.kind and (
-                    outer.spec, outer.listed, outer.sep) == (t.spec, t.listed, t.sep)
+                    outer.spec, outer.listed, outer.sep, outer.msplit)
+                    == (t.spec, t.listed, t.sep, t.msplit)
                     or (outer.kind, t.kind) in (("str", "jv"), ("msg", "msgn"))):
                 # (a string a value too; a message one or none)
                 init = f"{c} = {outer.c};"  # (a split, a selection: read as the new one's)
@@ -2794,7 +2800,8 @@ class _Compiler:
             # for scope), a value from here (the same C variable: a string a
             # value too).
             var = self.vars[sym] = _T("jv", var.c)
-        elif var.kind != t.kind or (var.spec, var.listed, var.sep) != (t.spec, t.listed, t.sep):
+        elif var.kind != t.kind or (var.spec, var.listed, var.sep, var.msplit) \
+                != (t.spec, t.listed, t.sep, t.msplit):
             raise TemplateUnsupported(f"variable {sym.name} set to {var.kind} and {t.kind}")
         if var.kind == "msgs" and var.end is None and t.end is not None:
             raise TemplateUnsupported(f"variable {sym.name} set to a slice of the messages "
@@ -3376,12 +3383,12 @@ class _Compiler:
         self.jloops.add(d)  # (its C variables those of a for over the tools)
         self.helpers |= {"nsplit", "piece"}
         self.emit(f"f{d} = {it.c};")
-        self.emit(f"s{d} = {p}_nsplit(&o, f{d}, {sep});")
+        self.emit(f"s{d} = {p}_nsplit(&o, f{d}, {sep}, {it.msplit}L);")
         self.counters[s] = {"i": f"i{d}", "start": "0", "n": f"s{d}", "rev": False,
                             "char": f"t{d}"}
         self._head(s, f"i{d} = 0, c{d} = f{d}.p; i{d} < s{d}; "  # (past the last: c{d} kept)
                       f"i{d}++, c{d} += i{d} < s{d} ? t{d}.n + {len(it.sep)} : 0",
-                   [f"t{d} = {p}_piece(c{d}, f{d}.p + f{d}.n, {sep});"])
+                   [f"t{d} = {p}_piece(c{d}, f{d}.p + f{d}.n, {sep}, i{d} + 1 == s{d});"])
         self.frames.append(_Frame(len(self.lines), indent=self.indent + 1))
         self.block(s.body)
         self.frames.pop()

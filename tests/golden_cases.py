@@ -607,6 +607,8 @@ _CHAT_TEMPLATE = """\
     {{- messages[0].role | replace('s', 'S', 1) }}{{ (messages[0].role ~ ',x').split(',')[1] }}
     {{- messages[0].role.replace('e', 'E', 1) }}{{ messages[0].role.split('s') | length }}
     {%- set sp = messages[0].role.split('s') %}{{ sp | length }}{{ sp[-1] }}
+    {%- set gsm = (messages[0].role ~ ',x,y').split(',', 1) %}{{ gsm[-1] }}{{ gsm | length }}
+    {%- for p in messages[0].role.split('s', maxsplit=1) %}<{{ p }}>{% endfor %}
     {{- [messages | length, 2] | min }}{{ [messages[0].role | length, 1, 3] | max }}
     {%- if messages[0].role %}{% macro gm(x) %}<{{ x }}>{% endmacro %}{{ gm(1) }}{% endif %}
     {%- if messages[0].role %}{% macro gn(n) %}({{ n }}){% endmacro %}

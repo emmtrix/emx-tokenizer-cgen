@@ -808,6 +808,12 @@ class Analysis:
                 return of("str", value=value, err=err)
             return of("str", err=err)
         err = a.err or any(x.err for x in args) or a.kinds != {"str"}
+        if e.name == "split" and a.exact() and isinstance(a.value, str) \
+                and isinstance(args[0].value, str):
+            m = split_max(e)
+            assert m is not None  # (see string_method)
+            pieces = a.value.split(args[0].value, m)
+            return of(kind, value=tuple(pieces), err=err)
         if a.exact() and all(x.exact() for x in args):
             value = getattr(a.value, e.name)(*(x.value for x in args))
             return of(kind, value=tuple(value) if kind == "strs" else value, err=err)
@@ -1459,12 +1465,13 @@ def string_method(e: ir.Method) -> str | None:
     Analysis._expr_Method)."""
     if e.name == "replace":
         return "str" if not e.kwargs and len(e.args) in (2, 3) else None
+    if e.name == "split":
+        arg = e.args[0] if e.args else None
+        ok = isinstance(arg, ir.Const) and type(arg.value) is str and arg.value != ""
+        return "strs" if ok and split_max(e) is not None else None
     if e.kwargs or len(e.args) > 1:
         return None
     arg = e.args[0] if e.args else None
-    if e.name == "split":
-        ok = isinstance(arg, ir.Const) and type(arg.value) is str and arg.value != ""
-        return "strs" if ok else None
     if e.name in ("startswith", "endswith"):
         ok = isinstance(arg, ir.Const) and type(arg.value) is str
         return "bool" if ok else None
@@ -1473,6 +1480,21 @@ def string_method(e: ir.Method) -> str | None:
             arg.value is None or type(arg.value) is str and arg.value.isascii())
         return "str" if ok else None
     return None
+
+
+def split_max(e: ir.Method) -> int | None:
+    """Of ``split(sep[, maxsplit])`` (positional or keyword): its maxsplit, a
+    constant int (a bool as one; negative: every separator, -1), None if it
+    is not one (or the arguments are others)."""
+    given = e.args[1:] + [e.kwargs[k] for k in e.kwargs if k == "maxsplit"]
+    if len(e.args) > 2 or set(e.kwargs) - {"maxsplit"} or len(given) > 1:
+        return None
+    if not given:
+        return -1
+    m = given[0]
+    if not isinstance(m, ir.Const) or not isinstance(m.value, int):  # (a bool an int)
+        return None
+    return max(int(m.value), -1)
 
 
 # Jinja's tests that never fail (of a string, none, undefined and the
