@@ -4961,6 +4961,53 @@ def test_chat_str_split(chat):
         chat("{% for m in messages %}{{ m.content.split('a') }}{% endfor %}")
 
 
+def test_chat_str_split_maxsplit(chat):
+    """split(sep, maxsplit) of a constant maxsplit (positional or keyword;
+    negative: every separator, 0: the string whole): at most maxsplit
+    pieces split off left to right, the last the rest.  Indexed, first /
+    last, length, in a for.  DeepSeek-V3.1's content.split('</think>', 1)[1]."""
+    from test_chat_differential import _reference
+
+    for template in ("{% for m in messages %}{% set c = m.content %}"
+                     "{% if '</t>' in c %}{% set c = c.split('</t>', 1)[1] %}{% endif %}"
+                     "[{{ c }}]{% endfor %}",
+                     *("{% for m in messages %}"
+                       f"{{{{ m.content.split('a', 1)[{k}] }}}}|"
+                       f"{{{{ m.content.split('a', maxsplit=2)[{k}] }}}}|"
+                       f"{{{{ m.content.split('a', 0)[{k}] }}}}|"
+                       f"{{{{ m.content.split('a', -1)[{k}] }}}}|"
+                       f"{{{{ m.content.split('aa', true)[{k}] }}}};{{% endfor %}}"
+                       for k in (0, 1, 2, -1, -2)),
+                     "{% for m in messages %}{{ m.content.split('a', 1) | length }}"
+                     "{{ m.content.split('a', 2) | first }}/{{ m.content.split('a', 2) | last }}"
+                     "{{ m.content.split('a', 0) | length }}{{ m.content.split('a', -2) | length }}"
+                     "{{ m.content.split('a', -1) | first }}/{{ m.content.split('a', -3) | last }}"
+                     "{{ 'xay'.split('a', -1) | last }}{% endfor %}",
+                     "{% for m in messages %}{% for p in m.content.split('a', 2) %}"
+                     "<{{ p }}>{{ loop.length }}{% endfor %}{% for p in m.content.split('a', 0) %}"
+                     "({{ p }}){% endfor %}{% endfor %}",
+                     "{% if messages %}{% set s = messages[0].content.split('</t>', 1) %}"
+                     "{{ s[-1] }}{{ s | length }}{% endif %}"):
+        for msgs in ([("user", "<t>x</t> y</t>z")], [("u", "aaa"), ("v", "")],
+                     [("u", "éaéaaxa"), ("a", "bab")], [("u", "no")]):
+            ref = _reference(template, msgs, False)
+            assert ref != -2, (template, msgs)
+            assert chat(template)(msgs) == ref, (template, msgs)
+    # Not translated: a maxsplit not a constant int
+    with pytest.raises(UnsupportedError, match="method split of str"):
+        chat("{% for m in messages %}{{ m.content.split('a', loop.index)[0] }}{% endfor %}")
+    with pytest.raises(UnsupportedError, match="method split of str"):
+        chat("{% for m in messages %}{{ m.content.split('a', '1')[0] }}{% endfor %}")
+    # (one out of a C long's range of every target, 32 bits: not translated;
+    # Python's OverflowError beyond its own)
+    for m in ("2147483648", "10 ** 30", "-2147483649", "-9223372036854775809"):
+        with pytest.raises(UnsupportedError, match="method split of str"):
+            chat("{% for m in messages %}{{ m.content.split('a', " + m + ")[-1] }}"
+                 "{{ 'a,b'.split(',', " + m + ")[-1] }}{% endfor %}")
+    assert chat("{% for m in messages %}{{ m.content.split('a', 2147483647)[-1] }}"
+                "{{ m.content.split('a', -2147483648)[-1] }}{% endfor %}")([("u", "bab")]) == "bb"
+
+
 def test_chat_namespace_attr_set_later(chat):
     # An attribute set after namespace() (at the top level): undefined
     # before, the value set after (an int, a string growing, a flag).

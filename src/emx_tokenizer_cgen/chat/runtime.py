@@ -376,20 +376,22 @@ static struct {p}_v {p}_strip(struct {p}_out *o, struct {p}_v v, const char *c, 
 """)
     if "split" in used:
         helpers.append(f"""
-/* Python's str.split(s)[k] of v (s[0, n), n > 0): piece k (from the end
- * if k is negative), a view into v; out of range undefined; of none,
- * undefined Jinja's error (the error flag).  Serial (rule 9): counts the
- * separators left to right (not overlapping), then finds piece k's ends. */
+/* Python's str.split(s, m)[k] of v (s[0, n), n > 0; at most m separators,
+ * every one if m is negative): piece k (from the end if k is negative), a
+ * view into v; out of range undefined; of none, undefined Jinja's error
+ * (the error flag).  Serial (rule 9): counts the separators left to right
+ * (not overlapping, up to m), then finds piece k's ends (the last: the
+ * rest). */
 static struct {p}_v {p}_split(struct {p}_out *o, struct {p}_v v, const char *s, size_t n,
-                              long k)
+                              long k, long m)
 {{
     struct {p}_v u = {{0, 0, 0}};
-    size_t i, j, next = 0, c = 0, at, a = 0, b = v.n;
+    size_t i, j, next = 0, c = 0, cnt, at, a = 0, b = v.n;
     if (v.k != 2) {{
         o->err = true;
         return u;
     }}
-    for (i = 0; i + n <= v.n; i++) {{
+    for (i = 0; i + n <= v.n && (m < 0 || c < (unsigned long)m); i++) {{
         if (i < next)
             continue;
         for (j = 0; j < n && v.p[i + j] == s[j]; j++)
@@ -399,6 +401,7 @@ static struct {p}_v {p}_split(struct {p}_out *o, struct {p}_v v, const char *s, 
             next = i + n;
         }}
     }}
+    cnt = c;
     if (k >= 0 && (unsigned long)k <= c)
         at = (size_t)k;
     else if (k < 0 && (unsigned long)-(k + 1) <= c)
@@ -411,7 +414,7 @@ static struct {p}_v {p}_split(struct {p}_out *o, struct {p}_v v, const char *s, 
         for (j = 0; j < n && v.p[i + j] == s[j]; j++)
             ;
         if (j == n) {{
-            if (c == at)
+            if (c == at && at < cnt)
                 b = i;
             c++;
             next = i + n;
@@ -1419,16 +1422,17 @@ static size_t {p}_to(size_t a, size_t start, size_t end, long k)
     if "nsplit" in used:
         helpers.append(f"""
 /* The count of the pieces of v split at the n bytes s (Python's
- * str.split: the separators, not overlapping, left to right, plus one);
- * of none, undefined Jinja's error (the error flag, none). */
-static size_t {p}_nsplit(struct {p}_out *o, struct {p}_v v, const char *s, size_t n)
+ * str.split(s, m): the separators, not overlapping, left to right, at most
+ * m if m is not negative, plus one); of none, undefined Jinja's error (the
+ * error flag, none). */
+static size_t {p}_nsplit(struct {p}_out *o, struct {p}_v v, const char *s, size_t n, long m)
 {{
     size_t i, j, next = 0, c = 1;
     if (v.k != 2) {{
         o->err = true;
         return 0;
     }}
-    for (i = 0; i + n <= v.n; i++) {{
+    for (i = 0; i + n <= v.n && (m < 0 || c <= (unsigned long)m); i++) {{
         if (i < next)
             continue;
         for (j = 0; j < n && v.p[i + j] == s[j]; j++)
@@ -1446,10 +1450,12 @@ static size_t {p}_nsplit(struct {p}_out *o, struct {p}_v v, const char *s, size_
 """)
     if "piece" in used:
         helpers.append(f"""
-/* The piece at c (of a string ending at e) up to the n bytes s (or e); c
- * the start of a piece (the string's, or past a separator P_nsplit counts:
- * the next found from there is its next). */
-static struct {p}_v {p}_piece(const char *c, const char *e, const char *s, size_t n)
+/* The piece at c (of a string ending at e) up to the n bytes s (or e; the
+ * last: e, the rest of a split of at most m separators); c the start of a
+ * piece (the string's, or past a separator P_nsplit counts: the next found
+ * from there is its next). */
+static struct {p}_v {p}_piece(const char *c, const char *e, const char *s, size_t n,
+                              bool last)
 {{
     struct {p}_v u;
     size_t i, j, m = (size_t)(e - c);
@@ -1460,7 +1466,7 @@ static struct {p}_v {p}_piece(const char *c, const char *e, const char *s, size_
             break;
     }}
     u.p = c;
-    u.n = i + n <= m ? i : m;
+    u.n = !last && i + n <= m ? i : m;
     u.k = 2;
     return u;
 }}
