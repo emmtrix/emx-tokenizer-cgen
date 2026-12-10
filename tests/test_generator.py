@@ -1675,6 +1675,32 @@ def test_chat_test_number(chat):
             == _reference(template, messages, False, tools=tools)
 
 
+def test_chat_test_true_false(chat):
+    # is true / is false (Jinja's: the value is True / False, Python's
+    # identity): of a bool (a namespace attribute's, a comparison's,
+    # add_generation_prompt), an int, a string, none, undefined, an int maybe
+    # undefined, the messages, a message, a value of the tools (a JSON true,
+    # false; 1, 0 not); outputs: jinja2's (NVIDIA-Nemotron-Nano-9B-v2's
+    # ns.enable_thinking is false).
+    from test_chat_differential import _reference
+    template = ("{% set ns = namespace(e=true, f=messages | length > 1) %}"
+                "{% if messages | length > 1 %}{% set x = messages | length %}"
+                "{% set ns.e = false %}{% endif %}"
+                "{{ add_generation_prompt is true }}{{ add_generation_prompt is false }}"
+                "{{ ns.e is false }}{{ ns.e is not false }}{{ ns.f is true }}"
+                "{{ true is true }}{{ false is false }}{{ 1 is true }}{{ 0 is false }}"
+                "{{ 'a' is true }}{{ '' is false }}{{ none is false }}{{ u is false }}"
+                "{{ x is false }}{{ messages is false }}{{ messages[0] is true }}"
+                "{{ messages[0].content is false }}{{ (messages | length > 1) is true }}"
+                "{% for t in tools %}{{ t is true }}{{ t is false }};{% endfor %}"
+                "{% if ns.e is defined and ns.e is false %}<f>{% else %}<t>{% endif %}")
+    tools = [True, False, 1, 0, None, "true", [True], {"a": False}]
+    for messages in ([("user", "a")], [("user", "a")] * 3):
+        for agp in (False, True):
+            assert chat(template)(messages, agp, tools=tools) \
+                == _reference(template, messages, agp, tools=tools), (messages, agp)
+
+
 def test_chat_mixed_kinds_as_value(chat):
     # a if c else b, a or b, a and b of operands of different kinds (strings,
     # ints, an int maybe undefined, bools): a value (an int's JSON text, see

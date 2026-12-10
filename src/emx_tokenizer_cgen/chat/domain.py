@@ -149,7 +149,10 @@ TESTS = {"defined": lambda k: k != "undefined", "undefined": lambda k: k == "und
          # (Jinja's: len() and __getitem__; a loop, a select: not)
          "sequence": lambda k: k in ("str", "undefined", "msgs", "msg", "strs", "slist", "list",
                                      "range"),
-         "mapping": lambda k: k == "msg"}  # (a namespace, loop: not)
+         "mapping": lambda k: k == "msg",  # (a namespace, loop: not)
+         # (Python's identity: only a bool may be True, False)
+         "true": lambda k: None if k == "bool" else False,
+         "false": lambda k: None if k == "bool" else False}
 
 
 def _test(name: str, kind: str) -> bool | None:
