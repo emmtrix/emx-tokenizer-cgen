@@ -845,12 +845,14 @@ _helper("jtest", (), r"""
  * sequence (1, 2: an array, an object, a list, a dict, a string,
  * undefined), number (3: a number, a bool), boolean (4: true, false),
  * integer (5: a number without fraction or exponent), float (6: one
- * with); of a generator only iterable. */
+ * with), true, false (7, 8: JSON's); of a generator only iterable. */
 static bool P_jtest(struct P_v v, int what)
 {
     size_t i;
     if (v.k == -2)
         return what == 1;
+    if (what >= 7)
+        return v.k == 3 && v.p[0] == (what == 7 ? 't' : 'f');
     if (what >= 4) {
         if (v.k != 3 || v.p[0] == '{' || v.p[0] == '[' || v.p[0] == 'n')
             return false;

@@ -2208,12 +2208,16 @@ class _Compiler:
             return self._iu_test(e.name, t)
         if e.name in ("iterable", "sequence"):
             return self._iterable(t, e.name)
-        if e.name in ("integer", "boolean", "number", "float") and t.kind != "cond":
+        if e.name in ("true", "false") and t.kind == "bool":  # (Python's identity)
+            return _T("bool", f"({t.c})" if e.name == "true" else f"(!({t.c}))")
+        if e.name in ("integer", "boolean", "number", "float", "true", "false") \
+                and t.kind != "cond":
             # Known by the kind (Jinja's: a bool no integer, but a number;
             # only a value of the tools a float), still evaluated (the
             # operand may fail).
             value = t.kind in {"integer": ("int",), "boolean": ("bool",),
-                               "number": ("int", "bool"), "float": ()}[e.name]
+                               "number": ("int", "bool"), "float": (), "true": (),
+                               "false": ()}[e.name]
             if t.kind == "str" and _VAR.fullmatch(t.c):  # (a variable: nothing to evaluate)
                 return _T("bool", "true" if value else "false")
             if t.kind in ("str", "cat"):
@@ -2257,7 +2261,7 @@ class _Compiler:
             self.helpers.add("iu_def")
             c = f"{self.p}_iu_def({t.c})"
             return _T("bool", c if name in ("defined", "integer", "number") else f"!{c}")
-        if name in ("none", "string", "boolean", "mapping", "float"):
+        if name in ("none", "string", "boolean", "mapping", "float", "true", "false"):
             return self._known(t, False)
         raise TemplateUnsupported(f"test {name} of {t.kind}")
 
@@ -2267,7 +2271,7 @@ class _Compiler:
         if name in kinds:  # (a string decoded: kind 2)
             return _T("bool", f"({t.c}.k {kinds[name]})")
         tests = {"mapping": 0, "iterable": 1, "sequence": 2, "number": 3, "boolean": 4,
-                 "integer": 5, "float": 6}
+                 "integer": 5, "float": 6, "true": 7, "false": 8}
         if name not in tests:
             raise TemplateUnsupported(f"test {name} of a value of the tools")
         self.helpers.add("jtest")

@@ -132,6 +132,8 @@ class V:
         """The test ``is <name>``, if the same for every value it may have."""
         if name not in TESTS or "other" in self.kinds or not self.kinds:
             return None
+        if name in ("true", "false") and self.kinds == {"bool"} and self.value is not ANY:
+            return bool(self.value) is (name == "true")  # (a bool known: its value)
         seen = {_test(name, kind) for kind in self.kinds}
         return seen.pop() if len(seen) == 1 else None
 
@@ -149,7 +151,10 @@ TESTS = {"defined": lambda k: k != "undefined", "undefined": lambda k: k == "und
          # (Jinja's: len() and __getitem__; a loop, a select: not)
          "sequence": lambda k: k in ("str", "undefined", "msgs", "msg", "strs", "slist", "list",
                                      "range"),
-         "mapping": lambda k: k == "msg"}  # (a namespace, loop: not)
+         "mapping": lambda k: k == "msg",  # (a namespace, loop: not)
+         # (Python's identity: only a bool may be True, False)
+         "true": lambda k: None if k == "bool" else False,
+         "false": lambda k: None if k == "bool" else False}
 
 
 def _test(name: str, kind: str) -> bool | None:

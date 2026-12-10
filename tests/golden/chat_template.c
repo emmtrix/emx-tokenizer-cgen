@@ -3125,12 +3125,14 @@ static bool tok_jtrue(struct tok_v v)
  * sequence (1, 2: an array, an object, a list, a dict, a string,
  * undefined), number (3: a number, a bool), boolean (4: true, false),
  * integer (5: a number without fraction or exponent), float (6: one
- * with); of a generator only iterable. */
+ * with), true, false (7, 8: JSON's); of a generator only iterable. */
 static bool tok_jtest(struct tok_v v, int what)
 {
     size_t i;
     if (v.k == -2)
         return what == 1;
+    if (what >= 7)
+        return v.k == 3 && v.p[0] == (what == 7 ? 't' : 'f');
     if (what >= 4) {
         if (v.k != 3 || v.p[0] == '{' || v.p[0] == '[' || v.p[0] == 'n')
             return false;
@@ -6663,6 +6665,10 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         } else if (tok_jtest(tok_jget(&o, t0, "strict", 6), 5)) {
             tok_put(&o, "(i)", 3);
         }
+        if (tok_jtest(tok_jget(&o, t0, "strict", 6), 8)) {
+            tok_put(&o, "(f)", 3);
+        }
+        if (add_generation_prompt) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
         tok_put_v(&o, ((void)(tok_jget(&o, t0, "function", 8)), (struct tok_v){"<", 1, 2}));
         tok_put_v(&o, tok_string(tok_join(&o, tok_jget(&o, t0, "function", 8), (struct tok_v){",", 1, 2})));
         tok_put_v(&o, tok_jsv(&o, tok_jget(&o, t0, "function", 8)));

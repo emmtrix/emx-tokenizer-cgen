@@ -243,7 +243,9 @@ Of a string (also of `a ~ b` / `a + b` of strings: joined, in scratch):
 - `defined` / `undefined`, `none`, `string`, `number` (an int, a bool; of a
   value of the tools a number, a bool), `boolean`, `integer`, `float`,
   `mapping`, `iterable` (undefined: iterable), `sequence` (as Jinja's: a
-  string, undefined, the messages, a message, a list, a dict; not a loop).
+  string, undefined, the messages, a message, a list, a dict; not a loop),
+  `true` / `false` (Python's identity: a bool, a JSON true / false of the
+  tools; an int 1 / 0, anything else not).
 - The tests of a comparison (`eq` / `equalto` / `==`, `ne`, `lt`, `le`,
   `gt`, `ge` and their aliases, `in`): as the comparison.
 
@@ -418,6 +420,7 @@ with a case per feature:
   iterable)
 - a conditional of two slices of the messages
 - a slice of the messages with an end (`[:-1]`, `[1:3]`), set again in an if
+- `is true` / `is false` of a bool and of a value of the tools
 - a namespace attribute not in its namespace() set in an if (undefined where
   not set)
 - a macro of a for as the right operand after a constant left one
