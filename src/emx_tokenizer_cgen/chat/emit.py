@@ -2758,6 +2758,9 @@ class _Compiler:
             outer = self._outer(sym)
             if outer is not None and (outer.kind, t.kind) == ("jv", "str"):
                 t = _T("jv", t.c)  # (a string a value too: its C variable the outer's kind)
+            elif outer is not None and outer.kind in ("str", "jv") and outer.spec is None \
+                    and t.kind in ("bool", "int"):  # (as a value: see below)
+                t = _T("jv", self._as_jv(t, f"variable {sym.name} set to"))
             c = f"v{len(self.decls)}"
             # Zero (str: undefined) from the start: never read indeterminate.
             ctype, zero = ctypes[t.kind]
@@ -2793,6 +2796,12 @@ class _Compiler:
             self.sure[sym] = init is not None
         elif var.kind == "iu" and _undefined_or_int(t):
             t = self._as_iu(t)
+        elif var.kind in ("str", "jv") and var.spec is None and t.kind in ("bool", "int"):
+            # A bool, an int as a value (Python's: JSON's true, false, its
+            # digits); a string read as a string before (in the order of the
+            # template), a value from here (the same C variable).
+            t = _T("jv", self._as_jv(t, f"variable {sym.name} set to"))
+            var = self.vars[sym] = _T("jv", var.c)
         elif var.kind == "jv" and t.kind == "str":
             pass  # (a string a value too)
         elif var.kind == "str" and t.kind == "jv" and var.spec is None:

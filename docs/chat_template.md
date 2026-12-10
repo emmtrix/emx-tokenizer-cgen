@@ -66,7 +66,9 @@ small the render returns `(size_t)-1`.
   test of `a if c else b` its branches (`x and x.a`: x truthy, not none).
 - **`set`:** Jinja's scoping; an int set in a branch is undefined where
   unset.  A string variable set to a value of the tools (or a message's JSON
-  field) is that value from there (read as a string before).  A `set`
+  field) is that value from there (read as a string before); so is one
+  set to a bool or an int (its JSON text: `false`, digits; Python's
+  `False` printed).  A `set`
   never read is removed where it cannot fail (e.g. `messages |
   selectattr(...) | list`).
 - **`set x` ... `endset`:** the body's output, as a macro's without
@@ -371,7 +373,9 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
 - **Statements:** a `set` block with a filter; leaving its loop (`break`,
   `continue`) in a `set` block; a variable set to `a and b` / `a or b` of
   which only the truth value is known (of the messages and a bool) printed,
-  compared or set again to another kind than a bool.
+  compared or set again to another kind than a bool; a variable set to a
+  bool or an int, then to a string; a namespace attribute set to a string
+  and to a bool or an int.
 - **`strftime_now`** of other conversions (`%H`, ...) or of a format not
   constant.
 - **Filters:** most others; `first` / `last` of a value of the tools, of a
@@ -471,6 +475,7 @@ with a case per feature:
 - a variable set to a + b of strings or to none (`is none`, its length, a method)
 - a variable set to `a and b` of the messages and a bool (its truth value)
 - a variable set to a string, then to a value of the tools
+- a variable set to a string, then to a bool (`g2 != false`)
 - loop.previtem / loop.nextitem of a for over the tools
 - for over items() / | items of a string (the render fails)
 - a namespace attribute not in its namespace() set in an if (undefined where

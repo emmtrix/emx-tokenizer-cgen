@@ -618,6 +618,9 @@ _CHAT_TEMPLATE = """\
     {{- [{'a': messages[0].role}, {}] | map(attribute='a', default='-') | list | join(',') }}
     {%- for m in messages | rejectattr('role', 'eq', 'system') %}{{ loop.index }}{% endfor %}
     {%- endif %}
+{%- set g2 = messages[0].role if messages else '' %}
+{%- if messages | length > 1 %}{% set g2 = false %}{% endif %}
+{{- g2 }}{{ g2 != false }}
 {%- macro roles(ms) %}{% for m in ms %} {{ m.role }} {% endfor %}{% endmacro %}
 {%- if messages %}[{{ roles(messages) | trim }}]{% endif %}
 {%- macro br(t) %}<{{ t | trim }}>{% endmacro %}{{ br(roles(messages)) }}{{ '|' ~ roles(messages) }}

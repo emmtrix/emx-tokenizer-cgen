@@ -3705,6 +3705,16 @@ static struct tok_v tok_js(struct tok_out *o, struct tok_v v)
     return v;
 }
 
+/* Python's v == k (v a template value of the tools, k an int or a bool
+ * constant: its JSON text, n bytes): a string, none, undefined, an array,
+ * an object never equal; numbers and bools by their value (True == 1,
+ * 2.0 == 2, -0 == 0). */
+static bool tok_jeqc(struct tok_v v, const char *k, size_t n)
+{
+    bool num;
+    return v.k == 3 && tok_jdec_eq(v.p, v.n, k, n, &num);
+}
+
 /* An int known at the render as a value: its JSON text (decimal) at the top
  * end of scratch (taken off its capacity: the items below stay contiguous,
  * see tok_lcat); -2147483648 (an int maybe undefined: see emit) undefined.
@@ -6360,6 +6370,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     long v85 = 0L;
     long v86 = 0L;
     long v87 = 0L;
+    struct tok_v v88 = {0, 0, 0};
     for (j = 0; j < st->n; j++) {
         st->msgs[j].r[0] = (struct tok_v){0, 0, 0};
         st->msgs[j].r[1] = (struct tok_v){0, 0, 0};
@@ -6475,6 +6486,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     (void)v85;
     (void)v86;
     (void)v87;
+    (void)v88;
     v49 = false;
     tok_put(&o, "26 Jul", 6);
     v0 = ((tok_cmp((long)(st->n - 0), 2L) > 0) ? 1L : 0L);
@@ -7574,6 +7586,12 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             tok_put_v(&o, tok_digit(v87, 1UL));
         }
     }
+    v88 = ((st->n > 0) ? tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0) : (struct tok_v){"", 0, 2});
+    if (tok_cmp((long)(st->n - 0), 1L) > 0) {
+        v88 = ((false) ? (struct tok_v){"true", 4, 3} : (struct tok_v){"false", 5, 3});
+    }
+    tok_jput(&o, v88);
+    if (!tok_jeqc(v88, "false", 5)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     if (st->n > 0) {
         tok_put(&o, "[", 1);
         {
