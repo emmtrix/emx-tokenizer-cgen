@@ -399,6 +399,8 @@ _CHAT_TEMPLATE = """\
     {%- set loop_messages = messages %}
 {%- endif %}
 {%- set cm = messages[1:] if messages[0].role == 'system' else messages %}{{ cm | length }}
+{%- set hm = messages[:-1] %}{% if hm %}{% set hm = hm[1:3] %}{% endif %}
+    {%- for m in hm %}{{ m.role }}{% endfor %}
 {%- if system is defined %}<|im_start|>system{{ sep }}{{ system }}<|im_end|>
 {% endif %}
 {%- if tools %}<tools>{{ tools | tojson }}</tools>

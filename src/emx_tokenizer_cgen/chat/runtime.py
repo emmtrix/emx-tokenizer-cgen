@@ -1297,13 +1297,13 @@ static struct {p}_v {p}_date(struct {p}_out *o, const struct {p}_date *d, const 
 """)
     if "at" in used:
         helpers.append(f"""
-/* messages[k] of the messages from start on: its index, st->n when out of
- * range (k < 0: from the end, as Python). */
-static size_t {p}_at(const struct {p}_chat *st, size_t start, long k)
+/* messages[k] of the messages from start to end: its index, st->n when out
+ * of range (k < 0: from the end, as Python). */
+static size_t {p}_at(const struct {p}_chat *st, size_t start, size_t end, long k)
 {{
-    size_t len = st->n - start;
+    size_t len = end - start;
     if (k < 0)
-        return (size_t)-(k + 1) < len ? st->n - (size_t)-(k + 1) - 1 : st->n;
+        return (size_t)-(k + 1) < len ? end - (size_t)-(k + 1) - 1 : st->n;
     return (size_t)k < len ? start + (size_t)k : st->n;
 }}
 """)
@@ -1367,14 +1367,24 @@ static size_t {p}_sel_len(const struct {p}_chat *st, size_t start, int f, int t,
 """)
     if "from" in used:
         helpers.append(f"""
-/* messages[k:] of the messages from start on (k < 0: from the end, as
- * Python): its start. */
-static size_t {p}_from(const struct {p}_chat *st, size_t start, long k)
+/* The bound k of a slice of the messages from start to end (k < 0: from
+ * the end, as Python): its index. */
+static size_t {p}_from(size_t start, size_t end, long k)
 {{
-    size_t len = st->n - start;
+    size_t len = end - start;
     if (k < 0)
-        return (size_t)-(k + 1) < len ? st->n - (size_t)-(k + 1) - 1 : start;
-    return (size_t)k < len ? start + (size_t)k : st->n;
+        return (size_t)-(k + 1) < len ? end - (size_t)-(k + 1) - 1 : start;
+    return (size_t)k < len ? start + (size_t)k : end;
+}}
+""")
+    if "to" in used:
+        helpers.append(f"""
+/* The end k of a slice of the messages from start to end whose start is a
+ * (see P_from): its index, not before a (Python's empty slice). */
+static size_t {p}_to(size_t a, size_t start, size_t end, long k)
+{{
+    size_t b = {p}_from(start, end, k);
+    return b < a ? a : b;
 }}
 """)
     if "nsplit" in used:
