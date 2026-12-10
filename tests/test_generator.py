@@ -1460,6 +1460,19 @@ def test_chat_macro_reading_template_variables(chat):
         for agp in (False, True):
             assert chat(template)(messages, agp) == _reference(template, messages, agp), \
                 (messages, agp)
+    # A set in the macro maybe not run: its own copy starts from the top
+    # level's value at the call (also in a set block, also a value known
+    # only at run time).
+    for template in (
+            "{% set x = 'a' %}{% macro f(c) %}{% if c %}{% set x = 'z' %}{% endif %}"
+            "[{{ x }}]{% endmacro %}{{ f(messages | length > 1) }}",
+            "{% set x = messages[0].role %}{% macro f(c) %}{% if c %}{% set x = 'z' %}"
+            "{% endif %}[{{ x }}]{% endmacro %}{{ f(false) }}{{ f(messages | length > 1) }}",
+            "{% set x = messages[0].role %}{% set y %}{% if messages | length > 1 %}"
+            "{% set x = 'z' %}{% endif %}[{{ x }}]{% endset %}{{ y }}{{ x }}"):
+        for messages in ([("user", "a")], [("user", "a"), ("assistant", "b")]):
+            assert chat(template)(messages) == _reference(template, messages, False), \
+                (template, messages)
 
 
 def test_chat_macro_in_if(chat):

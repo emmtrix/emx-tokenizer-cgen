@@ -487,6 +487,9 @@ class _Compiler:
         # the calls captured before their expression (see _hoist): by id
         self.hoisted: dict[int, _T] = {}
         self.bodies = 0  # the macro bodies (set blocks) translated in place open here
+        # Their starts (each call's): a symbol of the body starting from
+        # its outer symbol's value copies it there (see _init).
+        self.body_frames: list[_Frame] = []
         self.ploops: set[int] = set()  # of a for with a test (p: the items passed)
         self.mloops: set[int] = set()  # of those counting their items ahead (m)
         self.qloops: set[int] = set()  # of those reading loop.previtem (q, r)
@@ -1086,6 +1089,7 @@ class _Compiler:
                     self.emit(f"(void)({x.c});")
         sets = [s.sym for s in ir.walk(e.body) if isinstance(s, ir.Set)]
         saved = [(sym, self.vars.get(sym), self.sure.get(sym)) for sym in sets]
+        self.body_frames.append(_Frame(len(self.lines), indent=self.indent))
         try:
             self.indent -= 1  # (block: one level in)
             self.bodies += 1
@@ -1093,6 +1097,7 @@ class _Compiler:
         finally:
             self.bodies -= 1
             self.indent += 1
+            self.body_frames.pop()
             for sym, var, sure in reversed(saved):
                 if var is None:
                     self.vars.pop(sym, None)
@@ -2981,11 +2986,12 @@ class _Compiler:
 
     def _init(self, init: str | None) -> None:
         """Insert *init* at the start of the scope (a for body: every
-        iteration)."""
-        frame = self.frames[-1]
+        iteration; a macro body translated in place: the call, after what
+        the template set before it)."""
+        frame = max([self.frames[-1], *self.body_frames[-1:]], key=lambda f: f.insert)
         if init:
             self.lines.insert(frame.insert, "    " * frame.indent + init)
-            for f in self.frames:  # later insertion points move down
+            for f in self.frames + self.body_frames:  # later insertion points move down
                 if f.insert > frame.insert:
                     f.insert += 1
             frame.insert += 1
