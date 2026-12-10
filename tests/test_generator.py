@@ -1705,6 +1705,41 @@ def test_chat_test_true_false(chat):
                 "{% if f is not false %}{{ messages | first }}{% endif %}x")([("u", "")]) == "x"
 
 
+def test_chat_filter_first_last(chat):
+    # | first, | last (Jinja's: the first, the last item, undefined of none)
+    # of a split's pieces, the messages (a slice of them too, maybe empty),
+    # a string (its code points); outputs: jinja2's (Qwen3's
+    # (content.split('</think>') | last).lstrip('\\n')).
+    from test_chat_differential import _reference
+    template = ("{% for m in messages %}"
+                "{{ (m.content.split('</think>') | last).lstrip('\\n') }}|"
+                "{{ m.content.split('</think>') | first }}|"
+                "{{ m.content | first }}{{ m.content | last }}"
+                "{{ m.content | first is defined }};{% endfor %}"
+                "{{ (messages | first).role }}{{ (messages | last).content }}"
+                "{{ (messages[1:] | first).role }}{{ messages[2:] | last is defined }}"
+                "{{ messages[:0] | first is defined }}{{ (messages[:-1] | last).role }}"
+                "{{ u | first is defined }}{{ u | last is defined }}{{ '' | first is defined }}"
+                "{{ (messages[0].content ~ '!') | last }}{{ ('xy' ~ messages[0].role) | first }}"
+                "{{ (messages | last).content | last is defined }}")
+    for messages in ([("user", "")], [("user", "a</think>\\nb"), ("assistant", "ä</think>c")],
+                     [("system", "s"), ("user", "x</think>"), ("assistant", "</think>\\n\\ny")]):
+        for agp in (False, True):
+            assert chat(template)(messages, agp) == _reference(template, messages, agp), \
+                (messages, agp)
+    # Of none: Python's error (iter, reversed of None).
+    for f in ("first", "last"):
+        t = "{{ none | %s }}{{ (messages[0].content or none) | %s }}" % (f, f)
+        for messages in ([("user", "")], [("user", "a")]):
+            assert chat(t)(messages, False) == _reference(t, messages, False) == -2, \
+                (f, messages)
+    # Of a value of the tools (a dict: its first key): not translated, as
+    # tools none (rendering with tools fails).
+    render = chat("{% if tools %}{% for t in tools %}{{ t | first }}{% endfor %}{% endif %}x")
+    assert render([("user", "a")], False) == "x"
+    assert render([("user", "a")], False, tools=[{"a": 1}]) == -2
+
+
 def test_chat_mixed_kinds_as_value(chat):
     # a if c else b, a or b, a and b of operands of different kinds (strings,
     # ints, an int maybe undefined, bools): a value (an int's JSON text, see
@@ -5665,7 +5700,7 @@ def test_chat_and_or_chain(chat):
      "macro f called with other arguments than its parameters"),
     ("{% macro f() %}{% for m in messages %}{{ m.role }}{% endfor %}{% endmacro %}"
      "{{ (messages | length) ~ f() }}", "macro f with a for left after folding"),
-    ("{{ messages | first }}", "filter first"),
+    ("{{ messages | first }}", "output of msg"),
     # A dict's attribute (its method in Jinja), not a field.
     ("{% for m in messages %}{{ m.values }}{% endfor %}", "attribute values of a message"),
     ("{{ messages[0]['get'] is defined }}", "attribute get of a message"),
@@ -5686,6 +5721,8 @@ def test_chat_and_or_chain(chat):
     ("{{ messages[::2] | length }}", "slice of the messages with a step"),
     ("{{ messages[1:][:1] | length }}",
      "slice with an end of a slice of the messages not in a variable"),
+    # | first, | last of a selection (a generator: its item, not item 0).
+    ("{{ (messages | selectattr('role') | last).role }}", "filter last of sel"),
 ])
 def test_chat_unsupported(template, reason):
     with pytest.raises(UnsupportedError, match=f"chat template: {reason}"):

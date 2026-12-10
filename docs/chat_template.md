@@ -218,6 +218,11 @@ small the render returns `(size_t)-1`.
   of it; `attribute` a path as for `map`; keys compared as Python does
   (strings by code points, numbers and bools by value); keys Python cannot
   compare (a string and a number, none and another): the render fails.
+- **`first` / `last`:** of the messages (also a slice of them) the first /
+  the last message, of a split's pieces the first / the last piece, of a
+  string its first / last code point (also of `a ~ b`); of an empty one,
+  of undefined undefined; of none the render fails (Python's `iter`,
+  `reversed`).  Of a value of the tools, of a selection: not translated.
 - **`dictsort`, `items`, `tojson`, `join`, `list`:** see the tools and the
   lists below.
 - **`selectattr` / `rejectattr`** of the messages (of a string field: a
@@ -335,7 +340,8 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   `continue`) in a `set` block.
 - **`strftime_now`** of other conversions (`%H`, ...) or of a format not
   constant.
-- **Filters:** most others; a `selectattr` of a JSON field but in a `for`;
+- **Filters:** most others; `first` / `last` of a value of the tools, of a
+  selection; a `selectattr` of a JSON field but in a `for`;
   of the tools `items()` but in a `for`; `| items` as a value iterated
   (but `for k, v in x | items`: `list`, `join`, `in`, a `for` of one
   target, also through a variable or a macro's argument) or an item of
@@ -421,6 +427,7 @@ with a case per feature:
 - a conditional of two slices of the messages
 - a slice of the messages with an end (`[:-1]`, `[1:3]`), set again in an if
 - `is true` / `is false` of a bool and of a value of the tools
+- `first` / `last` of a split's pieces, of the messages, of a string
 - a namespace attribute not in its namespace() set in an if (undefined where
   not set)
 - a macro of a for as the right operand after a constant left one

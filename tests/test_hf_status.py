@@ -85,7 +85,7 @@ def test_model_status(tmp_path):
     (tmp_path / "tokenizer_config.json").write_text(
         json.dumps({"chat_template": "{{ messages | last }}"}))
     assert hf_status.model_status(tmp_path)[1] \
-        == ("❌", "UnsupportedError: chat template: filter last")
+        == ("❌", "UnsupportedError: chat template: output of msg")
     (tmp_path / "tokenizer.json").unlink()
     (tmp_path / "tokenizer_config.json").write_text("{}")
     assert hf_status.model_status(tmp_path) == (("–", ""), ("–", ""))

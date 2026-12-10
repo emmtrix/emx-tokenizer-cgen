@@ -519,6 +519,11 @@ class Lowering:
             return ir.Unsupported(f"filter {node.name}")
         if node.name in ("default", "d"):
             return self._default(node)
+        if node.name in ("first", "last") and not node.args and not node.kwargs:
+            # Jinja's first / last item (undefined of none): of a sequence
+            # its item 0 / -1 (see analyze, Getitem.of_filter)
+            key = ir.Const(0) if node.name == "first" else ir.Neg(ir.Const(1))
+            return ir.Getitem(self.expr(node.node), key, node.name)
         args = self._call_args(node)
         assert args is not None
         return ir.Filter(node.name, self.expr(node.node), *args)

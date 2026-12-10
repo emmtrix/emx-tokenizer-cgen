@@ -45,6 +45,7 @@ from .analyze import (
     Values,
     absent,
     attr_test,
+    first_last,
     json_options,
     json_separators,
     map_attribute,
@@ -1153,7 +1154,16 @@ class _Compiler:
                 and not isinstance(e.key.value, bool):  # of a for over items(): key, value
             loop = self.counters[e.obj.loop]
             return _T("jv", loop["item"] if e.key.value == 0 else loop["member"])
+        kinds = self.values.get(e.obj, TOP).kinds
+        if e.of_filter and not first_last(kinds):  # (see analyze)
+            raise TemplateUnsupported(f"filter {e.of_filter} of " + " and ".join(sorted(kinds)))
         obj = self.jexpr(e.obj)
+        if e.of_filter and obj.kind in ("str", "cat"):  # | first, | last of a string
+            if obj.kind == "cat":  # (a + b of strings: one, in scratch)
+                obj = _T("str", self._joined(obj))
+            self.helpers |= {"char", "fchar"}
+            return _T("str", f"{self.p}_fchar(&o, {obj.c}, "
+                             f"{'0L' if e.of_filter == 'first' else '-1L'})")
         if obj.kind == "str" and isinstance(e.key, ir.Slice) \
                 and "none" in self.values.get(e.obj, TOP).kinds:
             # Python's error, but Jinja's optimizer folds a constant
