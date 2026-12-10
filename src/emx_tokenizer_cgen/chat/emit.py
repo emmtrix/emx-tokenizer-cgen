@@ -729,8 +729,16 @@ class _Compiler:
 
     def _mul(self, e: ir.BinOp) -> _T:
         """``a * b`` of ints (an int and a value of the tools: see P_jint),
-        checked at run time where it may not fit (see _fits)."""
-        a, b = (self._int(self._jint(self.jexpr(x)), x) for x in (e.left, e.right))
+        checked at run time where it may not fit (see _fits).  A value
+        maybe a string (a string variable set again to a bool or an int)
+        is not translated: Python repeats the string."""
+        ts = []
+        for x in (e.left, e.right):
+            t = self.jexpr(x)
+            if t.kind == "jv" and "str" in self.values.get(x, TOP).kinds:
+                raise TemplateUnsupported("* of a value maybe a string")
+            ts.append(self._int(self._jint(t), x))
+        a, b = ts
         if a.kind != "int" or b.kind != "int":
             raise TemplateUnsupported(f"* of {a.kind} and {b.kind}")
         if self._fits(self._bounds(e)):
@@ -788,6 +796,7 @@ class _Compiler:
             for t in typed[1:]:
                 c = f"{self.p}_{call}(&o, {c}, {t.c})"
             return _T("jv", c)
+        self._str_or_number_add(e)
         if self.values.get(e, TOP).kinds == {"int"} and any("json" in k for k in ks):
             # Ints and values of the tools (maybe none, undefined: a get, a
             # conditional; see analyze): Python's + of ints, as one value
@@ -824,6 +833,16 @@ class _Compiler:
                     else self._seg_list(_T("cat", "", parts=self._string_parts([t])))
             return _T("segs", "", segs=segs)
         return _T("cat", "", parts=self._string_parts(typed))
+
+    def _str_or_number_add(self, e: ir.BinOp) -> None:
+        """Refuses ``a + b`` of a value maybe a string, maybe a number (a
+        string variable set again to a bool or an int) and no operand surely
+        a string: Python's + of strings or of ints.  (With one surely a
+        string: the strings', each checked.)"""
+        ks = [self.values.get(x, TOP).kinds for x in _operands(e)]
+        if any("str" in k and k & {"int", "bool"} and "json" not in k for k in ks) \
+                and all(k != {"str"} for k in ks):
+            raise TemplateUnsupported("+ of a value maybe a string or a number")
 
     def _values_sum(self, e: ir.BinOp) -> bool:
         """Whether *e* (a ``+``) is of values of the tools (maybe undefined,
@@ -2489,6 +2508,7 @@ class _Compiler:
         undefined) raises an error in Jinja.  An operand ``x | tojson`` (as
         in an output of it alone) is a string: written escaped, its error
         the error flag."""
+        self._str_or_number_add(e)
         typed = []
         for x in _operands(e):
             json = self._json_operand(x)
@@ -2758,6 +2778,9 @@ class _Compiler:
             outer = self._outer(sym)
             if outer is not None and (outer.kind, t.kind) == ("jv", "str"):
                 t = _T("jv", t.c)  # (a string a value too: its C variable the outer's kind)
+            elif outer is not None and outer.kind in ("str", "jv") and outer.spec is None \
+                    and t.kind in ("bool", "int"):  # (as a value: see below)
+                t = _T("jv", self._as_jv(t, f"variable {sym.name} set to"))
             c = f"v{len(self.decls)}"
             # Zero (str: undefined) from the start: never read indeterminate.
             ctype, zero = ctypes[t.kind]
@@ -2793,6 +2816,12 @@ class _Compiler:
             self.sure[sym] = init is not None
         elif var.kind == "iu" and _undefined_or_int(t):
             t = self._as_iu(t)
+        elif var.kind in ("str", "jv") and var.spec is None and t.kind in ("bool", "int"):
+            # A bool, an int as a value (Python's: JSON's true, false, its
+            # digits); a string read as a string before (in the order of the
+            # template), a value from here (the same C variable).
+            t = _T("jv", self._as_jv(t, f"variable {sym.name} set to"))
+            var = self.vars[sym] = _T("jv", var.c)
         elif var.kind == "jv" and t.kind == "str":
             pass  # (a string a value too)
         elif var.kind == "str" and t.kind == "jv" and var.spec is None:

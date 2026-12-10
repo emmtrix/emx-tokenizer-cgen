@@ -5763,6 +5763,53 @@ def test_chat_set_cond(chat):
             chat(template)
 
 
+def test_chat_set_str_and_bool(chat):
+    """A variable set to a string and to a bool or an int (also of a value
+    of the tools): a value from the set on (the bool, the int as one:
+    Python's), a string before.  vllm/tiny-random-LlamaForCausalLM's
+    system_message (a content or false)."""
+    from test_chat_differential import _reference
+
+    sm = ("{% if messages[0]['role'] == 'system' %}{% set loop_messages = messages[1:] %}"
+          "{% set system_message = messages[0]['content'] %}{% else %}"
+          "{% set loop_messages = messages %}{% set system_message = false %}{% endif %}")
+    for template in (sm + "{% for message in loop_messages %}"
+                          "{% if loop.index0 == 0 and system_message != false %}"
+                          "{% set content = '<<SYS>>\\n' + system_message + '\\n<</SYS>>\\n\\n'"
+                          " + message['content'] %}{% else %}{% set content = message['content'] %}"
+                          "{% endif %}[{{ content.strip() }}]{% endfor %}",
+                     sm + "{{ system_message }}|{{ system_message is string }}|"
+                          "{{ system_message == false }}|{{ system_message | tojson }}|"
+                          "{% if system_message %}T{% endif %}{{ system_message is boolean }}",
+                     "{% set x = 'a' %}{{ x | length }}{% if messages | length > 1 %}"
+                     "{% set x = messages | length %}{% endif %}{{ x }}|{{ x == 2 }}|"
+                     "{{ x is string }}{{ x is number }}|{{ x | tojson }}",
+                     "{% set x = messages[0].role if messages else '' %}{{ x | upper }}"
+                     "{% for m in messages %}{% if m.role == 'b' %}{% set x = true %}{% endif %}"
+                     "{{ x }}{% endfor %}"):
+        for msgs in ([("system", "s"), ("user", "a")], [("user", "a"), ("b", "c")],
+                     [("user", "a b ")], [("system", "s"), ("user", "a"), ("b", "c")]):
+            ref = _reference(template, msgs, False)
+            assert ref != -2, (template, msgs)
+            assert chat(template)(msgs) == ref, (template, msgs)
+    # `*` of such a variable: maybe a string (Python repeats it), not
+    # translated.
+    with pytest.raises(UnsupportedError, match=r"\* of a value maybe a string"):
+        chat("{% set x = messages[0].content %}{% if messages | length > 1 %}"
+             "{% set x = false %}{% endif %}{{ x * 2 }}")
+    # `+` of it: Python's of strings or of ints, not translated; with a
+    # string, of strings (else Jinja's error).
+    template = ("{% set x = messages[0].content %}{% if messages | length > 1 %}"
+                "{% set x = 3 %}{% endif %}{{ x + 'a' }}")
+    for msgs in ([("user", "b")], [("user", "b"), ("user", "c")]):
+        assert chat(template)(msgs) == _reference(template, msgs, False), msgs
+    assert _reference(template, [("user", "b")], False) != -2
+    for add in ("x + x", "1 + x"):
+        with pytest.raises(UnsupportedError, match=r"\+ of a value maybe a string"):
+            chat("{% set x = messages[0].content %}{% if messages | length > 1 %}"
+                 "{% set x = 3 %}{% endif %}{{ " + add + " }}")
+
+
 def test_chat_set_str_and_jv(chat):
     # A variable set to a string and then to a JSON value (llm-jp: tool_name =
     # message.name, else tool_group.names[i]): a value from there (read as a
