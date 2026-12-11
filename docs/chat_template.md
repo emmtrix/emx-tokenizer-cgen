@@ -402,7 +402,10 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   `add_generation_prompt`, with a default not a constant, defined in more
   than one branch, or calling one defined in an `if` inside the one of
   their definition or reading a template variable; `caller`; a macro
-  named like a global.
+  named like a global; a macro's name as a value after its definition in
+  its block (`j is defined`, `if j`, `{{ j }}`: Jinja's Macro object;
+  before it and after the block undefined, as Jinja's), in a macro calling
+  itself a macro's of the template anywhere.
 - **Statements:** a `set` block with a filter; leaving its loop (`break`,
   `continue`) in a `set` block; a variable set to `a and b` / `a or b` of
   which only the truth value is known (of the messages and a bool) printed,
