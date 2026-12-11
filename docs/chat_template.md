@@ -159,16 +159,16 @@ small the render returns `(size_t)-1`.
   - `==` / `!=` of two lists or dicts (built at render time, of the
     tools): the same one, two empty lists (two empty dicts) built at
     render time, two values of the tools of the same JSON text (byte for
-    byte) are equal; one against a string, an int, a float of the tools,
-    a bool, none or undefined is not equal; else the render fails
-    (Python's `==` of their items not translated: two built non-empty
-    ones, an empty list against an empty dict, a built one against a value
-    of the tools, two values of the tools differing in their JSON text's
-    spaces, a slice, `tools|list`, a value of the tools against the
-    messages, a float constant or a constant list such as `[]`,
-    `[[1, 2]]`; a dict of the tools against a message: not translated).
-    As `in` of a list of them: each item in order, the render failing at
-    the first it cannot compare, even before a later same one.
+    byte) are equal; one against a string, an int, a float of the tools
+    (a float constant: of a value of the tools), a bool, none or undefined
+    is not equal; else the render fails (Python's `==` of their items not
+    translated: two built non-empty ones, an empty list against an empty
+    dict, a built one against a value of the tools, two values of the
+    tools differing in their JSON text's spaces, a slice, `tools|list`, a
+    value of the tools against the messages or a constant list such as
+    `[]`, `[[1, 2]]`; a dict of the tools against a message: not
+    translated). As `in` of a list of them: each item in order, the render
+    failing at the first it cannot compare, even before a later same one.
 - **`and` / `or` / `not`, `a if c else b`:** of operands of one kind, of
   strings and values: the operand, a value; of other kinds (strings, ints
   also maybe undefined, bools) the operand as a value; of ints and ints
@@ -201,7 +201,10 @@ small the render returns `(size_t)-1`.
   translation (a variable of one, a macro's, an undefined variable's
   default): folded as Python's float (its `str`, written; `+ - * / // %`,
   unary `-`, `/` of ints; `<` ... and `==` with ints; its truth; `float`,
-  `int`, `string`, `~`; `is float` / `number`).
+  `int`, `string`, `~`; `is float` / `number`); `==` / `!=` of one and a
+  value of the tools: Python's `==` of numbers (`2.0 == 2`, `True == 1.0`;
+  an int of the tools beyond 2^53 by the float's exact value), never equal
+  to a string, none, a list or a dict.
 - **`~` and `| string`:** Python's `str`: of an int a constant only; of a
   value of the tools or of operands of different kinds a number as Python
   prints it, `True`, `False`, `None`; of an array, an object, a list or

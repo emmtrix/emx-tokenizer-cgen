@@ -152,6 +152,23 @@ def test_tools_errors(chat):  # noqa: F811  (the fixture)
     _same(chat, "{{ tools[1].function.tags }}", [_TOOLS])
 
 
+def test_tools_eq_float_constant(chat):  # noqa: F811  (the fixture)
+    # == / != of a value of the tools and a float constant: Python's == of
+    # numbers (2.0 == 2, True == 1.0, 0.5 == 0.50; an int beyond 2**53 by the
+    # float's exact value: 2**60, not its repr's digits); a string, none, a
+    # list, a dict never equal.
+    template = ("{% for x in tools %}{{ x == 2.5 }}{{ x != 2.0 }}{{ 1.0 == x }}{{ x == -0.0 }}"
+                "{{ x == 0.1 }}{{ x == 1e16 }}{{ x == 1.152921504606847e+18 }}{{ x == 1e-05 }}"
+                "{{ x != 0.30000000000000004 }}|{% endfor %}")
+    render = chat(template)
+    for text in ('[2.5, 2.50, 2, 2.0, 1, true, false, 0, -0.0, 0.1, 0.10, 0.2, 0.0001, '
+                 '10000000000000000, 10000000000000001, 1152921504606846976, '
+                 '1152921504606847000, 0.3, "2.5", null, [2.5], {"a": 2.5}]',):
+        expected = _reference(template, _MSGS, False, json.loads(text))
+        assert expected != -2
+        assert render(_MSGS, tools=text) == expected, text
+
+
 def test_tools_for_string(chat):  # noqa: F811  (the fixture)
     # A for over a string of the tools: its characters (decoded: escapes).
     _same(chat, "{% for t in tools %}{% for c in t.function.name %}{{ loop.index }}{{ c }}"

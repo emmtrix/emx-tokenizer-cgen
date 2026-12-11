@@ -37,6 +37,7 @@ import re
 from collections.abc import Callable
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, fields
+from decimal import Decimal
 from typing import TypeGuard
 
 from jinja2.sandbox import modifies_known_mutable
@@ -248,6 +249,21 @@ def _jinja_type(e: ir.Expr) -> str:
         return e.jinja
     return type(e).__name__
 
+
+def _num_text(value: object) -> str | None:
+    """An int, a bool, a finite float constant as the JSON text P_jeqc reads
+    (a decimal, no exponent) of its value for Python's == of numbers: an
+    int's, a bool's (true, false); a float's of an integer its exact int
+    (2.0 ** 60, -0.0: 0); else its shortest decimal (repr's: a value of the
+    tools, at most 15 significant digits, equal to the float only of that
+    text).  Else None."""
+    if type(value) in (int, bool):
+        return json.dumps(value)
+    if type(value) is not float or not math.isfinite(value):
+        return None
+    if value.is_integer():
+        return str(int(value))
+    return format(Decimal(repr(value)), "f")
 
 @dataclass
 class _Frame:
@@ -2187,6 +2203,17 @@ class _Compiler:
                 segs.append(f"({c} ? {pair[0]} : {pair[1]})")
         return _T("segs", "", segs=segs)
 
+    def _jeqc(self, v: _T, const: object, op: str) -> _T:
+        """``v == const`` (``!=``: *op* ne) of a value of the tools *v* and an
+        int, a bool, a finite float constant: Python's == of numbers (see
+        _num_text, P_jeqc)."""
+        text = _num_text(const)
+        assert text is not None
+        data = text.encode()
+        self.helpers.add("jeqc")
+        c = f"{self.p}_jeqc({v.c}, {c_string(data)}, {len(data)})"
+        return _T("bool", c if op == "eq" else f"!{c}")
+
     def _expr_Compare(self, e: ir.Compare) -> _T:
         if len(e.ops) != 1:
             raise TemplateUnsupported("chained comparison")
@@ -2197,6 +2224,16 @@ class _Compiler:
                        else ir.Compare(e.left, [(op, x)]) for x in (cond.then, cond.else_)]
                 a, b = (self.truth(x) for x in per)
                 return _T("bool", f"({self.truth(cond.test)} ? {a} : {b})")
+        if op in ("eq", "ne"):
+            for const, other in ((right, e.left), (e.left, right)):
+                if isinstance(const, ir.Const) and type(const.value) is float \
+                        and _num_text(const.value) is not None:
+                    # A float constant (no value of its own: see _expr_Const)
+                    # and a value of the tools: by its value, see P_jeqc.
+                    v = self.jexpr(other)
+                    if v.kind != "jv":
+                        raise TemplateUnsupported("float known only at the render")
+                    return self._jeqc(v, const.value, op)
         a = self.jexpr(e.left)
         b = self._viewed(right, "in") if op in ("in", "notin") else self.jexpr(right)
         if "jv" in (a.kind, b.kind):
@@ -2230,12 +2267,8 @@ class _Compiler:
                           else f"(0 {orders[op]} {c})")
             const = e.left if b.kind == "jv" else right
             if op in ("eq", "ne") and isinstance(const, ir.Const) \
-                    and type(const.value) in (int, bool):  # by its value
-                v = b if b.kind == "jv" else a
-                data = json.dumps(const.value).encode()
-                self.helpers.add("jeqc")
-                c = f"{self.p}_jeqc({v.c}, {c_string(data)}, {len(data)})"
-                return _T("bool", c if op == "eq" else f"!{c}")
+                    and _num_text(const.value) is not None:  # by its value
+                return self._jeqc(b if b.kind == "jv" else a, const.value, op)
             a, b = self._narrow(a), self._narrow(b)
         if op in ("eq", "ne") and a.kind == b.kind == "str":
             self.helpers.add("eq")
