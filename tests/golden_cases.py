@@ -262,15 +262,25 @@ CASES: dict[str, tuple[str, dict]] = {
                  decoder=_decoders({"type": "ByteFallback"}, {"type": "Fuse"})),
     ),
     "unigram_replace": (
-        "Unigram with the normalizers Prepend U+2581 and Replace ' ' by U+2581 (llm-jp, as a"
-        " stage before the model: each part between the added tokens), <m> a normalized added"
-        " token",
+        "Unigram with the normalizers Prepend U+2581 and Replace ' ' by U+2581 (as a stage"
+        " before the model: each part between the added tokens), <m> a normalized added token",
         {**_unigram([(_SP, -1.0), (_SP + "ab", -2.0), ("bc", -3.0), (_SP + "x", -2.5)],
                     added=[("<s>", {}), ("<m>", {"normalized": True, "special": False}),
                            ("</s>", {})]),
          "pre_tokenizer": None,
          "normalizer": {"type": "Sequence", "normalizers": [
              {"type": "Prepend", "prepend": _SP}, _replace(" ", _SP)]}},
+    ),
+    "unigram_replace_regex": (
+        "llm-jp-4: Unigram with the normalizers Replace of the regex (?<!\\n)^ by U+2581 (the"
+        " start of each part between the added tokens) and of ' ' by U+2581, as stages before"
+        " the model",
+        {**_unigram([(_SP, -1.0), (_SP + "ab", -2.0), ("bc", -3.0), (_SP + "x", -2.5)],
+                    added=[("<s>", {}), ("<m>", {}), ("</s>", {})]),
+         "pre_tokenizer": None,
+         "normalizer": {"type": "Sequence", "normalizers": [
+             {"type": "Replace", "pattern": {"Regex": "(?<!\\n)^"}, "content": _SP},
+             {"type": "Replace", "pattern": {"Regex": " "}, "content": _SP}]}},
     ),
     "whitespace_split": (
         "WhitespaceSplit: white space (Rust's char::is_whitespace) removed; Unigram",
