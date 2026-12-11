@@ -17,6 +17,9 @@ Usage:
   points stay).
 * ``NONSPACING`` (``BertNormalizer`` strip_accents): general category Mn of
   ``unicode_categories``, Unicode 8.0.
+* ``MARK`` (``StripAccents``): general category Mn, Mc or Me of
+  ``unicode_normalization_alignments``' is_combining_mark, Unicode 9.0
+  (U+0D00, Mn since 10.0, is none).
 * ``LOWERCASE`` (``BertNormalizer`` lowercase): Rust's ``char::to_lowercase``,
   Unicode 17.0: the simple lowercase mapping and SpecialCasing's
   unconditional one (U+0130), per character (no final sigma).
@@ -43,6 +46,7 @@ CLASSES = {
                     "ASCII punctuation or category P (Punctuation)"),
     "OTHER": ("8.0.0", ("Cc", "Cf", "Co"), (), "Category Cc, Cf or Co (BertNormalizer)"),
     "NONSPACING": ("8.0.0", ("Mn",), (), "Category Mn (BertNormalizer strip_accents)"),
+    "MARK": ("9.0.0", ("Mn", "Mc", "Me"), (), "Category Mn, Mc or Me (StripAccents)"),
 }
 
 
