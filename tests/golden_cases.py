@@ -651,6 +651,7 @@ _CHAT_TEMPLATE = """\
 {%- for m in g3 | rejectattr('role', 'equalto', 'system') | list %}{{ m.role }},{% endfor %}
 {%- set g4 = dict({'a': 1, 'b': 2}, b=3, c=messages | length) %}{{- g4 | tojson }}
 {%- if messages %}{{ dict(messages[0], role='R').role }}{% endif %}
+{%- for m in g3[:-1][::-1] %}{{ m.role }}.{% endfor %}
 {%- macro roles(ms) %}{% for m in ms %} {{ m.role }} {% endfor %}{% endmacro %}
 {%- if messages %}[{{ roles(messages) | trim }}]{% endif %}
 {%- macro br(t) %}<{{ t | trim }}>{% endmacro %}{{ br(roles(messages)) }}{{ '|' ~ roles(messages) }}

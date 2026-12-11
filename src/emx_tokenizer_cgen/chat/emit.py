@@ -3282,6 +3282,8 @@ class _Compiler:
             return
         it = self.jexpr(s.iter.obj) if rev and isinstance(s.iter, ir.Getitem) \
             else self._viewed(s.iter)
+        if it.kind == "jv" and rev:  # (a list, an array reversed: its slice, P_jslice)
+            it, rev = self._viewed(s.iter), False
         if it.kind == "jv" and not rev:
             self._json_for(s, it)
             return
