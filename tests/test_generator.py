@@ -6369,6 +6369,8 @@ def test_chat_and_or_chain(chat):
      "macro j as a value"),
     ("{% macro r(n) %}{{ j is defined }}{% if n %}{{ r(n - 1) }}{% endif %}{% endmacro %}"
      "{{ r(1) }}{% macro j() %}x{% endmacro %}{{ r(0) }}", "macro j as a value"),
+    ("{% macro j() %}x{% endmacro %}{% macro k(n) %}{% if n > 1 %}{% set j = n %}{% endif %}"
+     "{{ j is defined }}{{ k(n - 1) if n > 0 }}{% endmacro %}{{ k(2) }}", "macro j as a value"),
     ("{% if messages %}{% macro f() %}a{% endmacro %}{% endif %}{{ f() | upper }}",
      "macro f maybe not defined"),
     ("{% macro raise_exception(m) %}[{{ m }}]{% endmacro %}{{ raise_exception('a') }}",

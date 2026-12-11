@@ -787,6 +787,14 @@ class Lowering:
                 scope.syms[n] = fn.params[-1]
             for n in _sets(macro.body):
                 if n not in scope.syms:
+                    if n in self.macro_names:
+                        # (a set maybe not run: the Macro object read, its
+                        # initial is not translated as a value)
+                        self.expanding.pop()
+                        self.tops.pop()
+                        self.scopes, self.branch = saved, branch
+                        del self.functions[name]
+                        return ir.Unsupported(f"macro {n} as a value")
                     scope.syms[n] = self._local(n, scope)
             fn.body = self.block(macro.body)
             self.expanding.pop()
