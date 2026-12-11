@@ -2229,9 +2229,11 @@ class _Compiler:
                 if isinstance(const, ir.Const) and type(const.value) is float \
                         and _num_text(const.value) is not None:
                     # A float constant (no value of its own: see _expr_Const)
-                    # and a value of the tools: by its value, see P_jeqc.
-                    v = self.jexpr(other)
-                    if v.kind != "jv":
+                    # and a value of the tools: by its value, see P_jeqc;
+                    # another operand refused before it is translated.
+                    v = self.jexpr(other) if "json" in self.values.get(other, TOP).kinds \
+                        else None
+                    if v is None or v.kind != "jv":
                         raise TemplateUnsupported("float known only at the render")
                     return self._jeqc(v, const.value, op)
         a = self.jexpr(e.left)
@@ -2267,7 +2269,7 @@ class _Compiler:
                           else f"(0 {orders[op]} {c})")
             const = e.left if b.kind == "jv" else right
             if op in ("eq", "ne") and isinstance(const, ir.Const) \
-                    and _num_text(const.value) is not None:  # by its value
+                    and type(const.value) in (int, bool):  # by its value
                 return self._jeqc(b if b.kind == "jv" else a, const.value, op)
             a, b = self._narrow(a), self._narrow(b)
         if op in ("eq", "ne") and a.kind == b.kind == "str":
