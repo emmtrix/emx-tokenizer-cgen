@@ -5477,13 +5477,21 @@ def test_chat_tojson(chat):
                   "{{ '|' + (m.role == 'u') | tojson(ensure_ascii=true) }}{% endfor %}")
     assert render([("u", "x")]) == 'x"u"|true'
     assert render([("u", "x"), ("b", None)]) == -2
-    # Elsewhere than an output (a set), other options, ensure_ascii true of a
-    # string: refused.
-    for template, reason in [("{% for m in messages %}{% set v = 'a' + m.role | tojson %}{{ v }}"
-                              "{% endfor %}", "filter tojson of str"),
-                             ("{% for m in messages %}{{ m.role | tojson(ensure_ascii=true) }}"
-                              "{% endfor %}", "filter tojson"),
-                             ("{% for m in messages %}{{ 'a' + m.role | tojson(ensure_ascii=true)"
+    # Elsewhere than an output (a set), ensure_ascii true of a string alone:
+    # as a value (see test_chat_tojson_of_string_value).
+    from test_chat_differential import _reference
+    for template in ("{% for m in messages %}{% set v = 'a' + m.role | tojson %}{{ v }}"
+                     "{% endfor %}",
+                     "{% for m in messages %}{{ m.role | tojson(ensure_ascii=true) }}"
+                     "{% endfor %}"):
+        render = chat(template)
+        for msgs in ([("u\u00e9\U0001f600\"", "x"), ("b", "")], []):
+            ref = _reference(template, msgs, False)
+            assert ref != -2
+            assert render(msgs) == ref
+    # As an operand of the output's a + b, ensure_ascii true of a string;
+    # of an int: refused.
+    for template, reason in [("{% for m in messages %}{{ 'a' + m.role | tojson(ensure_ascii=true)"
                               " }}{% endfor %}", "filter tojson of str"),
                              ("{{ 'a' + (messages | length) | tojson }}", "filter tojson of int")]:
         with pytest.raises(UnsupportedError, match=reason):
@@ -7931,6 +7939,39 @@ def test_chat_rope_over_value(chat):
         assert ref != -2
         assert render(msgs, tools=json.dumps(tools)) == ref
 
+
+
+def test_chat_tojson_of_string_value(chat):
+    # tojson of a string (a ~ b, maybe a value of the tools, none,
+    # undefined) as a value, not written: transformers' json.dumps in
+    # scratch (outputs: jinja2's).
+    from test_chat_differential import _reference
+    msgs_sets = ([], [("user", "h\u00e9 \"q\"")], [("system", "s"), ("user", "u\n")])
+    templates = [
+        "{% set ns = namespace(l=[]) %}{% for m in messages %}"
+        "{% set ns.l = ns.l + [(m.role | tojson) ~ ': ' ~ ((m.content ~ '!') | tojson)] %}"
+        "{% endfor %}{{ ns.l | join(', ') }}",
+        "{% for m in messages %}{% set v = m.content %}{% if loop.first %}"
+        "{% set v = 'x' ~ m.role %}{% endif %}{% set j = v | tojson %}{{ j }}{{ j | length }};"
+        "{% endfor %}",
+    ]
+    for template in templates:
+        render = chat(template)
+        for msgs in msgs_sets:
+            ref = _reference(template, msgs, False)
+            assert ref != -2, template
+            assert render(msgs) == ref, template
+    # (DeepSeek-V4.1's schema of a tool: a value of the tools or a + b)
+    template = ("{% for t in tools %}{% set s = namespace(p=[]) %}"
+                "{% for k, v in t.items() %}{% if k == 'd' and t.n %}{% set v = t.n ~ '\\n' ~ v %}"
+                "{% endif %}{% set s.p = s.p + [(k | tojson) ~ ': ' ~ (v | tojson)] %}"
+                "{% endfor %}{{ '{' ~ s.p | join(', ') ~ '}' }};{% endfor %}")
+    render = chat(template)
+    msgs = [("user", "x")]
+    for tools in ([], [{"n": "N", "d": "D\u00e9", "x": [1, None]}, {"d": "e", "n": ""}]):
+        ref = _reference(template, msgs, False, tools)
+        assert ref != -2
+        assert render(msgs, tools=json.dumps(tools)) == ref
 
 def test_chat_macro_call_with_for(chat):
     # A macro whose body has a for, called as an output of its own: its

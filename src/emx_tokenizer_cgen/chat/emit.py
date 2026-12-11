@@ -1854,6 +1854,8 @@ class _Compiler:
             raise TemplateUnsupported(f"filter length of {t.kind}")
         if e.name == "tojson" and json_options(e) is not None:
             t = self.jexpr(e.operand)
+            if t.kind in ("str", "cat"):  # (a string, none, undefined: as a value)
+                t = _T("jv", self._as_jv(t, "filter tojson"))
             if t.kind == "jv":  # written to scratch
                 indent, ascii_, sep = self._json_opts(e)
                 self.helpers.add("jdumps")

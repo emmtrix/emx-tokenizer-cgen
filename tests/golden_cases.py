@@ -654,6 +654,8 @@ _CHAT_TEMPLATE = """\
 {%- set g4 = dict({'a': 1, 'b': 2}, b=3, c=messages | length) %}{{- g4 | tojson }}
 {%- if messages %}{{ dict(messages[0], role='R').role }}{% endif %}
 {%- for m in g3[:-1][::-1] %}{{ m.role }}.{% endfor %}
+{%- set g5 = [('n' ~ (messages | length)) | tojson, messages[0].role | tojson if messages] %}
+{{- g5 | join }}
 {%- macro roles(ms) %}{% for m in ms %} {{ m.role }} {% endfor %}{% endmacro %}
 {%- if messages %}[{{ roles(messages) | trim }}]{% endif %}
 {%- macro br(t) %}<{{ t | trim }}>{% endmacro %}{{ br(roles(messages)) }}{{ '|' ~ roles(messages) }}
