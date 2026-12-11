@@ -274,13 +274,18 @@ CASES: dict[str, tuple[str, dict]] = {
     "unigram_replace_regex": (
         "llm-jp-4: Unigram with the normalizers Replace of the regex (?<!\\n)^ by U+2581 (the"
         " start of each part between the added tokens) and of ' ' by U+2581, as stages before"
-        " the model",
+        " the model; decoders ByteFallback, Replace U+2581 by ' ' (also of a run's text), Fuse,"
+        " Replace of (?<!\\n)^ ' ' by nothing (a ' ' at the start of the text)",
         {**_unigram([(_SP, -1.0), (_SP + "ab", -2.0), ("bc", -3.0), (_SP + "x", -2.5)],
                     added=[("<s>", {}), ("<m>", {}), ("</s>", {})]),
          "pre_tokenizer": None,
          "normalizer": {"type": "Sequence", "normalizers": [
              {"type": "Replace", "pattern": {"Regex": "(?<!\\n)^"}, "content": _SP},
-             {"type": "Replace", "pattern": {"Regex": " "}, "content": _SP}]}},
+             {"type": "Replace", "pattern": {"Regex": " "}, "content": _SP}]},
+         "decoder": _decoders(
+             {"type": "ByteFallback"},
+             {"type": "Replace", "pattern": {"Regex": _SP}, "content": " "}, {"type": "Fuse"},
+             {"type": "Replace", "pattern": {"Regex": "(?<!\\n)^ "}, "content": ""})},
     ),
     "whitespace_split": (
         "WhitespaceSplit: white space (Rust's char::is_whitespace) removed; Unigram",

@@ -1681,14 +1681,17 @@ static size_t {p}_word(const unsigned char *s, size_t n, uint32_t *ids, size_t c
 @dataclass
 class _Decoder:
     """The decoder: *byte_level* (ByteLevel), else the String *replace*s of
-    every token, *byte_fallback* (runs of <0xHH> tokens) and *strip* (the
-    content and count of Strip after Fuse, at the start of the text); *sep*
-    joins the tokens (" " without a decoder); *wordpiece* and *meta* (the
-    Metaspace replacement) as below."""
+    every token, *byte_fallback* (runs of <0xHH> tokens), *fb_map* (the
+    Replaces after ByteFallback: of a character by a string not longer, of
+    every token and a run's text) and *strip* (the content and count of
+    Strip after Fuse, at the start of the text); *sep* joins the tokens
+    (" " without a decoder); *wordpiece* and *meta* (the Metaspace
+    replacement) as below."""
 
     byte_level: bool = False
     replace: list[tuple[str, str]] = field(default_factory=list)
     byte_fallback: bool = False
+    fb_map: dict[str, str] = field(default_factory=dict)
     strip: tuple[str, int] | None = None
     sep: str = ""
     cleanup: bool = False  # transformers' clean_up_tokenization after decode
@@ -1765,12 +1768,51 @@ static size_t {prefix}_clean(unsigned char *t, size_t n)
 """
 
 
+def _parsed(regex: str) -> list:
+    """*regex* parsed (Oniguruma), or [] when emx_regex_cgen's parser does
+    not read it (a decoder's regex is analysed only: refused then)."""
+    try:
+        return rxp.parse(regex, flags=rxp.ONIGURUMA)
+    except emx_regex_cgen.PatternError:
+        return []
+
+
+def _literal(pattern: dict) -> str | None:
+    """The string a Replace's pattern matches: a String, or a Regex of
+    literal characters only (its matches those of the string); else None."""
+    if "String" in pattern:
+        return pattern["String"]
+    items = _parsed(pattern["Regex"])
+    if not items or any(op != rxp.LITERAL for op, _ in items):
+        return None
+    return "".join(chr(c) for _, c in items)
+
+
+def _start_char(pattern: dict) -> str | None:
+    """The character a Replace's Regex matches only at the start of the
+    text: ``\\A`` or ``(?<!\\n)^`` (Oniguruma's ^ is also after a "\\n")
+    and one literal character; else None."""
+    if "Regex" not in pattern:
+        return None
+    items = _parsed(pattern["Regex"])
+    start = [(rxp.AT, rxp.AT_BEGINNING_STRING)]
+    line = [(rxp.LOOKBEHIND, (True, [(rxp.LITERAL, 10)])), (rxp.AT, rxp.AT_BEGINNING_LINE_ONIG)]
+    for head in (start, line):
+        if (len(items) == len(head) + 1 and items[:-1] == head
+                and items[-1][0] == rxp.LITERAL):
+            return chr(items[-1][1])
+    return None
+
+
 def _decoder(node: dict | None) -> _Decoder:
     """The decoders this generator supports: none, ByteLevel, WordPiece,
     Metaspace (alone: the replacement is " ", the first token drops it
-    unless prepend_scheme never), or a Sequence of String Replaces,
-    ByteFallback, Fuse and Strip in that order (the SentencePiece chain),
-    Strip only after Fuse and only at the start."""
+    unless prepend_scheme never), or a Sequence of Replaces, ByteFallback,
+    Fuse and Strip in that order (the SentencePiece chain): a Replace of a
+    string (or a regex of literal characters), after ByteFallback of a
+    character by a string not longer; after Fuse only of a character at the
+    start of the text by nothing (as Strip); Strip only after Fuse and only
+    at the start."""
     if node is None:
         return _Decoder(sep=" ")
     if node["type"] == "ByteLevel":
@@ -1785,15 +1827,14 @@ def _decoder(node: dict | None) -> _Decoder:
     order = {"Replace": 0, "ByteFallback": 1, "Fuse": 2, "Strip": 3}
     for d in node.get("decoders", []) if node["type"] == "Sequence" else [node]:
         kind = d["type"]
+        if kind == "Replace" and dec.strip is None:
+            _decoder_replace(dec, d, fused)
+            continue
         if kind not in order or order[kind] < stage or dec.strip is not None:
             raise UnsupportedError(f"decoder {kind}" if kind not in order
                                    else f"decoder {node['type']} order")
         stage = order[kind]
-        if kind == "Replace":
-            if "String" not in d["pattern"]:
-                raise UnsupportedError("decoder Replace with a regex")
-            dec.replace.append((d["pattern"]["String"], d["content"]))
-        elif kind == "ByteFallback":
+        if kind == "ByteFallback":
             dec.byte_fallback = True
         elif kind == "Fuse":
             fused = True
@@ -1803,8 +1844,93 @@ def _decoder(node: dict | None) -> _Decoder:
         elif len(d["content"]) != 1:
             raise UnsupportedError("decoder Strip of no single character")
         else:
-            dec.strip = (d["content"], d["start"])
+            dec.strip = _strip(d["content"], d["start"])
     return dec
+
+
+def _strip(content: str, count: int) -> tuple[str, int]:
+    """Strip of up to *count* leading *content* at the start of the text."""
+    if content == "\ufffd":
+        # DecodeStream's windows start with an invalid byte's U+FFFD, which
+        # the strip would drop: the stream differs.
+        raise UnsupportedError("decoder Strip of U+FFFD")
+    return content, count
+
+
+def _decoder_replace(dec: _Decoder, d: dict, fused: bool) -> None:
+    """Add the Replace decoder *d* to *dec* (after Fuse if *fused*)."""
+    src, dst = _literal(d["pattern"]), d["content"]
+    if fused:
+        # The whole text: a character at its start removed is Strip's.
+        c = _start_char(d["pattern"])
+        if c is None or dst:
+            raise UnsupportedError("decoder Replace after Fuse (but of a character at the start"
+                                   " by nothing)")
+        dec.strip = _strip(c, 1)
+    elif src is None:
+        raise UnsupportedError("decoder Replace with a regex")
+    elif not dec.byte_fallback:
+        dec.replace.append((src, dst))
+    elif src == "\ufffd":
+        # DecodeStream's windows lose the U+FFFD of an invalid byte: the
+        # stream differs.
+        raise UnsupportedError("decoder Replace after ByteFallback of U+FFFD")
+    elif len(src) != 1 or len(dst.encode()) > len(src.encode()):
+        # A run's text is rewritten in place (a character matches a whole
+        # one: a run is UTF-8, U+FFFD where invalid).
+        raise UnsupportedError("decoder Replace after ByteFallback (but of a character by a"
+                               " string not longer)")
+    else:
+        # In turn: the earlier replacements are replaced as well.
+        dec.fb_map = {c: t.replace(src, dst) for c, t in dec.fb_map.items()}
+        dec.fb_map.setdefault(src, dst)
+
+
+def _run_map_c(prefix: str, fb_map: dict[str, str]) -> str:
+    """``<prefix>_run_map``: a run of <0xHH> tokens ended (``_run_end``),
+    then each character of *fb_map* in its text t[st, w) by its string (not
+    longer: in place, left to right).  A key is a whole character: in UTF-8
+    no character starts inside another.  Serial: each character starts where
+    the last one ended, the text shrinks behind it."""
+    p, none = prefix, f"{prefix.upper()}_NONE"
+    items = sorted(fb_map.items())
+    keys = [k.encode() for k, _ in items]
+    vals = [v.encode() for _, v in items]
+    koff, voff = [0], [0]
+    for k, v in zip(keys, vals):
+        koff.append(koff[-1] + len(k))
+        voff.append(voff[-1] + len(v))
+    put = (f"        for (m = {p}_fbvoff[k]; m < {p}_fbvoff[k + 1]; m++)\n"
+           f"            t[j++] = {p}_fbval[m];\n") if any(vals) else ""
+    voffs = [_c_array("uint32_t", f"{p}_fbvoff", voff)] if any(vals) else []
+    return "".join([
+        _c_bytes(f"{p}_fbkey", b"".join(keys)),
+        _c_bytes(f"{p}_fbval", b"".join(vals)) if any(vals) else "",
+        _c_array("uint32_t", f"{p}_fbkoff", koff), *voffs,
+    ]) + f"""
+static size_t {p}_run_map(unsigned char *t, size_t st, size_t w, size_t cap)
+{{
+    size_t i, j, k, m, kl;
+    w = {p}_run_end(t, st, w, cap);
+    if (w == {none})
+        return w;
+    for (i = j = st; i < w;) {{
+        for (k = 0; k < {len(items)}; k++) {{
+            kl = {p}_fbkoff[k + 1] - {p}_fbkoff[k];
+            for (m = 0; m < kl && i + m < w && t[i + m] == {p}_fbkey[{p}_fbkoff[k] + m]; m++)
+                ;
+            if (m == kl)
+                break;
+        }}
+        if (k == {len(items)}) {{
+            t[j++] = t[i++];
+            continue;
+        }}
+{put}        i += kl;
+    }}
+    return j;
+}}
+"""
 
 
 _HEX_BYTE = re.compile(r"\+?[0-9A-Fa-f]+")
@@ -1964,6 +2090,8 @@ def _decode(prefix: str, tok: dict, dec: _Decoder, normalized: dict) -> str:
             for src, dst in [] if flag & _D_META else dec.replace:
                 token = token.replace(src, dst)
             b = _fallback_byte(token) if dec.byte_fallback else None
+            if b is None:
+                token = "".join(dec.fb_map.get(c, c) for c in token)
             piece = token.encode("utf-8") if b is None else bytes([b])
             flag |= 0 if b is None else _D_BYTE
             most = max(most, 3 if b is not None else len(piece) + len(dec.sep))
@@ -1986,6 +2114,10 @@ def _decode(prefix: str, tok: dict, dec: _Decoder, normalized: dict) -> str:
         f"/* {flag_doc}. */",
         _c_array("uint8_t", f"{p}_dflag", flags, per_line=20),
     ]
+    run_end = f"{p}_run_end"
+    if dec.fb_map:
+        out.append(_run_map_c(p, dec.fb_map))
+        run_end = f"{p}_run_map"
     decl = ["    unsigned char *t = (unsigned char *)text;",
             "    size_t i, k, w = 0;"]
     if dec.byte_level:
@@ -2015,7 +2147,7 @@ def _decode(prefix: str, tok: dict, dec: _Decoder, normalized: dict) -> str:
             "            continue;",
             "        }",
             f"        if (run != {none}) {{",
-            f"            w = {p}_run_end(t, run, w, cap);",
+            f"            w = {run_end}(t, run, w, cap);",
             f"            if (w == {none})",
             "                return w;",
             f"            run = {none};",
@@ -2089,7 +2221,7 @@ def _decode(prefix: str, tok: dict, dec: _Decoder, normalized: dict) -> str:
         ]
         if dec.byte_fallback:
             body += [f"    if (run != {none})",
-                     f"        w = {p}_run_end(t, run, w, cap);"]
+                     f"        w = {run_end}(t, run, w, cap);"]
     if dec.strip:
         content, count = dec.strip
         raw = content.encode("utf-8")

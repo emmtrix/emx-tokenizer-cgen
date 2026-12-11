@@ -1111,9 +1111,40 @@ def test_decode_stream_any_ids_are_safe(streamer):
                         model={**t["model"], "vocab": {**t["model"]["vocab"], "do not": 300}}),
      "decoder WordPiece cleanup across a token's spaces"),
     (lambda t: t.update(decoder={"type": "Sequence", "decoders": [
-        {"type": "ByteFallback"}, _replace("_", " ")]}), "decoder Sequence order"),
-    (lambda t: t.update(decoder={"type": "Replace", "pattern": {"Regex": "_"}, "content": " "}),
+        {"type": "Fuse"}, {"type": "ByteFallback"}]}), "decoder Sequence order"),
+    # After ByteFallback a run's text is rewritten in place: no longer.
+    (lambda t: t.update(decoder={"type": "Sequence", "decoders": [
+        {"type": "ByteFallback"}, _replace("_", "  ")]}),
+     "decoder Replace after ByteFallback .*not longer"),
+    (lambda t: t.update(decoder={"type": "Sequence", "decoders": [
+        {"type": "ByteFallback"}, _replace("ab", "a")]}),
+     "decoder Replace after ByteFallback .*character"),
+    (lambda t: t.update(decoder={"type": "Replace", "pattern": {"Regex": "_+"}, "content": " "}),
      "decoder Replace with a regex"),
+    # After Fuse the whole text: only a character at its start removed.
+    (lambda t: t.update(decoder={"type": "Sequence", "decoders": [
+        {"type": "Fuse"}, _replace(" ", "")]}), "decoder Replace after Fuse"),
+    (lambda t: t.update(decoder={"type": "Sequence", "decoders": [
+        {"type": "Fuse"}, {"type": "Replace", "pattern": {"Regex": "^ "}, "content": ""}]}),
+     "decoder Replace after Fuse"),
+    (lambda t: t.update(decoder={"type": "Sequence", "decoders": [
+        {"type": "Fuse"}, {"type": "Replace", "pattern": {"Regex": "\\A "}, "content": "x"}]}),
+     "decoder Replace after Fuse"),
+    (lambda t: t.update(decoder={"type": "Sequence", "decoders": [
+        {"type": "Fuse"}, {"type": "Replace", "pattern": {"Regex": "\\Aab"}, "content": ""}]}),
+     "decoder Replace after Fuse"),
+    # U+FFFD after ByteFallback: the stream decode differs (DecodeStream's
+    # windows lose theirs).
+    (lambda t: t.update(decoder={"type": "Sequence", "decoders": [
+        {"type": "ByteFallback"}, _replace("\ufffd", "")]}),
+     "decoder Replace after ByteFallback of U\\+FFFD"),
+    # A U+FFFD at the start: the stream decode differs (its windows).
+    (lambda t: t.update(decoder={"type": "Sequence", "decoders": [
+        {"type": "Fuse"}, {"type": "Replace", "pattern": {"Regex": "\\A\ufffd"}, "content": ""}]}),
+     "decoder Strip of U\\+FFFD"),
+    (lambda t: t.update(decoder={"type": "Sequence", "decoders": [
+        {"type": "Fuse"}, {"type": "Strip", "content": "\ufffd", "start": 1, "stop": 0}]}),
+     "decoder Strip of U\\+FFFD"),
     (lambda t: t.update(decoder={"type": "Strip", "content": " ", "start": 1, "stop": 0}),
      "decoder Strip without Fuse"),
     (lambda t: t.update(decoder={"type": "Sequence", "decoders": [
@@ -6788,6 +6819,79 @@ def test_unigram_replace_regex_cap(encoder, normalizer):
         text = b"".join(rnd.choice(pieces) for _ in range(rnd.randrange(12)))
         assert isinstance(encode(text, cap=per_byte * len(text)), list), text
 
+
+
+# llm-jp-4's decoder.
+_LLMJP_DEC = {"type": "Sequence", "decoders": [
+    {"type": "ByteFallback"}, _rx("\u2581", " "), {"type": "Fuse"}, _rx(r"(?<!\n)^ ", "")]}
+
+# Recorded from tokenizers 0.23.3 (ids of _unigram_replace and <0xE2>
+# <0x96> <0x81> "\n" "\u2581\n" "\u2581\u2581", 22-27): the Replace after
+# ByteFallback also rewrites a run's text (its bytes "\u2581"); the one
+# after Fuse removes a " " at the start of the text only.
+_LLMJP_DECODE = [
+    ([18, 1], 'a', 'a'), ([19, 2], 'ab', 'ab'), ([1, 18, 2], 'a b', 'a b'),
+    ([22, 23, 24, 1], 'a', 'a'), ([12, 22, 23, 24], 'A ', 'A '),
+    ([22, 23], '\ufffd\ufffd', '\ufffd\ufffd'), ([22, 23, 24], '', ''),
+    ([25, 19], '\n a', '\n a'), ([26, 1], '\na', '\na'), ([27, 1], ' a', ' a'),
+    ([15, 19], 'a', '<s> a'), ([15, 18, 18], ' ', '<s>  '), ([13, 14, 19], '\u00e9 a', '\u00e9 a'),
+    ([13, 19], '\ufffd a', '\ufffd a'), ([18], '', ''), ([], '', ''),
+    ([25, 18, 1], '\n a', '\n a'), ([1, 25, 18, 2], 'a\n b', 'a\n b'),
+]
+
+
+def test_decoder_replace_regex(decoder):
+    tokenizer = _unigram_replace(_LLMJP)
+    tokenizer["model"]["vocab"] += [["<0xE2>", -9.0], ["<0x96>", -9.0], ["<0x81>", -9.0],
+                                    ["\n", -1.0], ["\u2581\n", -1.0], ["\u2581\u2581", -1.0]]
+    tokenizer["decoder"] = _LLMJP_DEC
+    decode = decoder(tokenizer)
+    for ids, skipped, kept in _LLMJP_DECODE:
+        assert decode(ids) == skipped, ids
+        assert decode(ids, skip=False) == kept, ids
+
+
+def test_decoder_replace_after_byte_fallback_empty(decoder):
+    # Recorded from tokenizers 0.23.3: Replaces after ByteFallback in turn
+    # ("\u00e9" by "?", then "?" by nothing), also of a run's text.
+    tokenizer = _unigram_replace(_LLMJP)
+    tokenizer["model"]["vocab"] += [["<0xE2>", -9.0], ["<0x96>", -9.0], ["<0x81>", -9.0],
+                                    ["\n", -1.0], ["\u2581\n", -1.0], ["\u2581\u2581", -1.0],
+                                    ["?\u00e9", -1.0]]
+    tokenizer["decoder"] = {"type": "Sequence", "decoders": [
+        {"type": "ByteFallback"}, _replace("\u00e9", "?"), _replace("\u2581", ""),
+        _replace("?", ""), {"type": "Fuse"}]}
+    decode = decoder(tokenizer)
+    for ids, text in [([18, 1], "a"), ([22, 23, 24, 1], "a"), ([22, 23], "\ufffd\ufffd"),
+                      ([13, 19], "\ufffda"), ([28, 1], "a"), ([12, 22, 23, 24, 2], "Ab"),
+                      ([15, 26], "<s>\n"), ([13, 14, 1], "a"), ([7, 2], "b")]:
+        assert decode(ids, skip=False) == text, ids
+
+
+def test_decoder_replace_start_a(decoder):
+    # Recorded from tokenizers 0.23.3: \A, as (?<!\n)^, matches only at the
+    # start of the text.
+    tokenizer = _unigram_replace(_LLMJP)
+    tokenizer["model"]["vocab"] += [["\n", -1.0], ["\u2581\n", -1.0]]
+    tokenizer["decoder"] = {"type": "Sequence", "decoders": [
+        _rx("\u2581", " "), {"type": "Fuse"}, _rx(r"\A ", "")]}
+    decode = decoder(tokenizer)
+    for ids, skipped, kept in [([18, 1], "a", "a"), ([18, 18, 1], " a", " a"),
+                               ([22, 18, 1], "\n a", "\n a"), ([23, 1], "\na", "\na"),
+                               ([15, 18, 1], "a", "<s> a")]:
+        assert decode(ids) == skipped, ids
+        assert decode(ids, skip=False) == kept, ids
+
+
+@pytest.mark.parametrize("regex", [r"\X", r"\K"])
+def test_decoder_replace_regex_unparsed(regex):
+    # tokenizers (Oniguruma) reads them, emx-regex-cgen's parser does not.
+    tokenizer = _unigram_replace(_LLMJP)
+    for decoder in (_rx(regex, ""), {"type": "Sequence", "decoders": [
+            {"type": "Fuse"}, _rx(regex, "")]}):
+        tokenizer["decoder"] = decoder
+        with pytest.raises(UnsupportedError, match="decoder Replace"):
+            generate(tokenizer)
 
 # --- WhitespaceSplit --------------------------------------------------------
 

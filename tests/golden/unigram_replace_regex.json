@@ -52,7 +52,31 @@
  },
  "pre_tokenizer": null,
  "post_processor": null,
- "decoder": null,
+ "decoder": {
+  "type": "Sequence",
+  "decoders": [
+   {
+    "type": "ByteFallback"
+   },
+   {
+    "type": "Replace",
+    "pattern": {
+     "Regex": "▁"
+    },
+    "content": " "
+   },
+   {
+    "type": "Fuse"
+   },
+   {
+    "type": "Replace",
+    "pattern": {
+     "Regex": "(?<!\\n)^ "
+    },
+    "content": ""
+   }
+  ]
+ },
  "model": {
   "type": "Unigram",
   "unk_id": 0,
