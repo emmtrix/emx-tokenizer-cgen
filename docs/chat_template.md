@@ -321,7 +321,10 @@ exponent; the render validates it) and the messages' JSON fields
   `gi_running`, `gi_suspended`, `gi_yieldfrom` not translated: the render
   fails), true, `iterable` (not `sequence`, `mapping`, `string`, `none`);
   `length`, `tojson` fail (Python's error);
-- a string with escapes and a kept `tojson` are written to scratch.
+- a string with escapes and a kept `tojson` are written to scratch; so is
+  `tojson` of a string (also `a ~ b`, none, undefined: the render fails) as
+  a value (a list's item, `a ~ b`, set), not written, and with
+  `ensure_ascii` true (`sort_keys` of it: no keys).
 
 ## Lists and dicts built at render time
 
@@ -474,6 +477,7 @@ with a case per feature:
 - a growing string set again
 - a growing string a part of another
 - tojson with separators
+- tojson of `a ~ b` as a list's item (`g5`)
 - a string set over a value of the tools (v = v | tojson)
 - unique (case_sensitive) | list
 - sort (reverse, case_sensitive, attribute)

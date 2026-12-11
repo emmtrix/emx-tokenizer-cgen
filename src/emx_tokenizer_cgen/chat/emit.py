@@ -1434,15 +1434,16 @@ class _Compiler:
             return _T("str", f"{self.p}_js(&o, {t.c})")
         return t
 
-    def _json_opts(self, e: ir.Filter) -> tuple[int, bool, str]:
+    def _json_opts(self, e: ir.Filter, string: bool = False) -> tuple[int, bool, str]:
         """tojson's indent (none: -1), ensure_ascii and separators (C: an
         array of the item and the key separator, NULL: json.dumps' default)
-        of a value of the tools."""
+        of a value of the tools (*string*: of a string, none, undefined, no
+        keys to sort)."""
         ascii_ = json_options(e)
         if ascii_ is None:
             raise TemplateUnsupported("filter tojson with options not known")
         sort = e.kwargs.get("sort_keys")
-        if isinstance(sort, ir.Const) and sort.value:
+        if isinstance(sort, ir.Const) and sort.value and not string:
             raise TemplateUnsupported("filter tojson of a value of the tools with sort_keys")
         indent = e.kwargs.get("indent")  # (json_options: an int constant or none)
         k = indent.value if isinstance(indent, ir.Const) else None
@@ -1854,8 +1855,11 @@ class _Compiler:
             raise TemplateUnsupported(f"filter length of {t.kind}")
         if e.name == "tojson" and json_options(e) is not None:
             t = self.jexpr(e.operand)
+            string = t.kind in ("str", "cat")
+            if string:  # (a string, none, undefined: as a value)
+                t = _T("jv", self._as_jv(t, "filter tojson"))
             if t.kind == "jv":  # written to scratch
-                indent, ascii_, sep = self._json_opts(e)
+                indent, ascii_, sep = self._json_opts(e, string=string)
                 self.helpers.add("jdumps")
                 return _T("str", f"{self.p}_jdumps(&o, {t.c}, {indent}L, "
                                  f"{'true' if ascii_ else 'false'}, {sep})")
@@ -2594,10 +2598,13 @@ class _Compiler:
         if ensure_ascii is None:
             return None
         t = self.jexpr(e.operand)
-        if t.kind == "jv":
-            return _T("json", "", parts=[t], opts=self._json_opts(e))
         if t.kind == "bool" or (t.kind in ("str", "cat") and not ensure_ascii):
             return _T("json", "", parts=[t])
+        if t.kind in ("str", "cat"):  # (ensure_ascii: as a value, see _put_json)
+            return _T("json", "", parts=[_T("jv", self._as_jv(t, "filter tojson"))],
+                      opts=self._json_opts(e, string=True))
+        if t.kind == "jv":
+            return _T("json", "", parts=[t], opts=self._json_opts(e))
         raise TemplateUnsupported(f"filter tojson of {t.kind}")
 
     def _put_json(self, t: _T, opts: tuple[int, bool, str] | None = None) -> None:
