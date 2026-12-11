@@ -905,6 +905,21 @@ class Analysis:
         md = min(md + 1, _MD_DEEP) if md else 0
         return replace(of("json", err=any(v.err for v in items)), md=md)
 
+    def _expr_DictOf(self, e: ir.DictOf, env: Env) -> V:
+        """``dict(base, k=a, ...)``: a dict (json) of base's members (a
+        message as a value: its fields) and the keyword arguments; of base
+        a list (Python's pairs) not translated, of another value (also
+        undefined: Jinja's error of its keys) the render fails."""
+        base = self.expr(e.base, env)
+        if base.kinds & {"slist", "list", "msgs", "strs", "sel", "range"}:
+            raise TemplateUnsupported("dict of a list")
+        items = self._items([x for _, x in e.items], env)
+        md = max([self._escape(*items), *(v.md for v in items)])
+        md = min(md + 1, _MD_DEEP) if md else 0  # (a message held by a key)
+        md = max(md, base.md, self._escape(base))  # (base's members: its)
+        err = base.err or any(v.err for v in items) or not base.kinds <= {"json", "msg"}
+        return replace(of("json", err=err or "json" in base.kinds), md=md)
+
     def _expr_Namespace(self, e: ir.Namespace, env: Env) -> V:
         for _, x in e.attrs:
             self.expr(x, env)

@@ -5851,6 +5851,55 @@ static struct tok_v tok_jselattr(struct tok_out *o, struct tok_v v, const struct
     return l;
 }
 
+/* Python's dict(b, k=v, ...) (the n key, value pairs at s, built as a
+ * literal's, see tok_list; none: s a null pointer): the members of b (a dict,
+ * an object; else not translated or Python's error, of undefined Jinja's
+ * (its keys): the error flag), each key of s replacing
+ * its value in place, else appended; in scratch.  Serial (rule 9): each key
+ * looked up among those before it (Python's dict as a scan: m (m - 1) / 2
+ * comparisons at most; of an object a key twice: its last value, json's). */
+static struct tok_v tok_jdict(struct tok_out *o, struct tok_v b, const struct tok_v *s, size_t n)
+{
+    struct tok_v d = {0, 0, 5}, *v, key;
+    const char *c;
+    size_t m = 0, nb = 0, i, j;
+    if (s != NULL)
+        o->lit--;
+    if (b.k == 5 || (b.k == 3 && b.p[0] == '{'))
+        nb = b.k == 5 ? b.n : tok_jcount(b);
+    else {
+        o->err = true;
+        return d;
+    }
+    v = tok_valloc(o, 2 * (nb + n));
+    if (v == NULL)  /* (scratch full) */
+        return d;
+    d.p = (const char *)(const void *)v;
+    for (j = 0, c = nb && b.k == 3 ? tok_jfirst(b) : 0; j < nb + n; j++) {
+        if (j >= nb) {
+            key = s[2 * (j - nb)];
+        } else if (b.k == 5) {
+            key = tok_vitems(b)[2 * j];
+        } else {
+            key = tok_jitem(o, b, c);
+        }
+        for (i = 0; i < m && !tok_eq(v[2 * i], key); i++)
+            ;
+        if (i == m)
+            v[2 * m++] = key;
+        if (j >= nb)
+            v[2 * i + 1] = s[2 * (j - nb) + 1];
+        else if (b.k == 5)
+            v[2 * i + 1] = tok_vitems(b)[2 * j + 1];
+        else {
+            v[2 * i + 1] = tok_jmember(o, b, c);
+            c = tok_jnext(b, c);
+        }
+    }
+    d.n = m;
+    return d;
+}
+
 /* Python's order of two JSON numbers or bools (s, n bytes; t, m bytes;
  * see tok_jdec): -1, 0, 1 by value (exact: a decimal of at most 15
  * significant digits orders as its float). */
@@ -6420,6 +6469,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     long v87 = 0L;
     struct tok_v v88 = {0, 0, 0};
     struct tok_v v89 = {0, 0, 0};
+    struct tok_v v90 = {0, 0, 0};
     for (j = 0; j < st->n; j++) {
         st->msgs[j].r[0] = (struct tok_v){0, 0, 0};
         st->msgs[j].r[1] = (struct tok_v){0, 0, 0};
@@ -6537,6 +6587,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     (void)v87;
     (void)v88;
     (void)v89;
+    (void)v90;
     v49 = false;
     tok_put(&o, "26 Jul", 6);
     v0 = ((tok_cmp((long)(st->n - 0), 2L) > 0) ? 1L : 0L);
@@ -7653,6 +7704,11 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         (void)t0;
         tok_jput(&o, tok_jget(&o, t0, "role", 4));
         tok_put(&o, ",", 1);
+    }
+    v90 = tok_jdict(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"a", 1, 2}, (struct tok_v){"1", 1, 3}, (struct tok_v){"b", 1, 2}, (struct tok_v){"2", 1, 3}}), 2, 5), (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"b", 1, 2}, (struct tok_v){"3", 1, 3}, (struct tok_v){"c", 1, 2}, tok_jlong(&o, (long)(st->n - 0))}), 2);
+    tok_jdump(&o, &o, v90, -1L, false, NULL);
+    if (st->n > 0) {
+        tok_jput(&o, tok_jget(&o, tok_jdict(&o, tok_msgv(st, &o, tok_at(st, 0, st->n, 0L), (const struct tok_v[]){{"role", 4, 2}, {"content", 7, 2}, {"reasoning_content", 17, 2}, {"name", 4, 2}, {"tool_calls", 10, 2}}, 5), (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"role", 4, 2}, (struct tok_v){"R", 1, 2}}), 1), "role", 4));
     }
     if (st->n > 0) {
         tok_put(&o, "[", 1);

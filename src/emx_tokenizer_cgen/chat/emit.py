@@ -1017,6 +1017,19 @@ class _Compiler:
             items += [self._literal(key).c, self._item_value(x, "dict")]
         return self._container(items, 5)
 
+    def _expr_DictOf(self, e: ir.DictOf) -> _T:
+        """``dict(base, k=a, ...)``: base's members updated by the keyword
+        arguments (see _item_value), in scratch (P_jdict)."""
+        p = self.p
+        base = self._item_value(e.base, "dict")
+        items: list[str] = []
+        for key, x in e.items:
+            items += [self._literal(key).c, self._item_value(x, "dict")]
+        kv = f"({p}_lit(&o), (const struct {p}_v[]){{{', '.join(items)}}})" if items \
+            else f"(const struct {p}_v *)0"
+        self.helpers.add("jdict")
+        return _T("jv", f"{p}_jdict(&o, {base}, {kv}, {len(e.items)})")
+
     def _as_value(self, t: _T) -> _T:
         """*t* a message (the messages) as a value: a dict of its fields
         set (a list of theirs: see P_msgv), else itself."""

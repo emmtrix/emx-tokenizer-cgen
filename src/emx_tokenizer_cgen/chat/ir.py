@@ -262,6 +262,15 @@ class Dict(Expr):
 
 
 @dataclass(eq=False)
+class DictOf(Expr):
+    """``dict(base, k=a, ...)``: Python's dict of *base* (a mapping),
+    updated by the keyword arguments (string keys, each once)."""
+
+    base: Expr
+    items: list[tuple[str, Expr]]
+
+
+@dataclass(eq=False)
 class Namespace(Expr):
     """``namespace(a=x, ...)``; *bad*: it has positional or ``*`` / ``**``
     arguments."""
