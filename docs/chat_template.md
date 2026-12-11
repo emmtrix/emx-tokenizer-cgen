@@ -169,9 +169,8 @@ small the render returns `(size_t)-1`.
     conditional, a `get`): Python's `+` by their kinds, of numbers as for
     ints;
   - of an operand of any other kind (maybe a list, maybe a string):
-    Python's `+` by the kinds at the render, written as Python's str of
-    the result (a list so made set to a variable: the render fails, a
-    known gap);
+    Python's `+` by the kinds at the render (written: Python's str of the
+    result);
   - of lists: see [below](#lists-and-dicts-built-at-render-time), also
     written (`{{ [a] + [b] }}`: Python's str of the list).
 - **`*` of ints:** also of a value of the tools as for `+`; beyond 32 bits

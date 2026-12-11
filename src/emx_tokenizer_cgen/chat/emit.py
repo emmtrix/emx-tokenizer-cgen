@@ -2567,8 +2567,8 @@ class _Compiler:
 
     def _lists_add(self, e: ir.BinOp) -> bool:
         """Whether ``a + b`` is maybe of lists (an operand known to be one
-        maybe: Python's list +, see _add), not of strings only."""
-        return any(k != TOP.kinds and k & {"slist", "list", "msgs"}
+        maybe: Python's list +, see _add, its kinds), not of strings only."""
+        return any(k != TOP.kinds and k & {"slist", "list"}
                    for k in (self.values.get(x, TOP).kinds for x in _operands(e)))
 
     def _concat(self, e: ir.BinOp) -> None:
