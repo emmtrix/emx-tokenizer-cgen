@@ -457,6 +457,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " a call of a macro defined in an if where it maybe did not run (Jinja's binding);"
         " a macro of a message argument that may fail (messages[k] of a value);"
         " a call of a macro of statements as an argument never read (made, its text unread);"
+        " a macro and a variable of one name (gs: bound in the order written);"
         " + of an operand of any kind (Python's + by the kinds at the render);"
         " | items as a value (a generator: no attributes but its methods, iterable);"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
@@ -676,6 +677,7 @@ _CHAT_TEMPLATE = """\
 {%- for d in dl.l %}<{{ d.r }}{{ d['n'] }}{{ 'r' in d }}>{% endfor %}{{ dl.l | tojson }}
 {{- dl.l | tojson(separators=(',', ':')) }}
 {%- set dl = namespace(n=messages | length) %}{{ dl.n }}{{ dl.l is defined }}
+{%- macro gs(a) %}[{{ a }}]{% endmacro %}{{ gs(2) }}
 {%- set gs = namespace(s='') %}{% for t in tools or [] %}{% set gs.s = gs.s + t.type %}
 {%- endfor %}{{ gs.s }}
 {%- if not tools %}{% set gs.s = 'none' %}{% endif %}{{ gs.s }}

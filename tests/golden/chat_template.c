@@ -7698,6 +7698,9 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     tok_put_v(&o, tok_digit(v71, 10UL));
     tok_put_v(&o, tok_digit(v71, 1UL));
     tok_put(&o, "False", 5);
+    tok_put(&o, "[", 1);
+    tok_put(&o, "2", 1);
+    tok_put(&o, "]", 1);
     tok_cat(v72, 1, (const struct tok_v[]){(struct tok_v){"", 0, 2}}, 1);
     f0 = (tok_jtrue(tv) ? tv : (struct tok_v){0, 0, 4});
     s0 = tok_jfor(&o, f0);

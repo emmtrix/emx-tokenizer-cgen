@@ -98,6 +98,10 @@ class _Scope:
         self.target = target
         self.targets = targets  # of a tuple target (names): the item's elements
         self.macros: set[str] = set()  # the macros defined in it so far
+        # of the template's (top) scope, per name both a macro and a
+        # variable: what it is bound to so far, in the order written (Jinja's
+        # one name): "macro", "set", "maybe" (a set in an if after the macro)
+        self.bound: dict[str, str] = {}
 
     def own(self, name: str) -> ir.Expr | None:
         """*name* in this scope: its symbol, the for's target or loop."""
@@ -218,6 +222,8 @@ class Lowering:
         for scope in reversed(self.scopes):
             e = scope.own(name)
             if e is not None:
+                if name in scope.macros and scope.bound.get(name) != "set":
+                    return as_value  # (the macro maybe bound: see _bind)
                 return e
             if name in scope.macros:
                 return as_value
@@ -225,7 +231,8 @@ class Lowering:
             # (a macro calling itself: one body for all calls, before and
             # after the definition)
             return as_value
-        if self.expanding and self.tops[-1] is not None and name in self.tops[-1].macros:
+        if self.expanding and self.tops[-1] is not None and name in self.tops[-1].macros \
+                and self.tops[-1].bound.get(name) != "set":
             return as_value
         if self.expanding and name in self.template_names:
             top = self.tops[-1]
@@ -241,6 +248,48 @@ class Lowering:
         if name in ENV_GLOBALS:
             return ir.Unsupported(f"variable {name}")
         return ir.Undefined()
+
+    def _target(self, name: str) -> ir.Sym:
+        """The symbol a ``set`` of *name* sets: of the innermost scope
+        setting it (a macro of the name maybe bound there: see _bind)."""
+        for scope in reversed(self.scopes):
+            e = scope.own(name)
+            if isinstance(e, ir.Name):
+                return e.sym
+        raise AssertionError(name)  # (a scope sets it: its _sets)
+
+    def _bind(self, name: str, kind: str) -> None:
+        """*name* bound in the template's scope (not in a for's, a macro's,
+        a set block's) to its macro (*kind* "macro") or set ("set"; in an
+        if after the macro "maybe", either after it): see _Scope.bound."""
+        if len(self.scopes) != 1 or self.expanding:
+            return
+        top = self.scopes[0]
+        if kind == "set" and self.branch and top.bound.get(name) in ("macro", "maybe"):
+            kind = "maybe"
+        top.bound[name] = kind
+
+    def _macro_bound(self, name: str) -> str | None:
+        """Of a call of macro *name* (defined so far) here: None where it is
+        the macro (no variable of the name, or the template's bound to the
+        macro so far), else why not translated (a variable maybe, Jinja's
+        call of it)."""
+        for scope in reversed(self.scopes):
+            if scope.own(name) is not None:
+                if name in scope.macros and scope.bound.get(name) == "macro":
+                    return None
+                if name in scope.macros and scope.bound.get(name) == "maybe":
+                    return f"macro {name} maybe set to a variable"
+                return "expression Call"
+        if self.expanding and name in self.template_names:
+            top = self.tops[-1]
+            if top is None:  # (a function: one body for all calls)
+                return f"macro {self.expanding[-1]} reading variable {name}"
+            if top.bound.get(name) == "maybe":
+                return f"macro {name} maybe set to a variable"
+            if top.bound.get(name) == "set":
+                return "expression Call"
+        return None
 
     def _local(self, name: str, scope: _Scope) -> ir.Sym:
         """A symbol of *scope* (being entered): starting with what *name*
@@ -298,9 +347,10 @@ class Lowering:
                                node.target.attr, self.expr(node.node))]
         if not isinstance(node.target, nodes.Name):
             return [ir.UnsupportedStmt(f"set of {type(node.target).__name__}")]
-        sym = self._sym(node.target.name)
-        assert sym is not None  # a scope sets it
-        return [ir.Set(sym, self.expr(node.node))]
+        sym = self._target(node.target.name)
+        value = self.expr(node.node)  # (before the name is bound: Jinja's order)
+        self._bind(node.target.name, "set")
+        return [ir.Set(sym, value)]
 
     def _stmt_AssignBlock(self, node: nodes.AssignBlock) -> list[ir.Stmt]:
         """``{% set x %}...{% endset %}``: x the body's output (a string), as
@@ -318,8 +368,8 @@ class Lowering:
         self.scopes.pop()
         if ir.leaves_loop(body):  # (a value: no way out of the loop from it)
             return [ir.UnsupportedStmt("set block leaving its loop")]
-        sym = self._sym(node.target.name)
-        assert sym is not None  # a scope sets it
+        sym = self._target(node.target.name)
+        self._bind(node.target.name, "set")
         return [ir.Set(sym, ir.MacroCall(f"set block {node.target.name}", [], [], body))]
 
     def _stmt_If(self, node: nodes.If) -> list[ir.Stmt]:
@@ -349,10 +399,14 @@ class Lowering:
             pass
         elif any(not _exclusive(b, self.branch) for b, _ in defs):
             self.macros[name] = f"macro {name} defined twice"
-        elif name in self.template_names or name in self.globals or name in ENV_GLOBALS:
+        elif name in self.template_names and self.branch or name in self.globals \
+                or name in ENV_GLOBALS:
+            # (one of a name the template sets: unconditional, see _bind)
             self.macros[name] = f"macro {name} of a name also set or global"
         else:
             self.macros[name] = [*defs, (self.branch, node)]
+            if name in self.template_names:
+                self._bind(name, "macro")
             if self.branch:  # (in an if: maybe not run)
                 flag = self.defined[id(node)] = ir.Sym(f"macro {name}", initial=ir.Const(False))
                 return [ir.Set(flag, ir.Const(True))]
@@ -584,9 +638,13 @@ class Lowering:
         return ir.CondExpr(test, self.expr(node.node), default)
 
     def _expr_Call(self, node: nodes.Call) -> ir.Expr:
-        if isinstance(node.node, nodes.Name) and node.node.name in self.macros \
-                and all(scope.own(node.node.name) is None for scope in self.scopes):
-            return self._macro_call(node.node.name, node)
+        if isinstance(node.node, nodes.Name) and node.node.name in self.macros:
+            defs = self.macros[node.node.name]
+            why = defs if isinstance(defs, str) else self._macro_bound(node.node.name)
+            if why is None:
+                return self._macro_call(node.node.name, node)
+            if why != "expression Call":
+                return ir.Unsupported(why)
         if isinstance(node.node, nodes.Name) and node.node.name == "namespace":
             bad = bool(node.args) or node.dyn_args is not None or node.dyn_kwargs is not None
             return ir.Namespace([(k.key, self.expr(k.value)) for k in node.kwargs], bad)
