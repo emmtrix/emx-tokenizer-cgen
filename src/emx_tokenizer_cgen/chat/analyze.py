@@ -308,6 +308,9 @@ class Analysis:
             for x in (e.key.start, e.key.stop, e.key.step):
                 if x is not None:
                     self.expr(x, env)
+            if obj.kinds <= {"list", "slist"}:  # (of a list built at render time,
+                # a list literal: a list, see P_jslice)
+                return replace(of("list", err=True), md=obj.md)
             return replace(of("json", err=True), md=obj.md)
         if _jsonish(obj) and key is not None and key.kinds <= {"int", "str"} and key.kinds:
             # An item of a value of the tools: maybe undefined; of undefined

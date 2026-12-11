@@ -7857,6 +7857,45 @@ def test_chat_dict_call(chat):
             generate(_BYTES, chat_template=template)
 
 
+def test_chat_slice_of_values(chat):
+    # A slice of a list built at render time stays a list: of messages as
+    # values too (a for over it, + of lists, its length; outputs: jinja2's).
+    from test_chat_differential import _reference
+    msgs_sets = ([], [("user", "hi")], [("user", "a"), ("assistant", "b"), ("user", "c")],
+                 [("system", "s"), ("user", "u", {"name": "N"})])
+    templates = [
+        "{% set ns = namespace(l=[]) %}{% for m in messages %}"
+        "{% set ns.l = ns.l + [m] %}{% endfor %}"
+        "{% for m in ns.l[:-1] + [ns.l[-1]] if ns.l %}{{ m.role }}:{{ m.content }};{% endfor %}"
+        "{{ ns.l[1:] | length }}|{% for m in ns.l[::-1] %}{{ m.role }}{{ m.name }};"
+        "{% endfor %}|{% for m in ns.l[-2:] %}{{ loop.index }}{{ m.content }}{% endfor %}",
+        "{% set ns = namespace(l=[]) %}{% for m in messages %}"
+        "{% set ns.l = ns.l + [dict(m, i=loop.index)] %}{% endfor %}"
+        "{% for m in ns.l[1::2] %}{{ m.i }}{{ m.role }};{% endfor %}",
+        # (a slice in the for building the list: of its literal [] too,
+        # DeepSeek-V4.1's merge of consecutive user messages)
+        "{% set ns = namespace(l=[]) %}{% for m in messages %}"
+        "{% set p = ns.l[-1] if ns.l else none %}"
+        "{% if p is not none and p.role == m.role %}"
+        "{% set ns.l = ns.l[:-1] + [dict(p, content=p.content ~ m.content)] %}"
+        "{% else %}{% set ns.l = ns.l + [m] %}{% endif %}{% endfor %}"
+        "{% for m in ns.l %}{{ m.role }}:{{ m.content }};{% endfor %}",
+    ]
+    for template in templates:
+        render = chat(template)
+        for msgs in msgs_sets:
+            ref = _reference(template, msgs, False)
+            assert ref != -2, template
+            assert render(msgs) == ref, template
+    # (an array of the tools reversed: its slice)
+    template = "{% for t in tools[::-1] %}{{ t.a }};{% endfor %}"
+    render = chat(template)
+    for tools in ([], [{"a": 1}, {"a": "x"}, {}]):
+        ref = _reference(template, [("user", "x")], False, tools)
+        assert ref != -2
+        assert render([("user", "x")], tools=json.dumps(tools)) == ref
+
+
 def test_chat_macro_call_with_for(chat):
     # A macro whose body has a for, called as an output of its own: its
     # body rendered in place (outputs: jinja2's).

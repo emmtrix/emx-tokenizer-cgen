@@ -334,6 +334,8 @@ exponent; the render validates it) and the messages' JSON fields
   positional arguments not translated; of another value (a string, a
   number, undefined: Jinja's error of its keys; a value of the tools not
   an object, an array of pairs too: not translated) the render fails.
+- **Slices** of a list (`l[a:b:c]`, Python's): a list, of messages as
+  values too (a for over it, also `[::-1]`, its length, `+`).
 - **`+` of lists**, also of an array of the tools or the messages, a
   conditional, a variable (also one set to the messages elsewhere: a list
   of dicts there) or a namespace attribute.
@@ -492,6 +494,7 @@ with a case per feature:
 - a variable set to a string, then to a value of the tools
 - a variable set to a string, then to a bool (`g2 != false`)
 - `dict(base, k=v)` of a dict literal and of a message
+- a for over a slice `[:-1][::-1]` of a list of messages as values (`g3`)
 - `rejectattr(...) | list` of a variable set to the messages and to a list
   of them (`g3`: messages as values)
 - loop.previtem / loop.nextitem of a for over the tools
