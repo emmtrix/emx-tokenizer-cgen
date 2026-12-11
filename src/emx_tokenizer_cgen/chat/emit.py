@@ -2793,9 +2793,11 @@ class _Compiler:
         t = self._copied(t)
         if sym.name in self.mixed:  # (the messages as a value: see mixed_names)
             t = self._as_value(t)
-        if sym.name in self.ropes:
+        if sym.name in self.ropes and not self._rope_over_value(sym):
             self._assign_cat(sym, self._narrow(t))
             return
+        if t.kind == "cat" and sym.name in self.ropes:  # (over a value: joined, a value)
+            t = _T("str", self._joined(t))
         if t.kind == "cat":  # a rope after all (see _Rope)
             raise _Rope(sym.name)
         if sym in self.msgn_syms:  # (see _msgn)
@@ -3209,6 +3211,17 @@ class _Compiler:
                 if f.insert > frame.insert:
                     f.insert += 1
             frame.insert += 1
+
+    def _rope_over_value(self, sym: ir.Sym) -> bool:
+        """Whether *sym* (of a rope's name) starts with, or holds, a value
+        not a string (a for's item, a parameter: a value of the tools, a
+        message, ...): its parts would lose it, so it is set joined, a
+        value (see _assign)."""
+        var = self.vars.get(sym)
+        if var is not None:
+            return var.kind != "cat"
+        outer = self._outer(sym)
+        return outer is not None and outer.kind not in ("str", "cat")
 
     def _assign_cat(self, sym: ir.Sym, t: _T) -> None:
         """Set a "cat" variable (an array of parts, as many as its longest

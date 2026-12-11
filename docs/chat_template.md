@@ -136,6 +136,9 @@ small the render returns `(size_t)-1`.
   - its truth value, compared, tested, also of `a + b` with it and of `a
     if c else b` with it (a branch maybe not a string: its use per
     branch); `in` of it (either side).
+  - a for's item, a macro's parameter (a value not a string: of the
+    tools, a number, a list) set to `a + b` of strings: joined in scratch,
+    a value; where not set the value it starts with.
 
 ## Expressions
 
@@ -490,6 +493,7 @@ with a case per feature:
 - a growing string set again in a for over the messages (in an if's else)
 - a slice of a + b of strings (a variable set to one)
 - a variable set to a + b of strings or to none (`is none`, its length, a method)
+- a for's item set to a + b of strings in an if (elsewhere the item, a value)
 - a variable set to `a and b` of the messages and a bool (its truth value)
 - a variable set to a string, then to a value of the tools
 - a variable set to a string, then to a bool (`g2 != false`)
