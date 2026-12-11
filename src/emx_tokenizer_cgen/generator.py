@@ -1871,6 +1871,10 @@ def _decoder_replace(dec: _Decoder, d: dict, fused: bool) -> None:
         raise UnsupportedError("decoder Replace with a regex")
     elif not dec.byte_fallback:
         dec.replace.append((src, dst))
+    elif src == "\ufffd":
+        # DecodeStream's windows lose the U+FFFD of an invalid byte: the
+        # stream differs.
+        raise UnsupportedError("decoder Replace after ByteFallback of U+FFFD")
     elif len(src) != 1 or len(dst.encode()) > len(src.encode()):
         # A run's text is rewritten in place (a character matches a whole
         # one: a run is UTF-8, U+FFFD where invalid).

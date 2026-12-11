@@ -1133,6 +1133,11 @@ def test_decode_stream_any_ids_are_safe(streamer):
     (lambda t: t.update(decoder={"type": "Sequence", "decoders": [
         {"type": "Fuse"}, {"type": "Replace", "pattern": {"Regex": "\\Aab"}, "content": ""}]}),
      "decoder Replace after Fuse"),
+    # U+FFFD after ByteFallback: the stream decode differs (DecodeStream's
+    # windows lose theirs).
+    (lambda t: t.update(decoder={"type": "Sequence", "decoders": [
+        {"type": "ByteFallback"}, _replace("\ufffd", "")]}),
+     "decoder Replace after ByteFallback of U\\+FFFD"),
     # A U+FFFD at the start: the stream decode differs (its windows).
     (lambda t: t.update(decoder={"type": "Sequence", "decoders": [
         {"type": "Fuse"}, {"type": "Replace", "pattern": {"Regex": "\\A\ufffd"}, "content": ""}]}),
@@ -6848,17 +6853,18 @@ def test_decoder_replace_regex(decoder):
 
 def test_decoder_replace_after_byte_fallback_empty(decoder):
     # Recorded from tokenizers 0.23.3: Replaces after ByteFallback in turn
-    # (U+FFFD by "?", then "?" by nothing), also of a run's text.
+    # ("\u00e9" by "?", then "?" by nothing), also of a run's text.
     tokenizer = _unigram_replace(_LLMJP)
     tokenizer["model"]["vocab"] += [["<0xE2>", -9.0], ["<0x96>", -9.0], ["<0x81>", -9.0],
                                     ["\n", -1.0], ["\u2581\n", -1.0], ["\u2581\u2581", -1.0],
-                                    ["?\ufffd", -1.0]]
+                                    ["?\u00e9", -1.0]]
     tokenizer["decoder"] = {"type": "Sequence", "decoders": [
-        {"type": "ByteFallback"}, _replace("\ufffd", "?"), _replace("\u2581", ""),
+        {"type": "ByteFallback"}, _replace("\u00e9", "?"), _replace("\u2581", ""),
         _replace("?", ""), {"type": "Fuse"}]}
     decode = decoder(tokenizer)
-    for ids, text in [([18, 1], "a"), ([22, 23, 24, 1], "a"), ([22, 23], ""), ([13, 19], "a"),
-                      ([28, 1], "a"), ([12, 22, 23, 24, 2], "Ab"), ([15, 26], "<s>\n")]:
+    for ids, text in [([18, 1], "a"), ([22, 23, 24, 1], "a"), ([22, 23], "\ufffd\ufffd"),
+                      ([13, 19], "\ufffda"), ([28, 1], "a"), ([12, 22, 23, 24, 2], "Ab"),
+                      ([15, 26], "<s>\n"), ([13, 14, 1], "a"), ([7, 2], "b")]:
         assert decode(ids, skip=False) == text, ids
 
 
