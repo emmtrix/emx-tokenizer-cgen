@@ -589,9 +589,10 @@ def test_nfd(encoder):
     Unigram: as ``tokenizers``, also of a normalized added token's content;
     cap >= the documented bound suffices."""
     tokenizers = pytest.importorskip("tokenizers")
+    # (the fast path: NFD below U+00C0, its last 2-byte lead C2; NFKD ASCII)
     texts = ["ab\ufb01\u00bd\u2460", "\uff76\uff9e<s>\u00a0a\u0301", "Ax\uff21x\uff41x",
              "\ufdfa" * 3, "e\u0301\u1e9b\u0323", "\uac01\u00e9", "plain ascii", "",
-             "\u00c5\u212b<s>\u0390"]
+             "\u00c5\u212b<s>\u0390", "\u00bf\u00a8\u00a0x", "\u00c0", "a\u00c0b"]
     forms = [["NFD"], ["NFKD"], ["NFC", "NFD"], ["NFD", "NFC"], ["NFKD", "NFC"],
              ["NFD", "NFKC"], ["NFKC", "NFD"]]
     byte_level = _tokenizer(["a b", f"{_B2U[0xEF]} {_B2U[0xBD]}"],
@@ -610,6 +611,9 @@ def test_nfd(encoder):
                 assert encode(text) == want, (form, text)
                 cap = min(per_byte * len(text.encode("utf-8")), 4096)
                 assert encode(text, cap=cap) == want, (form, text)
+    # The stage named by its form.
+    code = generate(dict(byte_level, normalizer={"type": "NFKD"}))
+    assert "tok_nfd(" in code and "tok_nfc(" not in code
 
 
 def test_cap_char(encoder):

@@ -2,7 +2,7 @@
 
 Supported so far: BPE, byte-level (GPT-2 style) or over characters
 (Llama-2 / SentencePiece style: ``byte_fallback``, ``unk_token``,
-``fuse_unk``), the NFC normalizer, the ``Replace`` (of one character) and
+``fuse_unk``), the NFC, NFKC, NFD and NFKD normalizers, the ``Replace`` (of one character) and
 ``Prepend`` normalizers of BPE over characters, ``Split``, ``Digits``,
 ``Punctuation`` and ``ByteLevel`` pre-tokenizers (splits also after
 ByteLevel), ``Metaspace`` (split false) for BPE over characters, added
@@ -21,7 +21,8 @@ and algorithms that can be vectorized.  Its one external symbol is::
 It returns the number of ids, or ``(size_t)-1`` when *cap* is too small;
 ``cap >= len`` always suffices with byte-level BPE and WordPiece,
 ``cap >= 3 * len`` with Unigram (its lattice), ``cap >= 4 * len`` with NFC,
-``cap >= 15 * len`` with NFKC,
+``cap >= 15 * len`` with NFKC, ``cap >= 5 * len`` with NFD, ``cap >= 15 * len``
+with NFKD (with byte-level BPE),
 ``cap >= k * len`` with BPE over characters (*k*
 from the byte fallback of Replace, Prepend and Metaspace) and with
 BertNormalizer and Precompiled (*k* from their growth, 5 for
@@ -342,7 +343,7 @@ def _pre_tokenizer_levels(node: dict | None) -> list[_Level]:
 
 @dataclass
 class _Norm:
-    """The normalizer: NFC (*compat*: NFKC), or a map of characters to
+    """The normalizer: NFC (*compat*: NFKC; not *compose*: NFD, NFKD), or a map of characters to
     strings (Replace) and a prefix of every non-empty segment (Prepend).  For the word function of
     BPE over characters also the Metaspace pre-tokenizer: *meta*, the
     replacement prepended to a segment that does not start with it (only to
@@ -2662,9 +2663,10 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
                 out.append(_precompiled.c_stage(p, "precompiled", nxt))
                 nxt = f"{p}_precompiled"
             elif step == "nfc":
-                out.append(_nfc.c_stage(p, "nfc", nxt, compat=norm.compat,
-                                          compose=norm.compose))
-                nxt = f"{p}_nfc"
+                form = "nfc" if norm.compose else "nfd"
+                out.append(_nfc.c_stage(p, form, nxt, compat=norm.compat,
+                                        compose=norm.compose))
+                nxt = f"{p}_{form}"
             elif not replace:
                 continue
             elif step == "map":

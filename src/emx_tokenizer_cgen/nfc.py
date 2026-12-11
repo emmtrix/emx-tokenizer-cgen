@@ -1,9 +1,10 @@
-"""NFC and NFKC with the Unicode data of ``tokenizers`` (:mod:`.nfc_data`).
+"""NFC, NFKC, NFD and NFKD with the Unicode data of ``tokenizers``
+(:mod:`.nfc_data`).
 
 The generator builds its C tables from here, and normalizes the content of
-normalized added tokens with :func:`nfc` (:func:`nfkc`), as ``tokenizers``
-does when it loads them.  NFKC is NFC with the compatibility decompositions
-as well (*compat*).
+normalized added tokens with :func:`nfc` (:func:`nfkc`) and :func:`nfd`, as
+``tokenizers`` does when it loads them.  NFKC (NFKD) is NFC (NFD) with the
+compatibility decompositions as well (*compat*).
 """
 
 from __future__ import annotations
@@ -343,7 +344,9 @@ def c_stage(prefix: str, name: str, nxt: str, compat: bool = False,
     gets the ids buffer before it.  ``cap >= 4 *
     len`` always suffices for NFC: decomposition makes at most 1.5 code
     points of an input byte, the result at most 3 bytes; for NFKC
-    ``per_byte(True) * len`` (see :func:`per_byte`).  Ordering and
+    ``per_byte(True) * len`` (see :func:`per_byte`); for NFD and NFKD the
+    generator's bound of a stage from :func:`growth` (5 and 15 * len before
+    byte-level BPE).  Ordering and
     composition depend on the character before (the last starter, the class
     of the last mark): serial steps.
     """

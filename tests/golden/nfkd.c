@@ -4968,7 +4968,7 @@ static size_t tok_split0(const unsigned char *s, size_t n, uint32_t *ids, size_t
 }
 
 
-static size_t tok_nfc(const unsigned char *s, size_t n, uint32_t *ids, size_t cap,
+static size_t tok_nfd(const unsigned char *s, size_t n, uint32_t *ids, size_t cap,
                          size_t out)
 {
     uint32_t *cp = ids + out;
@@ -5017,7 +5017,7 @@ size_t tok_encode(const char *text, size_t len, uint32_t *ids, size_t cap)
 {
     if (len == 0)
         return 0;
-    return tok_nfc((const unsigned char *)text, len, ids, cap, 0);
+    return tok_nfd((const unsigned char *)text, len, ids, cap, 0);
 }
 
 /* The piece of id i: tok_dblob[tok_doff[i], tok_doff[i + 1]). */
