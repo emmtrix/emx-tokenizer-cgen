@@ -37,6 +37,20 @@
    {
     "type": "Replace",
     "pattern": {
+     "String": "'m"
+    },
+    "content": "``"
+   },
+   {
+    "type": "Replace",
+    "pattern": {
+     "String": "' b"
+    },
+    "content": "''"
+   },
+   {
+    "type": "Replace",
+    "pattern": {
      "String": "``"
     },
     "content": "\""
@@ -58,7 +72,7 @@
    {
     "type": "Replace",
     "pattern": {
-     "String": "' "
+     "String": " !"
     },
     "content": ""
    }

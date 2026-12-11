@@ -463,14 +463,14 @@ static size_t tok_split0(const unsigned char *s, size_t n, uint32_t *ids, size_t
 }
 
 /* byte classes:
- *   0: 0-31, '!'-'&', '('-255
+ *   0: 0-31, '"'-255
  *   1: ' '
- *   2: '\''
+ *   2: '!'
  */
-static const uint8_t tok_nrx3_alphabet[256] = {
+static const uint8_t tok_nrx5_alphabet[256] = {
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    1, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0,
+    1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -486,11 +486,289 @@ static const uint8_t tok_nrx3_alphabet[256] = {
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 };
 
-static const uint8_t tok_nrx3_transitions[5][4] = {
+static const uint8_t tok_nrx5_transitions[5][4] = {
     /* state 0 */ { 0 },
-    /* state 1 */ { [2] = 2 },
-    /* state 2 */ { [1] = 3 },
+    /* state 1 */ { [1] = 2 },
+    /* state 2 */ { [2] = 3 },
     /* state 3 */ { [0] = 4, [1] = 4, [2] = 4 },
+    /* state 4 */ { 0 },
+};
+
+/* A match ends match_back[s] bytes before the position after the byte that
+ * led to state s (0: none); at the end of the input, eoi_back[s] - 1 bytes
+ * before the end (0: none).  The last match reported is the best one. */
+static const uint8_t tok_nrx5_match_back[5] = {
+    0, 0, 0, 0, 1
+};
+
+static const uint8_t tok_nrx5_eoi_back[5] = {
+    0, 0, 0, 1, 0
+};
+/* regex:                " !"
+ * syntax:               oniguruma
+ * flags:                ""
+ * encoding:             utf8
+ * unicode-classes:      yes
+ * scan:                 leftmost-first
+ * alphabet-compression: yes
+ * row-deduplication:    no
+ */
+static bool tok_nrx5_match_at(const unsigned char *s, size_t len, size_t pos,
+                              size_t *end) {
+    uint8_t state = 1;
+    bool found = false;
+    size_t i = pos;
+    while (i < len) {
+        state = tok_nrx5_transitions[state][tok_nrx5_alphabet[s[i]]];
+        i++;
+        if (state == 0) return found;
+        if (tok_nrx5_match_back[state]) {
+            *end = i - tok_nrx5_match_back[state];
+            found = true;
+        }
+        if (state >= 4) return found;
+    }
+    if (tok_nrx5_eoi_back[state]) {
+        *end = len + 1 - tok_nrx5_eoi_back[state];
+        found = true;
+    }
+    return found;
+}
+
+/* Find the leftmost match in input[from, len) (anchors and look-arounds see
+ * the whole input): the one a backtracking engine reports, e.g. the first
+ * alternative that matches.  Returns false when there is none. */
+static bool tok_nrx5_find(const char *input, size_t len, size_t from,
+                          size_t *start, size_t *end) {
+    const unsigned char *s = (const unsigned char *)input;
+    for (size_t pos = from; pos <= len; pos++) {
+        /* Matches start on UTF-8 character boundaries (valid UTF-8 input). */
+        if (pos < len && (s[pos] & 0xC0) == 0x80) continue;
+        if (tok_nrx5_match_at(s, len, pos, end)) {
+            *start = pos;
+            return true;
+        }
+    }
+    return false;
+}
+
+static size_t tok_nrx5_replace(const unsigned char *s, size_t n, uint32_t *ids, size_t cap,
+                         size_t out)
+{
+    size_t from, prev, ms, me, j, t = 0, room, text = 0;
+    unsigned char *d = NULL;
+    bool had;
+    int pass;
+    if (n == 0)
+        return tok_split0(s, n, ids, cap, out);
+    if (cap > TOK_NONE / 4)
+        cap = TOK_NONE / 4;
+    room = 4 * (cap - out);
+    for (pass = 0; pass < 2; pass++) {
+        from = prev = 0;
+        had = false;
+        while (from <= n && tok_nrx5_find((const char *)s, n, from, &ms, &me)) {
+            if (ms == me && had && me == prev) {
+                from += from < n ? tok_u8len(s[from]) : 1;
+                continue;
+            }
+            from = me;
+            had = true;
+            if (d == NULL) {
+                if (ms - prev + 0 > room - t)
+                    return TOK_NONE;
+                t += ms - prev + 0;
+            } else {
+                for (j = prev; j < ms; j++)
+                    d[t++] = s[j];
+            }
+            prev = me;
+        }
+        if (d == NULL) {
+            if (n - prev > room - t)
+                return TOK_NONE;
+            t += n - prev;
+            text = 4 * cap - t;
+            d = (unsigned char *)ids + text;
+            t = 0;
+        } else {
+            for (j = prev; j < n; j++)
+                d[t++] = s[j];
+        }
+    }
+    return tok_split0(d, t, ids, text / 4, out);
+}
+
+/* byte classes:
+ *   0: 0-31, '!'-'+', '-'-255
+ *   1: ' '
+ *   2: ','
+ */
+static const uint8_t tok_nrx4_alphabet[256] = {
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+};
+
+static const uint8_t tok_nrx4_transitions[5][4] = {
+    /* state 0 */ { 0 },
+    /* state 1 */ { [1] = 2 },
+    /* state 2 */ { [2] = 3 },
+    /* state 3 */ { [0] = 4, [1] = 4, [2] = 4 },
+    /* state 4 */ { 0 },
+};
+
+/* A match ends match_back[s] bytes before the position after the byte that
+ * led to state s (0: none); at the end of the input, eoi_back[s] - 1 bytes
+ * before the end (0: none).  The last match reported is the best one. */
+static const uint8_t tok_nrx4_match_back[5] = {
+    0, 0, 0, 0, 1
+};
+
+static const uint8_t tok_nrx4_eoi_back[5] = {
+    0, 0, 0, 1, 0
+};
+/* regex:                " ,"
+ * syntax:               oniguruma
+ * flags:                ""
+ * encoding:             utf8
+ * unicode-classes:      yes
+ * scan:                 leftmost-first
+ * alphabet-compression: yes
+ * row-deduplication:    no
+ */
+static bool tok_nrx4_match_at(const unsigned char *s, size_t len, size_t pos,
+                              size_t *end) {
+    uint8_t state = 1;
+    bool found = false;
+    size_t i = pos;
+    while (i < len) {
+        state = tok_nrx4_transitions[state][tok_nrx4_alphabet[s[i]]];
+        i++;
+        if (state == 0) return found;
+        if (tok_nrx4_match_back[state]) {
+            *end = i - tok_nrx4_match_back[state];
+            found = true;
+        }
+        if (state >= 4) return found;
+    }
+    if (tok_nrx4_eoi_back[state]) {
+        *end = len + 1 - tok_nrx4_eoi_back[state];
+        found = true;
+    }
+    return found;
+}
+
+/* Find the leftmost match in input[from, len) (anchors and look-arounds see
+ * the whole input): the one a backtracking engine reports, e.g. the first
+ * alternative that matches.  Returns false when there is none. */
+static bool tok_nrx4_find(const char *input, size_t len, size_t from,
+                          size_t *start, size_t *end) {
+    const unsigned char *s = (const unsigned char *)input;
+    for (size_t pos = from; pos <= len; pos++) {
+        /* Matches start on UTF-8 character boundaries (valid UTF-8 input). */
+        if (pos < len && (s[pos] & 0xC0) == 0x80) continue;
+        if (tok_nrx4_match_at(s, len, pos, end)) {
+            *start = pos;
+            return true;
+        }
+    }
+    return false;
+}
+static const uint8_t tok_nrx4_c[1] = {
+    44
+};
+
+static size_t tok_nrx4_replace(const unsigned char *s, size_t n, uint32_t *ids, size_t cap,
+                         size_t out)
+{
+    size_t from, prev, ms, me, j, t = 0, room, text = 0;
+    unsigned char *d = NULL;
+    bool had;
+    int pass;
+    if (n == 0)
+        return tok_nrx5_replace(s, n, ids, cap, out);
+    if (cap > TOK_NONE / 4)
+        cap = TOK_NONE / 4;
+    room = 4 * (cap - out);
+    for (pass = 0; pass < 2; pass++) {
+        from = prev = 0;
+        had = false;
+        while (from <= n && tok_nrx4_find((const char *)s, n, from, &ms, &me)) {
+            if (ms == me && had && me == prev) {
+                from += from < n ? tok_u8len(s[from]) : 1;
+                continue;
+            }
+            from = me;
+            had = true;
+            if (d == NULL) {
+                if (ms - prev + 1 > room - t)
+                    return TOK_NONE;
+                t += ms - prev + 1;
+            } else {
+                for (j = prev; j < ms; j++)
+                    d[t++] = s[j];
+                for (j = 0; j < 1; j++)
+                    d[t++] = tok_nrx4_c[j];
+            }
+            prev = me;
+        }
+        if (d == NULL) {
+            if (n - prev > room - t)
+                return TOK_NONE;
+            t += n - prev;
+            text = 4 * cap - t;
+            d = (unsigned char *)ids + text;
+            t = 0;
+        } else {
+            for (j = prev; j < n; j++)
+                d[t++] = s[j];
+        }
+    }
+    return tok_nrx5_replace(d, t, ids, text / 4, out);
+}
+
+/* byte classes:
+ *   0: 0-'&', '('-255
+ *   1: '\''
+ */
+static const uint8_t tok_nrx3_alphabet[256] = {
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+};
+
+static const uint8_t tok_nrx3_transitions[5][2] = {
+    /* state 0 */ { 0 },
+    /* state 1 */ { [1] = 2 },
+    /* state 2 */ { [1] = 3 },
+    /* state 3 */ { [0] = 4, [1] = 4 },
     /* state 4 */ { 0 },
 };
 
@@ -504,7 +782,7 @@ static const uint8_t tok_nrx3_match_back[5] = {
 static const uint8_t tok_nrx3_eoi_back[5] = {
     0, 0, 0, 1, 0
 };
-/* regex:                "' "
+/* regex:                "''"
  * syntax:               oniguruma
  * flags:                ""
  * encoding:             utf8
@@ -551,6 +829,9 @@ static bool tok_nrx3_find(const char *input, size_t len, size_t from,
     }
     return false;
 }
+static const uint8_t tok_nrx3_c[1] = {
+    34
+};
 
 static size_t tok_nrx3_replace(const unsigned char *s, size_t n, uint32_t *ids, size_t cap,
                          size_t out)
@@ -560,7 +841,7 @@ static size_t tok_nrx3_replace(const unsigned char *s, size_t n, uint32_t *ids, 
     bool had;
     int pass;
     if (n == 0)
-        return tok_split0(s, n, ids, cap, out);
+        return tok_nrx4_replace(s, n, ids, cap, out);
     if (cap > TOK_NONE / 4)
         cap = TOK_NONE / 4;
     room = 4 * (cap - out);
@@ -575,12 +856,14 @@ static size_t tok_nrx3_replace(const unsigned char *s, size_t n, uint32_t *ids, 
             from = me;
             had = true;
             if (d == NULL) {
-                if (ms - prev + 0 > room - t)
+                if (ms - prev + 1 > room - t)
                     return TOK_NONE;
-                t += ms - prev + 0;
+                t += ms - prev + 1;
             } else {
                 for (j = prev; j < ms; j++)
                     d[t++] = s[j];
+                for (j = 0; j < 1; j++)
+                    d[t++] = tok_nrx3_c[j];
             }
             prev = me;
         }
@@ -596,22 +879,21 @@ static size_t tok_nrx3_replace(const unsigned char *s, size_t n, uint32_t *ids, 
                 d[t++] = s[j];
         }
     }
-    return tok_split0(d, t, ids, text / 4, out);
+    return tok_nrx4_replace(d, t, ids, text / 4, out);
 }
 
 /* byte classes:
- *   0: 0-31, '!'-'+', '-'-255
- *   1: ' '
- *   2: ','
+ *   0: 0-'_', 'a'-255
+ *   1: '`'
  */
 static const uint8_t tok_nrx2_alphabet[256] = {
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -623,11 +905,11 @@ static const uint8_t tok_nrx2_alphabet[256] = {
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 };
 
-static const uint8_t tok_nrx2_transitions[5][4] = {
+static const uint8_t tok_nrx2_transitions[5][2] = {
     /* state 0 */ { 0 },
     /* state 1 */ { [1] = 2 },
-    /* state 2 */ { [2] = 3 },
-    /* state 3 */ { [0] = 4, [1] = 4, [2] = 4 },
+    /* state 2 */ { [1] = 3 },
+    /* state 3 */ { [0] = 4, [1] = 4 },
     /* state 4 */ { 0 },
 };
 
@@ -641,7 +923,7 @@ static const uint8_t tok_nrx2_match_back[5] = {
 static const uint8_t tok_nrx2_eoi_back[5] = {
     0, 0, 0, 1, 0
 };
-/* regex:                " ,"
+/* regex:                "``"
  * syntax:               oniguruma
  * flags:                ""
  * encoding:             utf8
@@ -689,7 +971,7 @@ static bool tok_nrx2_find(const char *input, size_t len, size_t from,
     return false;
 }
 static const uint8_t tok_nrx2_c[1] = {
-    44
+    34
 };
 
 static size_t tok_nrx2_replace(const unsigned char *s, size_t n, uint32_t *ids, size_t cap,
@@ -742,17 +1024,19 @@ static size_t tok_nrx2_replace(const unsigned char *s, size_t n, uint32_t *ids, 
 }
 
 /* byte classes:
- *   0: 0-'&', '('-255
- *   1: '\''
+ *   0: 0-31, '!'-'&', '('-'a', 'c'-255
+ *   1: ' '
+ *   2: '\''
+ *   3: 'b'
  */
 static const uint8_t tok_nrx1_alphabet[256] = {
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0,
+    1, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -764,25 +1048,26 @@ static const uint8_t tok_nrx1_alphabet[256] = {
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 };
 
-static const uint8_t tok_nrx1_transitions[5][2] = {
+static const uint8_t tok_nrx1_transitions[6][4] = {
     /* state 0 */ { 0 },
-    /* state 1 */ { [1] = 2 },
+    /* state 1 */ { [2] = 2 },
     /* state 2 */ { [1] = 3 },
-    /* state 3 */ { [0] = 4, [1] = 4 },
-    /* state 4 */ { 0 },
+    /* state 3 */ { [3] = 4 },
+    /* state 4 */ { [0] = 5, [1] = 5, [2] = 5, [3] = 5 },
+    /* state 5 */ { 0 },
 };
 
 /* A match ends match_back[s] bytes before the position after the byte that
  * led to state s (0: none); at the end of the input, eoi_back[s] - 1 bytes
  * before the end (0: none).  The last match reported is the best one. */
-static const uint8_t tok_nrx1_match_back[5] = {
-    0, 0, 0, 0, 1
+static const uint8_t tok_nrx1_match_back[6] = {
+    0, 0, 0, 0, 0, 1
 };
 
-static const uint8_t tok_nrx1_eoi_back[5] = {
-    0, 0, 0, 1, 0
+static const uint8_t tok_nrx1_eoi_back[6] = {
+    0, 0, 0, 0, 1, 0
 };
-/* regex:                "''"
+/* regex:                "' b"
  * syntax:               oniguruma
  * flags:                ""
  * encoding:             utf8
@@ -804,7 +1089,7 @@ static bool tok_nrx1_match_at(const unsigned char *s, size_t len, size_t pos,
             *end = i - tok_nrx1_match_back[state];
             found = true;
         }
-        if (state >= 4) return found;
+        if (state >= 5) return found;
     }
     if (tok_nrx1_eoi_back[state]) {
         *end = len + 1 - tok_nrx1_eoi_back[state];
@@ -829,8 +1114,8 @@ static bool tok_nrx1_find(const char *input, size_t len, size_t from,
     }
     return false;
 }
-static const uint8_t tok_nrx1_c[1] = {
-    34
+static const uint8_t tok_nrx1_c[2] = {
+    39, 39
 };
 
 static size_t tok_nrx1_replace(const unsigned char *s, size_t n, uint32_t *ids, size_t cap,
@@ -856,13 +1141,13 @@ static size_t tok_nrx1_replace(const unsigned char *s, size_t n, uint32_t *ids, 
             from = me;
             had = true;
             if (d == NULL) {
-                if (ms - prev + 1 > room - t)
+                if (ms - prev + 2 > room - t)
                     return TOK_NONE;
-                t += ms - prev + 1;
+                t += ms - prev + 2;
             } else {
                 for (j = prev; j < ms; j++)
                     d[t++] = s[j];
-                for (j = 0; j < 1; j++)
+                for (j = 0; j < 2; j++)
                     d[t++] = tok_nrx1_c[j];
             }
             prev = me;
@@ -883,17 +1168,18 @@ static size_t tok_nrx1_replace(const unsigned char *s, size_t n, uint32_t *ids, 
 }
 
 /* byte classes:
- *   0: 0-'_', 'a'-255
- *   1: '`'
+ *   0: 0-'&', '('-'l', 'n'-255
+ *   1: '\''
+ *   2: 'm'
  */
 static const uint8_t tok_nrx0_alphabet[256] = {
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -905,11 +1191,11 @@ static const uint8_t tok_nrx0_alphabet[256] = {
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 };
 
-static const uint8_t tok_nrx0_transitions[5][2] = {
+static const uint8_t tok_nrx0_transitions[5][4] = {
     /* state 0 */ { 0 },
     /* state 1 */ { [1] = 2 },
-    /* state 2 */ { [1] = 3 },
-    /* state 3 */ { [0] = 4, [1] = 4 },
+    /* state 2 */ { [2] = 3 },
+    /* state 3 */ { [0] = 4, [1] = 4, [2] = 4 },
     /* state 4 */ { 0 },
 };
 
@@ -923,7 +1209,7 @@ static const uint8_t tok_nrx0_match_back[5] = {
 static const uint8_t tok_nrx0_eoi_back[5] = {
     0, 0, 0, 1, 0
 };
-/* regex:                "``"
+/* regex:                "'m"
  * syntax:               oniguruma
  * flags:                ""
  * encoding:             utf8
@@ -970,8 +1256,8 @@ static bool tok_nrx0_find(const char *input, size_t len, size_t from,
     }
     return false;
 }
-static const uint8_t tok_nrx0_c[1] = {
-    34
+static const uint8_t tok_nrx0_c[2] = {
+    96, 96
 };
 
 static size_t tok_nrx0_replace(const unsigned char *s, size_t n, uint32_t *ids, size_t cap,
@@ -997,13 +1283,13 @@ static size_t tok_nrx0_replace(const unsigned char *s, size_t n, uint32_t *ids, 
             from = me;
             had = true;
             if (d == NULL) {
-                if (ms - prev + 1 > room - t)
+                if (ms - prev + 2 > room - t)
                     return TOK_NONE;
-                t += ms - prev + 1;
+                t += ms - prev + 2;
             } else {
                 for (j = prev; j < ms; j++)
                     d[t++] = s[j];
-                for (j = 0; j < 1; j++)
+                for (j = 0; j < 2; j++)
                     d[t++] = tok_nrx0_c[j];
             }
             prev = me;
@@ -1062,7 +1348,7 @@ static size_t tok_added_raw_split(const unsigned char *s, size_t n, uint32_t *id
 
 
 /* Encode text[0, len) to token ids.  Returns their number, or (size_t)-1
- * when cap is too small; cap >= 7 * len always suffices. */
+ * when cap is too small; cap >= 34 * len always suffices. */
 size_t tok_encode(const char *text, size_t len, uint32_t *ids, size_t cap)
 {
     if (len == 0)

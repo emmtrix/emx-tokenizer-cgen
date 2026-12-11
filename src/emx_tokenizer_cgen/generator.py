@@ -385,6 +385,9 @@ def _normalizer(node: dict | None) -> _Norm:
         if kind in ("NFC", "NFKC"):  # (together NFKC: its output is in NFC)
             norm.nfc = True
             norm.compat = norm.compat or kind == "NFKC"
+        elif kind == "Replace" and not ("Regex" in child["pattern"]
+                                        or "String" in child["pattern"]):
+            raise UnsupportedError("normalizer Replace of no string or regex")
         elif kind == "Replace" and ("Regex" in child["pattern"] or len(
                 child["pattern"]["String"]) != 1 or not child["content"]):
             # A string other than one character, or by nothing: its leftmost
@@ -394,7 +397,8 @@ def _normalizer(node: dict | None) -> _Norm:
                 raise UnsupportedError("normalizer Replace of an empty string")
             if norm.charmap or norm.prefix:
                 # (a regex scans the text: the map does not compose with it)
-                raise UnsupportedError("normalizer Replace of a regex after Replace / Prepend")
+                what = "a regex" if src is None else "a string or by nothing"
+                raise UnsupportedError(f"normalizer Replace of {what} after Replace / Prepend")
             regex = child["pattern"]["Regex"] if src is None else "".join(
                 "\\" + c if c in _REGEX_META else c for c in src)
             norm.regex.append((regex, child["content"]))

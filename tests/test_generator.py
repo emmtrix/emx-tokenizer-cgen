@@ -6864,6 +6864,14 @@ def test_unigram_replace_string(encoder):
     (_nseq({"type": "NFC"}, _rx("a", "b")), False, "normalizer NFC with Replace"),
     # The content of a normalized added token: the regex not run here.
     (_LLMJP, True, "normalized added tokens with normalizer Replace of a regex"),
+    # A string as a regex: the same, named as what it is.
+    (_nseq(_rs(" ", "\u2581"), _rs("''", '"')), False,
+     "normalizer Replace of a string or by nothing after Replace / Prepend"),
+    (_nseq({"type": "Prepend", "prepend": "x"}, _rs("a", "")), False,
+     "normalizer Replace of a string or by nothing after Replace / Prepend"),
+    (_rs("", "x"), False, "normalizer Replace of an empty string"),
+    ({"type": "Replace", "pattern": {}, "content": "x"}, False,
+     "normalizer Replace of no string or regex"),
 ])
 def test_unigram_replace_regex_unsupported(normalizer, added, reason):
     with pytest.raises(UnsupportedError, match=reason):

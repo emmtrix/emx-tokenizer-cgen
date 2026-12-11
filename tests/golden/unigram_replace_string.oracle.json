@@ -163,36 +163,30 @@
   "ids": [
    33,
    26,
-   3,
    17,
-   4,
-   22,
+   30,
    18,
-   19,
+   30,
    6
   ],
-  "decoded": "x, y ! I ' m a b .",
-  "decoded_special": "x, y ! I ' m a b .",
+  "decoded": "x, y I \" a \" .",
+  "decoded_special": "x, y I \" a \" .",
   "stream": [
    "x,",
    " y",
-   " !",
    " I",
-   " '",
-   " m",
+   " \"",
    " a",
-   " b",
+   " \"",
    " ."
   ],
   "stream_special": [
    "x,",
    " y",
-   " !",
    " I",
-   " '",
-   " m",
+   " \"",
    " a",
-   " b",
+   " \"",
    " ."
   ]
  }
