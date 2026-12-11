@@ -1,0 +1,215 @@
+{
+ "version": "1.0",
+ "truncation": null,
+ "padding": null,
+ "added_tokens": [
+  {
+   "id": 35,
+   "content": "<s>",
+   "single_word": false,
+   "lstrip": false,
+   "rstrip": false,
+   "normalized": false,
+   "special": true
+  },
+  {
+   "id": 36,
+   "content": "<m>",
+   "single_word": false,
+   "lstrip": false,
+   "rstrip": false,
+   "normalized": true,
+   "special": false
+  },
+  {
+   "id": 37,
+   "content": "</s>",
+   "single_word": false,
+   "lstrip": false,
+   "rstrip": false,
+   "normalized": false,
+   "special": true
+  }
+ ],
+ "normalizer": {
+  "type": "Sequence",
+  "normalizers": [
+   {
+    "type": "NFKC"
+   },
+   {
+    "type": "Prepend",
+    "prepend": "▁"
+   },
+   {
+    "type": "Replace",
+    "pattern": {
+     "String": " "
+    },
+    "content": "▁"
+   }
+  ]
+ },
+ "pre_tokenizer": null,
+ "post_processor": null,
+ "decoder": null,
+ "model": {
+  "type": "Unigram",
+  "unk_id": 0,
+  "vocab": [
+   [
+    "<unk>",
+    0.0
+   ],
+   [
+    "<0xC3>",
+    -9.0
+   ],
+   [
+    "<0xA9>",
+    -9.0
+   ],
+   [
+    "!",
+    -4.0
+   ],
+   [
+    "'",
+    -4.0
+   ],
+   [
+    ",",
+    -4.0
+   ],
+   [
+    ".",
+    -4.0
+   ],
+   [
+    "/",
+    -4.0
+   ],
+   [
+    "1",
+    -4.0
+   ],
+   [
+    "2",
+    -4.0
+   ],
+   [
+    "3",
+    -4.0
+   ],
+   [
+    "4",
+    -4.0
+   ],
+   [
+    "5",
+    -4.0
+   ],
+   [
+    "6",
+    -4.0
+   ],
+   [
+    "7",
+    -4.0
+   ],
+   [
+    "<",
+    -4.0
+   ],
+   [
+    ">",
+    -4.0
+   ],
+   [
+    "I",
+    -4.0
+   ],
+   [
+    "a",
+    -4.0
+   ],
+   [
+    "b",
+    -4.0
+   ],
+   [
+    "c",
+    -4.0
+   ],
+   [
+    "e",
+    -4.0
+   ],
+   [
+    "m",
+    -4.0
+   ],
+   [
+    "q",
+    -4.0
+   ],
+   [
+    "s",
+    -4.0
+   ],
+   [
+    "x",
+    -4.0
+   ],
+   [
+    "y",
+    -4.0
+   ],
+   [
+    "z",
+    -4.0
+   ],
+   [
+    "²",
+    -4.0
+   ],
+   [
+    "́",
+    -4.0
+   ],
+   [
+    "▁",
+    -1.0
+   ],
+   [
+    "▁ab",
+    -2.0
+   ],
+   [
+    "bc",
+    -3.0
+   ],
+   [
+    "▁x",
+    -2.5
+   ],
+   [
+    "é",
+    -1.0
+   ],
+   [
+    "<s>",
+    0.0
+   ],
+   [
+    "<m>",
+    0.0
+   ],
+   [
+    "</s>",
+    0.0
+   ]
+  ],
+  "byte_fallback": true
+ }
+}

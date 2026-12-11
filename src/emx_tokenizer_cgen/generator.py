@@ -346,7 +346,9 @@ class _Norm:
     the one at the start of the text with *meta_first*).  *regex*: the
     Replaces of a regex (pattern, content), also of a string other than one
     character or by nothing (escaped), in order, before the map and the
-    prefix (Unigram only)."""
+    prefix (Unigram only).  *steps*: the normalizers in their order, each
+    ("nfc", "bert", "precompiled", "map": the map and the prefix, or
+    ("regex", i)) once; as stages of the pipeline they run in it."""
 
     nfc: bool = False
     compat: bool = False  # (nfc) NFKC
@@ -357,17 +359,26 @@ class _Norm:
     meta: str = ""
     meta_first: bool = False
     regex: list[tuple[str, str]] = field(default_factory=list)
+    steps: list[str | tuple[str, int]] = field(default_factory=list)
 
     def apply(self, text: str) -> str:
-        """*text* normalized (the content of a normalized added token)."""
-        if self.nfc:
-            return _nfc.nfc(text, self.compat)
-        if self.bert:
-            return _bert.normalize(text, self.bert)
-        if self.precompiled:
-            return self.precompiled.normalize(text)
-        mapped = "".join(self.charmap.get(ord(c), c) for c in text)
-        return self.prefix + mapped if mapped else mapped
+        """*text* normalized (the content of a normalized added token; no
+        Replace of a regex)."""
+        for step in self.steps:
+            if step == "nfc":
+                text = _nfc.nfc(text, self.compat)
+            elif step == "bert":
+                assert self.bert
+                text = _bert.normalize(text, self.bert)
+            elif step == "precompiled":
+                assert self.precompiled
+                text = self.precompiled.normalize(text)
+            elif step == "map":
+                mapped = "".join(self.charmap.get(ord(c), c) for c in text)
+                text = self.prefix + mapped if mapped else mapped
+            else:
+                raise ValueError(f"normalizer step {step} has no Python form")
+        return text
 
 
 def _form(norm: _Norm) -> str:
@@ -383,8 +394,13 @@ def _normalizer(node: dict | None) -> _Norm:
     for child in nodes:
         kind = child["type"]
         if kind in ("NFC", "NFKC"):  # (together NFKC: its output is in NFC)
+            if norm.nfc and norm.steps[-1] != "nfc":
+                # (one stage: its form, its tables)
+                raise UnsupportedError("normalizer NFC / NFKC twice, apart")
             norm.nfc = True
             norm.compat = norm.compat or kind == "NFKC"
+            if not norm.steps or norm.steps[-1] != "nfc":
+                norm.steps.append("nfc")
         elif kind == "Replace" and not ("Regex" in child["pattern"]
                                         or "String" in child["pattern"]):
             raise UnsupportedError("normalizer Replace of no string or regex")
@@ -401,9 +417,11 @@ def _normalizer(node: dict | None) -> _Norm:
                 raise UnsupportedError(f"normalizer Replace of {what} after Replace / Prepend")
             regex = child["pattern"]["Regex"] if src is None else "".join(
                 "\\" + c if c in _REGEX_META else c for c in src)
+            norm.steps.append(("regex", len(norm.regex)))
             norm.regex.append((regex, child["content"]))
         elif kind == "Replace":  # of one character by a string
             src, dst = child["pattern"]["String"], child["content"]
+            _map_step(norm)
             # Earlier replacements and the prefix are replaced as well.
             norm.charmap = {c: s.replace(src, dst) for c, s in norm.charmap.items()}
             norm.charmap.setdefault(ord(src), dst)
@@ -412,17 +430,28 @@ def _normalizer(node: dict | None) -> _Norm:
             if len(nodes) != 1:
                 raise UnsupportedError("normalizer BertNormalizer with other normalizers")
             norm.bert = _bert.Bert.of(child)
+            norm.steps.append("bert")
         elif kind == "Precompiled":
             if len(nodes) != 1:
                 raise UnsupportedError("normalizer Precompiled with other normalizers")
             norm.precompiled = _precompiled.Charsmap.of(child.get("precompiled_charsmap"))
+            norm.steps.append("precompiled")
         elif kind == "Prepend":  # to a non-empty string; Replace keeps it non-empty
+            _map_step(norm)
             norm.prefix = child["prepend"] + norm.prefix
         else:
             raise UnsupportedError(f"normalizer {kind}")
-    if norm.nfc and (norm.charmap or norm.prefix or norm.regex):
-        raise UnsupportedError(f"normalizer {_form(norm)} with Replace / Prepend")
     return norm
+
+
+def _map_step(norm: _Norm) -> None:
+    """A Replace of a character or a Prepend: the map step, the one after
+    the last (they compose into one map and prefix)."""
+    if norm.steps and norm.steps[-1] == "map":
+        return
+    if "map" in norm.steps:
+        raise UnsupportedError("normalizer Replace / Prepend apart")
+    norm.steps.append("map")
 
 
 def _special_ids(node: dict | None) -> tuple[list[int], list[int]]:
@@ -608,8 +637,8 @@ def _check_unsupported(tok: dict) -> _Norm:
     if model.get("type") == "Unigram":
         if _byte_level(tok):
             raise UnsupportedError("Unigram with a ByteLevel pre-tokenizer")
-        if norm.nfc or norm.bert:
-            raise UnsupportedError(f"Unigram with normalizer {_form(norm)} / BertNormalizer")
+        if norm.bert:
+            raise UnsupportedError("Unigram with normalizer BertNormalizer")
         if model.get("unk_id") is None:
             # (tokenizers fails to encode a character without a token)
             raise UnsupportedError("Unigram without unk_id")
@@ -2614,25 +2643,32 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
         out.append(_precompiled.c_tables(p, norm.precompiled))
 
     def norm_stage(nxt: str) -> str:
-        """The normalizer stage before *nxt*: its name."""
-        if norm.bert:
-            out.append(_bert.c_stage(p, "bert", nxt, norm.bert))
-            return f"{p}_bert"
-        if norm.precompiled:
-            out.append(_precompiled.c_stage(p, "precompiled", nxt))
-            return f"{p}_precompiled"
-        if replace:
-            if norm.charmap or norm.prefix:
+        """The normalizer stages before *nxt*, in its order: the first's
+        name.  (Replace / Prepend in the word function: no stage.)"""
+        for step in reversed(norm.steps):
+            if step == "bert":
+                assert norm.bert
+                out.append(_bert.c_stage(p, "bert", nxt, norm.bert))
+                nxt = f"{p}_bert"
+            elif step == "precompiled":
+                out.append(_precompiled.c_stage(p, "precompiled", nxt))
+                nxt = f"{p}_precompiled"
+            elif step == "nfc":
+                out.append(_nfc.c_stage(p, "nfc", nxt, compat=norm.compat))
+                nxt = f"{p}_nfc"
+            elif not replace:
+                continue
+            elif step == "map":
                 out.append(_replace_c(p, norm, nxt))
                 nxt = f"{p}_replace"
-            for i in reversed(range(len(norm.regex))):
+            else:
+                assert isinstance(step, tuple)
+                i = step[1]
                 rx, content = norm.regex[i]
                 out.extend(_regex_code(rx, f"{p}_nrx{i}", "utf8", "oniguruma"))
                 out.append(_replace_regex_c(p, i, content, nxt))
                 nxt = f"{p}_nrx{i}_replace"
-            return nxt
-        out.append(_nfc.c_stage(p, "nfc", nxt, compat=norm.compat))
-        return f"{p}_nfc"
+        return nxt
 
     # The pipeline, last stage first: the non-normalized added tokens split
     # the text, the rest is normalized, then the normalized added tokens,
@@ -2654,7 +2690,7 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
     if staged and stages[-1] != f"{p}_added_raw_split":
         stages.append(norm_stage(stages[-1]))
     nspecial = len(before) + len(after)
-    per_byte = (_nfc.per_byte(norm.compat) if nfc else 1 if byte_level or wordpiece
+    per_byte = (1 if byte_level or wordpiece
                 else 3 if unigram else _char_bound(model, vocab, word_norm))
     if meta_split:
         # A part of n bytes (its delimiter or the start of a segment) is
@@ -2662,25 +2698,32 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
         # buffer, and its lattice 3 ids per byte: per byte worst for n = 1.
         r = len(meta_split[0].encode("utf-8"))
         per_byte = 3 * (1 + r) + -(-(1 + r) // 4)
-    if norm.bert:
-        # The stage holds its code points and text in ids[out, cap); then
-        # the stages after it have the ids buffer before the text (a byte
-        # of it at most 1 id: WordPiece, byte-level BPE), rounded down.
-        cps, text = _bert.growth(norm.bert)
-        per_byte = math.ceil(max(cps + text / 4, text + text / 4) + Fraction(3, 4))
-    if norm.precompiled:
-        # The stage holds its text (g bytes per byte at most) at the end of
-        # the ids buffer, the stages after it have the ids buffer before it
-        # (per_byte per byte of the text), rounded down.
-        g = norm.precompiled.growth()
-        per_byte = math.ceil((per_byte + Fraction(1, 4)) * g + Fraction(3, 4))
-    if replace:
-        # As Precompiled's: each stage's text at the end of the ids buffer
-        # (the last stage first).
-        growth = ([_replace_growth(norm)] if norm.charmap or norm.prefix else []) + [
-            _replace_regex_growth(rx, content) for rx, content in reversed(norm.regex)]
-        for g in growth:
-            per_byte = math.ceil((per_byte + Fraction(1, 4)) * g + Fraction(3, 4))
+    # The normalizer stages, the last first: a stage holds its code points
+    # (cps per byte of its text) and its text (text bytes per byte) in
+    # ids[out, cap), the text at the end; the stages after it have the ids
+    # buffer before the text (per_byte per byte of the text), rounded down.
+    for step in reversed(norm.steps):
+        cps = Fraction(0)
+        if step == "bert":
+            assert norm.bert
+            cps, text = _bert.growth(norm.bert)
+        elif step == "precompiled":
+            assert norm.precompiled
+            text = norm.precompiled.growth()
+        elif step == "nfc":
+            if per_byte == 1:  # (the tighter bound of the stage alone)
+                per_byte = _nfc.per_byte(norm.compat)
+                continue
+            cps, text = _nfc.growth(norm.compat)
+        elif not replace:
+            continue
+        elif step == "map":
+            text = _replace_growth(norm)
+        else:
+            assert isinstance(step, tuple)
+            text = _replace_regex_growth(*norm.regex[step[1]])
+        per_byte = math.ceil(max(cps + text / 4, text * (per_byte + Fraction(1, 4)))
+                             + Fraction(3, 4))
     bound = (f"{per_byte} * len" if per_byte > 1 else "len") + (
         f" + {nspecial}" if nspecial else "")
     limit, last, padding = _cut_pad(tok, nspecial)

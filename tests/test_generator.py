@@ -1090,7 +1090,7 @@ def test_decode_stream_any_ids_are_safe(streamer):
         {"type": "NFC"}, {"type": "Lowercase"}]}), "normalizer Lowercase"),
     (lambda t: t.update(normalizer=_replace(" ", "_")), "byte-level BPE with normalizer"),
     (lambda t: t.update(normalizer={"type": "Sequence", "normalizers": [
-        {"type": "NFC"}, _replace(" ", "_")]}), "NFC with Replace"),
+        {"type": "NFC"}, _replace(" ", "_")]}), "byte-level BPE with normalizer Replace"),
     (lambda t: t.update(normalizer=_replace("ab", "_")),
      "Replace of a regex, a string or by nothing \\(Unigram only"),
     (lambda t: t.update(pre_tokenizer=None, normalizer={"type": "NFC"}),
@@ -6621,7 +6621,6 @@ def test_unigram_decode(decoder):
     (lambda t: t["model"]["vocab"].append(["a", -1.0]), "Unigram with a token twice"),
     (lambda t: t.update(pre_tokenizer={"type": "ByteLevel", "add_prefix_space": False}),
      "Unigram with a ByteLevel pre-tokenizer"),
-    (lambda t: t.update(normalizer={"type": "NFC"}), "Unigram with normalizer NFC"),
     (lambda t: t.update(normalizer={"type": "BertNormalizer"}),
      "Unigram with normalizer .*BertNormalizer"),
     (lambda t: t.update(normalizer={"type": "Prepend", "prepend": "_"}),
@@ -6855,13 +6854,46 @@ def test_unigram_replace_string(encoder):
                 normalizer, text)
 
 
+def test_unigram_nfc(encoder):
+    """Unigram with NFC / NFKC, alone or in a Sequence with Replace /
+    Prepend / Replace of a regex: the normalizers run in their order (a
+    stage each), also on a normalized added token's content (" c"); cap >=
+    the documented bound suffices."""
+    tokenizers = pytest.importorskip("tokenizers")
+    texts = ["", "ab", "e\u0301a", "\u00e9 b", "\ufb01 \u00bd", "\uac00\u1100\u1161",
+             "a\u0301\u0323", " c", "a c<s> c", "\uff41\uff42 \uff43", "x\ufdfa",
+             "\u212b\u0301", "<s>e\u0301<s>", "\u2581a  b"]
+    nf = [{"type": "NFC"}, {"type": "NFKC"}]
+    for normalizer in (*nf, _nseq(*nf), _nseq(nf[1], *_PREPEND_REPLACE["normalizers"]),
+                       _nseq({"type": "Prepend", "prepend": "\u2581"}, _rs("a", "e\u0301"),
+                             nf[0]),
+                       _nseq(_rs("ab", "e\u0301"), nf[1], _rs(" ", "\u2581")),
+                       _nseq(_rx("b+", "\u2581"), nf[1]), _nseq(nf[0], _rx("\u00e9", "a"))):
+        for added in (False, True):
+            tokenizer = _unigram_replace(normalizer, added)
+            ref = tokenizers.Tokenizer.from_str(json.dumps(tokenizer))
+            try:
+                code = generate(tokenizer)
+            except UnsupportedError as e:  # (Replace of a regex: no normalized added tokens)
+                assert added and "regex" in str(e), (normalizer, e)
+                continue
+            found = re.search(r"cap >= (\d+) \* len always suffices", code)
+            assert found
+            per_byte = int(found.group(1))
+            encode = encoder(tokenizer)
+            for text in texts:
+                want = ref.encode(text, add_special_tokens=False).ids
+                assert encode(text) == want, (normalizer, added, text)
+                cap = min(per_byte * len(text.encode("utf-8")), 4096)
+                assert encode(text, cap=cap) == want, (normalizer, added, text)
+
+
 @pytest.mark.parametrize(("normalizer", "added", "reason"), [
     # A regex scans the text: not after a Replace of a string or a Prepend.
     (_nseq({"type": "Prepend", "prepend": "x"}, _rx("a", "b")), False,
      "normalizer Replace of a regex after Replace / Prepend"),
     (_nseq({"type": "Replace", "pattern": {"String": "a"}, "content": "b"}, _rx("a", "b")),
      False, "normalizer Replace of a regex after Replace / Prepend"),
-    (_nseq({"type": "NFC"}, _rx("a", "b")), False, "normalizer NFC with Replace"),
     # The content of a normalized added token: the regex not run here.
     (_LLMJP, True, "normalized added tokens with normalizer Replace of a regex"),
     # A string as a regex: the same, named as what it is.
@@ -6870,6 +6902,11 @@ def test_unigram_replace_string(encoder):
     (_nseq({"type": "Prepend", "prepend": "x"}, _rs("a", "")), False,
      "normalizer Replace of a string or by nothing after Replace / Prepend"),
     (_rs("", "x"), False, "normalizer Replace of an empty string"),
+    # One map stage, one NFC stage (their tables).
+    (_nseq(_rs("a", "b"), {"type": "NFC"}, _rs("c", "d")), False,
+     "normalizer Replace / Prepend apart"),
+    (_nseq({"type": "NFC"}, _rs("ab", "b"), {"type": "NFKC"}), False,
+     "normalizer NFC / NFKC twice, apart"),
     ({"type": "Replace", "pattern": {}, "content": "x"}, False,
      "normalizer Replace of no string or regex"),
 ])
