@@ -9,6 +9,7 @@ The generated C is compiled with the flags of the C code requirements.
 from __future__ import annotations
 
 import datetime
+import itertools
 import json
 import random
 import re
@@ -210,11 +211,14 @@ int main(int argc, char **argv)
 
 @pytest.fixture
 def encoder(tmp_path):
-    """Compile a tokenizer; returns encode(text, cap=None) -> ids or -1."""
+    """Compile a tokenizer; returns encode(text, cap=None) -> ids or -1
+    (each build its own binary)."""
+    builds = itertools.count()
 
     def build(tokenizer, extra_flags=()):
-        c = tmp_path / "tok.c"
-        exe = tmp_path / "tok"
+        n = next(builds)
+        c = tmp_path / f"tok{n}.c"
+        exe = tmp_path / f"tok{n}"
         c.write_text(generate(tokenizer) + _DRIVER, encoding="utf-8")
         subprocess.run(["gcc", *CFLAGS, *extra_flags, "-o", str(exe), str(c)], check=True)
 
@@ -445,6 +449,22 @@ CASES = {
         {"a": [257], " a": [260], "a<s>b": [257, 262, 258], "x": [121]},
     ),
 }
+
+
+def test_fixture_builds_apart(encoder, decoder, streamer):
+    """Each build of a fixture is its own binary: an earlier one stays live."""
+    plain, stripped = _tokenizer(["a b"]), dict(_tokenizer(["a b"]),
+                                                normalizer={"type": "StripAccents"})
+    encode_plain = encoder(plain)
+    encode_stripped = encoder(stripped)
+    assert encode_plain("a\u0301") == [97, 204, 129]
+    assert encode_stripped("a\u0301") == [97]
+    decode_a = decoder(_tokenizer(["a b"], added=[("<s>", {})]))
+    decode_b = decoder(_tokenizer(["a b"], added=[("<t>", {})]))
+    assert (decode_a([257], skip=False), decode_b([257], skip=False)) == ("<s>", "<t>")
+    stream_a = streamer(_tokenizer(["a b"], added=[("<s>", {})]))
+    stream_b = streamer(_tokenizer(["a b"], added=[("<t>", {})]))
+    assert (stream_a([257], skip=False), stream_b([257], skip=False)) == (["<s>"], ["<t>"])
 
 
 @pytest.mark.parametrize("name", CASES)
@@ -758,8 +778,11 @@ def decoder(tmp_path):
     """Compile a tokenizer (keyword arguments: of generate); returns
     decode(ids, skip=True, cap=4096) -> str or -1."""
 
+    builds = itertools.count()
+
     def build(tokenizer, **kwargs):
-        c, exe = tmp_path / "dec.c", tmp_path / "dec"
+        n = next(builds)
+        c, exe = tmp_path / f"dec{n}.c", tmp_path / f"dec{n}"
         c.write_text(generate(tokenizer, **kwargs) + _DECODE_DRIVER, encoding="utf-8")
         subprocess.run(["gcc", *CFLAGS, "-o", str(exe), str(c)], check=True)
 
@@ -933,8 +956,11 @@ def streamer(tmp_path):
     stream(ids, skip=True, window=64, cap=4096) -> per id the new text, None,
     "cap" or "invalid prefix"."""
 
+    builds = itertools.count()
+
     def build(tokenizer, **kwargs):
-        c, exe = tmp_path / "stream.c", tmp_path / "stream"
+        n = next(builds)
+        c, exe = tmp_path / f"stream{n}.c", tmp_path / f"stream{n}"
         c.write_text(generate(tokenizer, **kwargs) + _STREAM_DRIVER, encoding="utf-8")
         subprocess.run(["gcc", *CFLAGS, "-o", str(exe), str(c)], check=True)
 
