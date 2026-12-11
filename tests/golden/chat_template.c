@@ -7171,6 +7171,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
                 cv0 = tok_capture(&oc0, &o);
                 o = oc0;
             }
+            (void)cv0;
             v43 = tok_lcat(&o, v43, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){cv0}), 1, 4));
         }
     }
@@ -7936,6 +7937,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
                 cv1 = tok_capture(&oc1, &o);
                 o = oc1;
             }
+            (void)cv1;
             tok_put_v(&o, tok_trim(cv1));
         }
         tok_put(&o, "]", 1);
@@ -7954,6 +7956,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             cv2 = tok_capture(&oc2, &o);
             o = oc2;
         }
+        (void)cv2;
         tok_put(&o, "<", 1);
         tok_put_v(&o, tok_string(tok_trim(cv2)));
         tok_put(&o, ">", 1);
@@ -7972,6 +7975,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             cv3 = tok_capture(&oc3, &o);
             o = oc3;
         }
+        (void)cv3;
         if (cv3.k != 2)
             return TOK_CHAT_ERROR;
         tok_put(&o, "|", 1);
@@ -7991,6 +7995,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             cv4 = tok_capture(&oc4, &o);
             o = oc4;
         }
+        (void)cv4;
         if (tok_eq(tok_trim(cv4), (struct tok_v){"user", 4, 2})) {
             tok_put(&o, "(one user)", 10);
         } else {
@@ -8008,6 +8013,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
                     cv5 = tok_capture(&oc5, &o);
                     o = oc5;
                 }
+                (void)cv5;
                 if (tok_cmp((long)tok_chars(&o, cv5), 9L) > 0) {
                     tok_put(&o, "(long)", 6);
                 }

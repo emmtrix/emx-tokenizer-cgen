@@ -93,7 +93,8 @@ small the render returns `(size_t)-1`.
   left one reading a variable (an attribute of one, a `for`'s item) where
   the call sets no namespace attribute but of a namespace it makes itself
   (the read the same before and after it), the first item of a list, or a
-  macro call's first argument not a constant (evaluated before its body):
+  macro call's first argument not a constant (evaluated before its body;
+  also an argument the macro never reads: the call made, its effects kept):
   `f(x) | trim`, `f(x) ~ '.'`, `'\n' ~ f(x)`, `ns.l + [f(x)]`, `g(f(x))`.
 - **Arguments:** a value of the tools is read as one (its output Python's
   `str`); a message argument that may fail is evaluated at the call.

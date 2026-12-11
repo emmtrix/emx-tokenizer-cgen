@@ -2810,6 +2810,7 @@ class _Compiler:
         self.emit(f"o = oc{k};")
         self.indent -= 1
         self.emit("}")
+        self.emit(f"(void)cv{k};")  # (an argument the macro never reads: unread)
         return f"cv{k}"
 
     def _assign(self, sym: ir.Sym, t: _T) -> None:
