@@ -116,7 +116,7 @@ small the render returns `(size_t)-1`.
   set after `namespace()` at the top level, or in an `if` there (a string,
   an int, a value of the tools: undefined where not set).  An attribute set to
   a list, a dict or a value of the tools anywhere (also in a macro's body)
-  is a value at each of its sets.
+  is a value at each of its sets (`a ~ b` of strings: the string, joined).
 - **Scopes:** a `namespace()` in a `for` or `if` is a new one each time;
   one name in more than one scope (a macro's at each call, a for body's,
   the template's) is one each; a symbol set again at the top level
@@ -524,3 +524,4 @@ with a case per feature:
   attribute (`gd.l + [gp(t.type)]`: captured first)
 - folded: a variable of a constant, a test the C API rules out
 - a float constant folded in a macro (`gfl`)
+- a dict item's namespace attribute set to `a ~ b` (`gtk`)

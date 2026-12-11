@@ -3009,10 +3009,12 @@ class _Compiler:
     def _attr_value(self, name: str, key: str, e: ir.Expr) -> _T:
         """The value attribute *key* of namespace *name* is set to: of one
         maybe a list, a dict, a value of the tools (see translate) kind jv
-        (a string one too), else a string (see expr)."""
+        (a string one too, a ~ b joined), else a string (see expr)."""
         if (self.ns_names.get(name, name), key) not in self.jv_attrs or (name, key) in self.accs:
             return self.expr(e)
         t = self.jexpr(e)
+        if t.kind == "cat":  # (a ~ b of strings: joined, the string its value)
+            return _T("jv", self._joined(t))
         return _T("jv", t.c) if t.kind == "str" else t
 
     def _attr_var(self, attr: str, kind: str) -> _T:

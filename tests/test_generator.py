@@ -8056,6 +8056,28 @@ def test_chat_float_constants(chat):
             chat(template)
 
 
+def test_chat_value_attribute_set_to_concatenation(chat):
+    # A namespace attribute of a value (a dict literal's item, a value of the
+    # tools) set to a ~ b of strings: the string as its value (outputs:
+    # jinja2's).
+    from test_chat_differential import _reference
+    templates = [
+        "{% set tok = {'user': '<U>', 'assistant': '<A>'} %}{% for m in messages %}"
+        "{% set h = namespace(text=tok[m.role]) %}{% if m.role == 'assistant' %}"
+        "{% set h.text = h.text ~ m.content %}{% endif %}{% set r = h.text %}"
+        "{{ r }}|{{ h.text | length }}|{{ h.text | tojson }};{% endfor %}",
+        "{% set h = namespace(v=tools[0] if tools else 'n') %}{% for m in messages %}"
+        "{% set h.v = h.v ~ m.role %}{% endfor %}{{ h.v }}|{{ h.v is string }}",
+    ]
+    msgs = [("user", "x"), ("assistant", "yé"), ("user", "z")]
+    for template in templates:
+        render = chat(template)
+        for tools in ([], ["t1", 2], [{"k": 1}]):
+            ref = _reference(template, msgs, False, tools)
+            assert ref != -2
+            assert render(msgs, tools=json.dumps(tools)) == ref, (template, tools)
+
+
 def test_chat_macro_call_with_for(chat):
     # A macro whose body has a for, called as an output of its own: its
     # body rendered in place (outputs: jinja2's).
