@@ -157,9 +157,13 @@ small the render returns `(size_t)-1`.
     string field the template reads (or in one set or not) are not equal;
     else the render fails (a field the C API drops, a JSON field's value).
   - `==` / `!=` of two lists or dicts (built at render time, of the
-    tools; also as `in` of a list of them): the same one is equal, two of
-    the same JSON text are equal; else the render fails (Python's `==` of
-    their items not translated).
+    tools): the same one is equal, two values of the tools of the same
+    JSON text are equal, one against a string, a number or none is not
+    equal; else the render fails (Python's `==` of their items not
+    translated: two built ones of equal items, a slice, `tools|list`, one
+    against the messages or a constant list such as `[[1, 2]]`). As `in`
+    of a list of them: each item in order, the render failing at the
+    first it cannot compare, even before a later same one.
 - **`and` / `or` / `not`, `a if c else b`:** of operands of one kind, of
   strings and values: the operand, a value; of other kinds (strings, ints
   also maybe undefined, bools) the operand as a value; of ints and ints
