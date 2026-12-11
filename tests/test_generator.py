@@ -7752,6 +7752,49 @@ def test_chat_message_values_fields(chat):
         == ["role", "content", "reasoning_content", "name"]
 
 
+def test_chat_selectattr_of_values(chat):
+    # selectattr / rejectattr (| list) of a list built at render time (of
+    # messages as values too): the items whose attribute (Jinja's getitem of
+    # each part) passes the test (outputs: jinja2's).
+    from test_chat_differential import _reference
+    items = ("[{'r': 'a', 'n': 1}, {'r': 's'}, {'x': {'y': 2}}, 'str', 3, none, true, [5],"
+             " {'r': ''}]")
+    templates = [
+        "{% set l = " + items + " %}"
+        "{% for t in [l | selectattr('r') | list, l | rejectattr('r', 'equalto', 's') | list,"
+        " l | selectattr('r', '==', '') | list, l | selectattr('n', 'eq', true) | list,"
+        " l | selectattr('n', '!=', 1) | list, l | selectattr('r', 'defined') | list,"
+        " l | rejectattr('r', 'undefined') | list, l | selectattr('x', 'none') | list,"
+        " l | selectattr('r', 'string') | list,"
+        " [{'x': {'y': 2}}, {'x': {'y': 3}}, {'x': 'q'}] | selectattr('x.y', 'equalto', 2)"
+        " | list,"
+        " l | selectattr('0', 'defined') | list, l | selectattr('r', 'equalto', none) | list,"
+        " l | selectattr('n', 'ne', '1') | list] %}{{ t | tojson }}|{% endfor %}",
+        "{% set ns = namespace(m=[]) %}{% for m in messages %}{% set ns.m = ns.m + [m] %}"
+        "{% endfor %}{% for m in ns.m | selectattr('role', 'ne', 'system') | list %}"
+        "{{ m.role }}:{{ m.content }};{% endfor %}"
+        "{{ ns.m | selectattr('name', 'defined') | list | length }}",
+        "{% set l = messages %}{% if messages | length > 1 %}"
+        "{% set l = [{'role': 'z', 'content': 'q'}] + l %}{% endif %}"
+        "{% set l = l | rejectattr('role', 'equalto', 'system') | list %}"
+        "{% for m in l %}{{ m.role }}{{ m['content'] }},{% endfor %}{{ l | length }}",
+        "{{ [] | rejectattr('r') | list | length }}{{ [0, ''] | selectattr('r') | list | length }}",
+        # (getitem of an undefined item: Jinja's error)
+        "{% set d = {} %}{{ [d.x] | selectattr('r') | list | length }}",
+    ]
+    for template in templates:
+        render = chat(template)
+        for msgs in ([("user", "hi")], [("system", "s"), ("user", "u", {"name": "N"})],
+                     [("system", "s"), ("system", "t"), ("assistant", "a")]):
+            ref = _reference(template, msgs, False)
+            assert ref != -2 or template == templates[-1], template
+            assert render(msgs) == ref, template
+    # Of one message as a value: its keys (all the caller's) iterated.
+    with pytest.raises(UnsupportedError, match="filter rejectattr of a message as a value"):
+        generate(_BYTES, chat_template="{% set d = {'m': messages[-1]} %}"
+                 "{{ d.m | rejectattr('zz') | list | length }}")
+
+
 def test_chat_macro_call_with_for(chat):
     # A macro whose body has a for, called as an output of its own: its
     # body rendered in place (outputs: jinja2's).

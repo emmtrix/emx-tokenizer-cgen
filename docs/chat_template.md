@@ -251,6 +251,11 @@ small the render returns `(size_t)-1`.
   test of `equalto`, `ne`, `defined`, `undefined`, `none`, `string` or its
   truth) as a list: indexed, its `length` and truth; as the iterable of a
   `for` see [Statements](#statements).
+  Of a list built at the render (of messages as values too), of a value
+  of the tools as a `| list`: the items of Python's iteration of it
+  whose attribute (a path as for `map`; Jinja's getitem of each part, of
+  undefined the render fails) passes the test (`equalto` as Python's
+  `==`: `1 == True`); of a false value no items; in scratch.
 
 ## String methods
 
@@ -478,6 +483,8 @@ with a case per feature:
 - a variable set to `a and b` of the messages and a bool (its truth value)
 - a variable set to a string, then to a value of the tools
 - a variable set to a string, then to a bool (`g2 != false`)
+- `rejectattr(...) | list` of a variable set to the messages and to a list
+  of them (`g3`: messages as values)
 - loop.previtem / loop.nextitem of a for over the tools
 - for over items() / | items of a string (the render fails)
 - a namespace attribute not in its namespace() set in an if (undefined where

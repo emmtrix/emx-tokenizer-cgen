@@ -5803,6 +5803,54 @@ static struct tok_v tok_jmapattr(struct tok_out *o, struct tok_v v, const struct
     return l;
 }
 
+/* Jinja's selectattr (rej: rejectattr) of v as a list: the items of
+ * Python's list of v (see tok_jlist) whose attribute (Jinja's getitem of each
+ * of the np parts pt, see tok_jmapattr; of undefined Jinja's error) passes
+ * the test (rej: fails it): 0 its truth, 1 == w, 2 != w, 3 defined, 4
+ * undefined, 5 none, 6 string (w: a string, none, or an int's or a bool's
+ * JSON text, kind 3), in scratch; of v false (none, 0, "", empty) none. */
+static struct tok_v tok_jselattr(struct tok_out *o, struct tok_v v, const struct tok_mpart *pt,
+                             size_t np, int test, struct tok_v w, bool rej)
+{
+    struct tok_v l = {0, 0, 4}, *items, x;
+    const struct tok_v *s;
+    size_t i, j, n = 0;
+    bool ok;
+    if (!tok_jtrue(v))
+        return l;
+    l = tok_jlist(o, v);
+    s = (const struct tok_v *)(const void *)l.p;
+    if (l.n == 0)
+        return l;
+    items = tok_valloc(o, l.n);
+    if (items == NULL) {  /* (scratch full) */
+        l.n = 0;
+        return l;
+    }
+    for (i = 0; i < l.n; i++) {
+        x = s[i];
+        for (j = 0; j < np; j++)
+            x = pt[j].k == NULL ? tok_jidx(o, x, pt[j].i)
+                                : tok_jattr(o, x, pt[j].k, pt[j].kn, true, pt[j].codes);
+        switch (test) {
+        case 0: ok = x.k != 0 && x.k != 1 && tok_jtrue(x); break;
+        case 1: case 2:
+            ok = w.k == 3 ? tok_jeqc(x, w.p, w.n) : tok_jeq(o, x, w);
+            ok = ok != (test == 2);
+            break;
+        case 3: ok = x.k != 0; break;
+        case 4: ok = x.k == 0; break;
+        case 5: ok = x.k == 1; break;
+        default: ok = x.k == 2; break;
+        }
+        if (ok != rej)
+            items[n++] = s[i];
+    }
+    l.p = (const char *)(const void *)items;
+    l.n = n;
+    return l;
+}
+
 /* Python's order of two JSON numbers or bools (s, n bytes; t, m bytes;
  * see tok_jdec): -1, 0, 1 by value (exact: a decimal of at most 15
  * significant digits orders as its float). */
@@ -6371,6 +6419,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     long v86 = 0L;
     long v87 = 0L;
     struct tok_v v88 = {0, 0, 0};
+    struct tok_v v89 = {0, 0, 0};
     for (j = 0; j < st->n; j++) {
         st->msgs[j].r[0] = (struct tok_v){0, 0, 0};
         st->msgs[j].r[1] = (struct tok_v){0, 0, 0};
@@ -6487,6 +6536,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     (void)v86;
     (void)v87;
     (void)v88;
+    (void)v89;
     v49 = false;
     tok_put(&o, "26 Jul", 6);
     v0 = ((tok_cmp((long)(st->n - 0), 2L) > 0) ? 1L : 0L);
@@ -7592,6 +7642,18 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     }
     tok_jput(&o, v88);
     if (!tok_jeqc(v88, "false", 5)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
+    v89 = tok_msgsv(st, &o, 0, (const struct tok_v[]){{"role", 4, 2}, {"content", 7, 2}, {"reasoning_content", 17, 2}, {"name", 4, 2}, {"tool_calls", 10, 2}}, 5);
+    if (st->n > 0) {
+        v89 = tok_lcat(&o, v89, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"role", 4, 2}, (struct tok_v){"z", 1, 2}}), 1, 5)}), 1, 4));
+    }
+    f0 = tok_jselattr(&o, v89, (const struct tok_mpart[]){{"role", 4, 0L, 0u}}, 1, 1, (struct tok_v){"system", 6, 2}, true);
+    s0 = tok_jfor(&o, f0);
+    for (i0 = 0, c0 = s0 ? tok_jfirst(f0) : 0; i0 < s0; i0++, c0 = tok_jnext(f0, c0)) {
+        t0 = tok_jitem(&o, f0, c0);
+        (void)t0;
+        tok_jput(&o, tok_jget(&o, t0, "role", 4));
+        tok_put(&o, ",", 1);
+    }
     if (st->n > 0) {
         tok_put(&o, "[", 1);
         {
