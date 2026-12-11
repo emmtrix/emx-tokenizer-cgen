@@ -7989,6 +7989,10 @@ def test_chat_namespace_list_in_macro(chat):
         "{{ ts.s | join(';') }}{% endmacro %}{% if tools %}{{ r(tools) }}{% endif %}",
         "{% macro r() %}{% set ts = namespace(s=none) %}{% set ts.s = tools %}"
         "{{ ts.s | tojson }}{% endmacro %}{% set x %}{{ r() }}{% endset %}{{ x }}",
+        # (of a parameter bound to the namespace, its name another)
+        "{% set ns = namespace(l=none) %}{% macro add(n, x) %}{% set n.l = [x] %}{% endmacro %}"
+        "{% macro add2(m, y) %}{{ add(m, y ~ '!') }}{% endmacro %}{{ add(ns, 'a') }}"
+        "{{ ns.l | join(',') }}|{{ ns.l | length }}|{{ add2(ns, 'b') }}{{ ns.l | tojson }}",
     ]
     for template in templates:
         render = chat(template)
