@@ -417,7 +417,8 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   name: the macro defined in an `if`, its name called or read where a
   `set` in an `if` maybe bound it to the variable; a variable of a `for`,
   a macro, a `set` block starting as a macro's name (Jinja's Macro
-  object) read where its `set` maybe did not run.
+  object) or a global not translated as a value (`range`, `dict`, ...)
+  read where its `set` maybe did not run.
 - **Statements:** a `set` block with a filter; leaving its loop (`break`,
   `continue`) in a `set` block; a variable set to `a and b` / `a or b` of
   which only the truth value is known (of the messages and a bool) printed,

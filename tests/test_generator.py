@@ -6500,6 +6500,11 @@ def test_chat_and_or_chain(chat):
           "{{ g is defined }}{% endmacro %}{{ h() }}{% set g = 1 %}",
           "{% for m in messages %}{% if loop.first %}{% set g = m.role %}{% endif %}"
           "{{ g is defined }}{% endfor %}")),
+    # (as of a global not translated as a value: range's function)
+    ("{% for m in messages %}{% if not loop.first %}{% set range = m.role %}{% endif %}"
+     "{{ range is defined }}{% endfor %}", "function range as a value"),
+    ("{% for m in messages %}{% if loop.last %}{% set dict = m.role %}{% endif %}"
+     "[{{ dict }}]{% endfor %}", "variable dict"),
     ("{% macro f() %}a{% endmacro %}{% macro f() %}b{% endmacro %}{{ f() }}",
      "macro f defined twice"),
     ("{% macro f(a) %}{{ a }}{% endmacro %}{{ f(1, 2) }}",

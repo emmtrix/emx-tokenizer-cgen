@@ -539,7 +539,8 @@ class _Compiler:
                 if var.kind not in ("str", "cat", "jv", "iu") or sym in self.lost:
                     raise TemplateUnsupported(f"variable {sym.name} maybe not set")
                 start = self._start(sym)
-                if isinstance(start, ir.Unsupported):  # (its zero undefined: not the start)
+                if start is not None and not isinstance(start, ir.Undefined):
+                    # (its zero undefined: not the start, not translated)
                     self.jexpr(start)  # (raises: why)
             return var
         if sym.outer is not None:
@@ -2900,8 +2901,11 @@ class _Compiler:
                 # the set (not sure), not translated (see _value)
                 self.lost.add(sym)
                 init = None
-            elif isinstance(self._start(sym), ir.Unsupported):
-                init = None  # its start not translated: read before the set, see _value
+            elif self._start(sym) is not None \
+                    and not isinstance(self._start(sym), ir.Undefined):
+                # its start (not undefined) not translated (outer None):
+                # read before the set not, see _value
+                init = None
             elif t.kind in ("str", "jv", "iu") and len(self.frames) > 1:  # per iteration
                 init = f"{c} = {_UNDEF_INT if t.kind == 'iu' else f'(struct {self.p}_v){zero}'};"
             elif t.kind in ("str", "jv", "iu"):
