@@ -533,11 +533,15 @@ class _Compiler:
         with (its outer symbol's, its initial)."""
         var = self.vars.get(sym)
         if var is not None:
-            if (var.kind not in ("str", "cat", "jv", "iu") or sym in self.lost) \
-                    and not self.sure.get(sym, True) \
+            if not self.sure.get(sym, True) \
                     and not any(sym in b for f in self.frames for b in f.branches):
                 # (set in an open branch: on the way here)
-                raise TemplateUnsupported(f"variable {sym.name} maybe not set")
+                if var.kind not in ("str", "cat", "jv", "iu") or sym in self.lost:
+                    raise TemplateUnsupported(f"variable {sym.name} maybe not set")
+                start = self._start(sym)
+                if start is not None and not isinstance(start, ir.Undefined):
+                    # (its zero undefined: not the start, not translated)
+                    self.jexpr(start)  # (raises: why)
             return var
         if sym.outer is not None:
             return self._value(sym.outer)
@@ -546,6 +550,16 @@ class _Compiler:
         if t.kind == "sel" and not t.listed:  # (Jinja's generator: its first use consumes it)
             raise TemplateUnsupported(f"parameter {sym.name} of a selection not a list")
         return t
+
+    def _start(self, sym: ir.Sym) -> ir.Expr | None:
+        """The initial *sym* starts with where it is not set (of the outermost
+        symbol of it not set), None where that one is set (a C variable)."""
+        s = sym
+        while s.outer is not None:
+            s = s.outer
+            if s in self.vars:
+                return None
+        return s.initial
 
     def _outer(self, sym: ir.Sym) -> _T | None:
         """The value *sym* starts with, if surely set (not undefined)."""
@@ -2886,6 +2900,11 @@ class _Compiler:
             elif outer is not None:  # its C value not the new one's: read before
                 # the set (not sure), not translated (see _value)
                 self.lost.add(sym)
+                init = None
+            elif self._start(sym) is not None \
+                    and not isinstance(self._start(sym), ir.Undefined):
+                # its start (not undefined) not translated (outer None):
+                # read before the set not, see _value
                 init = None
             elif t.kind in ("str", "jv", "iu") and len(self.frames) > 1:  # per iteration
                 init = f"{c} = {_UNDEF_INT if t.kind == 'iu' else f'(struct {self.p}_v){zero}'};"

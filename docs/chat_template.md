@@ -103,6 +103,10 @@ small the render returns `(size_t)-1`.
   Jinja's: the top level's binding at the call (not a `for`'s around it;
   an `if`'s at the top level is one), a `set` in the macro starting from
   it.
+- **A name both a macro and a template variable** (at the top level):
+  Jinja's one name, bound in the order written: called where the macro is
+  bound (also in a macro called there), read where the variable is
+  (`{{ g(1) }}{% set g = 'v' %}{{ g }}`; a `set` in a `for`: its own).
 - **Defined in an `if`:** called in its branch; called where the
   definition maybe did not run (in an output): the render fails where it
   did not.
@@ -409,7 +413,12 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   named like a global; a macro's name as a value after its definition in
   its block (`j is defined`, `if j`, `{{ j }}`: Jinja's Macro object;
   before it and after the block undefined, as Jinja's), in a macro calling
-  itself a macro's of the template anywhere.
+  itself a macro's of the template anywhere; a macro and a variable of one
+  name: the macro defined in an `if`, its name called or read where a
+  `set` in an `if` maybe bound it to the variable; a variable of a `for`,
+  a macro, a `set` block starting as a macro's name (Jinja's Macro
+  object) or a global not translated as a value (`range`, `dict`, ...)
+  read where its `set` maybe did not run.
 - **Statements:** a `set` block with a filter; leaving its loop (`break`,
   `continue`) in a `set` block; a variable set to `a and b` / `a or b` of
   which only the truth value is known (of the messages and a bool) printed,

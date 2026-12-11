@@ -1772,6 +1772,32 @@ def test_chat_statements_call_argument_unread(chat):
         assert chat(template)(msgs + [("assistant", "b")]) == ref, template
 
 
+def test_chat_macro_and_variable_of_one_name(chat):
+    """A macro and a variable the template sets of one name at the top
+    level: Jinja's one name, bound in the order written (a call where the
+    macro is bound, its expansion; a read where the variable is, the
+    variable); outputs: jinja2's."""
+    from test_chat_differential import _reference
+
+    msgs = [("user", "a"), ("assistant", "b")]
+    g = "{% macro g(a) %}<{{ a }}>{% endmacro %}"
+    for template in (
+            g + "{{ g(1) }}{% set g = 'v' %}{{ g }}",
+            "{% set g = 'v' %}{{ g }}" + g + "{{ g(1) }}",
+            g + "{% for m in messages %}{{ g(m.role) }}{% endfor %}{% set g = none %}"
+            "{{ g is none }}",
+            g + "{% set g = g(2) %}{{ g }}{{ g | length }}",  # (the call first)
+            # read in a macro at its call: the binding then
+            g + "{% macro h() %}{{ g(3) }}{% endmacro %}{{ h() }}{% set g = 'v' %}{{ g }}",
+            # set in a for: its own (not the template's) name
+            g + "{% for m in messages %}{% set g = m.role %}{{ g }}{% endfor %}{{ g(4) }}",
+            g + "{% set g %}w{% endset %}{{ g }}{% if messages %}{% set g = 'x' %}{% endif %}"
+            "{{ g }}"):
+        ref = _reference(template, msgs, False)
+        assert ref != -2
+        assert chat(template)(msgs) == ref, template
+
+
 def test_chat_macro_name_before_definition(chat):
     # Before its definition, and after the block of a local one, a macro's
     # name is undefined (else: refused, test_chat_unsupported); outputs:
@@ -6451,6 +6477,34 @@ def test_chat_and_or_chain(chat):
      "macro f maybe not defined"),
     ("{% macro raise_exception(m) %}[{{ m }}]{% endmacro %}{{ raise_exception('a') }}",
      "macro raise_exception of a name also set or global"),
+    # a macro and a variable of one name: the macro maybe bound (a set in an
+    # if), read as a value; one defined in an if
+    ("{% macro g() %}a{% endmacro %}{% if messages %}{% set g = 'v' %}{% endif %}{{ g() }}",
+     "macro g maybe set to a variable"),
+    ("{% macro g() %}a{% endmacro %}{% if messages %}{% set g = 'v' %}{% endif %}"
+     "{{ g is defined }}", "macro g as a value"),
+    ("{% macro g() %}a{% endmacro %}{{ g is defined }}{% set g = 'v' %}", "macro g as a value"),
+    ("{% set g = 'v' %}{% if messages %}{% macro g() %}a{% endmacro %}{% endif %}{{ g() }}",
+     "macro g of a name also set or global"),
+    # a variable of a scope of its own starting as the macro (not translated:
+    # Jinja's Macro object), maybe set (in an if) where read
+    *((G + t, "macro g as a value") for G in ("{% macro g(a=0) %}<{{ a }}>{% endmacro %}",)
+      for t in (
+          "{% for m in messages %}{% if loop.first %}{% set g = m.role %}{% endif %}"
+          "{{ g is defined }}{% endfor %}{% set g = 1 %}",
+          "{% for m in messages %}{% if loop.first %}{% set g = m.role %}{% endif %}"
+          "[{{ g }}]{% endfor %}{% set g = 1 %}",
+          "{% set x %}{% if messages | length > 5 %}{% set g = 1 %}{% endif %}"
+          "{{ g is defined }}{% endset %}{{ x }}{% set g = 1 %}",
+          "{% macro h() %}{% if messages | length > 5 %}{% set g = 1 %}{% endif %}"
+          "{{ g is defined }}{% endmacro %}{{ h() }}{% set g = 1 %}",
+          "{% for m in messages %}{% if loop.first %}{% set g = m.role %}{% endif %}"
+          "{{ g is defined }}{% endfor %}")),
+    # (as of a global not translated as a value: range's function)
+    ("{% for m in messages %}{% if not loop.first %}{% set range = m.role %}{% endif %}"
+     "{{ range is defined }}{% endfor %}", "function range as a value"),
+    ("{% for m in messages %}{% if loop.last %}{% set dict = m.role %}{% endif %}"
+     "[{{ dict }}]{% endfor %}", "variable dict"),
     ("{% macro f() %}a{% endmacro %}{% macro f() %}b{% endmacro %}{{ f() }}",
      "macro f defined twice"),
     ("{% macro f(a) %}{{ a }}{% endmacro %}{{ f(1, 2) }}",
