@@ -1822,16 +1822,30 @@ def test_chat_list_equality_not_translated(chat):
     tools = '[{"l": [1, 2]}, {"l": [1, 2]}, {"l": [3]}]'
     for template in ("{{ tools[0].l == tools[1].l }}{{ tools[0].l in [tools[1].l] }}",
                      "{{ tools[0].l == 'a' }}{{ tools[0].l != none }}",
-                     "{{ tools[2].l in [tools[2].l, tools[0].l] }}"):
+                     "{{ tools[2].l in [tools[2].l, tools[0].l] }}",
+                     # (two empty ones built at render time: equal)
+                     "{% set a = {} %}{% set b = {} %}{{ [] == [] }}{{ a != b }}",
+                     "{{ tools[0].l == true }}{{ tools[0].l != nothing }}"):
         ref = _reference(template, msgs, False, tools=json.loads(tools))
         assert ref != -2
         assert chat(template)(msgs, tools=tools) == ref, template
     for template in ("{{ tools[2].l in [tools[0].l, tools[2].l] }}",
                      "{{ tools[0].l in [[1, 2]] }}",
                      "{{ tools|list == tools|list }}",
-                     "{{ tools[0].l == messages }}"):
+                     "{{ tools[0].l == messages }}",
+                     "{% set a = [1, 2] %}{{ a == tools[0].l }}",
+                     "{{ tools[0].l == [] }}",
+                     "{% set a = {} %}{{ [] == a }}",
+                     "{{ tools[0:1] == tools[0:1] }}"):
         assert _reference(template, msgs, False, tools=json.loads(tools)) != -2
         assert chat(template)(msgs, tools=tools) == -2, template
+    # (two values of the tools of a JSON text differing in its spaces)
+    template, spaced = "{{ tools[0].l == tools[1].l }}", '[{"l": [1, 2]}, {"l": [1,  2]}]'
+    assert _reference(template, msgs, False, tools=json.loads(spaced)) != -2
+    assert chat(template)(msgs, tools=spaced) == -2
+    # (a dict of the tools against a message: not translated)
+    with pytest.raises(UnsupportedError, match="comparison eq of str and msg"):
+        chat("{{ tools[0] == messages[0] }}")
 
 
 def test_chat_macro_name_before_definition(chat):
