@@ -62,9 +62,10 @@ def _decompose(cp: int, compat: bool = False) -> tuple[int, ...]:
     return full_decomposition(compat).get(cp, (cp,))
 
 
-def nfd(text: str) -> list[int]:
-    """The code points of *text* decomposed and in canonical order (NFD)."""
-    cps = [x for c in text for x in _decompose(ord(c))]
+def nfd(text: str, compat: bool = False) -> list[int]:
+    """The code points of *text* decomposed and in canonical order (NFD;
+    *compat*: NFKD)."""
+    cps = [x for c in text for x in _decompose(ord(c), compat)]
     ccc = ccc_table()
     for i in range(1, len(cps)):  # a stable insertion sort of each run of marks
         u, cc, j = cps[i], ccc.get(cps[i], 0), i
@@ -329,15 +330,17 @@ static uint32_t P_comp(uint32_t a, uint32_t b)
 """
 
 
-def c_stage(prefix: str, name: str, nxt: str, compat: bool = False) -> str:
-    """The NFC stage (*compat*: NFKC): s[0, n) normalized, then passed to
-    *nxt*.
+def c_stage(prefix: str, name: str, nxt: str, compat: bool = False,
+            compose: bool = True) -> str:
+    """The NFC stage (*compat*: NFKC; not *compose*: NFD, NFKD): s[0, n)
+    normalized, then passed to *nxt*.
 
-    Text with no byte >= 0xCC (no code point >= U+0300; NFKC: no byte >=
-    0xC2, ASCII) is in NFC (NFKC) already and passed as it is.  Otherwise
-    the code points are decomposed into ids[out, ...), put in canonical
-    order and composed in place; the UTF-8 result goes to the end of the
-    ids buffer, and *nxt* gets the ids buffer before it.  ``cap >= 4 *
+    Text with no byte >= 0xCC (no code point >= U+0300; NFD: no byte >=
+    0xC3, below U+00C0; NFKC, NFKD: no byte >= 0xC2, ASCII) is normalized
+    already and passed as it is.  Otherwise the code points are decomposed
+    into ids[out, ...), put in canonical order and (NFC, NFKC) composed in
+    place; the UTF-8 result goes to the end of the ids buffer, and *nxt*
+    gets the ids buffer before it.  ``cap >= 4 *
     len`` always suffices for NFC: decomposition makes at most 1.5 code
     points of an input byte, the result at most 3 bytes; for NFKC
     ``per_byte(True) * len`` (see :func:`per_byte`).  Ordering and
@@ -346,7 +349,29 @@ def c_stage(prefix: str, name: str, nxt: str, compat: bool = False) -> str:
     """
     p = prefix
     none = f"{p.upper()}_NONE"
-    first = "0xC2" if compat else "0xCC"
+    compose_c = f"""    /* Compose: a character joins the last starter unless one between them
+     * blocks it (a starter, or a mark of the same or a higher class). */
+    for (i = 0; i < d; i++) {{
+        uint32_t u = cp[i], cc = {p}_ccc(u);
+        if (starter != {none} && (c - 1 == starter || (last != 0 && last < cc))) {{
+            uint32_t z = {p}_comp(cp[starter], u);
+            if (z) {{
+                cp[starter] = z;
+                continue;
+            }}
+        }}
+        if (cc == 0)
+            starter = c;
+        cp[c++] = u;
+        last = cc;
+    }}
+"""
+    if not compose:
+        compose_c = "    c = d;\n"
+    first = "0xC2" if compat else "0xCC" if compose else "0xC3"
+    decl = (f"    size_t i, l, d = 0, c = 0, t = 0, starter = {none}, room, text;\n"
+            "    uint32_t last = 0;\n" if compose else
+            "    size_t i, l, d = 0, c, t = 0, room, text;\n")
     # Room for the code points of a character before it is decomposed: NFC
     # 4 (at most 1.5 per byte: see growth); NFKC at most cps per byte of it.
     room = f"(size_t){math.ceil(growth(True)[0])}u * l" if compat else "4"
@@ -355,9 +380,7 @@ static size_t {p}_{name}(const unsigned char *s, size_t n, uint32_t *ids, size_t
                          size_t out)
 {{
     uint32_t *cp = ids + out;
-    size_t i, l, d = 0, c = 0, t = 0, starter = {none}, room, text;
-    uint32_t last = 0;
-    bool simple = true;
+{decl}    bool simple = true;
     for (i = 0; i < n; i++)
         simple = (bool)(simple & (s[i] < {first}));
     if (simple)
@@ -379,23 +402,7 @@ static size_t {p}_{name}(const unsigned char *s, size_t n, uint32_t *ids, size_t
         d += {p}_decompose(u, cp + d);
     }}
     {p}_order(cp, d);
-    /* Compose: a character joins the last starter unless one between them
-     * blocks it (a starter, or a mark of the same or a higher class). */
-    for (i = 0; i < d; i++) {{
-        uint32_t u = cp[i], cc = {p}_ccc(u);
-        if (starter != {none} && (c - 1 == starter || (last != 0 && last < cc))) {{
-            uint32_t z = {p}_comp(cp[starter], u);
-            if (z) {{
-                cp[starter] = z;
-                continue;
-            }}
-        }}
-        if (cc == 0)
-            starter = c;
-        cp[c++] = u;
-        last = cc;
-    }}
-    /* UTF-8 at the end of the buffer, after the code points. */
+{compose_c}    /* UTF-8 at the end of the buffer, after the code points. */
     for (i = 0; i < c; i++)
         t += {p}_u8size(cp[i]);
     if (4 * cap - 4 * out < 4 * c + t)

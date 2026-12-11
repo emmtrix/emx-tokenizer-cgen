@@ -194,6 +194,10 @@ CASES: dict[str, tuple[str, dict]] = {
         "The NFKC normalizer (Unicode 9.0 tables, compatibility decompositions)",
         _byte_bpe(_MERGES, normalizer={"type": "NFKC"}),
     ),
+    "nfkd": (
+        "The NFKD normalizer (Unicode 9.0 tables, compatibility decompositions, no composition)",
+        _byte_bpe(_MERGES, normalizer={"type": "NFKD"}),
+    ),
     "template_processing": (
         "TemplateProcessing: `<s> $A </s>`; special token constants with the roles of a"
         " tokenizer_config.json (CONFIGS)",

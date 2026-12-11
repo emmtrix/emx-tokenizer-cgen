@@ -583,6 +583,35 @@ def test_nfkc(encoder):
             assert encode(text) == ref.encode(text, add_special_tokens=False).ids, (forms, text)
 
 
+def test_nfd(encoder):
+    """Normalizers NFD / NFKD (alone, in a Sequence with NFC / NFKC: the
+    adjacent forms one, the last's composition), byte-level BPE and
+    Unigram: as ``tokenizers``, also of a normalized added token's content;
+    cap >= the documented bound suffices."""
+    tokenizers = pytest.importorskip("tokenizers")
+    texts = ["ab\ufb01\u00bd\u2460", "\uff76\uff9e<s>\u00a0a\u0301", "Ax\uff21x\uff41x",
+             "\ufdfa" * 3, "e\u0301\u1e9b\u0323", "\uac01\u00e9", "plain ascii", "",
+             "\u00c5\u212b<s>\u0390"]
+    forms = [["NFD"], ["NFKD"], ["NFC", "NFD"], ["NFD", "NFC"], ["NFKD", "NFC"],
+             ["NFD", "NFKC"], ["NFKC", "NFD"]]
+    byte_level = _tokenizer(["a b", f"{_B2U[0xEF]} {_B2U[0xBD]}"],
+                            added=[("<s>", {}), ("\uff21x", {"normalized": True})])
+    for form in forms:
+        normalizer = _nseq(*({"type": f} for f in form))
+        for tokenizer in (dict(byte_level, normalizer=normalizer),
+                          _unigram_replace(normalizer, True)):
+            ref = tokenizers.Tokenizer.from_str(json.dumps(tokenizer))
+            found = re.search(r"cap >= (\d+) \* len always suffices", generate(tokenizer))
+            assert found
+            per_byte = int(found.group(1))
+            encode = encoder(tokenizer)
+            for text in texts:
+                want = ref.encode(text, add_special_tokens=False).ids
+                assert encode(text) == want, (form, text)
+                cap = min(per_byte * len(text.encode("utf-8")), 4096)
+                assert encode(text, cap=cap) == want, (form, text)
+
+
 def test_cap_char(encoder):
     """BPE over characters: cap >= (symbols per byte + symbols of the
     prefix) * len suffices; here (3 + 3) * len: U+2581 has no token and
@@ -1085,7 +1114,6 @@ def test_decode_stream_any_ids_are_safe(streamer):
 
 
 @pytest.mark.parametrize("change, reason", [
-    (lambda t: t.update(normalizer={"type": "NFD"}), "normalizer NFD"),
     (lambda t: t.update(normalizer={"type": "Sequence", "normalizers": [
         {"type": "NFC"}, {"type": "Lowercase"}]}), "normalizer Lowercase"),
     (lambda t: t.update(normalizer=_replace(" ", "_")), "byte-level BPE with normalizer"),
@@ -6924,7 +6952,7 @@ def test_unigram_nfc_after_map_split(encoder):
     (_nseq(_rs("a", "b"), {"type": "NFC"}, _rs("c", "d")), False,
      "normalizer Replace / Prepend apart"),
     (_nseq({"type": "NFC"}, _rs("ab", "b"), {"type": "NFKC"}), False,
-     "normalizer NFC / NFKC twice, apart"),
+     "normalizer NFC / NFKC / NFD / NFKD twice, apart"),
     ({"type": "Replace", "pattern": {}, "content": "x"}, False,
      "normalizer Replace of no string or regex"),
 ])
