@@ -5483,19 +5483,18 @@ def test_chat_tojson(chat):
     for template in ("{% for m in messages %}{% set v = 'a' + m.role | tojson %}{{ v }}"
                      "{% endfor %}",
                      "{% for m in messages %}{{ m.role | tojson(ensure_ascii=true) }}"
-                     "{% endfor %}"):
+                     "{% endfor %}",
+                     "{% for m in messages %}{{ 'a' + m.role | tojson(ensure_ascii=true) }}"
+                     "{% set v = m.role | tojson(sort_keys=true) %}{{ v }}"
+                     "{{ m.role | tojson(sort_keys=true, indent=2) }}{% endfor %}"):
         render = chat(template)
         for msgs in ([("u\u00e9\U0001f600\"", "x"), ("b", "")], []):
             ref = _reference(template, msgs, False)
             assert ref != -2
             assert render(msgs) == ref
-    # As an operand of the output's a + b, ensure_ascii true of a string;
-    # of an int: refused.
-    for template, reason in [("{% for m in messages %}{{ 'a' + m.role | tojson(ensure_ascii=true)"
-                              " }}{% endfor %}", "filter tojson of str"),
-                             ("{{ 'a' + (messages | length) | tojson }}", "filter tojson of int")]:
-        with pytest.raises(UnsupportedError, match=reason):
-            chat(template)
+    # Of an int as an operand of the output's a + b: refused.
+    with pytest.raises(UnsupportedError, match="filter tojson of int"):
+        chat("{{ 'a' + (messages | length) | tojson }}")
 
 
 def test_chat_int_intervals(chat):
@@ -7940,7 +7939,6 @@ def test_chat_rope_over_value(chat):
         assert render(msgs, tools=json.dumps(tools)) == ref
 
 
-
 def test_chat_tojson_of_string_value(chat):
     # tojson of a string (a ~ b, maybe a value of the tools, none,
     # undefined) as a value, not written: transformers' json.dumps in
@@ -7972,6 +7970,7 @@ def test_chat_tojson_of_string_value(chat):
         ref = _reference(template, msgs, False, tools)
         assert ref != -2
         assert render(msgs, tools=json.dumps(tools)) == ref
+
 
 def test_chat_macro_call_with_for(chat):
     # A macro whose body has a for, called as an output of its own: its

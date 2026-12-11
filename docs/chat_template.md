@@ -323,7 +323,8 @@ exponent; the render validates it) and the messages' JSON fields
   `length`, `tojson` fail (Python's error);
 - a string with escapes and a kept `tojson` are written to scratch; so is
   `tojson` of a string (also `a ~ b`, none, undefined: the render fails) as
-  a value (a list's item, `a ~ b`, set), not written.
+  a value (a list's item, `a ~ b`, set), not written, and with
+  `ensure_ascii` true (`sort_keys` of it: no keys).
 
 ## Lists and dicts built at render time
 
