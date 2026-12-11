@@ -7516,7 +7516,7 @@ def test_precompiled_invalid_utf8(encoder):
 
 @pytest.mark.parametrize(("change", "reason"), [
     (lambda t: t.update(normalizer={"type": "Sequence", "normalizers": [
-        t["normalizer"], {"type": "NFC"}]}), "normalizer Precompiled with other normalizers"),
+        t["normalizer"], {"type": "NFC"}, t["normalizer"]]}), "normalizer Precompiled twice"),
     (lambda t: t["normalizer"].update(precompiled_charsmap="AAAA"), "Precompiled charsmap"),
     (lambda t: t["normalizer"].pop("precompiled_charsmap"), "Precompiled charsmap"),
     # (tokenizers then splits the text at every position)
@@ -7530,6 +7530,47 @@ def test_precompiled_unsupported(change, reason):
     change(tokenizer)
     with pytest.raises(UnsupportedError, match=reason):
         generate(tokenizer)
+
+
+def test_precompiled_sequence(encoder):
+    """Normalizer Precompiled in a Sequence (xlnet: Replace, NFKD,
+    StripAccents, Precompiled; also first, before NFC / StripAccents /
+    Prepend, after a Replace of a regex), byte-level BPE and Unigram: as
+    ``tokenizers``, also of a normalized added token's content; cap >= the
+    documented bound suffices."""
+    tokenizers = pytest.importorskip("tokenizers")
+    pc = {"type": "Precompiled", "precompiled_charsmap": charsmap(PC_MAP)}
+    texts = ["\uff21\u0301b", "a\u00a0b \u00e9", "``x''\u00adx", "e\u0301\u0301\u0301",
+             "\ua733b\u2460\u0301", "x\r\nx", "\uff58\uff58 c", "plain ascii", "",
+             "\u00c5\ufb01<s>", "a\u0307\u0304\u0304"]
+    seqs = [
+        [{"type": "Replace", "pattern": {"String": "``"}, "content": '"'},
+         {"type": "Replace", "pattern": {"String": "''"}, "content": '"'},
+         {"type": "NFKD"}, {"type": "StripAccents"}, pc],
+        [pc, {"type": "NFC"}], [{"type": "NFD"}, pc], [pc, {"type": "StripAccents"}],
+        [pc, {"type": "Prepend", "prepend": "\u2581"}],
+        [{"type": "Replace", "pattern": {"Regex": "x+"}, "content": "\u00a0"}, pc],
+    ]
+    byte_level = _tokenizer(["a b", f"{_B2U[0xEF]} {_B2U[0xBD]}"],
+                            added=[("<s>", {}), ("\uff58\uff58", {"normalized": True})])
+    tokenizers_ = []
+    for seq in seqs:
+        replace = any(n["type"] == "Replace" for n in seq)
+        if not replace and "Prepend" not in str(seq):  # (Unigram only)
+            tokenizers_.append(dict(byte_level, normalizer=_nseq(*seq)))
+        # (a Replace of a regex: no normalized added tokens)
+        tokenizers_.append(_unigram_replace(_nseq(*seq), not replace))
+    for tokenizer in tokenizers_:
+        ref = tokenizers.Tokenizer.from_str(json.dumps(tokenizer))
+        found = re.search(r"cap >= (\d+) \* len always suffices", generate(tokenizer))
+        assert found
+        per_byte = int(found.group(1))
+        encode = encoder(tokenizer)
+        for text in texts:
+            want = ref.encode(text, add_special_tokens=False).ids
+            assert encode(text) == want, (tokenizer["normalizer"], text)
+            cap = min(per_byte * len(text.encode("utf-8")), 4096)
+            assert encode(text, cap=cap) == want, (tokenizer["normalizer"], text)
 
 
 def test_precompiled_char_bpe_unsupported():

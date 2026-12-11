@@ -370,6 +370,22 @@ CASES: dict[str, tuple[str, dict]] = {
          "decoder": {"type": "Metaspace", "replacement": _SP, "str_rep": _SP,
                      "add_prefix_space": True}},
     ),
+    "precompiled_sequence": (
+        "xlnet's normalizers: Replace of `` and '' by \", NFKD, StripAccents, then"
+        " Precompiled (a charsmap of a few keys), each a stage before the model in its"
+        " order; pre-tokenizer as metaspace_decoder",
+        {**_unigram([(_SP, -1.0), (_SP + "ab", -2.0), (_SP + "x", -2.5), ('"', -3.0),
+                     ("B", -4.0)], added=[("<s>", {}), ("<m>", {}), ("</s>", {})]),
+         "normalizer": {"type": "Sequence", "normalizers": [
+             {"type": "Replace", "pattern": {"String": "``"}, "content": '"'},
+             {"type": "Replace", "pattern": {"String": "''"}, "content": '"'},
+             {"type": "NFKD"}, {"type": "StripAccents"},
+             {"type": "Precompiled", "precompiled_charsmap": charsmap(
+                 {"\u00b2": "2", ",": "", "b": "B"})}]},
+         "pre_tokenizer": _seq({"type": "WhitespaceSplit"},
+                               {"type": "Metaspace", "replacement": _SP, "str_rep": _SP,
+                                "add_prefix_space": True})},
+    ),
     "bert": (
         "bert-base-uncased: BertNormalizer (clean_text, CJK, strip_accents, lowercase),"
         " BertProcessing [CLS] $A [SEP], transformers' clean-up (CONFIGS)",

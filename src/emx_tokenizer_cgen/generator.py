@@ -28,7 +28,8 @@ copies its text: 2 * len alone, 26 * len after NFKD),
 ``cap >= k * len`` with BPE over characters (*k*
 from the byte fallback of Replace, Prepend and Metaspace) and with
 BertNormalizer and Precompiled (*k* from their growth, 5 for
-bert-base-uncased, 147 for t5-base), *k* stated in the generated code,
+bert-base-uncased, 147 for t5-base; in a Sequence the stages' bounds
+compound: 1634 for xlnet), *k* stated in the generated code,
 plus the number of special tokens the post-processor adds (*ids* is also
 the workspace of BPE, Unigram and the normalizers; truncation cuts the
 encoded text, so it lowers no bound), with padding at least the fixed
@@ -446,8 +447,8 @@ def _normalizer(node: dict | None) -> _Norm:
             norm.bert = _bert.Bert.of(child)
             norm.steps.append("bert")
         elif kind == "Precompiled":
-            if len(nodes) != 1:
-                raise UnsupportedError("normalizer Precompiled with other normalizers")
+            if norm.precompiled:  # (one stage: its charsmap, its tables)
+                raise UnsupportedError("normalizer Precompiled twice")
             norm.precompiled = _precompiled.Charsmap.of(child.get("precompiled_charsmap"))
             norm.steps.append("precompiled")
         elif kind == "StripAccents":
