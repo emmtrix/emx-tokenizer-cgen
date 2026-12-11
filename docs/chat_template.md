@@ -304,8 +304,9 @@ exponent; the render validates it) and the messages' JSON fields
 
 - `tojson` with `indent` / `ensure_ascii` / `separators` (a constant tuple
   or list of two strings) / `sort_keys` as `json.dumps` (sorted: each
-  object's members by the decoded key, by code point; each round a scan of
-  the members: quadratic in them);
+  object's members by the decoded key, by code point; each member a scan
+  of the object's text, its members' values too: its members × its
+  length);
 - `for` over an array (an object's keys); `for k, v in x.items()` and `x |
   items` (its members; of undefined `| items` none).  `x.items()` of a
   template's string, none or undefined and `x | items` of a string or none:

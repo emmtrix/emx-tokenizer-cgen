@@ -3979,6 +3979,80 @@ static void tok_jnl(struct tok_out *w, long ind, long d)
         tok_put(w, " ", 1);
 }
 
+/* json.dumps(sort_keys=True) of the (valid) JSON array or object at s (a
+ * text ending at e) at depth d, else as tok_jdumpd: an object's members by
+ * key (decoded, by code point).  No recursion: the open containers on a
+ * stack (at most 64, see tok_jvalid). */
+static void tok_jsorted(struct tok_out *w, const char *s, const char *e, long ind, bool ascii,
+                      const struct tok_v *sep, long d)
+{
+    const char *open[64], *at[64], *k, *best, *t;  /* at: an array's next item, an
+                                                     * object's last key written */
+    size_t items[64];
+    int top = 0;
+    open[0] = s;
+    at[0] = NULL;
+    items[0] = 0;
+    tok_put(w, s, 1);
+    /* serial: an item at a time (a container's opened on the stack); of an
+     * object each item the least key past the one written before, a scan
+     * of its members (no memory to sort them in) */
+    while (top >= 0) {
+        s = open[top];
+        best = NULL;
+        if (*s == '[') {
+            k = at[top] != NULL ? at[top] : tok_jsp(s + 1, e);
+            if (*k != ']') {
+                best = k;
+                k = tok_jsp(tok_jend(k, e), e);
+                at[top] = *k == ',' ? tok_jsp(k + 1, e) : k;
+            }
+        } else {
+            for (k = tok_jsp(s + 1, e); *k != '}';) {
+                if ((at[top] == NULL || tok_jkcmp(k, at[top]) > 0)
+                    && (best == NULL || tok_jkcmp(k, best) < 0))
+                    best = k;
+                k = tok_jsp(tok_jsp(tok_jend(k, e), e) + 1, e);  /* its value */
+                k = tok_jsp(tok_jend(k, e), e);
+                if (*k == ',')
+                    k = tok_jsp(k + 1, e);
+            }
+            if (best != NULL)
+                at[top] = best;
+        }
+        if (best == NULL) {  /* its end */
+            if (items[top] > 0)
+                tok_jnl(w, ind, d + top);
+            tok_put(w, *s == '{' ? "}" : "]", 1);
+            top--;
+            continue;
+        }
+        if (items[top]++ > 0)
+            tok_put(w, sep[0].p, sep[0].n);
+        tok_jnl(w, ind, d + top + 1);
+        if (*s == '{') {
+            t = tok_jend(best, e);
+            tok_jesc(w, best, (size_t)(t - best), ascii, true);
+            tok_put(w, sep[1].p, sep[1].n);
+            best = tok_jsp(tok_jsp(t, e) + 1, e);  /* its value */
+        }
+        t = tok_jend(best, e);
+        if (*best == '{' || *best == '[') {
+            tok_put(w, best, 1);
+            top++;
+            open[top] = best;
+            at[top] = NULL;
+            items[top] = 0;
+        } else if (*best == '"') {
+            tok_jesc(w, best, (size_t)(t - best), ascii, true);
+        } else if (*best == '-' || (*best >= '0' && *best <= '9')) {
+            tok_jnum(w, best, (size_t)(t - best));
+        } else {  /* true, false, null */
+            tok_put(w, best, (size_t)(t - best));
+        }
+    }
+}
+
 /* transformers' tojson of v (json.dumps: indent ind, negative none;
  * ensure_ascii; separators sep[0] between items, sep[1] after a key, written
  * as they are; sort_keys sort) written to w, at depth d (of a list or dict
@@ -3987,9 +4061,8 @@ static void tok_jnl(struct tok_out *w, long ind, long d)
 static void tok_jdumpd(struct tok_out *w, struct tok_out *o, struct tok_v v, long ind, bool ascii,
                      const struct tok_v *sep, bool sort, long d)
 {
-    const char *s = v.p, *e = v.p + v.n, *t, *k, *last = NULL, *best;
+    const char *s = v.p, *e = v.p + v.n, *t;
     const struct tok_v *it;
-    struct tok_v x;
     size_t i, j, m, b = 0;
     if (v.k <= 0) {  /* (a method: Python's error) */
         o->err = true;
@@ -4005,6 +4078,8 @@ static void tok_jdumpd(struct tok_out *w, struct tok_out *o, struct tok_v v, lon
                 if ((i == 0 || tok_dkcmp(it[2 * j], it[2 * b]) > 0)
                     && (m == v.n || tok_dkcmp(it[2 * j], it[2 * m]) < 0))
                     m = j;
+            if (m == v.n)  /* (no key past it: keys are distinct, see tok_jdict) */
+                break;
             b = m;
             if (i > 0)
                 tok_put(w, sep[0].p, sep[0].n);
@@ -4018,53 +4093,8 @@ static void tok_jdumpd(struct tok_out *w, struct tok_out *o, struct tok_v v, lon
         tok_put(w, "}", 1);
         return;
     }
-    if (sort && v.k == 3 && (*s == '{' || *s == '[')) {  /* its items, an object's by key */
-        tok_put(w, s, 1);
-        i = 0;
-        k = tok_jsp(s + 1, e);  /* (of an array its next item) */
-        /* serial: an array's items in turn; of an object each round writes
-         * the least key past the one written before (a scan of the members:
-         * no memory to sort them in) */
-        for (;;) {
-            best = NULL;
-            if (*s == '[') {
-                if (*k != ']')
-                    best = k;
-                k = best != NULL ? tok_jsp(tok_jend(best, e), e) : k;
-                if (*k == ',')
-                    k = tok_jsp(k + 1, e);
-            } else {
-                for (k = tok_jsp(s + 1, e); *k != '}';) {
-                    if ((last == NULL || tok_jkcmp(k, last) > 0)
-                        && (best == NULL || tok_jkcmp(k, best) < 0))
-                        best = k;
-                    k = tok_jsp(tok_jsp(tok_jend(k, e), e) + 1, e);  /* its value */
-                    k = tok_jsp(tok_jend(k, e), e);
-                    if (*k == ',')
-                        k = tok_jsp(k + 1, e);
-                }
-            }
-            if (best == NULL)
-                break;
-            if (i++ > 0)
-                tok_put(w, sep[0].p, sep[0].n);
-            tok_jnl(w, ind, d + 1);
-            t = best;
-            if (*s == '{') {
-                t = tok_jend(best, e);
-                tok_jesc(w, best, (size_t)(t - best), ascii, true);
-                tok_put(w, sep[1].p, sep[1].n);
-                t = tok_jsp(tok_jsp(t, e) + 1, e);
-            }
-            x.p = t;
-            x.n = (size_t)(tok_jend(t, e) - t);
-            x.k = 3;
-            tok_jdumpd(w, o, x, ind, ascii, sep, sort, d + 1);
-            last = best;
-        }
-        if (i > 0)
-            tok_jnl(w, ind, d);
-        tok_put(w, *s == '{' ? "}" : "]", 1);
+    if (sort && v.k == 3 && (*s == '{' || *s == '[')) {
+        tok_jsorted(w, s, e, ind, ascii, sep, d);
         return;
     }
     if (v.k >= 4) {  /* a list (its items), a dict (its keys, strings, and values) */

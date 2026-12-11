@@ -7632,6 +7632,29 @@ def test_chat_tojson_sort_keys(chat):
     tools = [{"name": "f", "b": [], "a": 0}]
     assert chat(template)(msgs, tools=json.dumps(tools)) \
         == _reference(template, msgs, False, tools)
+    # Random nested JSON (keys of escapes, characters past U+FFFF, a key a
+    # prefix of another, empty containers) with each option.
+    import random
+    rng = random.Random(240)
+    keys = ["a", "ab", "", "B", "\u00e9", "\ufb01", "\U0001f600", "a\"", "\t", "z"]
+
+    def value(depth):
+        c = rng.random()
+        if depth > 3 or c < 0.3:
+            return rng.choice([0, -1.5, "s\u00e9", None, True, False])
+        if c < 0.6:
+            return [value(depth + 1) for _ in range(rng.randrange(4))]
+        return {rng.choice(keys): value(depth + 1) for _ in range(rng.randrange(5))}
+
+    template = ("{{ tools | tojson(sort_keys=true) }}|"
+                "{{ tools | tojson(sort_keys=true, indent=1, separators=(';', '=')) }}|"
+                "{{ [tools, {'k': tools}] | tojson(sort_keys=true, indent=0, "
+                "ensure_ascii=true) }}")
+    render = chat(template)
+    for _ in range(40):
+        tools = [value(0) for _ in range(rng.randrange(1, 4))]
+        text = json.dumps(tools, ensure_ascii=rng.random() < 0.5, indent=rng.choice([None, 2]))
+        assert render(msgs, tools=text, cap=1 << 16) == _reference(template, msgs, False, tools)
     # An array's items in one pass (sorted or not: linear in them).
     import time
     tools_text = json.dumps([[0] * 40000])
