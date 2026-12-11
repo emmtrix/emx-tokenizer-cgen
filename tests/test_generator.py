@@ -1798,6 +1798,26 @@ def test_chat_macro_and_variable_of_one_name(chat):
         assert chat(template)(msgs) == ref, template
 
 
+def test_chat_list_equality_not_translated(chat):
+    """== of two lists, dicts (docs: Comparisons): the same one, two of the
+    same JSON text equal (jinja2's); two others: the render fails (Python's
+    == of their items not translated)."""
+    from test_chat_differential import _reference
+
+    msgs = [("user", "a")]
+    tools = '[{"l": [1, 2]}]'
+    for template in ("{% set l = ['a', messages[0].role] %}{{ l == l }}{{ l != l }}",
+                     "{% for t in tools %}{{ t.l == tools[0].l }}{% endfor %}"):
+        ref = _reference(template, msgs, False, tools=json.loads(tools))
+        assert ref != -2
+        assert chat(template)(msgs, tools=tools) == ref, template
+    for template in ("{{ ['a', 'b'] == ['a', 'b'] }}",
+                     "{% set l = [1, 2] %}{{ l != [1] }}",
+                     "{% for t in tools %}{{ t.l == [1, 2] }}{% endfor %}"):
+        assert _reference(template, msgs, False, tools=json.loads(tools)) != -2
+        assert chat(template)(msgs, tools=tools) == -2, template
+
+
 def test_chat_macro_name_before_definition(chat):
     # Before its definition, and after the block of a local one, a macro's
     # name is undefined (else: refused, test_chat_unsupported); outputs:
