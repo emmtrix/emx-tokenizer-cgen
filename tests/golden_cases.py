@@ -663,6 +663,9 @@ _CHAT_TEMPLATE = """\
     {%- set n = e | float %}{% if n < 0.0 %}{{ raise_exception('e') }}{% endif %}{{ n }}
     {%- endmacro %}
 {{- gfl() }}
+{%- set gtk = {'user': 'U', 'assistant': 'A', 'system': 'S'} %}{% for m in messages %}
+    {%- if m.role in gtk %}{% set gh = namespace(t=gtk[m.role]) %}{% set gh.t = gh.t ~ loop.index %}
+    {{- gh.t }}{% endif %}{% endfor %}
 {%- macro roles(ms) %}{% for m in ms %} {{ m.role }} {% endfor %}{% endmacro %}
 {%- if messages %}[{{ roles(messages) | trim }}]{% endif %}
 {%- macro br(t) %}<{{ t | trim }}>{% endmacro %}{{ br(roles(messages)) }}{{ '|' ~ roles(messages) }}
