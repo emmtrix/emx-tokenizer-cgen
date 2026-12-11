@@ -221,6 +221,9 @@ class Lowering:
             return e
         if self.expanding and name in ("caller", "varargs", "kwargs"):
             return ir.Unsupported(f"macro {self.expanding[-1]} reading {name}")
+        if name in self.macros:  # (defined so far; before: undefined, as Jinja's)
+            # Jinja's Macro object (defined, true, its repr as text)
+            return ir.Unsupported(f"macro {name} as a value", "Name")
         if name in self.globals:  # a node per use
             return copy.copy(self.globals[name])
         if name in ENV_GLOBALS:

@@ -1752,6 +1752,18 @@ def test_chat_macro_in_if(chat):
             chat(t)
 
 
+def test_chat_macro_name_before_definition(chat):
+    # Before its definition a macro's name is undefined (after it: refused,
+    # test_chat_unsupported); outputs: jinja2's.
+    from test_chat_differential import _reference
+    template = ("{{ j is defined }}{% for m in messages %}{{ j is undefined }}{% endfor %}"
+                "{% macro j() %}x{% endmacro %}{{ j() }}")
+    msgs = [("user", "x")]
+    ref = _reference(template, msgs, False)
+    assert ref != -2
+    assert chat(template)(msgs) == ref == "FalseTruex"
+
+
 def test_chat_macro_maybe_defined(chat):
     # A macro defined in an if, called (in an output) where that branch
     # maybe did not run (GLM-5.3: tool_references_to_response in
@@ -6337,6 +6349,11 @@ def test_chat_and_or_chain(chat):
     ("{% set x = 'a' %}{% macro f(n) %}{{ x }}{% if n %}{{ f(n - 1) }}{% endif %}{% endmacro %}"
      "{{ f(2) }}", "macro f reading variable x"),
     ("{% macro f() %}{{ caller() }}{% endmacro %}{{ f() }}", "macro f reading caller"),
+    # A macro's name as a value after its definition (Jinja's Macro object:
+    # defined, true, its repr as text; before it: undefined, translated).
+    ("{% macro j() %}x{% endmacro %}{{ j is defined }}", "macro j as a value"),
+    ("{% macro j() %}x{% endmacro %}{% if j %}T{% endif %}", "macro j as a value"),
+    ("{% macro j() %}x{% endmacro %}{{ j }}", "macro j as a value"),
     ("{% if messages %}{% macro f() %}a{% endmacro %}{% endif %}{{ f() | upper }}",
      "macro f maybe not defined"),
     ("{% macro raise_exception(m) %}[{{ m }}]{% endmacro %}{{ raise_exception('a') }}",
