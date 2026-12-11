@@ -666,6 +666,7 @@ _CHAT_TEMPLATE = """\
 {%- set gtk = {'user': 'U', 'assistant': 'A', 'system': 'S'} %}{% for m in messages %}
     {%- if m.role in gtk %}{% set gh = namespace(t=gtk[m.role]) %}{% set gh.t = gh.t ~ loop.index %}
     {{- gh.t }}{% endif %}{% endfor %}
+{%- if tools %}{{ tools | tojson(sort_keys=true, separators=(',', ':')) }}{% endif %}
 {%- macro roles(ms) %}{% for m in ms %} {{ m.role }} {% endfor %}{% endmacro %}
 {%- if messages %}[{{ roles(messages) | trim }}]{% endif %}
 {%- macro br(t) %}<{{ t | trim }}>{% endmacro %}{{ br(roles(messages)) }}{{ '|' ~ roles(messages) }}

@@ -270,8 +270,8 @@ class _T:
     sep: bytes | None = None  # kind "strs" (a split's pieces of string c): the separator
     msplit: int = -1  # kind "strs": its maxsplit (-1: every separator)
     segs: list[str] | None = None  # kind "segs": its segments (see _seg_list)
-    opts: tuple[int, bool, str] | None = None  # kind "json" of a jv: tojson's indent,
-    # ensure_ascii, separators (C)
+    opts: tuple[int, bool, str, bool] | None = None  # kind "json" of a jv: tojson's
+    # indent, ensure_ascii, separators (C), sort_keys
     spec: str | None = None  # kind "sel" (of the messages from c on): its test (see _selection)
     listed: bool = False  # kind "sel": a list (indexed), not a generator
     end: str | None = None  # kind "msgs": the index past its last (None: st->n)
@@ -1445,17 +1445,14 @@ class _Compiler:
             return _T("str", f"{self.p}_js(&o, {t.c})")
         return t
 
-    def _json_opts(self, e: ir.Filter, string: bool = False) -> tuple[int, bool, str]:
-        """tojson's indent (none: -1), ensure_ascii and separators (C: an
+    def _json_opts(self, e: ir.Filter) -> tuple[int, bool, str, bool]:
+        """tojson's indent (none: -1), ensure_ascii, separators (C: an
         array of the item and the key separator, NULL: json.dumps' default)
-        of a value of the tools (*string*: of a string, none, undefined, no
-        keys to sort)."""
+        and sort_keys of a value."""
         ascii_ = json_options(e)
         if ascii_ is None:
             raise TemplateUnsupported("filter tojson with options not known")
-        sort = e.kwargs.get("sort_keys")
-        if isinstance(sort, ir.Const) and sort.value and not string:
-            raise TemplateUnsupported("filter tojson of a value of the tools with sort_keys")
+        sort = e.kwargs.get("sort_keys")  # (json_options: a bool constant)
         indent = e.kwargs.get("indent")  # (json_options: an int constant or none)
         k = indent.value if isinstance(indent, ir.Const) else None
         if isinstance(k, int) and k > 4096:  # (its spaces per line: a constant bound)
@@ -1469,7 +1466,8 @@ class _Compiler:
                                           f"{LITERAL_MAX} bytes")
             sep = f"(const struct {self.p}_v[]){{{{{c_string(a)}, {len(a)}, 2}}, " \
                   f"{{{c_string(b)}, {len(b)}, 2}}}}"
-        return (max(k, 0) if isinstance(k, int) else -1), ascii_, sep
+        return (max(k, 0) if isinstance(k, int) else -1), ascii_, sep, \
+            isinstance(sort, ir.Const) and sort.value is True
 
     def _to(self, start: str, to: tuple[str, str, str]) -> str:
         """The end of a slice of the messages from *start* (C; see _T.to)."""
@@ -1866,14 +1864,14 @@ class _Compiler:
             raise TemplateUnsupported(f"filter length of {t.kind}")
         if e.name == "tojson" and json_options(e) is not None:
             t = self.jexpr(e.operand)
-            string = t.kind in ("str", "cat")
-            if string:  # (a string, none, undefined: as a value)
+            if t.kind in ("str", "cat"):  # (a string, none, undefined: as a value)
                 t = _T("jv", self._as_jv(t, "filter tojson"))
             if t.kind == "jv":  # written to scratch
-                indent, ascii_, sep = self._json_opts(e, string=string)
+                indent, ascii_, sep, sort = self._json_opts(e)
                 self.helpers.add("jdumps")
                 return _T("str", f"{self.p}_jdumps(&o, {t.c}, {indent}L, "
-                                 f"{'true' if ascii_ else 'false'}, {sep})")
+                                 f"{'true' if ascii_ else 'false'}, {sep}, "
+                                 f"{'true' if sort else 'false'})")
         if e.name == "tojson" and not e.args and set(e.kwargs) <= {"indent"}:
             t = self.expr(e.operand)
             if t.kind == "str" and t.known == 1:
@@ -2613,20 +2611,21 @@ class _Compiler:
             return _T("json", "", parts=[t])
         if t.kind in ("str", "cat"):  # (ensure_ascii: as a value, see _put_json)
             return _T("json", "", parts=[_T("jv", self._as_jv(t, "filter tojson"))],
-                      opts=self._json_opts(e, string=True))
+                      opts=self._json_opts(e))
         if t.kind == "jv":
             return _T("json", "", parts=[t], opts=self._json_opts(e))
         raise TemplateUnsupported(f"filter tojson of {t.kind}")
 
-    def _put_json(self, t: _T, opts: tuple[int, bool, str] | None = None) -> None:
+    def _put_json(self, t: _T, opts: tuple[int, bool, str, bool] | None = None) -> None:
         """Write transformers' tojson of *t* (a string, none, undefined, a
-        bool, a value of the tools: *opts* indent, ensure_ascii and
-        separators)."""
+        bool, a value of the tools: *opts* indent, ensure_ascii, separators
+        and sort_keys)."""
         if t.kind == "jv":
             assert opts is not None
             self.helpers.add("jdump")
             self.emit(f"{self.p}_jdump(&o, &o, {t.c}, {opts[0]}L, "
-                      f"{'true' if opts[1] else 'false'}, {opts[2]});")
+                      f"{'true' if opts[1] else 'false'}, {opts[2]}, "
+                      f"{'true' if opts[3] else 'false'});")
         elif t.kind == "bool":
             self.helpers.add("put")
             self.emit(f'if ({_cond(t.c)}) {self.p}_put(&o, "true", 4); '

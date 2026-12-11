@@ -7599,6 +7599,51 @@ def test_chat_tojson_separators(chat):
             chat("{{ tools | tojson(separators=%s) }}" % bad)
 
 
+def test_chat_tojson_sort_keys(chat):
+    # transformers' tojson(sort_keys=true) (Inkling) of a value of the
+    # tools, a list or dict built at render time holding them: every
+    # object's members by their keys (decoded: code point order, a key past
+    # U+FFFF after U+FFxx), also with separators, indent, ensure_ascii, as
+    # a string; outputs: transformers'.
+    from test_chat_differential import _reference
+    template = ("{{ tools | tojson(sort_keys=true) }}|"
+                "{{ tools | tojson(sort_keys=true, separators=(',', ':')) }}|"
+                "{{ tools | tojson(sort_keys=true, indent=2, ensure_ascii=true) }}|"
+                "{% set s = tools | tojson(sort_keys=true) %}{{ s ~ '' }}|"
+                "{% set ns = namespace(l=[]) %}{% for t in tools %}"
+                "{% set ns.l = ns.l + [{'type': 'function', 'name': t.name, "
+                "'parameters': t, 'description': 'd'}] %}{% endfor %}"
+                "{{ ns.l | tojson(sort_keys=true, separators=(',', ':')) }}|"
+                "{{ {'z': 1, 'a': tools, '\u00e9': none} | tojson(sort_keys=true) }}|"
+                "{{ {'z': 1, 'a': 2} | tojson(sort_keys=false) }}")
+    render = chat(template)
+    msgs = [("u", "x")]
+    params = {"b": 1, "a": [{"y": 1, "x": {"q": None, "p": True}}, []], "": {},
+              "ab": "s", "A": 2.5, "a\"": 3, "\u00e9": 4, "\ufb01": 5,
+              "\U0001f600": 6, "\n": 7}
+    for tools in (None, [], [{"name": "f", "parameters": params}, {"name": "g"}],
+                  [{"z": {}, "y": [], "name": "\u00e9"}]):
+        for ascii_ in (True, False):
+            text = None if tools is None else json.dumps(tools, ensure_ascii=ascii_)
+            assert render(msgs, tools=text) == _reference(template, msgs, False, tools), tools
+    # A dict updated by dict(): by key too.
+    template = ("{% for t in tools %}{{ dict(t, a=1, zz=2) | tojson(sort_keys=true) }}"
+                "{% endfor %}")
+    tools = [{"name": "f", "b": [], "a": 0}]
+    assert chat(template)(msgs, tools=json.dumps(tools)) \
+        == _reference(template, msgs, False, tools)
+    # An array's items in one pass (sorted or not: linear in them).
+    import time
+    tools_text = json.dumps([[0] * 40000])
+    took = []
+    for sort in ("false", "true"):
+        render = chat("{{ tools | tojson(sort_keys=%s) | length }}" % sort)
+        start = time.perf_counter()
+        assert render([], tools=tools_text, cap=1 << 20, text_cap=1 << 20) == "120002"
+        took.append(time.perf_counter() - start)
+    assert took[1] < 10 * took[0] + 1.0, took
+
+
 def test_chat_set_str_over_value(chat):
     # A variable holding a value of the tools (a for's target) set again to
     # a string in a branch (Hy3: {% set value = value | tojson %} where not
