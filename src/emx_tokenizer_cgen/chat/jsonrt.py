@@ -3050,7 +3050,7 @@ static struct P_v P_jselattr(struct P_out *o, struct P_v v, const struct P_mpart
 }
 """)
 
-_helper("jdict", ("valloc", "lit", "vitems", "jcount", "jfirst", "jnext", "jitem", "jmember",
+_helper("jdict", ("valloc", "vitems", "jcount", "jfirst", "jnext", "jitem", "jmember",
                   "eq"), r"""
 /* Python's dict(b, k=v, ...) (the n key, value pairs at s, built as a
  * literal's, see P_list; none: s a null pointer): the members of b (a dict,

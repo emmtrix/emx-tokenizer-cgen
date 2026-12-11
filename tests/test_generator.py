@@ -7834,6 +7834,11 @@ def test_chat_dict_call(chat):
         ref = _reference(template, msgs, False, tools)
         assert ref != -2
         assert render(msgs, tools=json.dumps(tools)) == ref
+    # (without keywords, no other literal: no literal's helpers)
+    template = "{% for t in tools %}{{ dict(t) | tojson }};{% endfor %}"
+    tools = [{"a": 1, "b": [2]}]
+    assert chat(template)(msgs, tools=json.dumps(tools)) == _reference(template, msgs, False,
+                                                                       tools)
     # Of a list (pairs: not translated), of other values (Python's
     # TypeError, ValueError), of undefined (Jinja's error of its keys): the
     # render fails.
@@ -7845,6 +7850,7 @@ def test_chat_dict_call(chat):
     for template, why in (("{{ dict([['a', 1]]) }}", "dict of a list"),
                           ("{{ dict(a=1, **x) }}", "dict of other arguments"),
                           ("{{ dict(messages[0], messages[1]) }}", "dict of other arguments"),
+                          ("{{ dict({'a': 1} | items, b=2) }}", "dict of a generator"),
                           ("{% for m in messages %}{{ dict(m) | tojson }}{% endfor %}",
                            "message as a value")):
         with pytest.raises(UnsupportedError, match=why):

@@ -913,6 +913,8 @@ class Analysis:
         base = self.expr(e.base, env)
         if base.kinds & {"slist", "list", "msgs", "strs", "sel", "range"}:
             raise TemplateUnsupported("dict of a list")
+        if base.gen:  # (| items: its pairs)
+            raise TemplateUnsupported("dict of a generator")
         items = self._items([x for _, x in e.items], env)
         md = max([self._escape(*items), *(v.md for v in items)])
         md = min(md + 1, _MD_DEEP) if md else 0  # (a message held by a key)

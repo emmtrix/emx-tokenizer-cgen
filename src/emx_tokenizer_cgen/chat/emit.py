@@ -1027,7 +1027,7 @@ class _Compiler:
             items += [self._literal(key).c, self._item_value(x, "dict")]
         kv = f"({p}_lit(&o), (const struct {p}_v[]){{{', '.join(items)}}})" if items \
             else f"(const struct {p}_v *)0"
-        self.helpers.add("jdict")
+        self.helpers |= {"jdict", "lit"} if items else {"jdict"}
         return _T("jv", f"{p}_jdict(&o, {base}, {kv}, {len(e.items)})")
 
     def _as_value(self, t: _T) -> _T:

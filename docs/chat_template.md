@@ -330,9 +330,10 @@ exponent; the render validates it) and the messages' JSON fields
   **`dict(base, k=v, ...)`** Python's: the members of base (a dict, an
   object of the tools, a message as a value) in their order, a keyword
   replacing a member's value in place, else appended; in scratch.  Of a
-  list (Python's pairs), of `*args` / `**kwargs` or two positional
-  arguments not translated; of another value (a string, a number,
-  undefined: Jinja's error of its keys) the render fails.
+  list or `| items` (Python's pairs), of `*args` / `**kwargs` or two
+  positional arguments not translated; of another value (a string, a
+  number, undefined: Jinja's error of its keys; a value of the tools not
+  an object, an array of pairs too: not translated) the render fails.
 - **`+` of lists**, also of an array of the tools or the messages, a
   conditional, a variable (also one set to the messages elsewhere: a list
   of dicts there) or a namespace attribute.
