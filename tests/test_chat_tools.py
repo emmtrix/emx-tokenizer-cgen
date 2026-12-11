@@ -203,6 +203,15 @@ def test_tools_in_float_constant(chat):  # noqa: F811  (the fixture)
     expected = _reference(template, _MSGS, False, tools)
     assert expected != -2
     assert chat(template)(_MSGS, tools=json.dumps(tools)) == expected
+    template = "{% set l = ['a', 'b'] %}{{ 2.5 in l }}{{ 2.5 not in l }}"  # (a list of strings)
+    assert _reference(template, _MSGS, False, None) == chat(template)(_MSGS) == "FalseTrue"
+    # Of another operand (the messages, a message's field): not translated,
+    # refused before it is translated.
+    for template in ("{{ 2.5 in messages }}",
+                     "{% for m in messages %}{{ m.role in ['user', 2.5] }}{% endfor %}"):
+        assert _reference(template, _MSGS, False, None) != -2
+        with pytest.raises(UnsupportedError, match="float known only at the render"):
+            chat(template)
 
 
 def test_tools_for_string(chat):  # noqa: F811  (the fixture)
