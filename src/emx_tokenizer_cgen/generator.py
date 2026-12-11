@@ -1844,8 +1844,17 @@ def _decoder(node: dict | None) -> _Decoder:
         elif len(d["content"]) != 1:
             raise UnsupportedError("decoder Strip of no single character")
         else:
-            dec.strip = (d["content"], d["start"])
+            dec.strip = _strip(d["content"], d["start"])
     return dec
+
+
+def _strip(content: str, count: int) -> tuple[str, int]:
+    """Strip of up to *count* leading *content* at the start of the text."""
+    if content == "\ufffd":
+        # DecodeStream's windows start with an invalid byte's U+FFFD, which
+        # the strip would drop: the stream differs.
+        raise UnsupportedError("decoder Strip of U+FFFD")
+    return content, count
 
 
 def _decoder_replace(dec: _Decoder, d: dict, fused: bool) -> None:
@@ -1857,7 +1866,7 @@ def _decoder_replace(dec: _Decoder, d: dict, fused: bool) -> None:
         if c is None or dst:
             raise UnsupportedError("decoder Replace after Fuse (but of a character at the start"
                                    " by nothing)")
-        dec.strip = (c, 1)
+        dec.strip = _strip(c, 1)
     elif src is None:
         raise UnsupportedError("decoder Replace with a regex")
     elif not dec.byte_fallback:

@@ -1133,6 +1133,13 @@ def test_decode_stream_any_ids_are_safe(streamer):
     (lambda t: t.update(decoder={"type": "Sequence", "decoders": [
         {"type": "Fuse"}, {"type": "Replace", "pattern": {"Regex": "\\Aab"}, "content": ""}]}),
      "decoder Replace after Fuse"),
+    # A U+FFFD at the start: the stream decode differs (its windows).
+    (lambda t: t.update(decoder={"type": "Sequence", "decoders": [
+        {"type": "Fuse"}, {"type": "Replace", "pattern": {"Regex": "\\A\ufffd"}, "content": ""}]}),
+     "decoder Strip of U\\+FFFD"),
+    (lambda t: t.update(decoder={"type": "Sequence", "decoders": [
+        {"type": "Fuse"}, {"type": "Strip", "content": "\ufffd", "start": 1, "stop": 0}]}),
+     "decoder Strip of U\\+FFFD"),
     (lambda t: t.update(decoder={"type": "Strip", "content": " ", "start": 1, "stop": 0}),
      "decoder Strip without Fuse"),
     (lambda t: t.update(decoder={"type": "Sequence", "decoders": [
