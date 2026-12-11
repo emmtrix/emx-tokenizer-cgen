@@ -647,8 +647,9 @@ def _c_bytes(name: str, data: bytes) -> str:
 
 
 def _replace_c(prefix: str, norm: _Norm, nxt: str) -> str:
-    """The Replace / Prepend stage (Unigram: its word function has no
-    normalizer): s[0, n) normalized to the end of the ids buffer (sized
+    """The Replace / Prepend stage (Unigram, whose word function has no
+    normalizer; BPE over characters with normalized added tokens, whose
+    word function then has none): s[0, n) normalized to the end of the ids buffer (sized
     first, then written), then passed to *nxt* with the ids buffer before
     it.  The prefix before a non-empty part, each character of the map by
     its string (a key's UTF-8 lead byte starts a character: matched at a
