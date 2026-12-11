@@ -206,6 +206,15 @@ _JINJA_NAMES = (ir.Name, ir.Item, ir.LoopVar, ir.Undefined, ir.Messages,
                 ir.AddGenerationPrompt, ir.RaiseException)
 
 
+def _bound_name(s: ir.SetAttr) -> str:
+    """The name of the namespace *s* sets an attribute of: of a macro's
+    parameter (its initial the argument) the name it is bound to."""
+    sym = s.sym
+    while sym is not None and isinstance(sym.initial, ir.Name):
+        sym = sym.initial.sym
+    return s.name if sym is None else sym.name
+
+
 def _undefined_or_int(t: _T) -> bool:
     """*t* is an int, an int or undefined, or undefined."""
     return t.kind in ("int", "iu") or t.kind == "str" and t.known == 0
@@ -3685,10 +3694,12 @@ class _Compiler:
         lists = {(s.sym.name, key) for s in sets if isinstance(s.expr, ir.Namespace)
                  for key, value in s.expr.attrs if isinstance(value, ir.List)}
         # A namespace attribute set to a list, a dict, a value of the tools
-        # somewhere: kind jv (its every value).
-        self.jv_attrs = {(s.sym.name, key) for s in sets if isinstance(s.expr, ir.Namespace)
+        # somewhere (in a macro's body too): kind jv (its every value).
+        deep = list(ir.walk_deep(stmts))
+        self.jv_attrs = {(s.sym.name, key) for s in deep
+                         if isinstance(s, ir.Set) and isinstance(s.expr, ir.Namespace)
                          for key, value in s.expr.attrs if self._dynamic(value)}
-        self.jv_attrs |= {(s.name, s.attr) for s in ir.walk(stmts)
+        self.jv_attrs |= {(_bound_name(s), s.attr) for s in deep
                           if isinstance(s, ir.SetAttr) and self._dynamic(s.expr)}
         # A variable set to a message and to none (also by one conditional;
         # its value before its first set its outer symbol's): kind msgn

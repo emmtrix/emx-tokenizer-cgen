@@ -656,6 +656,9 @@ _CHAT_TEMPLATE = """\
 {%- for m in g3[:-1][::-1] %}{{ m.role }}.{% endfor %}
 {%- set g5 = [('n' ~ (messages | length)) | tojson, messages[0].role | tojson if messages] %}
 {{- g5 | join }}
+{%- macro gml(ms) %}{% set gnl = namespace(l=[]) %}
+    {%- for m in ms %}{% set gnl.l = gnl.l + [m.role] %}{% endfor %}
+    {{- gnl.l | join(",") }}{% endmacro %}{{ gml(messages) }}
 {%- macro roles(ms) %}{% for m in ms %} {{ m.role }} {% endfor %}{% endmacro %}
 {%- if messages %}[{{ roles(messages) | trim }}]{% endif %}
 {%- macro br(t) %}<{{ t | trim }}>{% endmacro %}{{ br(roles(messages)) }}{{ '|' ~ roles(messages) }}

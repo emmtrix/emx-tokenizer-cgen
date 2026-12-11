@@ -588,3 +588,14 @@ def walk(stmts: list[Stmt]):
             yield from walk(s.orelse)
         elif isinstance(s, For):
             yield from walk(s.body)
+
+
+def walk_deep(stmts: list[Stmt]):
+    """As :func:`walk`, and after each statement those of the bodies of the
+    macro calls in its expressions (expanded inline: each call's own)."""
+    for s in walk(stmts):
+        yield s
+        for x in stmt_exprs(s):
+            for a in exprs(x):
+                if isinstance(a, MacroCall):
+                    yield from walk(a.body)
