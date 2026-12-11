@@ -1836,7 +1836,8 @@ def test_chat_list_equality_not_translated(chat):
                      "{% set a = [1, 2] %}{{ a == tools[0].l }}",
                      "{{ tools[0].l == [] }}",
                      "{% set a = {} %}{{ [] == a }}",
-                     "{{ tools[0:1] == tools[0:1] }}"):
+                     "{{ tools[0:1] == tools[0:1] }}",
+                     "{{ tools[0].l != 2.5 }}"):
         assert _reference(template, msgs, False, tools=json.loads(tools)) != -2
         assert chat(template)(msgs, tools=tools) == -2, template
     # (two values of the tools of a JSON text differing in its spaces)
@@ -1844,8 +1845,10 @@ def test_chat_list_equality_not_translated(chat):
     assert _reference(template, msgs, False, tools=json.loads(spaced)) != -2
     assert chat(template)(msgs, tools=spaced) == -2
     # (a dict of the tools against a message: not translated)
+    template = "{{ tools[0] == messages[0] }}"
+    assert _reference(template, msgs, False, tools=json.loads(tools)) != -2
     with pytest.raises(UnsupportedError, match="comparison eq of str and msg"):
-        chat("{{ tools[0] == messages[0] }}")
+        chat(template)
 
 
 def test_chat_macro_name_before_definition(chat):
