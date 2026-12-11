@@ -572,6 +572,15 @@ def test_nfkc(encoder):
         assert encode(text) == ref.encode(text, add_special_tokens=False).ids, text
     for text in ["\ufdfa" * 5, "x\ufdfa<s>\ufdfa", "\u3392" * 4]:
         assert encode(text, cap=15 * len(text.encode("utf-8"))) != -1, text
+    # Both forms in a Sequence, also one twice: NFKC (NFC of it a no-op),
+    # NFC twice NFC.
+    for forms in (["NFC", "NFC"], ["NFC", "NFKC"], ["NFKC", "NFC"], ["NFKC", "NFKC"]):
+        tokenizer["normalizer"] = {"type": "Sequence",
+                                   "normalizers": [{"type": f} for f in forms]}
+        ref = tokenizers.Tokenizer.from_str(json.dumps(tokenizer))
+        encode = encoder(tokenizer)
+        for text in ["ab\ufb01\u00bd", "\uff76\uff9ea\u0301"]:
+            assert encode(text) == ref.encode(text, add_special_tokens=False).ids, (forms, text)
 
 
 def test_cap_char(encoder):

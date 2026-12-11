@@ -27,10 +27,14 @@ def ccc_table() -> dict[int, int]:
     return {cp: c for a, b, c in nfc_data.CCC for cp in range(a, b + 1)}
 
 
-@lru_cache(maxsize=2)
 def full_decomposition(compat: bool = False) -> dict[int, tuple[int, ...]]:
     """Code point -> its full canonical (*compat*: compatibility)
     decomposition (not Hangul)."""
+    return _full_decomposition(bool(compat))
+
+
+@lru_cache(maxsize=2)
+def _full_decomposition(compat: bool) -> dict[int, tuple[int, ...]]:
     one = dict(nfc_data.DECOMPOSITION)
     if compat:
         one.update(nfc_data.COMPAT_DECOMPOSITION)
@@ -147,16 +151,23 @@ def c_utf8(prefix: str) -> str:
     return _C_UTF8.replace("P_", f"{prefix}_")
 
 
-@lru_cache(maxsize=2)
 def growth(compat: bool = False) -> tuple[Fraction, Fraction]:
     """The most code points the stage decomposes an input byte into, and
-    the most UTF-8 bytes it makes of one (per character: composition only
-    shortens; an invalid byte stays one)."""
+    the most UTF-8 bytes it makes of one (per character, decomposed or
+    composed: composition, in its text maybe blocked, only shortens; an
+    invalid byte stays one)."""
+    return _growth(bool(compat))
+
+
+@lru_cache(maxsize=2)
+def _growth(compat: bool) -> tuple[Fraction, Fraction]:
     cps, out = Fraction(1), Fraction(1)
     for c in set(full_decomposition(compat)) | {0xAC01}:  # (Hangul LVT: 3 bytes, 3 cps)
         size = len(chr(c).encode())
-        cps = max(cps, Fraction(len(_decompose(c, compat)), size))
-        out = max(out, Fraction(len(nfc(chr(c), compat).encode()), size))
+        dec = _decompose(c, compat)
+        cps = max(cps, Fraction(len(dec), size))
+        text = max(len("".join(map(chr, dec)).encode()), len(nfc(chr(c), compat).encode()))
+        out = max(out, Fraction(text, size))
     return cps, out
 
 
@@ -185,7 +196,8 @@ def c_tables(prefix: str, compose: bool = True, compat: bool = False) -> str:
     for cp in seqs:
         dec_data += decomp[cp]
         dec_off.append(len(dec_data))
-    assert len(dec_data) < 1 << 16  # (dec_off: uint16_t)
+    if len(dec_data) >= 1 << 16:  # (dec_off: uint16_t)
+        raise ValueError("decomposition data of 65536 code points or more")
     dec_c = _C_DECOMPOSE.replace("P_", f"{p}_")
     if compat:
         longest = max(map(len, decomp.values()))
@@ -335,12 +347,9 @@ def c_stage(prefix: str, name: str, nxt: str, compat: bool = False) -> str:
     p = prefix
     none = f"{p.upper()}_NONE"
     first = "0xC2" if compat else "0xCC"
-    cps = growth(compat)[0]
     # Room for the code points of a character before it is decomposed: NFC
-    # at most 4; NFKC at most cps per byte of it (an integer).
-    assert compat or cps <= 4
-    assert cps.denominator == 1 or not compat
-    room = f"(size_t){cps.numerator}u * l" if compat else "4"
+    # 4 (at most 1.5 per byte: see growth); NFKC at most cps per byte of it.
+    room = f"(size_t){math.ceil(growth(True)[0])}u * l" if compat else "4"
     return f"""
 static size_t {p}_{name}(const unsigned char *s, size_t n, uint32_t *ids, size_t cap,
                          size_t out)

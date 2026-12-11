@@ -381,11 +381,9 @@ def _normalizer(node: dict | None) -> _Norm:
     norm = _Norm()
     for child in nodes:
         kind = child["type"]
-        if kind in ("NFC", "NFKC"):
-            if norm.nfc:  # (a second form: not translated)
-                raise UnsupportedError(f"normalizer {kind} after NFC / NFKC")
+        if kind in ("NFC", "NFKC"):  # (together NFKC: its output is in NFC)
             norm.nfc = True
-            norm.compat = kind == "NFKC"
+            norm.compat = norm.compat or kind == "NFKC"
         elif kind == "Replace" and "Regex" in child["pattern"]:
             if norm.charmap or norm.prefix:
                 # (a regex scans the text: the map does not compose with it)
