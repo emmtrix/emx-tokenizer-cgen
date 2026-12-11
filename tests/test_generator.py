@@ -6486,6 +6486,20 @@ def test_chat_and_or_chain(chat):
     ("{% macro g() %}a{% endmacro %}{{ g is defined }}{% set g = 'v' %}", "macro g as a value"),
     ("{% set g = 'v' %}{% if messages %}{% macro g() %}a{% endmacro %}{% endif %}{{ g() }}",
      "macro g of a name also set or global"),
+    # a variable of a scope of its own starting as the macro (not translated:
+    # Jinja's Macro object), maybe set (in an if) where read
+    *((G + t, "macro g as a value") for G in ("{% macro g(a=0) %}<{{ a }}>{% endmacro %}",)
+      for t in (
+          "{% for m in messages %}{% if loop.first %}{% set g = m.role %}{% endif %}"
+          "{{ g is defined }}{% endfor %}{% set g = 1 %}",
+          "{% for m in messages %}{% if loop.first %}{% set g = m.role %}{% endif %}"
+          "[{{ g }}]{% endfor %}{% set g = 1 %}",
+          "{% set x %}{% if messages | length > 5 %}{% set g = 1 %}{% endif %}"
+          "{{ g is defined }}{% endset %}{{ x }}{% set g = 1 %}",
+          "{% macro h() %}{% if messages | length > 5 %}{% set g = 1 %}{% endif %}"
+          "{{ g is defined }}{% endmacro %}{{ h() }}{% set g = 1 %}",
+          "{% for m in messages %}{% if loop.first %}{% set g = m.role %}{% endif %}"
+          "{{ g is defined }}{% endfor %}")),
     ("{% macro f() %}a{% endmacro %}{% macro f() %}b{% endmacro %}{{ f() }}",
      "macro f defined twice"),
     ("{% macro f(a) %}{{ a }}{% endmacro %}{{ f(1, 2) }}",

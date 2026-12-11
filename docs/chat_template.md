@@ -415,7 +415,9 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   before it and after the block undefined, as Jinja's), in a macro calling
   itself a macro's of the template anywhere; a macro and a variable of one
   name: the macro defined in an `if`, its name called or read where a
-  `set` in an `if` maybe bound it to the variable.
+  `set` in an `if` maybe bound it to the variable; a variable of a `for`,
+  a macro, a `set` block starting as a macro's name (Jinja's Macro
+  object) read where its `set` maybe did not run.
 - **Statements:** a `set` block with a filter; leaving its loop (`break`,
   `continue`) in a `set` block; a variable set to `a and b` / `a or b` of
   which only the truth value is known (of the messages and a bool) printed,
