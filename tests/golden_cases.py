@@ -284,6 +284,17 @@ CASES: dict[str, tuple[str, dict]] = {
          "normalizer": {"type": "Sequence", "normalizers": [
              {"type": "Prepend", "prepend": _SP}, _replace(" ", _SP)]}},
     ),
+    "unigram_replace_string": (
+        "xlnet: Unigram with the normalizers Replace of strings (\"'m\" by ``, \"' b\" by '',"
+        " then (xlnet's) `` and '' by \", ' ,' by ',', ' !' by nothing; as a regex of the"
+        " string: a stage before the model)",
+        {**_unigram([('"', -1.0), ("ab", -2.0), ("bc", -3.0), ("x,", -1.5)],
+                    added=[("<s>", {}), ("<m>", {}), ("</s>", {})]),
+         "normalizer": {"type": "Sequence", "normalizers": [
+             _replace("'m", "``"), _replace("' b", "''"),
+             _replace("``", '"'), _replace("''", '"'), _replace(" ,", ","),
+             _replace(" !", "")]}},
+    ),
     "unigram_replace_regex": (
         "llm-jp-4: Unigram with the normalizers Replace of the regex (?<!\\n)^ by U+2581 (the"
         " start of each part between the added tokens) and of ' ' by U+2581, as stages before"

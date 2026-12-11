@@ -1,0 +1,193 @@
+{
+ "ab c abc": {
+  "ids": [
+   31,
+   20,
+   31,
+   20
+  ],
+  "decoded": "ab c ab c",
+  "decoded_special": "ab c ab c",
+  "stream": [
+   "ab",
+   " c",
+   " ab",
+   " c"
+  ],
+  "stream_special": [
+   "ab",
+   " c",
+   " ab",
+   " c"
+  ]
+ },
+ "123 4567, x.y": {
+  "ids": [
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   5,
+   25,
+   6,
+   26
+  ],
+  "decoded": "1 2 3 4 5 6 7 , x . y",
+  "decoded_special": "1 2 3 4 5 6 7 , x . y",
+  "stream": [
+   "1",
+   " 2",
+   " 3",
+   " 4",
+   " 5",
+   " 6",
+   " 7",
+   " ,",
+   " x",
+   " .",
+   " y"
+  ],
+  "stream_special": [
+   "1",
+   " 2",
+   " 3",
+   " 4",
+   " 5",
+   " 6",
+   " 7",
+   " ,",
+   " x",
+   " .",
+   " y"
+  ]
+ },
+ "é é ²": {
+  "ids": [
+   21,
+   29,
+   1,
+   2,
+   28
+  ],
+  "decoded": "e ́ <0xC3> <0xA9> ²",
+  "decoded_special": "e ́ <0xC3> <0xA9> ²",
+  "stream": [
+   "e",
+   " ́",
+   " <0xC3>",
+   " <0xA9>",
+   " ²"
+  ],
+  "stream_special": [
+   "e",
+   " ́",
+   " <0xC3>",
+   " <0xA9>",
+   " ²"
+  ]
+ },
+ "<s>ab  <m> xyz</s>": {
+  "ids": [
+   34,
+   31,
+   35,
+   25,
+   26,
+   27,
+   36
+  ],
+  "decoded": "ab x y z",
+  "decoded_special": "<s> ab <m> x y z </s>",
+  "stream": [
+   null,
+   "ab",
+   null,
+   " x",
+   " y",
+   " z",
+   null
+  ],
+  "stream_special": [
+   "<s>",
+   " ab",
+   " <m>",
+   " x",
+   " y",
+   " z",
+   " </s>"
+  ]
+ },
+ "": {
+  "ids": [],
+  "decoded": "",
+  "decoded_special": "",
+  "stream": [],
+  "stream_special": []
+ },
+ " a  b": {
+  "ids": [
+   18,
+   19
+  ],
+  "decoded": "a b",
+  "decoded_special": "a b",
+  "stream": [
+   "a",
+   " b"
+  ],
+  "stream_special": [
+   "a",
+   " b"
+  ]
+ },
+ "qé😀": {
+  "ids": [
+   23,
+   0
+  ],
+  "decoded": "q <unk>",
+  "decoded_special": "q <unk>",
+  "stream": [
+   "q",
+   " <unk>"
+  ],
+  "stream_special": [
+   "q",
+   " <unk>"
+  ]
+ },
+ "x , y ! I 'm a ' b .": {
+  "ids": [
+   33,
+   26,
+   17,
+   30,
+   18,
+   30,
+   6
+  ],
+  "decoded": "x, y I \" a \" .",
+  "decoded_special": "x, y I \" a \" .",
+  "stream": [
+   "x,",
+   " y",
+   " I",
+   " \"",
+   " a",
+   " \"",
+   " ."
+  ],
+  "stream_special": [
+   "x,",
+   " y",
+   " I",
+   " \"",
+   " a",
+   " \"",
+   " ."
+  ]
+ }
+}
