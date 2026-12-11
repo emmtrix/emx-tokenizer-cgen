@@ -194,7 +194,8 @@ small the render returns `(size_t)-1`.
     Jinja's getitem (an int, also negative; a bool as 0 / 1; out of range,
     a decimal, none, undefined, a list, a dict: undefined; a string as
     Jinja's getattr: a name the list lacks undefined, a method's name or
-    one starting with `_`: the render fails);
+    one starting with `_`: the render fails; the message's fields as
+    of an int's, `messages[ns.k[0]].content`);
   - `messages[a:b]`, `messages[k:]`, `messages[:k]` (a bound an int, a
     bool, none; undefined: the render fails; < 0 from the end, as
     Python's), also of a slice of them, and a conditional of two of them

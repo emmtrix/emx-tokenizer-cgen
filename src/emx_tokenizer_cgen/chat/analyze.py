@@ -334,8 +334,15 @@ class Analysis:
                         v = self.expr(x, env)
                         err = err or v.err or not v.kinds <= {"int", "none"}
                 return of("msgs", err=err)
-            if key is not None and key.kinds == {"int"}:  # out of range: undefined
+            if key is not None and key.kinds and key.kinds <= {"int", "bool"}:
+                # (a bool as 0 / 1) out of range: undefined
                 return of("msg", "undefined", err=key.err)
+            if key is not None and key.kinds & _DYNAMIC \
+                    and key.kinds <= _DYNAMIC | {"int", "bool", "none", "undefined"}:
+                # By a value, maybe an int (P_jmidx): an int's message, else
+                # (out of range, another kind, a name the list lacks)
+                # undefined; a list method's name, one starting with _ fails.
+                return of("msg", "undefined", err=key.err or "json" in key.kinds)
         if obj.kinds == {"sel"} and key is not None and key.kinds == {"int"}:
             # Item k of a selection: out of range (of one not a list: always)
             # undefined.
