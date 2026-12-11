@@ -262,9 +262,8 @@ CASES: dict[str, tuple[str, dict]] = {
                  decoder=_decoders({"type": "ByteFallback"}, {"type": "Fuse"})),
     ),
     "unigram_replace": (
-        "Unigram with the normalizers Prepend U+2581 and Replace ' ' by U+2581 (llm-jp, as a"
-        " stage before the model: each part between the added tokens), <m> a normalized added"
-        " token",
+        "Unigram with the normalizers Prepend U+2581 and Replace ' ' by U+2581 (as a stage"
+        " before the model: each part between the added tokens), <m> a normalized added token",
         {**_unigram([(_SP, -1.0), (_SP + "ab", -2.0), ("bc", -3.0), (_SP + "x", -2.5)],
                     added=[("<s>", {}), ("<m>", {"normalized": True, "special": False}),
                            ("</s>", {})]),

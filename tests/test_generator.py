@@ -6715,6 +6715,33 @@ def test_unigram_replace_regex(encoder, case):
         assert encode(text) == ids, text
 
 
+# Recorded from tokenizers 0.23.3: the normalizer runs before the
+# pre-tokenizer (Split, Metaspace with split, WhitespaceSplit).
+_REGEX_PRE = [
+    ({"type": "Split", "pattern": {"String": "b"}, "behavior": "Isolated", "invert": False}, {
+        'a b': [19, 18, 2], 'ab ba': [19, 2, 18, 2, 1], ' a\nb': [18, 19, 0, 2],
+        '\nab': [18, 0, 1, 2], 'a<s>b b': [19, 15, 18, 2, 18, 2],
+        'x\u00e9 ab': [18, 10, 7, 19, 2]}),
+    ({"type": "Metaspace", "replacement": "\u2581", "prepend_scheme": "always",
+      "split": True}, {
+        'a b': [19, 18, 2], 'ab ba': [20, 18, 17], ' a\nb': [18, 19, 0, 2], '\nab': [18, 0, 3],
+        'a<s>b b': [19, 15, 18, 2, 18, 2], 'x\u00e9 ab': [18, 10, 7, 20]}),
+    ({"type": "WhitespaceSplit"}, {
+        'a b': [19, 18, 2], 'ab ba': [20, 18, 17], ' a\nb': [18, 19, 2], '\nab': [18, 3],
+        'a<s>b b': [19, 15, 18, 21, 2], 'x\u00e9 ab': [18, 10, 7, 20]}),
+]
+
+
+@pytest.mark.parametrize("case", range(len(_REGEX_PRE)))
+def test_unigram_replace_regex_pre_tokenizer(encoder, case):
+    pre, expected = _REGEX_PRE[case]
+    tokenizer = _unigram_replace(_LLMJP)
+    tokenizer["pre_tokenizer"] = pre
+    encode = encoder(tokenizer)
+    for text, ids in expected.items():
+        assert encode(text) == ids, text
+
+
 @pytest.mark.parametrize(("normalizer", "added", "reason"), [
     # A regex scans the text: not after a Replace of a string or a Prepend.
     (_nseq({"type": "Prepend", "prepend": "x"}, _rx("a", "b")), False,
