@@ -7920,6 +7920,16 @@ def test_chat_rope_over_value(chat):
         ref = _reference(template, msgs, False, tools)
         assert ref != -2
         assert render(msgs, tools=json.dumps(tools)) == ref
+    # (set to a value first, then to a + b with it in a nested for)
+    template = ("{% for t in tools %}{% set u = t %}{% for x in [1, 2] %}{% if x == 2 %}"
+                "{% set u = u ~ x %}{% endif %}{{ u | tojson }},{% endfor %}{% endfor %}|"
+                "{% set s = tools %}{% for x in [1, 2] %}{% if x == 2 %}{% set s = s ~ 'z' %}"
+                "{% endif %}{{ s }},{% endfor %}")
+    render = chat(template)
+    for tools in ([], ["a", 3, [4], None, {"k": 1}]):
+        ref = _reference(template, msgs, False, tools)
+        assert ref != -2
+        assert render(msgs, tools=json.dumps(tools)) == ref
 
 
 def test_chat_macro_call_with_for(chat):
