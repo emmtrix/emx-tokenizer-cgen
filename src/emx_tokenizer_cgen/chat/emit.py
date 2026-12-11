@@ -53,6 +53,7 @@ from .analyze import (
     map_filter,
     no_attribute,
     replace_args,
+    select_attribute,
     sort_options,
     split_max,
     string_method,
@@ -1696,6 +1697,36 @@ class _Compiler:
         return _T("jv", f"{p}_jmapattr(&o, {t.c}, {self._mparts(parts)}, {len(parts)}, {d}, "
                         f"{'true' if default is not None else 'false'})")
 
+    def _selected(self, e: ir.Filter) -> _T:
+        """``x | selectattr(name, test, arg) | list`` (rejectattr alike; *e*
+        the selectattr, see select_attribute) of a value: the items of
+        Python's list of x (see P_jlist) whose attribute passes the test (as
+        sel_ok's codes, see SEL_TESTS), in scratch (P_jselattr)."""
+        parts = select_attribute(e)
+        assert parts is not None
+        t = self._viewed(e.operand)
+        if t.kind == "cat":  # (a string of parts: one)
+            t = _T("str", self._joined(t))
+        if t.kind not in ("jv", "str"):  # (a string: its characters; none: no items)
+            raise TemplateUnsupported(f"filter {e.name} of {t.kind}")
+        p = self.p
+        _, *test = (x.value for x in e.args if isinstance(x, ir.Const))
+        test_name = test[0] if test else None
+        assert test_name is None or isinstance(test_name, str)  # (see attr_test)
+        arg = test[1] if len(test) > 1 else None
+        if isinstance(arg, str):
+            data = arg.encode("utf-8")
+            w = f"(struct {p}_v){{{c_string(data)}, {len(data)}, 2}}"
+        elif arg is None:
+            w = f"(struct {p}_v){{0, 0, 1}}"
+        else:  # (an int, a bool: its JSON text, see P_jeqc)
+            data = json.dumps(arg).encode()
+            w = f"(struct {p}_v){{{c_string(data)}, {len(data)}, 3}}"
+        self.helpers.add("jselattr")
+        return _T("jv", f"{p}_jselattr(&o, {t.c}, {self._mparts(parts)}, {len(parts)}, "
+                        f"{self.SEL_TESTS[test_name]}, {w}, "
+                        f"{'true' if e.name == 'rejectattr' else 'false'})")
+
     def _mparts(self, parts: list[str | int]) -> str:
         """The C array of an attribute path's parts (struct P_mpart; none:
         a null pointer)."""
@@ -1764,6 +1795,10 @@ class _Compiler:
         if e.name == "list" and not e.args and not e.kwargs \
                 and isinstance(e.operand, ir.Filter) and unique_case(e.operand) is not None:
             return self._unique(e.operand)
+        if e.name == "list" and not e.args and not e.kwargs \
+                and isinstance(e.operand, ir.Filter) and select_attribute(e.operand) is not None \
+                and "list" in self.values.get(e.operand, TOP).kinds:
+            return self._selected(e.operand)
         if e.name == "list" and not e.args and not e.kwargs \
                 and not self.values.get(e.operand, TOP).kinds <= {"sel", "msgs"}:
             t = self._viewed(e.operand)  # (a value: see P_jlist; a string one too)

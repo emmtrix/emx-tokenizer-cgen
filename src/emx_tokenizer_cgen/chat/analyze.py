@@ -673,6 +673,18 @@ class Analysis:
             # Of a string its characters (none, undefined: no items), each
             # lacking the attribute: none taken (the test of undefined).
             return of("sel", value=(), err=a.err)
+        if select_attribute(e) is not None and _jsonish(a.restrict(a.kinds - {"msgs"})):
+            # Jinja's selectattr (rejectattr) of a value: the items of
+            # Python's iteration of it (as list; of it false none) whose
+            # attribute (Jinja's getitem of each part; of undefined Jinja's
+            # error) passes the test; a generator, translated as a list
+            # only (see emit).  Of a message as a value (the messages too,
+            # see mixed_names) its field read.
+            md = max(a.md, self._escape(a))
+            for part in select_attribute(e) or ():
+                if md and isinstance(part, str) and not hasattr(dict, part):
+                    self.value_keys.add(part)
+            return replace(of("list", err=True), md=md)
         if e.name == "list" and not e.args and not e.kwargs and a.kinds <= {"sel", "msgs"} \
                 and a.kinds:
             # (of the messages, a selection: the same items)
@@ -1578,6 +1590,16 @@ def unique_case(e: ir.Filter) -> bool | None:
     if not isinstance(c, ir.Const) or type(c.value) not in (str, int, bool, type(None)):
         return None
     return bool(c.value)
+
+
+def select_attribute(e: ir.Filter) -> list[str | int] | None:
+    """The attribute path's parts of ``x | selectattr(name, test, arg)``
+    (rejectattr alike; see attr_test, attribute_parts), else None."""
+    if e.name not in ("selectattr", "rejectattr") or not attr_test(e):
+        return None
+    name = e.args[0]
+    assert isinstance(name, ir.Const) and isinstance(name.value, str)  # (see attr_test)
+    return attribute_parts(name.value)
 
 
 def map_attribute(e: ir.Filter) -> tuple[list[str | int], ir.Expr | None] | None:

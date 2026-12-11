@@ -2999,6 +2999,57 @@ static struct P_v P_jmapattr(struct P_out *o, struct P_v v, const struct P_mpart
 }
 """)
 
+_helper("jselattr", ("mpart", "jtrue", "jlist", "valloc", "jattr", "jidx", "jeq", "jeqc"),
+        r"""
+/* Jinja's selectattr (rej: rejectattr) of v as a list: the items of
+ * Python's list of v (see P_jlist) whose attribute (Jinja's getitem of each
+ * of the np parts pt, see P_jmapattr; of undefined Jinja's error) passes
+ * the test (rej: fails it): 0 its truth, 1 == w, 2 != w, 3 defined, 4
+ * undefined, 5 none, 6 string (w: a string, none, or an int's or a bool's
+ * JSON text, kind 3), in scratch; of v false (none, 0, "", empty) none. */
+static struct P_v P_jselattr(struct P_out *o, struct P_v v, const struct P_mpart *pt,
+                             size_t np, int test, struct P_v w, bool rej)
+{
+    struct P_v l = {0, 0, 4}, *items, x;
+    const struct P_v *s;
+    size_t i, j, n = 0;
+    bool ok;
+    if (!P_jtrue(v))
+        return l;
+    l = P_jlist(o, v);
+    s = (const struct P_v *)(const void *)l.p;
+    if (l.n == 0)
+        return l;
+    items = P_valloc(o, l.n);
+    if (items == NULL) {  /* (scratch full) */
+        l.n = 0;
+        return l;
+    }
+    for (i = 0; i < l.n; i++) {
+        x = s[i];
+        for (j = 0; j < np; j++)
+            x = pt[j].k == NULL ? P_jidx(o, x, pt[j].i)
+                                : P_jattr(o, x, pt[j].k, pt[j].kn, true, pt[j].codes);
+        switch (test) {
+        case 0: ok = x.k != 0 && x.k != 1 && P_jtrue(x); break;
+        case 1: case 2:
+            ok = w.k == 3 ? P_jeqc(x, w.p, w.n) : P_jeq(o, x, w);
+            ok = ok != (test == 2);
+            break;
+        case 3: ok = x.k != 0; break;
+        case 4: ok = x.k == 0; break;
+        case 5: ok = x.k == 1; break;
+        default: ok = x.k == 2; break;
+        }
+        if (ok != rej)
+            items[n++] = s[i];
+    }
+    l.p = (const char *)(const void *)items;
+    l.n = n;
+    return l;
+}
+""")
+
 _helper("jdcmp", ("jdec",), r"""
 /* Python's order of two JSON numbers or bools (s, n bytes; t, m bytes;
  * see P_jdec): -1, 0, 1 by value (exact: a decimal of at most 15
