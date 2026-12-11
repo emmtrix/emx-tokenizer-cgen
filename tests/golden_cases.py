@@ -659,6 +659,10 @@ _CHAT_TEMPLATE = """\
 {%- macro gml(ms) %}{% set gnl = namespace(l=[]) %}
     {%- for m in ms %}{% set gnl.l = gnl.l + [m.role] %}{% endfor %}
     {{- gnl.l | join(",") }}{% endmacro %}{{ gml(messages) }}
+{%- macro gfl() %}{% set e = reasoning_effort if reasoning_effort is defined else 0.9 %}
+    {%- set n = e | float %}{% if n < 0.0 %}{{ raise_exception('e') }}{% endif %}{{ n }}
+    {%- endmacro %}
+{{- gfl() }}
 {%- macro roles(ms) %}{% for m in ms %} {{ m.role }} {% endfor %}{% endmacro %}
 {%- if messages %}[{{ roles(messages) | trim }}]{% endif %}
 {%- macro br(t) %}<{{ t | trim }}>{% endmacro %}{{ br(roles(messages)) }}{{ '|' ~ roles(messages) }}

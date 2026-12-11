@@ -176,6 +176,11 @@ small the render returns `(size_t)-1`.
   fails; of a template string not translated.
 - **`%`, unary `-`** of ints; a bool in int arithmetic (`+`, `-`, `*`,
   `%`, unary `-`) is Python's 1 / 0.
+- **Floats:** the template's float constants where known at the
+  translation (a variable of one, a macro's, an undefined variable's
+  default): folded as Python's float (its `str`, written; `+ - * / // %`,
+  unary `-`, `/` of ints; `<` ... and `==` with ints; its truth; `float`,
+  `int`, `string`, `~`; `is float` / `number`).
 - **`~` and `| string`:** Python's `str`: of an int a constant only; of a
   value of the tools or of operands of different kinds a number as Python
   prints it, `True`, `False`, `None`; of an array, an object, a list or
@@ -369,8 +374,9 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   `for` over `[::-1]`); a slice of the messages with an end as a value,
   in `selectattr` / `rejectattr`; a slice with an end of a slice not in a
   variable (`messages[1:][:1]`: set it first); ints beyond ±(2^31 −
-  1) (the render fails); JSON numbers with an exponent or more than 15
-  significant digits (the render fails); content parts; a message or none
+  1) (the render fails); a float known only at the render (of a
+  condition of the messages, an item of a list); JSON numbers with an
+  exponent or more than 15 significant digits (the render fails); content parts; a message or none
   (not narrowed) written, compared, as a value, its methods, and its tests
   and attributes but of a variable.
 - **Strings:** other string methods; `split` but indexed, in a `for` or
@@ -517,3 +523,4 @@ with a case per feature:
 - a macro of a for in a list as the right operand after a namespace
   attribute (`gd.l + [gp(t.type)]`: captured first)
 - folded: a variable of a constant, a test the C API rules out
+- a float constant folded in a macro (`gfl`)

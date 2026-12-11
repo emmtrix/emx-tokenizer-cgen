@@ -30,6 +30,7 @@ translated.
 from __future__ import annotations
 
 import copy
+import math
 from typing import cast
 
 from jinja2 import nodes
@@ -395,7 +396,8 @@ class Lowering:
         return e
 
     def _expr_Const(self, node: nodes.Const) -> ir.Expr:
-        if node.value is None or isinstance(node.value, (str, int, bool)):
+        if node.value is None or isinstance(node.value, (str, int, bool)) \
+                or isinstance(node.value, float) and math.isfinite(node.value):
             return ir.Const(node.value)
         return ir.Unsupported(f"constant {type(node.value).__name__}")
 

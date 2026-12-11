@@ -3962,14 +3962,19 @@ def test_chat_namespace_places(chat):
                      "{% macro f() %}{% set ns = namespace(found=false) %}"
                      "{% for m in messages %}{% if m.role == 'user' %}{% set ns.found = true %}"
                      "{% endif %}{% endfor %}{{ ns.found }}{% endmacro %}"
-                     "{% set ns = namespace(r='') %}{{ f() }}{% set ns.r = 'x' %}{{ ns.r }}"):
+                     "{% set ns = namespace(r='') %}{{ f() }}{% set ns.r = 'x' %}{{ ns.r }}",
+                     # (the macro's namespace folded away: a dead store)
+                     "{% macro f() %}{% set ns = namespace(s='a') %}[{{ ns.s }}]{% endmacro %}"
+                     "{{ f() }}{% set ns = namespace(s='') %}{% for m in messages %}"
+                     "{% set ns.s = ns.s + m.content %}{% endfor %}{{ ns.s }}"):
         for msgs in ([("user", " a ")], [("assistant", None), ("user", "bcd")], []):
             assert chat(template)([*msgs]) == _reference(template, msgs, False), (template, msgs)
     # A growing string attribute (see _append) of a name another namespace()
     # sets too: not translated (the other one translated first)
-    for template in ("{% macro f() %}{% set ns = namespace(s='a') %}[{{ ns.s }}]{% endmacro %}"
-                     "{{ f() }}{% set ns = namespace(s='') %}{% for m in messages %}"
-                     "{% set ns.s = ns.s + m.content %}{% endfor %}{{ ns.s }}",):
+    for template in ("{% macro f(x) %}{% set ns = namespace(s=x) %}[{{ ns.s }}]{% endmacro %}"
+                     "{% set ns = namespace(s='') %}{% for m in messages %}"
+                     "{% set ns.s = ns.s + m.content %}{% endfor %}{{ ns.s }}"
+                     "{{ f('a' ~ messages | length) }}",):
         with pytest.raises(UnsupportedError, match="growing namespace attribute s of a "
                                                    "namespace name set more than once"):
             generate(_BYTES, chat_template=template)
@@ -8000,6 +8005,55 @@ def test_chat_namespace_list_in_macro(chat):
             ref = _reference(template, msgs, False, tools)
             assert ref != -2
             assert render(msgs, tools=json.dumps(tools)) == ref, (template, tools)
+
+
+def test_chat_float_constants(chat):
+    # Float constants of the template, known at the translation (Python's
+    # float: its str(), its order and == with ints, its truth, float,
+    # string, ~, tests): folded (outputs: jinja2's); one known only at
+    # the render refused.
+    from test_chat_differential import _reference
+    effort = (
+        '{%- set effort_map = {"none": 0.0, "low": 0.2, "high": 0.9, "max": 0.99} -%}'
+        "{%- macro effort() -%}"
+        "{%- set eff = reasoning_effort if reasoning_effort is defined"
+        " and reasoning_effort is not none else 0.9 -%}"
+        "{%- if eff is string -%}{%- set key = eff | trim -%}"
+        "{%- if key not in effort_map -%}{{- raise_exception('Unknown: ' ~ eff) -}}{%- endif -%}"
+        "{%- set num = effort_map[key] -%}{%- else -%}{%- set num = eff | float -%}{%- endif -%}"
+        "{%- if num < 0.0 or num > 0.99 -%}{{- raise_exception('range') -}}{%- endif -%}"
+        "Effort: {% if num == 0.0 %}0{% else %}{{ num }}{% endif %};"
+        "{%- endmacro -%}"
+        "{% for m in messages %}{% if loop.first %}{{ effort() }}{% endif %}{{ m.content }}"
+        "{% endfor %}")
+    known = ("{{ 0.5 }}|{{ 1.0 }}|{{ 1e20 }}|{{ 1.5e-7 }}|{{ -0.5 }}|{{ 0.1 + 0.2 }}|{{ 2 * 0.25 }}"
+             "|{{ 1 - 0.5 }}|{{ 0.5 < 1 }}|{{ 1 == 1.0 }}|{{ 2 >= 2.5 }}|{{ 0.25 | string }}"
+             "|{{ 'x' ~ 0.5 }}|{{ 0.5 is float }}|{{ 0.5 is number }}|{{ 0.5 is integer }}"
+             "|{{ 3 | float }}|{{ 0.75 | float }}|{{ 2.5 | int }}"
+             "|{% if 0.0 %}T{% else %}F{% endif %}"
+             "|{{ 0.0 or 'e' }}|{{ 7 / 2 }}|{{ 7.5 // 2 }}|{{ 7.5 % 2 }}"
+             "|{% set f = 0.5 %}{{ f * 4 }}|{{ True < 0.5 }}|{{ 0.5 >= False }}|{{ -0.0 }}"
+             "{% for m in messages %},{{ m.content }}{{ 0.5 }}{% endfor %}")
+    msgs = [("user", "x"), ("assistant", "y")]
+    for template in (effort, known):
+        render = chat(template)
+        for tools in ([], [{"n": "N"}]):
+            ref = _reference(template, msgs, False, tools)
+            assert ref != -2
+            assert render(msgs, tools=json.dumps(tools)) == ref, (template, tools)
+    # (known only at the render: of the messages)
+    with pytest.raises(UnsupportedError, match="float"):
+        chat("{% for m in messages %}{{ 0.5 if m.role == 'user' else 1.5 }}{% endfor %}")
+    with pytest.raises(UnsupportedError, match="float"):  # (an item of a list at the render)
+        chat("{{ [0.5, 1] | tojson }}")
+    # (0.0 or -0.0 by the messages: two values, == but written apart)
+    with pytest.raises(UnsupportedError, match="float"):
+        chat("{{ 0.0 if messages else -0.0 }}")
+    # (an int beyond a float's range: Python's OverflowError, not translated)
+    for template in ("{{ (1e308 | int) * 10 / 3 }}", "{{ (1e308 | int) * 10 + 0.5 }}",
+                     "{{ ((1e308 | int) * 10) | float }}"):
+        with pytest.raises(UnsupportedError):
+            chat(template)
 
 
 def test_chat_macro_call_with_for(chat):

@@ -30,10 +30,12 @@ from __future__ import annotations
 
 import json
 import math
+import operator
 from collections.abc import Callable
 from dataclasses import dataclass, field, fields, replace
+from typing import Any
 
-from jinja2.filters import do_int
+from jinja2.filters import do_float, do_int
 
 from . import case, ir, jsonrt
 from .domain import (
@@ -422,6 +424,8 @@ class Analysis:
         if e.op in ("add", "sub", "mul", "mod"):
             a, b = _numeric(a), _numeric(b)
         err = a.err or b.err
+        if _floating(e.op, a, b):
+            return _arith(e.op, a.value, b.value, err)
         if e.op in ("add", "sub") and a.kinds == b.kinds == {"int"}:
             # Python's ints (unbounded); the C translation checks at run time
             # what may not fit 32 bits (beyond: the error flag, see emit).
@@ -470,6 +474,8 @@ class Analysis:
 
     def _expr_Neg(self, e: ir.Neg, env: Env) -> V:
         a = _numeric(_defined(self.expr(e.operand, env)))
+        if a.kinds == {"float"} and a.exact():
+            return replace(const(-_number(a.value)), err=a.err)
         if a.kinds == {"int"}:
             return interval(-a.hi, -a.lo, a.err)
         return TOP
@@ -487,6 +493,8 @@ class Analysis:
             a, b = (_py(v) for v in values)
             if op in ("eq", "ne"):
                 return of("bool", value=(a == b) == (op == "eq"), err=err)
+            if op in _ORDERS and _comparable(op, *values):  # (of numbers, of strings)
+                return of("bool", value=_ORDERS[op](a, b), err=err)
         if all(v.kinds == {"int"} for v in values):  # of ints: by their intervals
             outcomes = {_interval_compare(op, a, b)
                         for (op, _), a, b in zip(e.ops, values, values[1:])}
@@ -592,6 +600,8 @@ class Analysis:
         kwargs = {k: self.expr(x, env) for k, x in e.kwargs.items()}
         if e.name == "int":
             return _int(a, args, kwargs)
+        if e.name == "float":
+            return _float(a, args, kwargs)
         if e.name in ("min", "max") and isinstance(e.operand, ir.List) and not e.args \
                 and not e.kwargs:
             # Python's min / max of a list literal: of ints (see emit) an int
@@ -736,7 +746,7 @@ class Analysis:
             self._whole(a, "filter unique")
             return of("list", err=True)
         if e.name in _STR_FILTERS and not e.args and not e.kwargs and a.kinds \
-                and a.kinds <= {"str", "undefined", "none", "bool", "int"}:
+                and a.kinds <= {"str", "undefined", "none", "bool", "int", "float"}:
             # Python's str.strip (str.upper, ...) of Jinja's string of it
             # (undefined: "").
             value = ANY
@@ -749,7 +759,7 @@ class Analysis:
             self._repr(a, f"filter {e.name}")
             return of("str", err=True)
         if e.name in ("string", "safe") and not e.args and not e.kwargs and a.kinds \
-                and a.kinds <= {"str", "undefined", "none", "bool", "int"}:
+                and a.kinds <= {"str", "undefined", "none", "bool", "int", "float"}:
             # Jinja's string of it: Python's str (undefined: ""); safe's a
             # Markup of it.
             value = ANY
@@ -1294,7 +1304,8 @@ def _key(e: ir.Expr) -> str | int | None:
     if isinstance(e, ir.Neg):
         k = _key(e.operand)
         return -k if isinstance(k, int) else None
-    if isinstance(e, ir.Const) and type(e.value) in (str, int):
+    if isinstance(e, ir.Const) and isinstance(e.value, (str, int)) \
+            and not isinstance(e.value, bool):
         return e.value
     return None
 
@@ -1434,6 +1445,62 @@ def _int(a: V, args: list[V], kwargs: dict[str, V]) -> V:
     if "str" in a.kinds and a.kinds <= {"str", "none", "undefined"} and not given:
         return interval(-(2**31 - 1), 2**31 - 1, err=True)
     return TOP
+
+
+def _float(a: V, args: list[V], kwargs: dict[str, V]) -> V:
+    """Jinja's float (do_float: Python's float of the value, failing the
+    default): of a known value folded, else not translated (a float known
+    only at the render)."""
+    if len(args) > 1 or not set(kwargs) <= {"default"} or "default" in kwargs and args:
+        return FAILS  # (Python's TypeError of the call)
+    given = dict(zip(("default",), args)) | kwargs
+    if not a.exact() or a.kinds == {"undefined"} \
+            or any(x.err or not x.exact() for x in given.values()):
+        return TOP
+    opts: dict = {k: x.value for k, x in given.items()}  # (any value: Jinja's)
+    try:
+        value = do_float(a.value, **opts)
+    except OverflowError:  # (an int beyond a float's range: Python's error)
+        return TOP
+    if isinstance(value, float) and not math.isfinite(value):
+        return TOP  # (inf, nan: not translated)
+    return replace(const(value), err=a.err)
+
+
+_ORDERS: dict[str, Callable[[Any, Any], bool]] = {
+    "lt": operator.lt, "lteq": operator.le, "gt": operator.gt, "gteq": operator.ge}
+
+
+def _number(value: object) -> int | float:
+    assert isinstance(value, (int, float))  # (of kind int, float, bool: exact)
+    return value
+
+
+def _floating(op: str, a: V, b: V) -> bool:
+    """``a <op> b`` of known numbers (ints, bools, floats) with a float
+    or of ``/`` (Python's: a float): folded (see _arith)."""
+    return op in _ARITH and a.exact() and b.exact() \
+        and a.kinds | b.kinds <= {"int", "bool", "float"} \
+        and ("float" in a.kinds | b.kinds or op == "div")
+
+
+_ARITH: dict[str, Callable[[int | float, int | float], int | float]] = {
+    "add": lambda a, b: a + b, "sub": lambda a, b: a - b, "mul": lambda a, b: a * b,
+    "div": lambda a, b: a / b, "floordiv": lambda a, b: a // b, "mod": lambda a, b: a % b}
+
+
+def _arith(op: str, a: object, b: object, err: bool) -> V:
+    """Python's ``a <op> b`` of known numbers: by 0 it fails; inf, nan,
+    an int beyond a float's range (Python's OverflowError) not translated."""
+    try:
+        value = _ARITH[op](_number(a), _number(b))
+    except ZeroDivisionError:
+        return FAILS
+    except OverflowError:  # (an int beyond a float's range: Python's error)
+        return TOP
+    if isinstance(value, float) and not math.isfinite(value):
+        return TOP
+    return replace(const(value), err=err)
 
 
 def _times(x: float, y: float) -> float:
@@ -1820,7 +1887,9 @@ def _comparable(op: str, a: V, b: V) -> bool:
     if op in ("eq", "ne"):
         return True
     if op in ("lt", "lteq", "gt", "gteq"):
-        return a.kinds == b.kinds and a.kinds in ({"int"}, {"str"})
+        return a.kinds == b.kinds == {"str"} or a.kinds == b.kinds == {"int"} \
+            or bool(a.kinds) and bool(b.kinds) and "float" in a.kinds | b.kinds \
+            and a.kinds | b.kinds <= {"int", "bool", "float"}
     if op in ("in", "notin"):  # (of a dict: a key hashable; of undefined: no items)
         return b.kinds == {"msgs"} or a.kinds == b.kinds == {"str"} \
             or b.kinds == {"undefined"} \
