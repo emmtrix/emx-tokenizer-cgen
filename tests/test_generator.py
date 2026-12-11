@@ -7573,6 +7573,27 @@ def test_precompiled_sequence(encoder):
             assert encode(text, cap=cap) == want, (tokenizer["normalizer"], text)
 
 
+def test_precompiled_sequence_invalid_utf8(encoder):
+    """Any bytes are safe in a Sequence with Precompiled: the stages before
+    it pass it invalid bytes, it passes them to the stages after it."""
+    pc = {"type": "Precompiled", "precompiled_charsmap": charsmap(PC_MAP)}
+    seqs = [[{"type": "Replace", "pattern": {"String": "``"}, "content": '"'},
+             {"type": "NFKD"}, {"type": "StripAccents"}, pc],
+            [pc, {"type": "NFC"}], [{"type": "NFD"}, pc], [pc, {"type": "StripAccents"}]]
+    rnd = random.Random(4)
+    pieces = [b"a", b" ", b"``", b"\xef\xbc\xa1", b"\xef\xbc", b"\xcc\x81", b"\xcc",
+              b"\r\n", b"\xc2\xa0", b"\xea\x9c\xb3", b"\xff", b"\xc3\xa9", b"\xe2\x91\xa0"]
+    for seq in seqs:
+        encode = encoder(_unigram_replace(_nseq(*seq)),
+                         ["-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all"])
+        for _ in range(40):
+            text = b"".join(rnd.choice(pieces) if rnd.random() < 0.8
+                            else bytes([rnd.randrange(256)])
+                            for _ in range(rnd.randrange(30)))
+            assert isinstance(encode(text), list), (seq, text)
+            assert isinstance(encode(text, cap=len(text) + 1), (list, int)), (seq, text)
+
+
 def test_precompiled_char_bpe_unsupported():
     tokenizer = _pc(_char_tokenizer("ab", ["a b"]))
     with pytest.raises(UnsupportedError, match="BPE over characters with .*Precompiled"):
