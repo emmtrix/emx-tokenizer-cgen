@@ -202,3 +202,22 @@ def test_statuses_timeout_not_kept(tmp_path, monkeypatch):
     monkeypatch.setattr(hf_status, "guarded", _ok)
     assert hf_status.statuses({"abc": tmp_path}, tmp_path / "c", 1, "k") \
         == {"abc": (("✅", ""), ("–", ""))}
+
+
+@pytest.mark.parametrize("abbrev", ["7", "12"])
+def test_commit_hash_length(monkeypatch, abbrev):
+    # The page's commit: 8 hex digits of HEAD whatever the clone's
+    # abbreviation (git's --short: core.abbrev, the count of objects).
+    import os
+    import subprocess
+    try:
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=hf_status.ROOT,
+                              capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip("not a git checkout")
+    # (after the entries the environment passes already, e.g. safe.directory)
+    k = int(os.environ.get("GIT_CONFIG_COUNT", "0"))
+    monkeypatch.setenv("GIT_CONFIG_COUNT", str(k + 1))
+    monkeypatch.setenv(f"GIT_CONFIG_KEY_{k}", "core.abbrev")
+    monkeypatch.setenv(f"GIT_CONFIG_VALUE_{k}", abbrev)
+    assert hf_status._commit().removesuffix("-dirty") == head[:8]
