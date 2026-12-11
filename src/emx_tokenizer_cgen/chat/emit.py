@@ -2238,11 +2238,11 @@ class _Compiler:
                     return self._jeqc(v, const.value, op)
         if op in ("in", "notin") and isinstance(e.left, ir.Const) \
                 and type(e.left.value) is float and _num_text(e.left.value) is not None:
-            # A float constant in a value of the tools: its JSON text an item
-            # equal by value (see P_jhasv, P_jeq); else refused before the
-            # value is translated.
-            v = self._viewed(right, "in") if "json" in self.values.get(right, TOP).kinds \
-                else None
+            # A float constant in a value (of the tools, a list built at the
+            # render): its JSON text an item equal by value (see P_jhasv,
+            # P_jeq); else refused before the operand is translated.
+            v = self._viewed(right, "in") \
+                if self.values.get(right, TOP).kinds & {"json", "list", "slist"} else None
             if v is None or v.kind != "jv":
                 raise TemplateUnsupported("float known only at the render")
             text = _num_text(e.left.value)

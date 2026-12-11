@@ -207,8 +207,8 @@ small the render returns `(size_t)-1`.
   an int of the tools beyond 2^53 by the float's exact value), never equal
   to a string, none, a list or a dict; so also `in` / `not in` of a list
   of constants with one (`x in [2.5, 'a']`) and one `in` a value of the
-  tools (an item equal by value; of an object: its keys, never; of a
-  string: Python's error).
+  tools or a list built at render time (an item equal by value; of an
+  object: its keys, never; of a string: Python's error).
 - **`~` and `| string`:** Python's `str`: of an int a constant only; of a
   value of the tools or of operands of different kinds a number as Python
   prints it, `True`, `False`, `None`; of an array, an object, a list or

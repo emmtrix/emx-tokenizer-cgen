@@ -194,6 +194,15 @@ def test_tools_in_float_constant(chat):  # noqa: F811  (the fixture)
     assert render(_MSGS, tools=text) == expected
     template = "{% for x in tools %}{{ 2.5 in x }}{% endfor %}"  # (of a string: Python's error)
     assert _reference(template, _MSGS, False, ["a"]) == chat(template)(_MSGS, tools='["a"]') == -2
+    # (of a list built at render time, undefined, a dict's keys / values, a
+    # list of a bool)
+    template = ("{% for x in tools %}{% set l = [x, 1] %}{{ 2.5 in l }}{{ 1.0 in [true] }}"
+                "{{ 2.5 in x.zz }}|{% endfor %}{{ 2.5 in tools[1].keys() }}"
+                "{{ 2.5 in tools[1].values() }}{{ 2.5 in (tools[2] | list) }}")
+    tools = [2.5, {"a": 2.5}, [2.5]]
+    expected = _reference(template, _MSGS, False, tools)
+    assert expected != -2
+    assert chat(template)(_MSGS, tools=json.dumps(tools)) == expected
 
 
 def test_tools_for_string(chat):  # noqa: F811  (the fixture)
