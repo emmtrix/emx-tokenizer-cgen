@@ -366,7 +366,8 @@ def _commit() -> str:
     def git(*a: str) -> subprocess.CompletedProcess:
         return subprocess.run(["git", *a], cwd=ROOT, capture_output=True, text=True)
 
-    head = git("rev-parse", "--short", "HEAD").stdout.strip() or "unknown"
+    # (8 hex digits: git's --short varies by the clone, core.abbrev)
+    head = git("rev-parse", "HEAD").stdout.strip()[:8] or "unknown"
     dirty = git("diff", "--quiet", "HEAD", "--", ".", ":(exclude)docs/hf_status.md")
     return head + ("-dirty" if dirty.returncode == 1 else "")
 
