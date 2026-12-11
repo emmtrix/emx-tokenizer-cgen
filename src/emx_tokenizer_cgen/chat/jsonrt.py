@@ -773,13 +773,16 @@ static bool P_jhas(struct P_out *o, struct P_v v, const char *k, size_t kn)
 _helper("jhasv", ("jhas", "jeq", "jval", "jnext", "vitems"), r"""
 /* Python's a in v of a value a (Jinja's): of a string a see P_jhas; of v
  * undefined false; of a list, an array an item equal to a (see P_jeq:
- * undefined equals undefined); of a dict, an object (string keys) none (a list, a
- * dict: unhashable, Python's error); else Python's error (the error
- * flag). */
+ * undefined equals undefined; an item P_jeq cannot compare, the error
+ * flag, kept only where no item is equal: Python's == of it is no error,
+ * a later equal one decides); of a dict, an object (string keys) none (a
+ * list, a dict: unhashable, Python's error); else Python's error (the
+ * error flag). */
 static bool P_jhasv(struct P_out *o, struct P_v a, struct P_v v)
 {
     const char *s, *e = v.p + v.n;
     size_t i;
+    bool err = o->err, unknown = false;
     if (a.k == 2 || v.k == 0)
         return P_jhas(o, v, a.p, a.n);
     if (v.k == 5 || (v.k == 3 && v.p[0] == '{')) {
@@ -788,15 +791,27 @@ static bool P_jhasv(struct P_out *o, struct P_v a, struct P_v v)
         return false;
     }
     if (v.k == 4) {
-        for (i = 0; i < v.n; i++)
-            if (P_jeq(o, P_vitems(v)[i], a))
+        for (i = 0; i < v.n; i++) {
+            o->err = false;
+            if (P_jeq(o, P_vitems(v)[i], a)) {
+                o->err = err;
                 return true;
+            }
+            unknown |= o->err;
+        }
+        o->err = err || unknown;
         return false;
     }
     if (v.k == 3 && v.p[0] == '[') {
-        for (s = P_jsp(v.p + 1, e); *s != ']'; s = P_jnext(v, s))
-            if (P_jeq(o, P_jval(o, s, P_jend(s, e)), a))
+        for (s = P_jsp(v.p + 1, e); *s != ']'; s = P_jnext(v, s)) {
+            o->err = false;
+            if (P_jeq(o, P_jval(o, s, P_jend(s, e)), a)) {
+                o->err = err;
                 return true;
+            }
+            unknown |= o->err;
+        }
+        o->err = err || unknown;
         return false;
     }
     o->err = true;  /* (in of a string, a number, none: Python's error) */

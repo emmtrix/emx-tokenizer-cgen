@@ -3122,13 +3122,16 @@ static bool tok_jeq(struct tok_out *o, struct tok_v v, struct tok_v w)
 
 /* Python's a in v of a value a (Jinja's): of a string a see tok_jhas; of v
  * undefined false; of a list, an array an item equal to a (see tok_jeq:
- * undefined equals undefined); of a dict, an object (string keys) none (a list, a
- * dict: unhashable, Python's error); else Python's error (the error
- * flag). */
+ * undefined equals undefined; an item tok_jeq cannot compare, the error
+ * flag, kept only where no item is equal: Python's == of it is no error,
+ * a later equal one decides); of a dict, an object (string keys) none (a
+ * list, a dict: unhashable, Python's error); else Python's error (the
+ * error flag). */
 static bool tok_jhasv(struct tok_out *o, struct tok_v a, struct tok_v v)
 {
     const char *s, *e = v.p + v.n;
     size_t i;
+    bool err = o->err, unknown = false;
     if (a.k == 2 || v.k == 0)
         return tok_jhas(o, v, a.p, a.n);
     if (v.k == 5 || (v.k == 3 && v.p[0] == '{')) {
@@ -3137,15 +3140,27 @@ static bool tok_jhasv(struct tok_out *o, struct tok_v a, struct tok_v v)
         return false;
     }
     if (v.k == 4) {
-        for (i = 0; i < v.n; i++)
-            if (tok_jeq(o, tok_vitems(v)[i], a))
+        for (i = 0; i < v.n; i++) {
+            o->err = false;
+            if (tok_jeq(o, tok_vitems(v)[i], a)) {
+                o->err = err;
                 return true;
+            }
+            unknown |= o->err;
+        }
+        o->err = err || unknown;
         return false;
     }
     if (v.k == 3 && v.p[0] == '[') {
-        for (s = tok_jsp(v.p + 1, e); *s != ']'; s = tok_jnext(v, s))
-            if (tok_jeq(o, tok_jval(o, s, tok_jend(s, e)), a))
+        for (s = tok_jsp(v.p + 1, e); *s != ']'; s = tok_jnext(v, s)) {
+            o->err = false;
+            if (tok_jeq(o, tok_jval(o, s, tok_jend(s, e)), a)) {
+                o->err = err;
                 return true;
+            }
+            unknown |= o->err;
+        }
+        o->err = err || unknown;
         return false;
     }
     o->err = true;  /* (in of a string, a number, none: Python's error) */
@@ -6938,6 +6953,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             if (tok_jtest(tok_jget(&o, tok_jget(&o, t0, "function", 8), "n", 1), 3)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
             if (tok_jeqc(tok_jget(&o, tok_jget(&o, t0, "function", 8), "n", 1), "2.5", 3)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
             if (!tok_jeqc(tok_jget(&o, tok_jget(&o, t0, "function", 8), "n", 1), "1", 1)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
+            if (tok_jhasv(&o, tok_jget(&o, t0, "function", 8), tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_jget(&o, tok_jidx(&o, tv, 0L), "function", 8), tok_jget(&o, t0, "function", 8)}), 2, 4))) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
             tok_put_v(&o, tok_jsv(&o, tok_jget(&o, tok_jget(&o, t0, "function", 8), "n", 1)));
             tok_put(&o, "|", 1);
             tok_put_v(&o, tok_jsv(&o, tok_jget(&o, tok_jget(&o, t0, "function", 8), "parameters", 10)));
