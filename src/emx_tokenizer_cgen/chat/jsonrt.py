@@ -1328,10 +1328,10 @@ static bool P_jeq(struct P_out *o, struct P_v v, struct P_v w)
 """)
 
 _helper("jeqc", ("jdec_eq",), r"""
-/* Python's v == k (v a template value of the tools, k an int or a bool
- * constant: its JSON text, n bytes): a string, none, undefined, an array,
- * an object never equal; numbers and bools by their value (True == 1,
- * 2.0 == 2, -0 == 0). */
+/* Python's v == k (v a template value of the tools, k an int, a bool or a
+ * float constant: its JSON text, n bytes; a float's a decimal, see emit's
+ * _num_text): a string, none, undefined, an array, an object never equal;
+ * numbers and bools by their value (True == 1, 2.0 == 2, -0 == 0). */
 static bool P_jeqc(struct P_v v, const char *k, size_t n)
 {
     bool num;

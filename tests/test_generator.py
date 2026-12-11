@@ -1826,7 +1826,8 @@ def test_chat_list_equality_not_translated(chat):
                      # (two empty ones built at render time: equal)
                      "{% set a = {} %}{% set b = {} %}{{ [] == [] }}{{ a != b }}",
                      "{{ tools[0].l == true }}{{ tools[0].l != nothing }}",
-                     "{{ tools[0].l == tools[0].f }}{{ tools[0] != tools[0].f }}"):
+                     "{{ tools[0].l == tools[0].f }}{{ tools[0] != tools[0].f }}",
+                     "{{ tools[0].l != 2.5 }}{{ tools[0] == 2.5 }}"):
         ref = _reference(template, msgs, False, tools=json.loads(tools))
         assert ref != -2
         assert chat(template)(msgs, tools=tools) == ref, template
@@ -1837,8 +1838,7 @@ def test_chat_list_equality_not_translated(chat):
                      "{% set a = [1, 2] %}{{ a == tools[0].l }}",
                      "{{ tools[0].l == [] }}",
                      "{% set a = {} %}{{ [] == a }}",
-                     "{{ tools[0:1] == tools[0:1] }}",
-                     "{{ tools[0].l != 2.5 }}"):
+                     "{{ tools[0:1] == tools[0:1] }}"):
         assert _reference(template, msgs, False, tools=json.loads(tools)) != -2
         assert chat(template)(msgs, tools=tools) == -2, template
     # (two values of the tools of a JSON text differing in its spaces)
