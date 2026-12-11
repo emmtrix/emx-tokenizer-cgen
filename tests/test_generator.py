@@ -7972,6 +7972,32 @@ def test_chat_tojson_of_string_value(chat):
         assert render(msgs, tools=json.dumps(tools)) == ref
 
 
+def test_chat_namespace_list_in_macro(chat):
+    # A namespace attribute set to a list (a + of lists) in a macro's body
+    # (expanded inline: its statements in an expression), as outside one:
+    # a list, not a string (outputs: jinja2's).
+    from test_chat_differential import _reference
+    msgs = [("user", "x")]
+    templates = [
+        "{% macro r(tl) %}{% set ts = namespace(s=[]) %}{% for t in tl %}"
+        "{% set ts.s = ts.s + [t.n] %}{% endfor %}{{ ts.s | join(';') }}|{{ ts.s | length }}"
+        "{% endmacro %}{{ r(tools) }}/{% if tools %}{{ r(tools[1:]) }}{% endif %}",
+        "{% macro r(tl) %}{% set ts = namespace(s=[]) %}{% for t in tl %}"
+        "{% set p = namespace(q=[]) %}{% for k, v in t.items() %}"
+        "{% set p.q = p.q + [k ~ '=' ~ v] %}{% endfor %}"
+        "{% set ts.s = ts.s + ['{' ~ p.q | join(',') ~ '}'] %}{% endfor %}"
+        "{{ ts.s | join(';') }}{% endmacro %}{% if tools %}{{ r(tools) }}{% endif %}",
+        "{% macro r() %}{% set ts = namespace(s=none) %}{% set ts.s = tools %}"
+        "{{ ts.s | tojson }}{% endmacro %}{% set x %}{{ r() }}{% endset %}{{ x }}",
+    ]
+    for template in templates:
+        render = chat(template)
+        for tools in ([], [{"n": "N"}, {"n": "M", "d": 1}]):
+            ref = _reference(template, msgs, False, tools)
+            assert ref != -2
+            assert render(msgs, tools=json.dumps(tools)) == ref, (template, tools)
+
+
 def test_chat_macro_call_with_for(chat):
     # A macro whose body has a for, called as an output of its own: its
     # body rendered in place (outputs: jinja2's).

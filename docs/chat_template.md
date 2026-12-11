@@ -114,7 +114,9 @@ small the render returns `(size_t)-1`.
 - **Attributes:** flags, ints (`+` / `-`; checked at run time where the
   analysis cannot bound them to 32 bits), strings.  Attributes may also be
   set after `namespace()` at the top level, or in an `if` there (a string,
-  an int, a value of the tools: undefined where not set).
+  an int, a value of the tools: undefined where not set).  An attribute set to
+  a list, a dict or a value of the tools anywhere (also in a macro's body)
+  is a value at each of its sets.
 - **Scopes:** a `namespace()` in a `for` or `if` is a new one each time;
   one name in more than one scope (a macro's at each call, a for body's,
   the template's) is one each; a symbol set again at the top level
@@ -478,6 +480,7 @@ with a case per feature:
 - a growing string a part of another
 - tojson with separators
 - tojson of `a ~ b` as a list's item (`g5`)
+- a namespace attribute grown as a list in a macro (`gml`)
 - a string set over a value of the tools (v = v | tojson)
 - unique (case_sensitive) | list
 - sort (reverse, case_sensitive, attribute)

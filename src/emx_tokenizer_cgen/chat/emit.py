@@ -3685,10 +3685,12 @@ class _Compiler:
         lists = {(s.sym.name, key) for s in sets if isinstance(s.expr, ir.Namespace)
                  for key, value in s.expr.attrs if isinstance(value, ir.List)}
         # A namespace attribute set to a list, a dict, a value of the tools
-        # somewhere: kind jv (its every value).
-        self.jv_attrs = {(s.sym.name, key) for s in sets if isinstance(s.expr, ir.Namespace)
+        # somewhere (in a macro's body too): kind jv (its every value).
+        deep = list(ir.walk_deep(stmts))
+        self.jv_attrs = {(s.sym.name, key) for s in deep
+                         if isinstance(s, ir.Set) and isinstance(s.expr, ir.Namespace)
                          for key, value in s.expr.attrs if self._dynamic(value)}
-        self.jv_attrs |= {(s.name, s.attr) for s in ir.walk(stmts)
+        self.jv_attrs |= {(s.name, s.attr) for s in deep
                           if isinstance(s, ir.SetAttr) and self._dynamic(s.expr)}
         # A variable set to a message and to none (also by one conditional;
         # its value before its first set its outer symbol's): kind msgn
