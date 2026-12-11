@@ -50,7 +50,7 @@ class Expr:
 
 @dataclass(eq=False)
 class Const(Expr):
-    value: str | int | bool | None
+    value: str | int | float | bool | None  # (a float: finite)
 
 
 @dataclass(eq=False)

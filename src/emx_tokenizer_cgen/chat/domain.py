@@ -10,6 +10,8 @@ interval: bounds of the values it may have (Python's ints, unbounded).
 Kinds:
 
 * ``undefined``, ``none``, ``bool``, ``int``, ``str``: Jinja's scalars;
+  ``float``: Python's float (of the template's constants: the C
+  translation takes one only known, folded);
 * ``msgs``: the messages (or a slice of them); ``msg``: one message;
 * ``loop``: a for's ``loop``; ``ns``: a namespace (its value: the symbol
   it is set to, whose attributes the analysis tracks);
@@ -31,9 +33,9 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, replace
 
-KINDS = frozenset({"undefined", "none", "bool", "int", "str", "msgs", "msg", "loop", "ns",
+KINDS = frozenset({"undefined", "none", "bool", "int", "float", "str", "msgs", "msg", "loop", "ns",
                    "strs", "slist", "list", "sel", "func", "json", "range", "other"})
-SCALARS = frozenset({"undefined", "none", "bool", "int", "str"})
+SCALARS = frozenset({"undefined", "none", "bool", "int", "float", "str"})
 
 # Most messages a conversation may have (the C API refuses more,
 # chat_add): far beyond any chat, and small enough that the template's int
@@ -122,7 +124,7 @@ class V:
         for kind in self.kinds:
             if kind in ("undefined", "none"):
                 seen.add(False)
-            elif kind in ("bool", "int", "str") and self.value is not ANY:
+            elif kind in ("bool", "int", "float", "str") and self.value is not ANY:
                 seen.add(bool(self.value))
             else:  # not known, or a kind the translation decides at run time
                 return None
@@ -143,8 +145,8 @@ class V:
 TESTS = {"defined": lambda k: k != "undefined", "undefined": lambda k: k == "undefined",
          "none": lambda k: k == "none", "string": lambda k: k == "str",
          "integer": lambda k: k == "int", "boolean": lambda k: k == "bool",
-         "number": lambda k: k in ("int", "bool"),  # (Python's: a bool an int)
-         "float": lambda k: False,  # (only a value of the tools may be one)
+         "number": lambda k: k in ("int", "bool", "float"),  # (Python's: a bool an int)
+         "float": lambda k: k == "float",
          # (Jinja's undefined iterates as empty, a loop over itself)
          "iterable": lambda k: k in ("str", "undefined", "msgs", "msg", "loop", "strs", "sel",
                                      "slist", "list", "range"),
@@ -192,13 +194,15 @@ def interval(lo: float, hi: float, err: bool = False) -> V:
 
 
 def const(value: object) -> V:
-    """A known scalar (str, int, bool or None)."""
+    """A known scalar (str, int, float, bool or None)."""
     if value is None:
         return of("none", value=None)
     if isinstance(value, bool):
         return of("bool", value=value)
     if isinstance(value, int):
         return interval(value, value)
+    if isinstance(value, float):
+        return of("float", value=value)
     return of("str", value=value)
 
 

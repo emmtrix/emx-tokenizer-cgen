@@ -7744,6 +7744,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         v93 = tok_lcat(&o, v93, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_field(st, &o, i0, 0)}), 1, 4));
     }
     tok_put_v(&o, tok_join(&o, v93, (struct tok_v){",", 1, 2}));
+    tok_put(&o, "0.9", 3);
     if (st->n > 0) {
         tok_put(&o, "[", 1);
         {

@@ -681,6 +681,8 @@ class _Compiler:
             return _T("int", f"{v}L")
         if isinstance(v, str):
             return self._literal(v)
+        if isinstance(v, float):  # (a known one folded: see fold)
+            raise TemplateUnsupported("float known only at the render")
         return self._none()  # none: only from the template (transformers drops None fields)
 
     def _expr_BinOp(self, e: ir.BinOp) -> _T:

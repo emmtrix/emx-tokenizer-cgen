@@ -264,7 +264,7 @@ def _constant(v: V) -> ir.Expr | None:
         return ir.Undefined()
     if isinstance(v.value, str) and len(v.value.encode("utf-8")) > LITERAL_MAX:
         return None  # left to the C translation (it puts long text in pieces)
-    assert v.value is None or isinstance(v.value, (str, int))  # (exact: a scalar)
+    assert v.value is None or isinstance(v.value, (str, int, float))  # (exact: a scalar)
     return ir.Const(v.value)
 
 
@@ -303,7 +303,7 @@ def _effects(stmts: list[ir.Stmt]) -> bool:
 class _DeadStores:
     """Removes a ``set`` of a symbol never read, and a ``set`` of an
     attribute of a namespace whose symbol is never read, where the value
-    (and the namespace) cannot fail."""
+    (and the namespace) cannot fail; in a macro call's body too."""
 
     def __init__(self, values: dict, stmts: list[ir.Stmt]):
         self.values = values
@@ -353,6 +353,10 @@ class _DeadStores:
                 s = ir.If([(t, self.block(b)) for t, b in s.branches], self.block(s.orelse))
             elif isinstance(s, ir.For):
                 s.body = self.block(s.body)
+            for e in ir.stmt_exprs(s):  # (a macro call's body: its own, expanded inline)
+                for x in ir.exprs(e):
+                    if isinstance(x, ir.MacroCall):
+                        x.body = self.block(x.body)
             out.append(s)
         return out
 
