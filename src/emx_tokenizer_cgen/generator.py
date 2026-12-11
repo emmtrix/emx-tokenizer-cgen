@@ -630,7 +630,11 @@ def _replace_c(prefix: str, norm: _Norm, nxt: str) -> str:
     first, then written), then passed to *nxt* with the ids buffer before
     it.  The prefix before a non-empty part, each character of the map by
     its string (a key's UTF-8 lead byte starts a character: matched at a
-    character's start only), any other byte itself."""
+    character's start only), any other byte itself.  The scan is serial by
+    nature: a replacement's place in the text is the sum of the lengths
+    before it, and a character's length (1 to 4 bytes) decides where the
+    next starts; no data-parallel form exists.  The map is a few
+    characters (Replace of one character each): searched in order."""
     p = prefix
     none = f"{p.upper()}_NONE"
     pmap = sorted(norm.charmap.items())
@@ -1822,16 +1826,17 @@ static size_t P_run_end(unsigned char *t, size_t st, size_t w, size_t cap)
 """
 
 
-def _decode(prefix: str, tok: dict, dec: _Decoder) -> str:
+def _decode(prefix: str, tok: dict, dec: _Decoder, normalized: dict) -> str:
     """``<prefix>_decode``: ids to text like ``Tokenizer.decode``.  Every id
     maps to its piece, the token after the per-token decoders: an added
-    token's content, else the model's token; ids without either are
-    dropped, special added tokens on request."""
+    token's content (*normalized*: of a normalized one, by id), else the
+    model's token; ids without either are dropped, special added tokens on
+    request."""
     p, none = prefix, f"{prefix.upper()}_NONE"
     tokens = {i: t for t, i in tok["model"]["vocab"].items()}
     added = {t["id"]: t for t in tok.get("added_tokens", [])}
     special = {t["content"] for t in added.values() if t.get("special")}
-    tokens.update((i, t["content"]) for i, t in added.items())
+    tokens.update((i, normalized.get(i, t["content"])) for i, t in added.items())
     b2u = {c: b for b, c in bytes_to_unicode().items()}
     n = max(tokens, default=0) + 1  # at least 1: `id >= 0` is a warning
     blob, off, flags, most = bytearray(), [0], [], 1
@@ -2474,7 +2479,9 @@ size_t {p}_encode(const char *text, size_t len, uint32_t *ids, size_t cap)
 {body}
 }}
 """)
-    out.append(_decode(p, tok, dec))
+    # tokenizers keeps a normalized added token by its normalized content
+    # (also its token: decoded so).
+    out.append(_decode(p, tok, dec, {t["id"]: t["content"] for t in added if _normalized(t)}))
     if chat is not None:
         out.append(chat)
     if emit_main:

@@ -6555,6 +6555,10 @@ def test_unigram_decode(decoder):
     (lambda t: t.update(pre_tokenizer={"type": "ByteLevel", "add_prefix_space": False}),
      "Unigram with a ByteLevel pre-tokenizer"),
     (lambda t: t.update(normalizer={"type": "NFC"}), "Unigram with normalizer NFC"),
+    (lambda t: t.update(normalizer={"type": "BertNormalizer"}),
+     "Unigram with normalizer .*BertNormalizer"),
+    (lambda t: t.update(normalizer={"type": "Prepend", "prepend": "_"}),
+     "pre-tokenizer splits with normalizer Replace / Prepend"),
 ])
 def test_unigram_unsupported(change, reason):
     tokenizer = _unigram()
@@ -6622,6 +6626,30 @@ def test_unigram_replace_prepend(encoder, case):
     encode = encoder(_unigram_replace(normalizer, added))
     for text, ids in expected.items():
         assert encode(text) == ids, text
+
+
+def test_char_bpe_replace_normalized_added():
+    # BPE over characters: Replace / Prepend run in the word function, after
+    # the normalized added tokens would have been split off.
+    tokenizer = _unigram_replace(_PREPEND_REPLACE, True)
+    tokenizer["model"] = {"type": "BPE", "vocab": {"a": 0, "b": 1, "c": 2, "<s>": 15,
+                                                   " c": 22},
+                          "merges": [], "byte_fallback": False}
+    with pytest.raises(UnsupportedError,
+                       match="normalized added tokens with normalizer Replace / Prepend"):
+        generate(tokenizer)
+
+
+def test_unigram_replace_decode_added(decoder):
+    # Recorded from tokenizers 0.23.3: a normalized added token decodes to
+    # its normalized content (" c": "\u2581\u2581c").
+    decode = decoder(_unigram_replace(_PREPEND_REPLACE, True))
+    assert decode([22, 1, 22], skip=False) == "\u2581\u2581c a \u2581\u2581c"
+    assert decode([15, 22]) == "\u2581\u2581c"
+    # Special too: not dropped (tokenizers asks by its content, " c").
+    tokenizer = _unigram_replace(_PREPEND_REPLACE, True)
+    tokenizer["added_tokens"][-1]["special"] = True
+    assert decoder(tokenizer)([22, 1, 22]) == "\u2581\u2581c a \u2581\u2581c"
 
 
 def test_unigram_replace_cap(encoder):

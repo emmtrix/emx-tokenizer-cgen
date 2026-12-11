@@ -38,8 +38,8 @@ most downloaded text-generation models, run by hand
 
 | Part | Supported | Not yet |
 |---|---|---|
-| Model | BPE: byte-level (GPT-2 style), over characters with byte fallback (Llama-2 style), `ignore_merges`; WordPiece (BERT); Unigram (SentencePiece; byte fallback) | Unigram with NFC or `BertNormalizer`, or `Metaspace` without `split` |
-| Normalizer | NFC, `Replace`, `Prepend` (with Unigram a stage before the model: also normalized added tokens), `BertNormalizer` (alone), `Precompiled` (alone; per grapheme as tokenizers, Unicode 17.0) | `Precompiled` with BPE over characters or with other normalizers |
+| Model | BPE: byte-level (GPT-2 style), over characters with byte fallback (Llama-2 style), `ignore_merges`; WordPiece (BERT); Unigram (SentencePiece; byte fallback) | Unigram with NFC or `BertNormalizer`, with `Replace` / `Prepend` and pre-tokenizer splits (other than a `Split` the normalizer makes never match), or `Metaspace` without `split` |
+| Normalizer | NFC, `Replace`, `Prepend` (with Unigram both a stage before the model: also with normalized added tokens), `BertNormalizer` (alone), `Precompiled` (alone; per grapheme as tokenizers, Unicode 17.0) | `Precompiled` with BPE over characters or with other normalizers |
 | Pre-tokenizer | `ByteLevel`, `Split`, `Digits`, `Punctuation`, `Metaspace`, `BertPreTokenizer`, `WhitespaceSplit`; `Metaspace` with `split` (Unigram, last, prepend_scheme always / never) | `Metaspace` with `split` for BPE / WordPiece, before other pre-tokenizers or with prepend_scheme first |
 | Added tokens | special and normalized, `lstrip` / `rstrip` | |
 | Post-processor | the special tokens of `TemplateProcessing`, `RobertaProcessing`, `BertProcessing` | |
@@ -214,6 +214,7 @@ files, checked by `tests/test_golden.py`, rewritten by
 | Mistral-7B: Metaspace (prepend_scheme first, split false), byte fallback, fused unk; decoders Replace, ByteFallback, Fuse, Strip | [metaspace.json](tests/golden/metaspace.json) | [metaspace.c](tests/golden/metaspace.c) |
 | WordPiece (BERT): greedy longest match, "##" pieces, [UNK] for a word without a match or of more than 5 characters; BertPreTokenizer; decoder WordPiece (cleanup) | [wordpiece.json](tests/golden/wordpiece.json) | [wordpiece.c](tests/golden/wordpiece.c) |
 | Unigram (SentencePiece): the best path by the sum of the scores (ties: the first), unknown characters fused, byte fallback (the emoji: no byte tokens, unknown); decoders ByteFallback, Fuse | [unigram.json](tests/golden/unigram.json) | [unigram.c](tests/golden/unigram.c) |
+| Unigram with the normalizers Prepend U+2581 and Replace ' ' by U+2581 (llm-jp, as a stage before the model: each part between the added tokens), <m> a normalized added token | [unigram_replace.json](tests/golden/unigram_replace.json) | [unigram_replace.c](tests/golden/unigram_replace.c) |
 | WhitespaceSplit: white space (Rust's char::is_whitespace) removed; Unigram | [whitespace_split.json](tests/golden/whitespace_split.json) | [whitespace_split.c](tests/golden/whitespace_split.c) |
 | t5-base's pre-tokenizer: WhitespaceSplit, then Metaspace (add_prefix_space, split: U+2581 in front of every word); Unigram | [metaspace_split.json](tests/golden/metaspace_split.json) | [metaspace_split.c](tests/golden/metaspace_split.c) |
 | t5-base's decoder Metaspace (add_prefix_space): U+2581 becomes ' ', the first token drops it; pre-tokenizer as metaspace_split | [metaspace_decoder.json](tests/golden/metaspace_decoder.json) | [metaspace_decoder.c](tests/golden/metaspace_decoder.c) |
