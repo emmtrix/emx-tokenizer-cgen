@@ -169,14 +169,17 @@ def _char_levels(node: dict | None, norm: _Norm) -> list[_Level]:
     two: white space removed, then each punctuation character (ASCII or P*,
     as Punctuation's) isolated.
     A Split of a string whose first character the normalizer replaces never
-    matches and is left out (gemma: Replace " " by U+2581, Split " ")."""
+    matches and is left out (gemma: Replace " " by U+2581, Split " "), unless
+    NFC / NFKC after the replacement makes it again."""
     nodes = [] if node is None else (
         node.get("pretokenizers", []) if node["type"] == "Sequence" else [node])
     left = set("".join(norm.charmap.values()) + norm.prefix)
+    # (NFC / NFKC after the map can make the character again: U+00A0 ' ')
+    gone = "map" in norm.steps and "nfc" not in norm.steps[norm.steps.index("map"):]
     levels = []
     for child in nodes:
         literal = child.get("pattern", {}).get("String") if child["type"] == "Split" else None
-        if (literal and not child.get("invert") and ord(literal[0]) in norm.charmap
+        if (gone and literal and not child.get("invert") and ord(literal[0]) in norm.charmap
                 and literal[0] not in left):
             continue
         if child["type"] not in ("Split", "Digits", "Punctuation", "BertPreTokenizer",

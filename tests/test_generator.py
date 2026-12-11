@@ -6888,6 +6888,24 @@ def test_unigram_nfc(encoder):
                 assert encode(text, cap=cap) == want, (normalizer, added, text)
 
 
+def test_unigram_nfc_after_map_split(encoder):
+    """A Split at a string the map replaces never matches, unless NFC /
+    NFKC after the map makes its first character again (U+00A0: ' ')."""
+    tokenizers = pytest.importorskip("tokenizers")
+    tokenizer = _unigram(True)
+    tokenizer["model"]["vocab"] += [["\u2581", -1.0], ["a\u2581b", -1.5], ["a b", -1.5]]
+    tokenizer["normalizer"] = _nseq({"type": "NFKC"}, _rs(" ", "\u2581"))
+    ref = tokenizers.Tokenizer.from_str(json.dumps(tokenizer))
+    encode = encoder(tokenizer)
+    for text in ["a\u00a0b", "a b", "a\u2002b c"]:
+        assert encode(text) == ref.encode(text, add_special_tokens=False).ids, text
+    for form in ("NFKC", "NFC"):
+        tokenizer["normalizer"] = _nseq(_rs(" ", "\u2581"), {"type": form})
+        with pytest.raises(UnsupportedError,
+                           match="pre-tokenizer splits with normalizer Replace / Prepend"):
+            generate(tokenizer)
+
+
 @pytest.mark.parametrize(("normalizer", "added", "reason"), [
     # A regex scans the text: not after a Replace of a string or a Prepend.
     (_nseq({"type": "Prepend", "prepend": "x"}, _rx("a", "b")), False,
