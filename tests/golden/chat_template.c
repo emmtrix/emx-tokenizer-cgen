@@ -6526,7 +6526,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
 {
     struct tok_out o;
     size_t i0, s0, i1, s1, i2, s2;
-    size_t p0, p1, m0, m1, q0, r0, e0;
+    size_t p0, p1, m0, mn0, mc0, m1, mn1, mc1, q0, r0, e0;
     long b0;
     size_t j;
     const char *c0;
@@ -7344,11 +7344,12 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     tok_put_v(&o, (v54 = (long)(st->n - 0), ((tok_cmp(v54, 3L) < 0) ? ((tok_cmp(v54, 0L) == 0) ? (struct tok_v){"", 0, 2} : ((tok_cmp(v54, 1L) == 0) ? (struct tok_v){"one", 3, 2} : (struct tok_v){"two", 3, 2})) : (struct tok_v){0, 0, 0})));
     b0 = ((long)(st->n - 0) - 1L);
     s0 = tok_range(&o, b0, -1L, -1L);
-    m0 = 0;
+    m0 = 0, mn0 = o.sn, mc0 = o.sc;
     for (i0 = 0; i0 < s0; i0++) {
         if (tok_eq(tok_field(st, &o, tok_at(st, 0, st->n, (long)((unsigned long)b0 + (unsigned long)i0 * (unsigned long)-1L)), 0), (struct tok_v){"user", 4, 2}))
             m0++;
     }
+    o.sn = mn0, o.sc = mc0;
     p0 = 0;
     for (i0 = 0; i0 < s0; i0++) {
         if (!tok_eq(tok_field(st, &o, tok_at(st, 0, st->n, (long)((unsigned long)b0 + (unsigned long)i0 * (unsigned long)-1L)), 0), (struct tok_v){"user", 4, 2}))
@@ -7508,11 +7509,12 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             tok_put(&o, "(last msg)", 10);
         }
         s1 = 0;
-        m1 = 0;
+        m1 = 0, mn1 = o.sn, mc1 = o.sc;
         for (i1 = s1; i1 < st->n; i1++) {
             if (tok_eq(tok_field(st, &o, i1, 0), tok_field(st, &o, i0, 0)))
                 m1++;
         }
+        o.sn = mn1, o.sc = mc1;
         p1 = 0;
         for (i1 = s1; i1 < st->n; i1++) {
             if (!tok_eq(tok_field(st, &o, i1, 0), tok_field(st, &o, i0, 0)))

@@ -6210,9 +6210,6 @@ def test_chat_const_list_index_of_value(chat):
             template, [("u", "a")], False, tools=t), x
 
 
-@pytest.mark.xfail(strict=True, reason="the count ahead keeps the scratch of its decoded "
-                   "strings (text_cap 20 where 11 fits without it); hidden until the chat "
-                   "fixture built each template apart")
 def test_chat_for_if_scratch(chat):
     # Counting ahead over the tools: the scratch of its decoded strings
     # (escapes) freed after the count, a render fitting as without it.

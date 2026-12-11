@@ -3423,13 +3423,16 @@ class _Compiler:
             if breaks and self.values.get(s.test, TOP).err:
                 raise TemplateUnsupported("for with a test that may fail and a break")
             self.mloops.add(d)
-            self.emit(f"m{d} = 0;")
+            # (the scratch the tests take, their decoded strings, freed
+            # after the count: both ends, as P_jsnext)
+            self.emit(f"m{d} = 0, mn{d} = o.sn, mc{d} = o.sc;")
             open_()
             self.indent += 1
             self.emit(f"if ({_cond(self.truth(s.test))})")
             self.emit(f"    m{d}++;")
             self.indent -= 1
             self.emit("}")
+            self.emit(f"o.sn = mn{d}, o.sc = mc{d};")
         self.emit(f"p{d} = 0;")
         if prev:
             self.emit(f"q{d} = st->n;")
@@ -3777,7 +3780,8 @@ class _Compiler:
         p = self.p
         decls = [f"    size_t {', '.join(f'i{d}, s{d}' for d in range(self.loops))};"
                  ] if self.loops else []
-        counts = [f"p{d}" for d in sorted(self.ploops)] + [f"m{d}" for d in sorted(self.mloops)]
+        counts = [f"p{d}" for d in sorted(self.ploops)]
+        counts += [f"m{d}, mn{d}, mc{d}" for d in sorted(self.mloops)]
         counts += [f"q{d}, r{d}" for d in sorted(self.qloops)]
         counts += [f"e{d}" for d in sorted(self.eloops)]
         if counts:
