@@ -1798,6 +1798,60 @@ def test_chat_macro_and_variable_of_one_name(chat):
         assert chat(template)(msgs) == ref, template
 
 
+def test_chat_list_equality_not_translated(chat):
+    """== of two lists, dicts (docs: Comparisons): the same one, two of the
+    same JSON text equal (jinja2's); two others: the render fails (Python's
+    == of their items not translated)."""
+    from test_chat_differential import _reference
+
+    msgs = [("user", "a")]
+    tools = '[{"l": [1, 2]}]'
+    for template in ("{% set l = ['a', messages[0].role] %}{{ l == l }}{{ l != l }}",
+                     "{% for t in tools %}{{ t.l == tools[0].l }}{% endfor %}"):
+        ref = _reference(template, msgs, False, tools=json.loads(tools))
+        assert ref != -2
+        assert chat(template)(msgs, tools=tools) == ref, template
+    for template in ("{{ ['a', 'b'] == ['a', 'b'] }}",
+                     "{% set l = [1, 2] %}{{ l != [1] }}",
+                     "{% for t in tools %}{{ t.l == [1, 2] }}{% endfor %}"):
+        assert _reference(template, msgs, False, tools=json.loads(tools)) != -2
+        assert chat(template)(msgs, tools=tools) == -2, template
+    # (two values of the tools: of the same JSON text equal; against a
+    # string, none: not equal; as `in`: each item in order, the render
+    # failing at the first it cannot compare, a later same one unreached)
+    tools = '[{"l": [1, 2], "f": 2.5}, {"l": [1, 2]}, {"l": [3]}]'
+    for template in ("{{ tools[0].l == tools[1].l }}{{ tools[0].l in [tools[1].l] }}",
+                     "{{ tools[0].l == 'a' }}{{ tools[0].l != none }}",
+                     "{{ tools[2].l in [tools[2].l, tools[0].l] }}",
+                     # (two empty ones built at render time: equal)
+                     "{% set a = {} %}{% set b = {} %}{{ [] == [] }}{{ a != b }}",
+                     "{{ tools[0].l == true }}{{ tools[0].l != nothing }}",
+                     "{{ tools[0].l == tools[0].f }}{{ tools[0] != tools[0].f }}"):
+        ref = _reference(template, msgs, False, tools=json.loads(tools))
+        assert ref != -2
+        assert chat(template)(msgs, tools=tools) == ref, template
+    for template in ("{{ tools[2].l in [tools[0].l, tools[2].l] }}",
+                     "{{ tools[0].l in [[1, 2]] }}",
+                     "{{ tools|list == tools|list }}",
+                     "{{ tools[0].l == messages }}",
+                     "{% set a = [1, 2] %}{{ a == tools[0].l }}",
+                     "{{ tools[0].l == [] }}",
+                     "{% set a = {} %}{{ [] == a }}",
+                     "{{ tools[0:1] == tools[0:1] }}",
+                     "{{ tools[0].l != 2.5 }}"):
+        assert _reference(template, msgs, False, tools=json.loads(tools)) != -2
+        assert chat(template)(msgs, tools=tools) == -2, template
+    # (two values of the tools of a JSON text differing in its spaces)
+    template, spaced = "{{ tools[0].l == tools[1].l }}", '[{"l": [1, 2]}, {"l": [1,  2]}]'
+    assert _reference(template, msgs, False, tools=json.loads(spaced)) != -2
+    assert chat(template)(msgs, tools=spaced) == -2
+    # (a dict of the tools against a message: not translated)
+    template = "{{ tools[0] == messages[0] }}"
+    assert _reference(template, msgs, False, tools=json.loads(tools)) != -2
+    with pytest.raises(UnsupportedError, match="comparison eq of str and msg"):
+        chat(template)
+
+
 def test_chat_macro_name_before_definition(chat):
     # Before its definition, and after the block of a local one, a macro's
     # name is undefined (else: refused, test_chat_unsupported); outputs:
