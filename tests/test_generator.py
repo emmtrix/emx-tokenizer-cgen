@@ -4875,6 +4875,24 @@ def test_chat_messages_index_value(chat):
             == _reference(template, [("u", "x")], False, tools=[{"i": i}]), (template, i)
 
 
+def test_chat_messages_value_index_field(chat):
+    """A field the C API sets only where the template reads it, read of
+    messages[k] by a value (P_jmidx): set (was left out: empty); outputs:
+    jinja2's."""
+    from test_chat_differential import _reference
+
+    msgs = [("user", "a", {"x": "X0"}), ("assistant", "b", {"x": "X1"})]
+    tools = [{"i": 0}, {"i": -1}, {"i": True}]
+    for template in (
+            "{% set ns = namespace(k=[1]) %}{{ messages[ns.k[0]].x }}",
+            "{% for t in tools %}{{ messages[t.i].x }};{% endfor %}",
+            "{% for t in tools %}{{ messages[t.i].x is defined }}"
+            "{{ messages[t.i].y is defined }};{% endfor %}"):
+        ref = _reference(template, msgs, False, tools=tools)
+        assert ref != -2
+        assert chat(template)(msgs, tools=json.dumps(tools)) == ref, template
+
+
 def test_chat_index_names_cover_python():
     """The fixed attribute names of P_jmidx: every public name of the
     running Python's list, str (a name missing: a method read as

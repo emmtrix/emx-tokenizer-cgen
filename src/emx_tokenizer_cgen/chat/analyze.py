@@ -336,6 +336,11 @@ class Analysis:
                 return of("msgs", err=err)
             if key is not None and key.kinds == {"int"}:  # out of range: undefined
                 return of("msg", "undefined", err=key.err)
+            if key is not None and _jsonish(key):
+                # By a value (P_jmidx): an int's message, else (out of range,
+                # another kind, a name the list lacks) undefined; a list
+                # method's name fails.
+                return of("msg", "undefined", err=key.err)
         if obj.kinds == {"sel"} and key is not None and key.kinds == {"int"}:
             # Item k of a selection: out of range (of one not a list: always)
             # undefined.
