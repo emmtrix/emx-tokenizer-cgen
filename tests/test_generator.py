@@ -1845,6 +1845,15 @@ def test_chat_list_equality_not_translated(chat):
                      "{{ tools[0:1] == tools[0:1] }}"):
         assert _reference(template, msgs, False, tools=json.loads(tools)) != -2
         assert chat(template)(msgs, tools=tools) == -2, template
+    # (in of a JSON array of the tools: as of a list built at render time)
+    nested = '[{"ll": [[1, 2], [3]], "l": [3], "m": [4]}]'
+    template = "{{ tools[0].l in tools[0].ll }}{{ tools[0].l not in tools[0].ll }}"
+    ref = _reference(template, msgs, False, tools=json.loads(nested))
+    assert ref != -2
+    assert chat(template)(msgs, tools=nested) == ref
+    template = "{{ tools[0].m in tools[0].ll }}"
+    assert _reference(template, msgs, False, tools=json.loads(nested)) != -2
+    assert chat(template)(msgs, tools=nested) == -2
     # (two values of the tools of a JSON text differing in its spaces)
     template, spaced = "{{ tools[0].l == tools[1].l }}", '[{"l": [1, 2]}, {"l": [1,  2]}]'
     assert _reference(template, msgs, False, tools=json.loads(spaced)) != -2
