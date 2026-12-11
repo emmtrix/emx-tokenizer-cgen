@@ -190,6 +190,10 @@ CASES: dict[str, tuple[str, dict]] = {
         "The NFC normalizer (Unicode 9.0 tables)",
         _byte_bpe(_MERGES, normalizer={"type": "NFC"}),
     ),
+    "nfkc": (
+        "The NFKC normalizer (Unicode 9.0 tables, compatibility decompositions)",
+        _byte_bpe(_MERGES, normalizer={"type": "NFKC"}),
+    ),
     "template_processing": (
         "TemplateProcessing: `<s> $A </s>`; special token constants with the roles of a"
         " tokenizer_config.json (CONFIGS)",

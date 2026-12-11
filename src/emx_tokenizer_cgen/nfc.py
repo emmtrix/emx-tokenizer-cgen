@@ -1,12 +1,15 @@
-"""NFC with the Unicode data of ``tokenizers`` (:mod:`.nfc_data`).
+"""NFC and NFKC with the Unicode data of ``tokenizers`` (:mod:`.nfc_data`).
 
 The generator builds its C tables from here, and normalizes the content of
-normalized added tokens with :func:`nfc`, as ``tokenizers`` does when it
-loads them.
+normalized added tokens with :func:`nfc` (:func:`nfkc`), as ``tokenizers``
+does when it loads them.  NFKC is NFC with the compatibility decompositions
+as well (*compat*).
 """
 
 from __future__ import annotations
 
+import math
+from fractions import Fraction
 from functools import lru_cache
 
 from . import nfc_data
@@ -24,15 +27,23 @@ def ccc_table() -> dict[int, int]:
     return {cp: c for a, b, c in nfc_data.CCC for cp in range(a, b + 1)}
 
 
-@lru_cache(maxsize=1)
-def full_decomposition() -> dict[int, tuple[int, ...]]:
-    """Code point -> its full canonical decomposition (not Hangul)."""
+def full_decomposition(compat: bool = False) -> dict[int, tuple[int, ...]]:
+    """Code point -> its full canonical (*compat*: compatibility)
+    decomposition (not Hangul)."""
+    return _full_decomposition(bool(compat))
+
+
+@lru_cache(maxsize=2)
+def _full_decomposition(compat: bool) -> dict[int, tuple[int, ...]]:
+    one = dict(nfc_data.DECOMPOSITION)
+    if compat:
+        one.update(nfc_data.COMPAT_DECOMPOSITION)
 
     def expand(cp: int) -> tuple[int, ...]:
-        d = nfc_data.DECOMPOSITION.get(cp)
+        d = one.get(cp)
         return (cp,) if d is None else tuple(x for c in d for x in expand(c))
 
-    return {cp: expand(cp) for cp in nfc_data.DECOMPOSITION}
+    return {cp: expand(cp) for cp in one}
 
 
 @lru_cache(maxsize=1)
@@ -43,12 +54,12 @@ def compositions() -> dict[tuple[int, int], int]:
             if len(d) == 2 and cp not in excluded}
 
 
-def _decompose(cp: int) -> tuple[int, ...]:
+def _decompose(cp: int, compat: bool = False) -> tuple[int, ...]:
     s = cp - S_BASE
     if 0 <= s < S_COUNT:
         lv = (L_BASE + s // N_COUNT, V_BASE + s % N_COUNT // T_COUNT)
         return lv + ((T_BASE + s % T_COUNT,) if s % T_COUNT else ())
-    return full_decomposition().get(cp, (cp,))
+    return full_decomposition(compat).get(cp, (cp,))
 
 
 def nfd(text: str) -> list[int]:
@@ -73,10 +84,16 @@ def _compose(a: int, b: int) -> int | None:
     return compositions().get((a, b))
 
 
-def nfc(text: str) -> str:
-    """*text* in Normalization Form C, with the data of ``tokenizers``."""
+def nfkc(text: str) -> str:
+    """*text* in Normalization Form KC, with the data of ``tokenizers``."""
+    return nfc(text, compat=True)
+
+
+def nfc(text: str, compat: bool = False) -> str:
+    """*text* in Normalization Form C (*compat*: KC), with the data of
+    ``tokenizers``."""
     ccc = ccc_table()
-    cps = [x for ch in text for x in _decompose(ord(ch))]
+    cps = [x for ch in text for x in _decompose(ord(ch), compat)]
     # Canonical ordering: a stable sort of every run of non-starters.
     i = 0
     while i < len(cps):
@@ -134,13 +151,44 @@ def c_utf8(prefix: str) -> str:
     return _C_UTF8.replace("P_", f"{prefix}_")
 
 
-def c_tables(prefix: str, compose: bool = True) -> str:
-    """The tables and lookup functions of the NFC stage (*compose*) or of
-    NFD alone (``P_decompose``, ``P_order``)."""
+def growth(compat: bool = False) -> tuple[Fraction, Fraction]:
+    """The most code points the stage decomposes an input byte into, and
+    the most UTF-8 bytes it makes of one (per character, decomposed or
+    composed: composition, in its text maybe blocked, only shortens; an
+    invalid byte stays one)."""
+    return _growth(bool(compat))
+
+
+@lru_cache(maxsize=2)
+def _growth(compat: bool) -> tuple[Fraction, Fraction]:
+    cps, out = Fraction(1), Fraction(1)
+    for c in set(full_decomposition(compat)) | {0xAC01}:  # (Hangul LVT: 3 bytes, 3 cps)
+        size = len(chr(c).encode())
+        dec = _decompose(c, compat)
+        cps = max(cps, Fraction(len(dec), size))
+        text = max(len("".join(map(chr, dec)).encode()), len(nfc(chr(c), compat).encode()))
+        out = max(out, Fraction(text, size))
+    return cps, out
+
+
+def per_byte(compat: bool = False) -> int:
+    """The ids per input byte the stage needs (cap >= per_byte * len): 4
+    for NFC (see :func:`c_stage`); for NFKC its code points and text in
+    ids[out, cap), then the stages after it the ids buffer before the text
+    (a byte of it at most 1 id), rounded down."""
+    if not compat:
+        return 4
+    cps, text = growth(True)
+    return math.ceil(max(cps + text / 4, text + text / 4) + Fraction(3, 4))
+
+
+def c_tables(prefix: str, compose: bool = True, compat: bool = False) -> str:
+    """The tables and lookup functions of the NFC stage (*compose*; *compat*:
+    NFKC) or of NFD alone (``P_decompose``, ``P_order``)."""
     from .generator import _c_array  # noqa: PLC0415 - shared emitter
 
     p = prefix
-    decomp = full_decomposition()
+    decomp = full_decomposition(compat)
     seqs = sorted(decomp)
     dec_index = {cp: i + 1 for i, cp in enumerate(seqs)}  # 0: none
     dec_off = [0]
@@ -148,12 +196,19 @@ def c_tables(prefix: str, compose: bool = True) -> str:
     for cp in seqs:
         dec_data += decomp[cp]
         dec_off.append(len(dec_data))
+    if len(dec_data) >= 1 << 16:  # (dec_off: uint16_t)
+        raise ValueError("decomposition data of 65536 code points or more")
+    dec_c = _C_DECOMPOSE.replace("P_", f"{p}_")
+    if compat:
+        longest = max(map(len, decomp.values()))
+        dec_c = dec_c.replace("full canonical decomposition", "full compatibility decomposition") \
+            .replace("at most 4 code points", f"at most {longest} code points")
     parts = [
         _trie(p, "ccc", "uint8_t", ccc_table()),
         _trie(p, "dec", "uint16_t", dec_index),
         _c_array("uint16_t", f"{p}_dec_off", dec_off),
         _c_array("uint32_t", f"{p}_dec_data", [f"0x{x:X}u" for x in dec_data], per_line=8),
-        _C_DECOMPOSE.replace("P_", f"{p}_"),
+        dec_c,
         c_utf8(p),
     ]
     if compose:
@@ -274,20 +329,27 @@ static uint32_t P_comp(uint32_t a, uint32_t b)
 """
 
 
-def c_stage(prefix: str, name: str, nxt: str) -> str:
-    """The NFC stage: s[0, n) normalized, then passed to *nxt*.
+def c_stage(prefix: str, name: str, nxt: str, compat: bool = False) -> str:
+    """The NFC stage (*compat*: NFKC): s[0, n) normalized, then passed to
+    *nxt*.
 
-    Text with no byte >= 0xCC (no code point >= U+0300) is in NFC already
-    and passed as it is.  Otherwise the code points are decomposed into
-    ids[out, ...), put in canonical order and composed in place; the UTF-8
-    result goes to the end of the ids buffer, and *nxt* gets the ids buffer
-    before it.  ``cap >= 4 * len`` always suffices: decomposition makes at
-    most 1.5 code points of an input byte, the result at most 3 bytes.
-    Ordering and composition depend on the character before (the last
-    starter, the class of the last mark): serial steps.
+    Text with no byte >= 0xCC (no code point >= U+0300; NFKC: no byte >=
+    0xC2, ASCII) is in NFC (NFKC) already and passed as it is.  Otherwise
+    the code points are decomposed into ids[out, ...), put in canonical
+    order and composed in place; the UTF-8 result goes to the end of the
+    ids buffer, and *nxt* gets the ids buffer before it.  ``cap >= 4 *
+    len`` always suffices for NFC: decomposition makes at most 1.5 code
+    points of an input byte, the result at most 3 bytes; for NFKC
+    ``per_byte(True) * len`` (see :func:`per_byte`).  Ordering and
+    composition depend on the character before (the last starter, the class
+    of the last mark): serial steps.
     """
     p = prefix
     none = f"{p.upper()}_NONE"
+    first = "0xC2" if compat else "0xCC"
+    # Room for the code points of a character before it is decomposed: NFC
+    # 4 (at most 1.5 per byte: see growth); NFKC at most cps per byte of it.
+    room = f"(size_t){math.ceil(growth(True)[0])}u * l" if compat else "4"
     return f"""
 static size_t {p}_{name}(const unsigned char *s, size_t n, uint32_t *ids, size_t cap,
                          size_t out)
@@ -297,7 +359,7 @@ static size_t {p}_{name}(const unsigned char *s, size_t n, uint32_t *ids, size_t
     uint32_t last = 0;
     bool simple = true;
     for (i = 0; i < n; i++)
-        simple = (bool)(simple & (s[i] < 0xCC));
+        simple = (bool)(simple & (s[i] < {first}));
     if (simple)
         return {nxt}(s, n, ids, cap, out);
     if (cap > {none} / 4)
@@ -312,7 +374,7 @@ static size_t {p}_{name}(const unsigned char *s, size_t n, uint32_t *ids, size_t
             u = 0x80000000u | s[i];
             l = 1;
         }}
-        if (room - d < 4)
+        if (room - d < {room})
             return {none};
         d += {p}_decompose(u, cp + d);
     }}

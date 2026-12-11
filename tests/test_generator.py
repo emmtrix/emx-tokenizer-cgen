@@ -557,6 +557,32 @@ def test_cap_nfc(encoder):
     assert encode(text, cap=4 * len(text.encode("utf-8"))) != -1
 
 
+def test_nfkc(encoder):
+    """Normalizer NFKC (EXAONE-3.5): as ``tokenizers``, also before an
+    added token and of a normalized added token's content; cap >= 15 * len
+    suffices (U+FDFA: 18 code points, 33 bytes of 3)."""
+    tokenizers = pytest.importorskip("tokenizers")
+    tokenizer = _tokenizer(["a b", f"{_B2U[0xEF]} {_B2U[0xBD]}"],
+                           added=[("<s>", {}), ("\uff21x", {"normalized": True})])
+    tokenizer["normalizer"] = {"type": "NFKC"}
+    ref = tokenizers.Tokenizer.from_str(json.dumps(tokenizer))
+    encode = encoder(tokenizer)
+    for text in ["ab\ufb01\u00bd\u2460", "\uff76\uff9e<s>\u00a0a\u0301", "Ax\uff21x\uff41x",
+                 "\ufdfa" * 3, "e\u0301\u1e9b\u0323", "plain ascii", ""]:
+        assert encode(text) == ref.encode(text, add_special_tokens=False).ids, text
+    for text in ["\ufdfa" * 5, "x\ufdfa<s>\ufdfa", "\u3392" * 4]:
+        assert encode(text, cap=15 * len(text.encode("utf-8"))) != -1, text
+    # Both forms in a Sequence, also one twice: NFKC (NFC of it a no-op),
+    # NFC twice NFC.
+    for forms in (["NFC", "NFC"], ["NFC", "NFKC"], ["NFKC", "NFC"], ["NFKC", "NFKC"]):
+        tokenizer["normalizer"] = {"type": "Sequence",
+                                   "normalizers": [{"type": f} for f in forms]}
+        ref = tokenizers.Tokenizer.from_str(json.dumps(tokenizer))
+        encode = encoder(tokenizer)
+        for text in ["ab\ufb01\u00bd", "\uff76\uff9ea\u0301"]:
+            assert encode(text) == ref.encode(text, add_special_tokens=False).ids, (forms, text)
+
+
 def test_cap_char(encoder):
     """BPE over characters: cap >= (symbols per byte + symbols of the
     prefix) * len suffices; here (3 + 3) * len: U+2581 has no token and

@@ -38,8 +38,8 @@ most downloaded text-generation models, run by hand
 
 | Part | Supported | Not yet |
 |---|---|---|
-| Model | BPE: byte-level (GPT-2 style), over characters with byte fallback (Llama-2 style), `ignore_merges`; WordPiece (BERT); Unigram (SentencePiece; byte fallback) | Unigram with NFC or `BertNormalizer`, with `Replace` / `Prepend` and pre-tokenizer splits (other than a `Split` the normalizer makes never match), or `Metaspace` without `split` |
-| Normalizer | NFC, `Replace`, `Prepend` (with Unigram both a stage before the model: also with normalized added tokens), `Replace` of a regex (Unigram: a stage before the model, Oniguruma's matches), `BertNormalizer` (alone), `Precompiled` (alone; per grapheme as tokenizers, Unicode 17.0) | `Precompiled` with BPE over characters or with other normalizers; `Replace` of a regex with other models, after a `Replace` of a string or `Prepend`, or with normalized added tokens |
+| Model | BPE: byte-level (GPT-2 style), over characters with byte fallback (Llama-2 style), `ignore_merges`; WordPiece (BERT); Unigram (SentencePiece; byte fallback) | Unigram with NFC, NFKC or `BertNormalizer`, with `Replace` / `Prepend` and pre-tokenizer splits (other than a `Split` the normalizer makes never match), or `Metaspace` without `split` |
+| Normalizer | NFC, NFKC (byte-level BPE), `Replace`, `Prepend` (with Unigram both a stage before the model: also with normalized added tokens), `Replace` of a regex (Unigram: a stage before the model, Oniguruma's matches), `BertNormalizer` (alone), `Precompiled` (alone; per grapheme as tokenizers, Unicode 17.0) | `Precompiled` with BPE over characters or with other normalizers; `Replace` of a regex with other models, after a `Replace` of a string or `Prepend`, or with normalized added tokens; NFC / NFKC with WordPiece or BPE over characters |
 | Pre-tokenizer | `ByteLevel`, `Split`, `Digits`, `Punctuation`, `Metaspace`, `BertPreTokenizer`, `WhitespaceSplit`; `Metaspace` with `split` (Unigram, last, prepend_scheme always / never) | `Metaspace` with `split` for BPE / WordPiece, before other pre-tokenizers or with prepend_scheme first |
 | Added tokens | special and normalized, `lstrip` / `rstrip` | |
 | Post-processor | the special tokens of `TemplateProcessing`, `RobertaProcessing`, `BertProcessing` | |
@@ -205,6 +205,7 @@ files, checked by `tests/test_golden.py`, rewritten by
 | A Split after ByteLevel, compiled over bytes | [split_after_byte_level.json](tests/golden/split_after_byte_level.json) | [split_after_byte_level.c](tests/golden/split_after_byte_level.c) |
 | Added tokens: special (not normalized, lstrip / rstrip) and normalized | [added_tokens.json](tests/golden/added_tokens.json) | [added_tokens.c](tests/golden/added_tokens.c) |
 | The NFC normalizer (Unicode 9.0 tables) | [nfc.json](tests/golden/nfc.json) | [nfc.c](tests/golden/nfc.c) |
+| The NFKC normalizer (Unicode 9.0 tables, compatibility decompositions) | [nfkc.json](tests/golden/nfkc.json) | [nfkc.c](tests/golden/nfkc.c) |
 | TemplateProcessing: `<s> $A </s>`; special token constants with the roles of a tokenizer_config.json | [template_processing.json](tests/golden/template_processing.json) | [template_processing.c](tests/golden/template_processing.c) |
 | truncation (max_length 6 less the 2 special tokens, the first ids) and padding (Fixed 5, to a multiple of 3: 6, in front) of encode; post-processor as template_processing | [truncation_padding.json](tests/golden/truncation_padding.json) | [truncation_padding.c](tests/golden/truncation_padding.c) |
 | BPE over characters: a character without a token is dropped; no decoder: the tokens joined by ' ' | [char_bpe.json](tests/golden/char_bpe.json) | [char_bpe.c](tests/golden/char_bpe.c) |
