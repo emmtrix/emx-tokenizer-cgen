@@ -7795,6 +7795,68 @@ def test_chat_selectattr_of_values(chat):
                  "{{ d.m | rejectattr('zz') | list | length }}")
 
 
+def test_chat_dict_call(chat):
+    # Python's dict(base, k=v, ...) (Jinja's global dict): base's members
+    # (a dict, an object of the tools, a message as a value; undefined
+    # none), each keyword replacing its value in place, else appended
+    # (outputs: jinja2's).
+    from test_chat_differential import _reference
+    msgs_sets = ([("user", "hi")], [("user", "a"), ("user", "b"), ("assistant", "c")],
+                 [("system", "s"), ("user", "u", {"name": "N"})])
+    templates = [
+        "{{ dict(a=1, b='x') | tojson }}{% set d = dict() %}{{ d | length }}{{ d | tojson }}"
+        "{{ dict(a=1, b='x') }}",
+        "{% set d = dict({'a': 1, 'b': 2}, b=3, c=[4]) %}{{ d | tojson }}{{ d.b }}"
+        "{{ dict(d) | tojson }}",
+        "{% for m in messages %}{% set d = dict(m, extra='E', role='r-' ~ m.role) %}"
+        "{{ d.role }}|{{ d.content }}|{{ d.extra }}|{{ d.name }};{% endfor %}",
+        # (consecutive messages of one role merged, DeepSeek-V4.1's way)
+        "{% set ns = namespace(l=[], c=none) %}{% for m in messages %}"
+        "{% if ns.c is not none and ns.c.role == m.role %}"
+        "{% set ns.c = dict(ns.c, content=ns.c.content ~ m.content) %}{% else %}"
+        "{% if ns.c is not none %}{% set ns.l = ns.l + [ns.c] %}{% endif %}"
+        "{% set ns.c = dict(m, n=loop.index) %}{% endif %}{% endfor %}"
+        "{% set ns.l = ns.l + [ns.c] %}"
+        "{% for m in ns.l %}{{ m.role }}:{{ m.content }}:{{ m.n }};{% endfor %}",
+    ]
+    for template in templates:
+        render = chat(template)
+        for msgs in msgs_sets:
+            ref = _reference(template, msgs, False)
+            assert ref != -2, template
+            assert render(msgs) == ref, template
+    template = ("{% for t in tools %}{{ dict(t, x=1, type='y') | tojson }}"
+                "{{ dict(t.function, name='z').name }};{% endfor %}")
+    render = chat(template)
+    msgs = [("user", "x")]
+    for tools in ([], [{"type": "function", "function": {"name": "f", "d": [1]}},
+                       {"a": None, "function": {}}]):
+        ref = _reference(template, msgs, False, tools)
+        assert ref != -2
+        assert render(msgs, tools=json.dumps(tools)) == ref
+    # (without keywords, no other literal: no literal's helpers)
+    template = "{% for t in tools %}{{ dict(t) | tojson }};{% endfor %}"
+    tools = [{"a": 1, "b": [2]}]
+    assert chat(template)(msgs, tools=json.dumps(tools)) == _reference(template, msgs, False,
+                                                                       tools)
+    # Of a list (pairs: not translated), of other values (Python's
+    # TypeError, ValueError), of undefined (Jinja's error of its keys): the
+    # render fails.
+    template = "{% for t in tools %}{{ dict(t) | tojson }}{{ dict(t.x, a=1) }}{% endfor %}"
+    render = chat(template)
+    for tools in ([1], ["ab"], [[["a", 1]]], [{"a": 1}]):
+        assert render(msgs, tools=json.dumps(tools)) == -2
+    assert _reference(template, msgs, False, [{"a": 1}]) == -2
+    for template, why in (("{{ dict([['a', 1]]) }}", "dict of a list"),
+                          ("{{ dict(a=1, **x) }}", "dict of other arguments"),
+                          ("{{ dict(messages[0], messages[1]) }}", "dict of other arguments"),
+                          ("{{ dict({'a': 1} | items, b=2) }}", "dict of a generator"),
+                          ("{% for m in messages %}{{ dict(m) | tojson }}{% endfor %}",
+                           "message as a value")):
+        with pytest.raises(UnsupportedError, match=why):
+            generate(_BYTES, chat_template=template)
+
+
 def test_chat_macro_call_with_for(chat):
     # A macro whose body has a for, called as an output of its own: its
     # body rendered in place (outputs: jinja2's).

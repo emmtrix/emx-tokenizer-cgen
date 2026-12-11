@@ -271,7 +271,7 @@ class Lowering:
                     out.append(ir.Raise())
                 else:
                     out.append(ir.Out(callee if isinstance(callee, ir.Unsupported)
-                                      else self.expr(child)))
+                                      and child.node.name != "dict" else self.expr(child)))
             else:
                 out.append(ir.Out(self.expr(child)))
         return out
@@ -572,6 +572,14 @@ class Lowering:
         if isinstance(node.node, nodes.Name) and node.node.name == "namespace":
             bad = bool(node.args) or node.dyn_args is not None or node.dyn_kwargs is not None
             return ir.Namespace([(k.key, self.expr(k.value)) for k in node.kwargs], bad)
+        if isinstance(node.node, nodes.Name) and node.node.name == "dict" \
+                and isinstance(self.name("dict"), ir.Unsupported):
+            # (Jinja's global: Python's dict)
+            args = self._call_args(node)
+            if args is None or len(args[0]) > 1 or len(node.kwargs) != len(args[1]):
+                return ir.Unsupported("dict of other arguments")
+            items = list(args[1].items())
+            return ir.DictOf(args[0][0], items) if args[0] else ir.Dict(items)
         if isinstance(node.node, nodes.Name) and node.node.name == "range" \
                 and isinstance(self.name("range"), ir.Function):
             args = self._call_args(node)

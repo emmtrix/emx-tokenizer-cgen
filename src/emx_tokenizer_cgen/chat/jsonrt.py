@@ -3050,6 +3050,58 @@ static struct P_v P_jselattr(struct P_out *o, struct P_v v, const struct P_mpart
 }
 """)
 
+_helper("jdict", ("valloc", "vitems", "jcount", "jfirst", "jnext", "jitem", "jmember",
+                  "eq"), r"""
+/* Python's dict(b, k=v, ...) (the n key, value pairs at s, built as a
+ * literal's, see P_list; none: s a null pointer): the members of b (a dict,
+ * an object; else not translated or Python's error, of undefined Jinja's
+ * (its keys): the error flag), each key of s replacing
+ * its value in place, else appended; in scratch.  Serial (rule 9): each key
+ * looked up among those before it (Python's dict as a scan: m (m - 1) / 2
+ * comparisons at most; of an object a key twice: its last value, json's). */
+static struct P_v P_jdict(struct P_out *o, struct P_v b, const struct P_v *s, size_t n)
+{
+    struct P_v d = {0, 0, 5}, *v, key;
+    const char *c;
+    size_t m = 0, nb = 0, i, j;
+    if (s != NULL)
+        o->lit--;
+    if (b.k == 5 || (b.k == 3 && b.p[0] == '{'))
+        nb = b.k == 5 ? b.n : P_jcount(b);
+    else {
+        o->err = true;
+        return d;
+    }
+    v = P_valloc(o, 2 * (nb + n));
+    if (v == NULL)  /* (scratch full) */
+        return d;
+    d.p = (const char *)(const void *)v;
+    for (j = 0, c = nb && b.k == 3 ? P_jfirst(b) : 0; j < nb + n; j++) {
+        if (j >= nb) {
+            key = s[2 * (j - nb)];
+        } else if (b.k == 5) {
+            key = P_vitems(b)[2 * j];
+        } else {
+            key = P_jitem(o, b, c);
+        }
+        for (i = 0; i < m && !P_eq(v[2 * i], key); i++)
+            ;
+        if (i == m)
+            v[2 * m++] = key;
+        if (j >= nb)
+            v[2 * i + 1] = s[2 * (j - nb) + 1];
+        else if (b.k == 5)
+            v[2 * i + 1] = P_vitems(b)[2 * j + 1];
+        else {
+            v[2 * i + 1] = P_jmember(o, b, c);
+            c = P_jnext(b, c);
+        }
+    }
+    d.n = m;
+    return d;
+}
+""")
+
 _helper("jdcmp", ("jdec",), r"""
 /* Python's order of two JSON numbers or bools (s, n bytes; t, m bytes;
  * see P_jdec): -1, 0, 1 by value (exact: a decimal of at most 15
