@@ -80,11 +80,13 @@ class V:
 
     def join(self, other: V) -> V:
         """Either value (control flow merges)."""
-        if self == other:
-            return self
-        value = self.value if self.value is other.value or (
+        same = self.value is other.value or (
             self.value is not ANY and other.value is not ANY and type(self.value) is
-            type(other.value) and self.value == other.value) else ANY
+            type(other.value) and self.value == other.value
+            and (not isinstance(self.value, float) or repr(self.value) == repr(other.value)))
+        if self == other and same:  # (0.0 == -0.0: written apart)
+            return self
+        value = self.value if same else ANY
         a, b = self.truth(), other.truth()
         lo, hi = _hull(self, other)
         return V(self.kinds | other.kinds, value, self.err or other.err,

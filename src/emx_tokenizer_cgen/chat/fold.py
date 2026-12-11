@@ -317,7 +317,7 @@ class _DeadStores:
         for s in ir.walk(stmts):  # a kept SetAttr reads its namespace
             if isinstance(s, ir.SetAttr) and not self._dead(s):
                 _read(self.read, s.sym)
-            for e in ir.stmt_exprs(s):  # (one in a macro call's body: kept, see block)
+            for e in ir.stmt_exprs(s):  # (one in a macro call's body: kept, as a read)
                 for x in ir.exprs(e):
                     if isinstance(x, ir.MacroCall):
                         for a in ir.walk(x.body):

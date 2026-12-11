@@ -1458,7 +1458,10 @@ def _float(a: V, args: list[V], kwargs: dict[str, V]) -> V:
             or any(x.err or not x.exact() for x in given.values()):
         return TOP
     opts: dict = {k: x.value for k, x in given.items()}  # (any value: Jinja's)
-    value = do_float(a.value, **opts)
+    try:
+        value = do_float(a.value, **opts)
+    except OverflowError:  # (an int beyond a float's range: Python's error)
+        return TOP
     if isinstance(value, float) and not math.isfinite(value):
         return TOP  # (inf, nan: not translated)
     return replace(const(value), err=a.err)
@@ -1487,12 +1490,14 @@ _ARITH: dict[str, Callable[[int | float, int | float], int | float]] = {
 
 
 def _arith(op: str, a: object, b: object, err: bool) -> V:
-    """Python's ``a <op> b`` of known numbers: by 0 it fails; inf, nan
-    not translated."""
+    """Python's ``a <op> b`` of known numbers: by 0 it fails; inf, nan,
+    an int beyond a float's range (Python's OverflowError) not translated."""
     try:
         value = _ARITH[op](_number(a), _number(b))
     except ZeroDivisionError:
         return FAILS
+    except OverflowError:  # (an int beyond a float's range: Python's error)
+        return TOP
     if isinstance(value, float) and not math.isfinite(value):
         return TOP
     return replace(const(value), err=err)
@@ -1882,8 +1887,9 @@ def _comparable(op: str, a: V, b: V) -> bool:
     if op in ("eq", "ne"):
         return True
     if op in ("lt", "lteq", "gt", "gteq"):
-        return a.kinds == b.kinds == {"str"} or bool(a.kinds) and bool(b.kinds) \
-            and a.kinds | b.kinds <= {"int", "float"}
+        return a.kinds == b.kinds == {"str"} or a.kinds == b.kinds == {"int"} \
+            or bool(a.kinds) and bool(b.kinds) and "float" in a.kinds | b.kinds \
+            and a.kinds | b.kinds <= {"int", "bool", "float"}
     if op in ("in", "notin"):  # (of a dict: a key hashable; of undefined: no items)
         return b.kinds == {"msgs"} or a.kinds == b.kinds == {"str"} \
             or b.kinds == {"undefined"} \

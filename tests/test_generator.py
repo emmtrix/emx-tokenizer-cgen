@@ -8032,7 +8032,7 @@ def test_chat_float_constants(chat):
              "|{{ 3 | float }}|{{ 0.75 | float }}|{{ 2.5 | int }}"
              "|{% if 0.0 %}T{% else %}F{% endif %}"
              "|{{ 0.0 or 'e' }}|{{ 7 / 2 }}|{{ 7.5 // 2 }}|{{ 7.5 % 2 }}"
-             "|{% set f = 0.5 %}{{ f * 4 }}"
+             "|{% set f = 0.5 %}{{ f * 4 }}|{{ True < 0.5 }}|{{ 0.5 >= False }}|{{ -0.0 }}"
              "{% for m in messages %},{{ m.content }}{{ 0.5 }}{% endfor %}")
     msgs = [("user", "x"), ("assistant", "y")]
     for template in (effort, known):
@@ -8046,6 +8046,14 @@ def test_chat_float_constants(chat):
         chat("{% for m in messages %}{{ 0.5 if m.role == 'user' else 1.5 }}{% endfor %}")
     with pytest.raises(UnsupportedError, match="float"):  # (an item of a list at the render)
         chat("{{ [0.5, 1] | tojson }}")
+    # (0.0 or -0.0 by the messages: two values, == but written apart)
+    with pytest.raises(UnsupportedError, match="float"):
+        chat("{{ 0.0 if messages else -0.0 }}")
+    # (an int beyond a float's range: Python's OverflowError, not translated)
+    for template in ("{{ (1e308 | int) * 10 / 3 }}", "{{ (1e308 | int) * 10 + 0.5 }}",
+                     "{{ ((1e308 | int) * 10) | float }}"):
+        with pytest.raises(UnsupportedError):
+            chat(template)
 
 
 def test_chat_macro_call_with_for(chat):
