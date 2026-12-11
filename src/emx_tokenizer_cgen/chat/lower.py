@@ -551,7 +551,8 @@ class Lowering:
         if len(node.ops) == 1 and node.ops[0].op in ("in", "notin") \
                 and isinstance(node.ops[0].expr, (nodes.List, nodes.Tuple)) \
                 and node.ops[0].expr.items \
-                and all(isinstance(x, nodes.Const) and type(x.value) in (str, int, bool, type(None))
+                and all(isinstance(x, nodes.Const)
+                        and type(x.value) in (str, int, float, bool, type(None))
                         for x in node.ops[0].expr.items):
             # x in [c, ...] (constants): x == c or ... (Python's list in: by
             # ==, a constant's identity no other value's); x lowered per item.
