@@ -1819,13 +1819,14 @@ def test_chat_list_equality_not_translated(chat):
     # (two values of the tools: of the same JSON text equal; against a
     # string, none: not equal; as `in`: each item in order, the render
     # failing at the first it cannot compare, a later same one unreached)
-    tools = '[{"l": [1, 2]}, {"l": [1, 2]}, {"l": [3]}]'
+    tools = '[{"l": [1, 2], "f": 2.5}, {"l": [1, 2]}, {"l": [3]}]'
     for template in ("{{ tools[0].l == tools[1].l }}{{ tools[0].l in [tools[1].l] }}",
                      "{{ tools[0].l == 'a' }}{{ tools[0].l != none }}",
                      "{{ tools[2].l in [tools[2].l, tools[0].l] }}",
                      # (two empty ones built at render time: equal)
                      "{% set a = {} %}{% set b = {} %}{{ [] == [] }}{{ a != b }}",
-                     "{{ tools[0].l == true }}{{ tools[0].l != nothing }}"):
+                     "{{ tools[0].l == true }}{{ tools[0].l != nothing }}",
+                     "{{ tools[0].l == tools[0].f }}{{ tools[0] != tools[0].f }}"):
         ref = _reference(template, msgs, False, tools=json.loads(tools))
         assert ref != -2
         assert chat(template)(msgs, tools=tools) == ref, template
