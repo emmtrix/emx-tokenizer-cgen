@@ -6954,6 +6954,8 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             if (tok_jeqc(tok_jget(&o, tok_jget(&o, t0, "function", 8), "n", 1), "2.5", 3)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
             if (!tok_jeqc(tok_jget(&o, tok_jget(&o, t0, "function", 8), "n", 1), "1", 1)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
             if (tok_jhasv(&o, tok_jget(&o, t0, "function", 8), tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_jget(&o, tok_jidx(&o, tv, 0L), "function", 8), tok_jget(&o, t0, "function", 8)}), 2, 4))) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
+            if (tok_jeqc(tok_jget(&o, tok_jget(&o, t0, "function", 8), "n", 1), "2.5", 3) || tok_jeqc(tok_jget(&o, tok_jget(&o, t0, "function", 8), "n", 1), "2", 1)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
+            if (tok_jhasv(&o, (struct tok_v){"2.5", 3, 3}, tok_jget(&o, t0, "function", 8))) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
             tok_put_v(&o, tok_jsv(&o, tok_jget(&o, tok_jget(&o, t0, "function", 8), "n", 1)));
             tok_put(&o, "|", 1);
             tok_put_v(&o, tok_jsv(&o, tok_jget(&o, tok_jget(&o, t0, "function", 8), "parameters", 10)));

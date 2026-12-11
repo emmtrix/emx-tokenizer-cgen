@@ -179,6 +179,23 @@ def test_tools_eq_float_constant(chat):  # noqa: F811  (the fixture)
         chat("{{ 2.5 == (messages | map(attribute='content') | join | upper) }}")
 
 
+def test_tools_in_float_constant(chat):  # noqa: F811  (the fixture)
+    # in / not in with a float constant: of a list of constants (== of each,
+    # see test_tools_eq_float_constant), in a value of the tools (Python's
+    # in: an item equal by value; of an object its keys, strings: never; of
+    # a string Python's error).
+    template = ("{% for x in tools %}{{ x in [2.5, 1] }}{{ x not in [2.0, 'a'] }}"
+                "{{ 2.5 in x if x is iterable and x is not string }}"
+                "{{ 1.0 not in x if x is iterable and x is not string }}|{% endfor %}")
+    render = chat(template)
+    text = '[2.5, 1, 2, "a", true, null, [2.5, 1], [1.0], ["2.5"], {"a": 1}, {"2.5": 1}, []]'
+    expected = _reference(template, _MSGS, False, json.loads(text))
+    assert expected != -2
+    assert render(_MSGS, tools=text) == expected
+    template = "{% for x in tools %}{{ 2.5 in x }}{% endfor %}"  # (of a string: Python's error)
+    assert _reference(template, _MSGS, False, ["a"]) == chat(template)(_MSGS, tools='["a"]') == -2
+
+
 def test_tools_for_string(chat):  # noqa: F811  (the fixture)
     # A for over a string of the tools: its characters (decoded: escapes).
     _same(chat, "{% for t in tools %}{% for c in t.function.name %}{{ loop.index }}{{ c }}"

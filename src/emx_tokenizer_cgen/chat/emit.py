@@ -2236,6 +2236,22 @@ class _Compiler:
                     if v is None or v.kind != "jv":
                         raise TemplateUnsupported("float known only at the render")
                     return self._jeqc(v, const.value, op)
+        if op in ("in", "notin") and isinstance(e.left, ir.Const) \
+                and type(e.left.value) is float and _num_text(e.left.value) is not None:
+            # A float constant in a value of the tools: its JSON text an item
+            # equal by value (see P_jhasv, P_jeq); else refused before the
+            # value is translated.
+            v = self._viewed(right, "in") if "json" in self.values.get(right, TOP).kinds \
+                else None
+            if v is None or v.kind != "jv":
+                raise TemplateUnsupported("float known only at the render")
+            text = _num_text(e.left.value)
+            assert text is not None
+            data = text.encode()
+            self.helpers.add("jhasv")
+            c = (f"{self.p}_jhasv(&o, (struct {self.p}_v){{{c_string(data)}, {len(data)}, 3}}, "
+                 f"{v.c})")
+            return _T("bool", c if op == "in" else f"!{c}")
         a = self.jexpr(e.left)
         b = self._viewed(right, "in") if op in ("in", "notin") else self.jexpr(right)
         if "jv" in (a.kind, b.kind):
