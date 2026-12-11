@@ -6210,9 +6210,6 @@ def test_chat_const_list_index_of_value(chat):
             template, [("u", "a")], False, tools=t), x
 
 
-@pytest.mark.xfail(strict=True, reason="the count ahead keeps the scratch of its decoded "
-                   "strings (text_cap 20 where 11 fits without it); hidden until the chat "
-                   "fixture built each template apart")
 def test_chat_for_if_scratch(chat):
     # Counting ahead over the tools: the scratch of its decoded strings
     # (escapes) freed after the count, a render fitting as without it.
@@ -6233,6 +6230,28 @@ def test_chat_for_if_scratch(chat):
     cap = next(c for c in range(1, 400) if fits(c))
     assert plain(msgs, tools=tools) == "\u00e9aFalse\u00e9bFalse\u00e9cTrue"
     assert ahead(msgs, tools=tools, text_cap=cap) == ahead(msgs, tools=tools)
+
+
+def test_chat_for_if_scratch_messages(chat):
+    # As test_chat_for_if_scratch, over the messages: the test decodes a
+    # JSON field's string (escapes) per message.
+    name = "m.tool_calls[0].function.name"
+    head = "{% for m in messages if " + name + " != 'q' %}{{ " + name + " }}"
+    plain, ahead = (chat(head + "{{ loop.index == 3 }}{% endfor %}"),
+                    chat(head + "{{ loop.last }}{% endfor %}"))
+    msgs = [("a", None, {"tool_calls": b'[{"function": {"name": "\\u00e9%s"}}]' % c})
+            for c in (b"a", b"b", b"c")]
+
+    def fits(c: int) -> bool:
+        try:
+            out = plain(msgs, text_cap=c)
+        except TypeError:  # (the conversation itself not fitting: "full" and an int)
+            return False
+        return isinstance(out, str) and not out.startswith("full")
+
+    cap = next(c for c in range(1, 400) if fits(c))
+    assert plain(msgs) == "\u00e9aFalse\u00e9bFalse\u00e9cTrue"
+    assert ahead(msgs, text_cap=cap) == ahead(msgs)
 
 
 def test_chat_and_or_chain(chat):

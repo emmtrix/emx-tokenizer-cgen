@@ -48,7 +48,8 @@ small the render returns `(size_t)-1`.
 - **`for` over `range(...)`:** ints, also values of the tools as Python's
   int; a constant step; more than 100000 items: the render fails.
 - **`for ... if`:** a test of the item and of the outer scope; `loop`
-  counts the items it passes.
+  counts the items it passes (`length`, `last`, `revindex`: counted before
+  the loop, the scratch of that count freed after it).
 - **`for` over `x | selectattr(attr, test, args)` / `rejectattr`:** as
   `for ... if` of the test of the item's `attr` (Jinja's getitem per part
   of the path).  Of none or a false value of the tools (`0`, `false`,
