@@ -1768,12 +1768,21 @@ static size_t {prefix}_clean(unsigned char *t, size_t n)
 """
 
 
+def _parsed(regex: str) -> list:
+    """*regex* parsed (Oniguruma), or [] when emx_regex_cgen's parser does
+    not read it (a decoder's regex is analysed only: refused then)."""
+    try:
+        return rxp.parse(regex, flags=rxp.ONIGURUMA)
+    except emx_regex_cgen.PatternError:
+        return []
+
+
 def _literal(pattern: dict) -> str | None:
     """The string a Replace's pattern matches: a String, or a Regex of
     literal characters only (its matches those of the string); else None."""
     if "String" in pattern:
         return pattern["String"]
-    items = rxp.parse(pattern["Regex"], flags=rxp.ONIGURUMA)
+    items = _parsed(pattern["Regex"])
     if not items or any(op != rxp.LITERAL for op, _ in items):
         return None
     return "".join(chr(c) for _, c in items)
@@ -1785,7 +1794,7 @@ def _start_char(pattern: dict) -> str | None:
     and one literal character; else None."""
     if "Regex" not in pattern:
         return None
-    items = rxp.parse(pattern["Regex"], flags=rxp.ONIGURUMA)
+    items = _parsed(pattern["Regex"])
     start = [(rxp.AT, rxp.AT_BEGINNING_STRING)]
     line = [(rxp.LOOKBEHIND, (True, [(rxp.LITERAL, 10)])), (rxp.AT, rxp.AT_BEGINNING_LINE_ONIG)]
     for head in (start, line):

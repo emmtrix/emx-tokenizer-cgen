@@ -6854,6 +6854,32 @@ def test_decoder_replace_after_byte_fallback_empty(decoder):
                       ([28, 1], "a"), ([12, 22, 23, 24, 2], "Ab"), ([15, 26], "<s>\n")]:
         assert decode(ids, skip=False) == text, ids
 
+
+def test_decoder_replace_start_a(decoder):
+    # Recorded from tokenizers 0.23.3: \A, as (?<!\n)^, matches only at the
+    # start of the text.
+    tokenizer = _unigram_replace(_LLMJP)
+    tokenizer["model"]["vocab"] += [["\n", -1.0], ["\u2581\n", -1.0]]
+    tokenizer["decoder"] = {"type": "Sequence", "decoders": [
+        _rx("\u2581", " "), {"type": "Fuse"}, _rx(r"\A ", "")]}
+    decode = decoder(tokenizer)
+    for ids, skipped, kept in [([18, 1], "a", "a"), ([18, 18, 1], " a", " a"),
+                               ([22, 18, 1], "\n a", "\n a"), ([23, 1], "\na", "\na"),
+                               ([15, 18, 1], "a", "<s> a")]:
+        assert decode(ids) == skipped, ids
+        assert decode(ids, skip=False) == kept, ids
+
+
+@pytest.mark.parametrize("regex", [r"\X", r"\K"])
+def test_decoder_replace_regex_unparsed(regex):
+    # tokenizers (Oniguruma) reads them, emx-regex-cgen's parser does not.
+    tokenizer = _unigram_replace(_LLMJP)
+    for decoder in (_rx(regex, ""), {"type": "Sequence", "decoders": [
+            {"type": "Fuse"}, _rx(regex, "")]}):
+        tokenizer["decoder"] = decoder
+        with pytest.raises(UnsupportedError, match="decoder Replace"):
+            generate(tokenizer)
+
 # --- WhitespaceSplit --------------------------------------------------------
 
 # Recorded from tokenizers 0.23.3: white space (Rust's char::is_whitespace)
