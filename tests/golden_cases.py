@@ -436,6 +436,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " a get of the tools + an int;"
         " a get of the tools + a get (Python's + by kinds);"
         " == / != of a value of the tools and a float constant;"
+        " in of a list of values of the tools (an equal one after one not compared);"
         " for k, v in x | dictsort of the tools;"
         " a slice of a value of the tools (a list, a string);"
         " a split set to a variable;"
@@ -506,6 +507,7 @@ _CHAT_TEMPLATE = """\
     {%- for m in messages[-1:] %}{{ (m.content or tools) | length }}{% endfor %}
     {%- for t in tools %}{{ t.type + t.function.name }}{{ t.function.n is number }}
     {{- t.function.n == 2.5 }}{{ 1.0 != t.function.n }}
+    {{- t.function in [tools[0].function, t.function] }}
     {{- t.function.n ~ '|' }}{{ t.function.parameters ~ ['x', none] }}
     {{- t.function.n | trim }}{% endfor %}
 {%- endif %}

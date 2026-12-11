@@ -167,8 +167,9 @@ small the render returns `(size_t)-1`.
     the tools differing in their JSON text's spaces, a slice, `tools|list`,
     a value of the tools against the messages or a constant list such as
     `[]`, `[[1, 2]]`; a dict of the tools against a message: not
-    translated). As `in` of a list of them: each item in order, the render
-    failing at the first it cannot compare, even before a later same one.
+    translated). As `in` of a list of them: an item equal (also after one
+    it cannot compare: Python's `==` of that one no error); none equal and
+    one it cannot compare: the render fails.
 - **`and` / `or` / `not`, `a if c else b`:** of operands of one kind, of
   strings and values: the operand, a value; of other kinds (strings, ints
   also maybe undefined, bools) the operand as a value; of ints and ints
