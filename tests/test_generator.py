@@ -7896,6 +7896,42 @@ def test_chat_slice_of_values(chat):
         assert render([("user", "x")], tools=json.dumps(tools)) == ref
 
 
+def test_chat_rope_over_value(chat):
+    # A variable set to a + b of strings over a value it starts with (a
+    # for's item, a parameter): where not set, that value (a value of the
+    # tools, a number, a list, a message), not lost (outputs: jinja2's).
+    from test_chat_differential import _reference
+    msgs = [("user", "x"), ("assistant", "y")]
+    template = ("{% for t in tools %}{% for k, v in t.items() %}{% if k == 'd' %}"
+                "{% set v = 'x' ~ v %}{% endif %}{{ v }}|{{ v | tojson }}|{{ [v] | tojson }}"
+                "|{{ v is string }};{% endfor %}{% endfor %}")
+    render = chat(template)
+    for tools in ([], [{"n": "N", "d": "D", "x": [1, None], "y": 2, "z": {"a": True}}],
+                  [{"d": 1.5}]):
+        ref = _reference(template, msgs, False, tools)
+        assert ref != -2
+        assert render(msgs, tools=json.dumps(tools)) == ref
+    template = ("{% macro f(v, i) %}{% if i %}{% set v = v ~ '!' ~ i %}{% endif %}{{ v }};"
+                "{% endmacro %}{% for t in tools %}{{ f(t, loop.index0) }}{% endfor %}"
+                "{% for m in messages %}{% set c = m.content %}{% for x in [1, 2] %}"
+                "{% if x == 2 %}{% set c = c ~ x %}{% endif %}{{ c }},{% endfor %}{% endfor %}")
+    render = chat(template)
+    for tools in ([], ["a", 3, [4]]):
+        ref = _reference(template, msgs, False, tools)
+        assert ref != -2
+        assert render(msgs, tools=json.dumps(tools)) == ref
+    # (set to a value first, then to a + b with it in a nested for)
+    template = ("{% for t in tools %}{% set u = t %}{% for x in [1, 2] %}{% if x == 2 %}"
+                "{% set u = u ~ x %}{% endif %}{{ u | tojson }},{% endfor %}{% endfor %}|"
+                "{% set s = tools %}{% for x in [1, 2] %}{% if x == 2 %}{% set s = s ~ 'z' %}"
+                "{% endif %}{{ s }},{% endfor %}")
+    render = chat(template)
+    for tools in ([], ["a", 3, [4], None, {"k": 1}]):
+        ref = _reference(template, msgs, False, tools)
+        assert ref != -2
+        assert render(msgs, tools=json.dumps(tools)) == ref
+
+
 def test_chat_macro_call_with_for(chat):
     # A macro whose body has a for, called as an output of its own: its
     # body rendered in place (outputs: jinja2's).

@@ -512,6 +512,8 @@ _CHAT_TEMPLATE = """\
     {%- for k in t.function.keys() %}{{ k }}{% endfor %}{{ t.function.values() | length }}
     {%- for k, v in t.function.items() %}{% if v is not string %}{% set v = v | tojson %}{% endif %}
         {{- k + '=' + v }};{% endfor %}
+    {%- for k, v in t.function.items() %}{% if k == 'name' %}{% set v = 'f.' ~ v %}{% endif %}
+        {{- v }};{% endfor %}
     {{- [t.type, t.type | upper, 1, true] | unique | list }}{{ t.function | unique(true) | list }}
     {{- t.function | sort(true) }}
     {{- messages[0].role[t.function.n] }}{{ messages[t.function.n] is defined }}

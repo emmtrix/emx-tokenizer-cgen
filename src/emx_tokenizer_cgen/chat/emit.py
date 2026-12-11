@@ -2793,9 +2793,16 @@ class _Compiler:
         t = self._copied(t)
         if sym.name in self.mixed:  # (the messages as a value: see mixed_names)
             t = self._as_value(t)
+        outer: _T | None = None
+        known = False  # (outer computed: translated once)
         if sym.name in self.ropes:
-            self._assign_cat(sym, self._narrow(t))
-            return
+            if sym not in self.vars:
+                outer, known = self._outer(sym), True
+            if not self._rope_over_value(sym, outer, t):
+                self._assign_cat(sym, self._narrow(t), outer)
+                return
+            if t.kind == "cat":  # (over a value: joined, a value)
+                t = _T("str", self._joined(t))
         if t.kind == "cat":  # a rope after all (see _Rope)
             raise _Rope(sym.name)
         if sym in self.msgn_syms:  # (see _msgn)
@@ -2823,7 +2830,8 @@ class _Compiler:
         if var is None and sym in self.iu_syms and _undefined_or_int(t):
             t = self._as_iu(t)  # (set to undefined somewhere)
         if var is None:
-            outer = self._outer(sym)
+            if not known:
+                outer = self._outer(sym)
             if outer is not None and (outer.kind, t.kind) == ("jv", "str"):
                 t = _T("jv", t.c)  # (a string a value too: its C variable the outer's kind)
             elif outer is not None and outer.kind in ("str", "jv") and outer.spec is None \
@@ -3210,15 +3218,26 @@ class _Compiler:
                     f.insert += 1
             frame.insert += 1
 
-    def _assign_cat(self, sym: ir.Sym, t: _T) -> None:
+    def _rope_over_value(self, sym: ir.Sym, outer: _T | None, t: _T) -> bool:
+        """Whether *sym* (of a rope's name; *outer* the value it starts
+        with, see _outer) starts with, holds or is set to a value not a
+        string (a for's item, a parameter, a value of the tools, a
+        message, ...): its parts would lose it, so it is set joined, a
+        value (see _assign)."""
+        var = self.vars.get(sym)
+        if var is not None:
+            return var.kind != "cat"
+        return t.kind == "jv" or outer is not None and outer.kind not in ("str", "cat")
+
+    def _assign_cat(self, sym: ir.Sym, t: _T, outer: _T | None) -> None:
         """Set a "cat" variable (an array of parts, as many as its longest
-        value): the parts of *t*, the rest empty."""
+        value): the parts of *t*, the rest empty (*outer*: the value it
+        starts with, see _outer)."""
         if t.kind not in ("str", "cat"):
             raise TemplateUnsupported(f"variable {sym.name} set to cat and {t.kind}")
         self.helpers.add("cat")
         var = self.vars.get(sym)
-        if var is None or var.kind != "cat":
-            outer = self._outer(sym)
+        if var is None:  # (another kind: set joined, see _rope_over_value)
             c = f"v{len(self.decls)}"
             self.decls.append(c)  # the size when all is translated
             self.parts[c] = 1
