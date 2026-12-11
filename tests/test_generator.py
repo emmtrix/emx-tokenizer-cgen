@@ -6671,6 +6671,97 @@ def test_unigram_replace_cap(encoder):
         assert isinstance(encode(text, cap=per_byte * len(text)), list), text
 
 
+def _rx(regex, content):
+    return {"type": "Replace", "pattern": {"Regex": regex}, "content": content}
+
+
+def _nseq(*normalizers):
+    return {"type": "Sequence", "normalizers": list(normalizers)}
+
+
+# llm-jp-4: "\u2581" at the start of a part (Oniguruma's ^ is also after a
+# "\n"), then for each space.
+_LLMJP = _nseq(_rx(r"(?<!\n)^", "\u2581"), _rx(" ", "\u2581"))
+
+# Recorded from tokenizers 0.23.3 (encode without special tokens): Replace
+# of a regex replaces each match of Oniguruma's find_iter (an empty match
+# right at the end of the last match skipped), an empty part stays empty;
+# the replacement can be empty, a later Replace / Prepend sees the result.
+_UNIGRAM_REGEX = [
+    (_LLMJP, {
+        '': [], ' ': [18, 18], 'ab': [20], 'a b': [19, 18, 2], '\n': [18, 0],
+        'a\nb': [19, 0, 2], '\nab': [18, 0, 3], 'ab\n': [20, 0], '<s>ab': [15, 20],
+        'a<s>b': [19, 15, 18, 2], '<s>': [15], 'a<s>\nb': [19, 15, 18, 0, 2],
+        '\u2581a': [18, 19], 'x\u00e9 a': [18, 10, 7, 19]}),
+    (_rx("b*", "\u2581"), {
+        '': [], 'abba': [19, 19, 18], 'a': [19, 18], 'b': [18],
+        'xb\u00e9': [18, 10, 18, 7, 18], '<s>b': [15, 18]}),
+    (_nseq(_rx("[ab]+", ""), {"type": "Prepend", "prepend": "\u2581"}), {
+        '': [], 'ab': [], 'abc': [18, 5], 'cab': [18, 5], 'a<s>c': [15, 18, 5],
+        'ba ba': [18, 0]}),
+    (_nseq(_rx("a|ab", "x"), {"type": "Replace", "pattern": {"String": "x"},
+                             "content": "\u2581"}), {
+        'abab': [18, 21, 2], 'aab': [18, 18, 2], 'b': [2]}),
+    (_rx("\u00e9+", "\u2581a"), {
+        '\u00e9': [19], 'b\u00e9\u00e9c': [2, 19, 5], '\u00e9a\u00e9': [19, 1, 19]}),
+]
+
+
+@pytest.mark.parametrize("case", range(len(_UNIGRAM_REGEX)))
+def test_unigram_replace_regex(encoder, case):
+    normalizer, expected = _UNIGRAM_REGEX[case]
+    encode = encoder(_unigram_replace(normalizer))
+    for text, ids in expected.items():
+        assert encode(text) == ids, text
+
+
+@pytest.mark.parametrize(("normalizer", "added", "reason"), [
+    # A regex scans the text: not after a Replace of a string or a Prepend.
+    (_nseq({"type": "Prepend", "prepend": "x"}, _rx("a", "b")), False,
+     "normalizer Replace of a regex after Replace / Prepend"),
+    (_nseq({"type": "Replace", "pattern": {"String": "a"}, "content": "b"}, _rx("a", "b")),
+     False, "normalizer Replace of a regex after Replace / Prepend"),
+    (_nseq({"type": "NFC"}, _rx("a", "b")), False, "normalizer NFC with Replace"),
+    # The content of a normalized added token: the regex not run here.
+    (_LLMJP, True, "normalized added tokens with normalizer Replace of a regex"),
+])
+def test_unigram_replace_regex_unsupported(normalizer, added, reason):
+    with pytest.raises(UnsupportedError, match=reason):
+        generate(_unigram_replace(normalizer, added))
+
+
+def test_replace_regex_not_unigram():
+    # BPE over characters: its word function has Replace of a string only.
+    tokenizer = _unigram_replace(_LLMJP)
+    tokenizer["model"] = {"type": "BPE", "vocab": {"a": 0, "b": 1, "<s>": 15},
+                          "merges": [], "byte_fallback": False}
+    with pytest.raises(UnsupportedError, match="normalizer Replace of a regex"):
+        generate(tokenizer)
+
+
+@pytest.mark.parametrize("normalizer", [_LLMJP, _rx("b*", "\u4e2d\u4e2d"), _rx("a", ""),
+                                        _rx("[ab]|\\n", "\u4e2d\u4e2d")])
+def test_unigram_replace_regex_cap(encoder, normalizer):
+    # The bound holds for the most growing texts: an empty match at each
+    # character and at the end, or each byte replaced (a regex that cannot
+    # match the empty string).
+    tokenizer = _unigram_replace(normalizer)
+    found = re.search(r"cap >= (\d+) \* len always suffices", generate(tokenizer))
+    assert found
+    per_byte = int(found.group(1))
+    flags = ["-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
+    encode = encoder(tokenizer, flags)
+    for text in ("a", "aaa", "a<s>a<s>a", "b<s>a", " ", "\n\n"):
+        assert isinstance(encode(text, cap=per_byte * len(text.encode())), list), text
+    assert encode("xyz", cap=1) == -1
+    rnd = random.Random(3)
+    pieces = [b"a", b"b", b"x", b"<s>", b" ", b"\n", b"\xc3\xa9", b"\xc3", b"\xff",
+              b"\xe2\x96\x81"]
+    for _ in range(40):
+        text = b"".join(rnd.choice(pieces) for _ in range(rnd.randrange(12)))
+        assert isinstance(encode(text, cap=per_byte * len(text)), list), text
+
+
 # --- WhitespaceSplit --------------------------------------------------------
 
 # Recorded from tokenizers 0.23.3: white space (Rust's char::is_whitespace)

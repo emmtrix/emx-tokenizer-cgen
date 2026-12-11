@@ -42,6 +42,7 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 
 import emx_regex_cgen
+from emx_regex_cgen import parser as rxp
 
 from . import bert as _bert
 from . import category_data
@@ -205,7 +206,7 @@ def _metaspace(node: dict | None, norm: _Norm) -> _Norm | None:
     meta = nodes[0]
     if meta.get("split", True):
         raise UnsupportedError("pre-tokenizer Metaspace with split")
-    if norm.nfc or norm.bert or norm.charmap or norm.prefix:
+    if norm.nfc or norm.bert or norm.charmap or norm.prefix or norm.regex:
         raise UnsupportedError("pre-tokenizer Metaspace with a normalizer")
     rep = meta["replacement"]
     scheme = _prepend_scheme(meta)
@@ -341,7 +342,9 @@ class _Norm:
     a prefix of every non-empty segment (Prepend).  For the word function of
     BPE over characters also the Metaspace pre-tokenizer: *meta*, the
     replacement prepended to a segment that does not start with it (only to
-    the one at the start of the text with *meta_first*)."""
+    the one at the start of the text with *meta_first*).  *regex*: the
+    Replaces of a regex (pattern, content), in order, before the map and
+    the prefix (Unigram only)."""
 
     nfc: bool = False
     bert: _bert.Bert | None = None  # BertNormalizer
@@ -350,6 +353,7 @@ class _Norm:
     prefix: str = ""
     meta: str = ""
     meta_first: bool = False
+    regex: list[tuple[str, str]] = field(default_factory=list)
 
     def apply(self, text: str) -> str:
         """*text* normalized (the content of a normalized added token)."""
@@ -372,6 +376,11 @@ def _normalizer(node: dict | None) -> _Norm:
         kind = child["type"]
         if kind == "NFC":
             norm.nfc = True
+        elif kind == "Replace" and "Regex" in child["pattern"]:
+            if norm.charmap or norm.prefix:
+                # (a regex scans the text: the map does not compose with it)
+                raise UnsupportedError("normalizer Replace of a regex after Replace / Prepend")
+            norm.regex.append((child["pattern"]["Regex"], child["content"]))
         elif kind == "Replace":
             src, dst = child["pattern"].get("String"), child["content"]
             if src is None or len(src) != 1 or not dst:
@@ -392,7 +401,7 @@ def _normalizer(node: dict | None) -> _Norm:
             norm.prefix = child["prepend"] + norm.prefix
         else:
             raise UnsupportedError(f"normalizer {kind}")
-    if norm.nfc and (norm.charmap or norm.prefix):
+    if norm.nfc and (norm.charmap or norm.prefix or norm.regex):
         raise UnsupportedError("normalizer NFC with Replace / Prepend")
     return norm
 
@@ -563,6 +572,10 @@ def _check_unsupported(tok: dict) -> _Norm:
     before, after = _special_ids(tok.get("post_processor"))
     _cut_pad(tok, len(before) + len(after))
     model = tok["model"]
+    if norm.regex and model.get("type") != "Unigram":
+        # (a stage of the pipeline; the word function of BPE over characters
+        # replaces characters only)
+        raise UnsupportedError("normalizer Replace of a regex (Unigram only)")
     if _wordpiece_model(tok):
         if _byte_level(tok):
             raise UnsupportedError("WordPiece with a ByteLevel pre-tokenizer")
@@ -713,6 +726,98 @@ def _replace_growth(norm: _Norm) -> Fraction:
     g = max([Fraction(len(dst.encode()), len(chr(c).encode()))
              for c, dst in norm.charmap.items()] + [Fraction(1)])
     return g + len(norm.prefix.encode())
+
+
+def _replace_regex_c(prefix: str, i: int, content: str, nxt: str) -> str:
+    """The stage of the normalizer's *i*-th Replace of a regex (match
+    function ``<prefix>_nrx<i>_find``): s[0, n) with each match of
+    Oniguruma's find_iter (an empty match right at the end of the last
+    match skips a character) replaced by *content*, at the end of the ids
+    buffer (sized in a first pass, written in the second), then passed to
+    *nxt* with the ids buffer before it; an empty part passed as it is
+    (tokenizers does not normalize it).  The scan is serial by nature: a
+    match starts where the last one ended (the DFA's states one after the
+    other); no data-parallel form exists."""
+    p, q = prefix, f"{prefix}_nrx{i}"
+    none = f"{p.upper()}_NONE"
+    data = content.encode()
+    table = _c_bytes(f"{q}_c", data) if data else ""
+    put = (f"\n                for (j = 0; j < {len(data)}; j++)\n"
+           f"                    d[t++] = {q}_c[j];") if data else ""
+    return table + f"""
+static size_t {q}_replace(const unsigned char *s, size_t n, uint32_t *ids, size_t cap,
+                         size_t out)
+{{
+    size_t from, prev, ms, me, j, t = 0, room, text = 0;
+    unsigned char *d = NULL;
+    bool had;
+    int pass;
+    if (n == 0)
+        return {nxt}(s, n, ids, cap, out);
+    if (cap > {none} / 4)
+        cap = {none} / 4;
+    room = 4 * (cap - out);
+    for (pass = 0; pass < 2; pass++) {{
+        from = prev = 0;
+        had = false;
+        while (from <= n && {q}_find((const char *)s, n, from, &ms, &me)) {{
+            if (ms == me && had && me == prev) {{
+                from += from < n ? {p}_u8len(s[from]) : 1;
+                continue;
+            }}
+            from = me;
+            had = true;
+            if (d == NULL) {{
+                if (ms - prev + {len(data)} > room - t)
+                    return {none};
+                t += ms - prev + {len(data)};
+            }} else {{
+                for (j = prev; j < ms; j++)
+                    d[t++] = s[j];{put}
+            }}
+            prev = me;
+        }}
+        if (d == NULL) {{
+            if (n - prev > room - t)
+                return {none};
+            t += n - prev;
+            text = 4 * cap - t;
+            d = (unsigned char *)ids + text;
+            t = 0;
+        }} else {{
+            for (j = prev; j < n; j++)
+                d[t++] = s[j];
+        }}
+    }}
+    return {nxt}(d, t, ids, text / 4, out);
+}}
+"""
+
+
+def _nullable(items: list) -> bool:
+    """Whether the parsed regex *items* (emx_regex_cgen's parser) can match
+    the empty string; True for what is not known."""
+    for op, arg in items:
+        if op in (rxp.LITERAL, rxp.IN, rxp.ANY, rxp.CATEGORY):
+            return False
+        if op == rxp.BRANCH and not any(_nullable(b) for b in arg[1]):
+            return False
+        if op == rxp.REPEAT and arg[0] > 0 and not _nullable(arg[2]):
+            return False
+        if op == rxp.FLAGS and not _nullable(arg[2]):
+            return False
+    return True
+
+
+def _replace_regex_growth(regex: str, content: str) -> Fraction:
+    """Bytes of a Replace of a regex's text per byte of its part at most: a
+    match of a byte at least by the content; else n bytes kept and an
+    empty match at each of the n + 1 characters' starts and the end at
+    most (n >= 1)."""
+    size = len(content.encode())
+    if _nullable(rxp.parse(regex, flags=rxp.ONIGURUMA)):
+        return Fraction(1 + 2 * size)
+    return Fraction(max(size, 1))
 
 
 def _added_group(prefix: str, name: str, tokens: list[dict]) -> str:
@@ -2291,7 +2396,11 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
         # added tokens would have been split off.
         raise UnsupportedError("normalized added tokens with normalizer Replace / Prepend")
     # a normalizer stage in the pipeline
-    replace = unigram and bool(norm.charmap or norm.prefix)  # (else in the word function)
+    if norm.regex and any(_normalized(t) for t in added):
+        # (their normalized content would need the regex run here)
+        raise UnsupportedError("normalized added tokens with normalizer Replace of a regex")
+    # (else in the word function)
+    replace = unigram and bool(norm.charmap or norm.prefix or norm.regex)
     staged = nfc or norm.bert is not None or norm.precompiled is not None or replace
     if staged:  # tokenizers matches normalized tokens by their normalized content
         added = [{**t, "content": norm.apply(t["content"])} if _normalized(t) else t
@@ -2316,7 +2425,7 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
         *(f"#include <{i}>" for i in includes),
         "",
         *([constants] if constants else []),
-        _runtime(p, any(not lv.byte_level for lv in levels), bool(groups),
+        _runtime(p, any(not lv.byte_level for lv in levels) or bool(norm.regex), bool(groups),
                  staged or not (byte_level or wordpiece), dec),
     ]
     for i, level in enumerate(levels):
@@ -2357,8 +2466,15 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
             out.append(_precompiled.c_stage(p, "precompiled", nxt))
             return f"{p}_precompiled"
         if replace:
-            out.append(_replace_c(p, norm, nxt))
-            return f"{p}_replace"
+            if norm.charmap or norm.prefix:
+                out.append(_replace_c(p, norm, nxt))
+                nxt = f"{p}_replace"
+            for i in reversed(range(len(norm.regex))):
+                rx, content = norm.regex[i]
+                out.extend(_regex_code(rx, f"{p}_nrx{i}", "utf8", "oniguruma"))
+                out.append(_replace_regex_c(p, i, content, nxt))
+                nxt = f"{p}_nrx{i}_replace"
+            return nxt
         out.append(_nfc.c_stage(p, "nfc", nxt))
         return f"{p}_nfc"
 
@@ -2403,9 +2519,12 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
         g = norm.precompiled.growth()
         per_byte = math.ceil((per_byte + Fraction(1, 4)) * g + Fraction(3, 4))
     if replace:
-        # As Precompiled's: the stage's text at the end of the ids buffer.
-        per_byte = math.ceil((per_byte + Fraction(1, 4)) * _replace_growth(norm)
-                             + Fraction(3, 4))
+        # As Precompiled's: each stage's text at the end of the ids buffer
+        # (the last stage first).
+        growth = ([_replace_growth(norm)] if norm.charmap or norm.prefix else []) + [
+            _replace_regex_growth(rx, content) for rx, content in reversed(norm.regex)]
+        for g in growth:
+            per_byte = math.ceil((per_byte + Fraction(1, 4)) * g + Fraction(3, 4))
     bound = (f"{per_byte} * len" if per_byte > 1 else "len") + (
         f" + {nspecial}" if nspecial else "")
     limit, last, padding = _cut_pad(tok, nspecial)

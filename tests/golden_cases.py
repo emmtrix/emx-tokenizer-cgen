@@ -272,6 +272,17 @@ CASES: dict[str, tuple[str, dict]] = {
          "normalizer": {"type": "Sequence", "normalizers": [
              {"type": "Prepend", "prepend": _SP}, _replace(" ", _SP)]}},
     ),
+    "unigram_replace_regex": (
+        "llm-jp-4: Unigram with the normalizers Replace of the regex (?<!\\n)^ by U+2581 (the"
+        " start of each part between the added tokens) and of ' ' by U+2581, as stages before"
+        " the model",
+        {**_unigram([(_SP, -1.0), (_SP + "ab", -2.0), ("bc", -3.0), (_SP + "x", -2.5)],
+                    added=[("<s>", {}), ("<m>", {}), ("</s>", {})]),
+         "pre_tokenizer": None,
+         "normalizer": {"type": "Sequence", "normalizers": [
+             {"type": "Replace", "pattern": {"Regex": "(?<!\\n)^"}, "content": _SP},
+             {"type": "Replace", "pattern": {"Regex": " "}, "content": _SP}]}},
+    ),
     "whitespace_split": (
         "WhitespaceSplit: white space (Rust's char::is_whitespace) removed; Unigram",
         {**_unigram([("ab", -3.0), ("bc", -3.0)], added=[("<s>", {}), ("<m>", {}), ("</s>", {})]),
