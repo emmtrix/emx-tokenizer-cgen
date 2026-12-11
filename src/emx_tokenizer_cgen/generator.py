@@ -21,6 +21,7 @@ and algorithms that can be vectorized.  Its one external symbol is::
 It returns the number of ids, or ``(size_t)-1`` when *cap* is too small;
 ``cap >= len`` always suffices with byte-level BPE and WordPiece,
 ``cap >= 3 * len`` with Unigram (its lattice), ``cap >= 4 * len`` with NFC,
+``cap >= 15 * len`` with NFKC,
 ``cap >= k * len`` with BPE over characters (*k*
 from the byte fallback of Replace, Prepend and Metaspace) and with
 BertNormalizer and Precompiled (*k* from their growth, 5 for
@@ -338,8 +339,8 @@ def _pre_tokenizer_levels(node: dict | None) -> list[_Level]:
 
 @dataclass
 class _Norm:
-    """The normalizer: NFC, or a map of characters to strings (Replace) and
-    a prefix of every non-empty segment (Prepend).  For the word function of
+    """The normalizer: NFC (*compat*: NFKC), or a map of characters to
+    strings (Replace) and a prefix of every non-empty segment (Prepend).  For the word function of
     BPE over characters also the Metaspace pre-tokenizer: *meta*, the
     replacement prepended to a segment that does not start with it (only to
     the one at the start of the text with *meta_first*).  *regex*: the
@@ -347,6 +348,7 @@ class _Norm:
     the prefix (Unigram only)."""
 
     nfc: bool = False
+    compat: bool = False  # (nfc) NFKC
     bert: _bert.Bert | None = None  # BertNormalizer
     precompiled: _precompiled.Charsmap | None = None
     charmap: dict[int, str] = field(default_factory=dict)
@@ -358,13 +360,18 @@ class _Norm:
     def apply(self, text: str) -> str:
         """*text* normalized (the content of a normalized added token)."""
         if self.nfc:
-            return _nfc.nfc(text)
+            return _nfc.nfc(text, self.compat)
         if self.bert:
             return _bert.normalize(text, self.bert)
         if self.precompiled:
             return self.precompiled.normalize(text)
         mapped = "".join(self.charmap.get(ord(c), c) for c in text)
         return self.prefix + mapped if mapped else mapped
+
+
+def _form(norm: _Norm) -> str:
+    """The name of *norm*'s Unicode form (NFC also where it has none)."""
+    return "NFKC" if norm.compat else "NFC"
 
 
 def _normalizer(node: dict | None) -> _Norm:
@@ -374,8 +381,11 @@ def _normalizer(node: dict | None) -> _Norm:
     norm = _Norm()
     for child in nodes:
         kind = child["type"]
-        if kind == "NFC":
+        if kind in ("NFC", "NFKC"):
+            if norm.nfc:  # (a second form: not translated)
+                raise UnsupportedError(f"normalizer {kind} after NFC / NFKC")
             norm.nfc = True
+            norm.compat = kind == "NFKC"
         elif kind == "Replace" and "Regex" in child["pattern"]:
             if norm.charmap or norm.prefix:
                 # (a regex scans the text: the map does not compose with it)
@@ -402,7 +412,7 @@ def _normalizer(node: dict | None) -> _Norm:
         else:
             raise UnsupportedError(f"normalizer {kind}")
     if norm.nfc and (norm.charmap or norm.prefix or norm.regex):
-        raise UnsupportedError("normalizer NFC with Replace / Prepend")
+        raise UnsupportedError(f"normalizer {_form(norm)} with Replace / Prepend")
     return norm
 
 
@@ -580,7 +590,7 @@ def _check_unsupported(tok: dict) -> _Norm:
         if _byte_level(tok):
             raise UnsupportedError("WordPiece with a ByteLevel pre-tokenizer")
         if norm.nfc or norm.charmap or norm.prefix:
-            raise UnsupportedError("WordPiece with normalizer NFC / Replace / Prepend")
+            raise UnsupportedError(f"WordPiece with normalizer {_form(norm)} / Replace / Prepend")
         if model.get("unk_token") not in model["vocab"]:
             # (tokenizers fails to encode a word without tokens)
             raise UnsupportedError("WordPiece unk_token not in the vocabulary")
@@ -589,7 +599,7 @@ def _check_unsupported(tok: dict) -> _Norm:
         if _byte_level(tok):
             raise UnsupportedError("Unigram with a ByteLevel pre-tokenizer")
         if norm.nfc or norm.bert:
-            raise UnsupportedError("Unigram with normalizer NFC / BertNormalizer")
+            raise UnsupportedError(f"Unigram with normalizer {_form(norm)} / BertNormalizer")
         if model.get("unk_id") is None:
             # (tokenizers fails to encode a character without a token)
             raise UnsupportedError("Unigram without unk_id")
@@ -610,7 +620,8 @@ def _check_unsupported(tok: dict) -> _Norm:
             raise UnsupportedError("byte-level BPE with normalizer Replace / Prepend")
     else:
         if norm.nfc or norm.bert or norm.precompiled:
-            raise UnsupportedError("BPE over characters with NFC / BertNormalizer / Precompiled")
+            raise UnsupportedError(f"BPE over characters with {_form(norm)} / BertNormalizer / "
+                                   "Precompiled")
         if model.get("ignore_merges"):
             raise UnsupportedError("BPE over characters with ignore_merges")
         unk = model.get("unk_token")
@@ -2582,7 +2593,7 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
         out.append(_bpe(p, model, vocab) if byte_level
                    else _char_bpe(p, model, vocab, word_norm, len(before)))
     if nfc:
-        out.append(_nfc.c_tables(p))
+        out.append(_nfc.c_tables(p, compat=norm.compat))
     if norm.bert:
         out += [_nfc.c_tables(p, compose=False) if norm.bert.strip else _nfc.c_utf8(p),
                 _bert.c_tables(p, norm.bert)]
@@ -2607,7 +2618,7 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
                 out.append(_replace_regex_c(p, i, content, nxt))
                 nxt = f"{p}_nrx{i}_replace"
             return nxt
-        out.append(_nfc.c_stage(p, "nfc", nxt))
+        out.append(_nfc.c_stage(p, "nfc", nxt, compat=norm.compat))
         return f"{p}_nfc"
 
     # The pipeline, last stage first: the non-normalized added tokens split
@@ -2630,8 +2641,8 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
     if staged and stages[-1] != f"{p}_added_raw_split":
         stages.append(norm_stage(stages[-1]))
     nspecial = len(before) + len(after)
-    per_byte = (4 if nfc else 1 if byte_level or wordpiece else 3 if unigram
-                else _char_bound(model, vocab, word_norm))
+    per_byte = (_nfc.per_byte(norm.compat) if nfc else 1 if byte_level or wordpiece
+                else 3 if unigram else _char_bound(model, vocab, word_norm))
     if meta_split:
         # A part of n bytes (its delimiter or the start of a segment) is
         # n + r bytes at most (r: the replacement's), at the end of the ids

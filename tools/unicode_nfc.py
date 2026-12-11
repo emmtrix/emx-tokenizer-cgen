@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Write ``src/emx_tokenizer_cgen/nfc_data.py`` from the Unicode Character
-Database of the version ``tokenizers`` normalizes with.
+Database of the version ``tokenizers`` normalizes with (NFC, NFKC).
 
 Usage:
     python tools/unicode_nfc.py
@@ -39,6 +39,7 @@ def _ranges(cps: list[int]) -> list[tuple[int, int]]:
 def main() -> None:
     ccc: dict[int, int] = {}
     decomp: dict[int, tuple[int, ...]] = {}
+    compat: dict[int, tuple[int, ...]] = {}
     for line in _fetch("UnicodeData.txt"):
         f = line.split(";")
         cp = int(f[0], 16)
@@ -46,6 +47,8 @@ def main() -> None:
             ccc[cp] = int(f[3])  # ranges (<..., First>) all have class 0
         if f[5] and not f[5].startswith("<"):  # canonical, not compatibility
             decomp[cp] = tuple(int(x, 16) for x in f[5].split())
+        elif f[5]:  # compatibility: <tag> code points
+            compat[cp] = tuple(int(x, 16) for x in f[5].split()[1:])
     exclusion = []
     for line in _fetch("DerivedNormalizationProps.txt"):
         f = line.split("#")[0].split(";")
@@ -72,6 +75,12 @@ def main() -> None:
     lines += ["]", "", "# Canonical decomposition mappings (one level).", "DECOMPOSITION = {"]
     lines += [f"    0x{cp:04X}: ({', '.join(f'0x{x:04X}' for x in d)},),"
               for cp, d in sorted(decomp.items())]
+    lines += ["}", "", "# Compatibility decomposition mappings (one level, the tag dropped).",
+              "COMPAT_DECOMPOSITION = {"]
+    for cp, d in sorted(compat.items()):  # (at most 8 code points a line)
+        rows = [", ".join(f"0x{x:04X}" for x in d[i:i + 8]) for i in range(0, len(d), 8)]
+        lines += [f"    0x{cp:04X}: ({rows[0]},"] + [f"             {r}," for r in rows[1:]]
+        lines[-1] += "),"
     lines += ["}", "", "# Full_Composition_Exclusion: (first, last) ranges.",
               "COMPOSITION_EXCLUSION = ["]
     lines += [f"    (0x{a:04X}, 0x{b:04X})," for a, b in _ranges(exclusion)]
