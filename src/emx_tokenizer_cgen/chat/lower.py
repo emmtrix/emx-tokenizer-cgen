@@ -97,6 +97,7 @@ class _Scope:
         self.loopvar = loopvar  # loop its for's (not in its test: the outer one)
         self.target = target
         self.targets = targets  # of a tuple target (names): the item's elements
+        self.macros: set[str] = set()  # the macros defined in it so far
 
     def own(self, name: str) -> ir.Expr | None:
         """*name* in this scope: its symbol, the for's target or loop."""
@@ -187,6 +188,7 @@ class Lowering:
         self.tops: list[_Scope | None] = []
         self.functions: dict[str, ir.Macro] = {}  # the macros calling themselves
         self.template_names: set[str] = set()  # the names the template sets
+        self.macro_names: set[str] = set()  # the macros the template defines (anywhere)
         self.branch: _Branch = ()  # the if branches lowered in (outermost first)
         # per macro definition in an if (its node's id): the symbol true once
         # it ran (Jinja's name bound; see _guarded_call)
@@ -197,6 +199,7 @@ class Lowering:
         top = _Scope({})
         top.syms = {name: self._local(name, top) for name in _sets(template.body)}
         self.template_names = set(top.syms)
+        self.macro_names = {m.name for m in template.find_all(nodes.Macro)}
         self.scopes = [top]
         return self.block(template.body)
 
@@ -208,10 +211,22 @@ class Lowering:
         return e.sym if isinstance(e, ir.Name) else None
 
     def name(self, name: str) -> ir.Expr:
+        # A macro's name after its definition in the scope: Jinja's Macro
+        # object (defined, true, its repr as text); before it, and after the
+        # block of a local one, undefined.
+        as_value = ir.Unsupported(f"macro {name} as a value")
         for scope in reversed(self.scopes):
             e = scope.own(name)
             if e is not None:
                 return e
+            if name in scope.macros:
+                return as_value
+        if self.expanding and self.tops[-1] is None and name in self.macro_names:
+            # (a macro calling itself: one body for all calls, before and
+            # after the definition)
+            return as_value
+        if self.expanding and self.tops[-1] is not None and name in self.tops[-1].macros:
+            return as_value
         if self.expanding and name in self.template_names:
             top = self.tops[-1]
             if top is None:
@@ -221,9 +236,6 @@ class Lowering:
             return e
         if self.expanding and name in ("caller", "varargs", "kwargs"):
             return ir.Unsupported(f"macro {self.expanding[-1]} reading {name}")
-        if name in self.macros:  # (defined so far; before: undefined, as Jinja's)
-            # Jinja's Macro object (defined, true, its repr as text)
-            return ir.Unsupported(f"macro {name} as a value", "Name")
         if name in self.globals:  # a node per use
             return copy.copy(self.globals[name])
         if name in ENV_GLOBALS:
@@ -330,6 +342,7 @@ class Lowering:
         the other may be defined: refused)."""
         name = node.name
         defs = self.macros.get(name, [])
+        self.scopes[-1].macros.add(name)
         if len(self.scopes) > 1 or self.expanding:
             self.macros[name] = f"macro {name} not defined at the top level"
         elif isinstance(defs, str):

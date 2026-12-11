@@ -1753,15 +1753,24 @@ def test_chat_macro_in_if(chat):
 
 
 def test_chat_macro_name_before_definition(chat):
-    # Before its definition a macro's name is undefined (after it: refused,
-    # test_chat_unsupported); outputs: jinja2's.
+    # Before its definition, and after the block of a local one, a macro's
+    # name is undefined (else: refused, test_chat_unsupported); outputs:
+    # jinja2's.
     from test_chat_differential import _reference
-    template = ("{{ j is defined }}{% for m in messages %}{{ j is undefined }}{% endfor %}"
-                "{% macro j() %}x{% endmacro %}{{ j() }}")
     msgs = [("user", "x")]
-    ref = _reference(template, msgs, False)
-    assert ref != -2
-    assert chat(template)(msgs) == ref == "FalseTruex"
+    for template, want in (
+            ("{{ j is defined }}{% for m in messages %}{{ j is undefined }}{% endfor %}"
+             "{% macro j() %}x{% endmacro %}{{ j() }}", "FalseTruex"),
+            # (after the block of its definition: undefined again)
+            ("{% for m in messages %}{% macro j() %}x{% endmacro %}{% endfor %}"
+             "{{ j is defined }}", "False"),
+            ("{% macro f() %}{% macro j() %}x{% endmacro %}{% endmacro %}{{ f() }}"
+             "{{ j is defined }}", "False"),
+            ("{% set x %}{% macro j() %}x{% endmacro %}{% endset %}{{ j is defined }}",
+             "False")):
+        ref = _reference(template, msgs, False)
+        assert ref != -2
+        assert chat(template)(msgs) == ref == want, template
 
 
 def test_chat_macro_maybe_defined(chat):
@@ -6354,6 +6363,12 @@ def test_chat_and_or_chain(chat):
     ("{% macro j() %}x{% endmacro %}{{ j is defined }}", "macro j as a value"),
     ("{% macro j() %}x{% endmacro %}{% if j %}T{% endif %}", "macro j as a value"),
     ("{% macro j() %}x{% endmacro %}{{ j }}", "macro j as a value"),
+    # (in the block of its definition; in a macro calling itself, lowered
+    # once for all calls: a macro of the template anywhere)
+    ("{% for m in messages %}{% macro j() %}x{% endmacro %}{{ j is defined }}{% endfor %}",
+     "macro j as a value"),
+    ("{% macro r(n) %}{{ j is defined }}{% if n %}{{ r(n - 1) }}{% endif %}{% endmacro %}"
+     "{{ r(1) }}{% macro j() %}x{% endmacro %}{{ r(0) }}", "macro j as a value"),
     ("{% if messages %}{% macro f() %}a{% endmacro %}{% endif %}{{ f() | upper }}",
      "macro f maybe not defined"),
     ("{% macro raise_exception(m) %}[{{ m }}]{% endmacro %}{{ raise_exception('a') }}",
