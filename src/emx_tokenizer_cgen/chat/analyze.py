@@ -679,7 +679,10 @@ class Analysis:
             # attribute (Jinja's getitem of each part; of undefined Jinja's
             # error) passes the test; a generator, translated as a list
             # only (see emit).  Of a message as a value (the messages too,
-            # see mixed_names) its field read.
+            # see mixed_names) its field read; of one (maybe a dict: its
+            # keys iterated, the caller's) not translated (see _whole).
+            if "json" in a.kinds:
+                self._whole(a, f"filter {e.name}")
             md = max(a.md, self._escape(a))
             for part in select_attribute(e) or ():
                 if md and isinstance(part, str) and not hasattr(dict, part):

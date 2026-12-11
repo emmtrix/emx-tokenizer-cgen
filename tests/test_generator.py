@@ -7752,7 +7752,6 @@ def test_chat_message_values_fields(chat):
         == ["role", "content", "reasoning_content", "name"]
 
 
-
 def test_chat_selectattr_of_values(chat):
     # selectattr / rejectattr (| list) of a list built at render time (of
     # messages as values too): the items whose attribute (Jinja's getitem of
@@ -7790,6 +7789,11 @@ def test_chat_selectattr_of_values(chat):
             ref = _reference(template, msgs, False)
             assert ref != -2 or template == templates[-1], template
             assert render(msgs) == ref, template
+    # Of one message as a value: its keys (all the caller's) iterated.
+    with pytest.raises(UnsupportedError, match="filter rejectattr of a message as a value"):
+        generate(_BYTES, chat_template="{% set d = {'m': messages[-1]} %}"
+                 "{{ d.m | rejectattr('zz') | list | length }}")
+
 
 def test_chat_macro_call_with_for(chat):
     # A macro whose body has a for, called as an output of its own: its
