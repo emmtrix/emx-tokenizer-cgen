@@ -4909,6 +4909,24 @@ def test_chat_macro_message_argument_maybe_failing(chat):
         assert chat(template)([("u", "z")], tools=[{"i": "count"}]) == -2
 
 
+def test_chat_output_of_list_sum(chat):
+    """An output of a + b of lists (a list literal; a variable a list or a
+    string: P_jadd): Python's str of the list, not the strings' + (each
+    operand a string, else the render fails); outputs: jinja2's."""
+    from test_chat_differential import _reference
+
+    v = ("{% set m = messages[0] %}"
+         "{% set v = [m.content] if m.role == 'tool' else m.content %}")
+    for template in ("{% set a = 'p' %}{% set b = 'q' %}{{ [a] + [b] }}",
+                     "{{ ['p'] + [messages[0].role] }}",
+                     v + "{{ v + v }}", v + "{{ v + ['b'] }}", v + "{{ v + v + v }}"):
+        for msgs in ([("tool", "\u00e9")], [("user", "ab")]):
+            ref = _reference(template, msgs, False)
+            # (a string + a list: Python's TypeError)
+            assert ref != -2 or msgs[0][0] == "user" and "['b']" in template
+            assert chat(template)(msgs) == ref, (template, msgs)
+
+
 def test_chat_add_maybe_list(chat):
     """a + b of an operand of any kind (GLM-5.3: '<tool_response>' + text
     in a macro, text a message's content as a value): Python's + by the

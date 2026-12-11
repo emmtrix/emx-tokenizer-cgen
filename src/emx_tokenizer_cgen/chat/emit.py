@@ -2498,7 +2498,8 @@ class _Compiler:
             return
         v = self.values.get(s.expr)
         if _is_add(s.expr) and not (v is not None and v.kinds == {"int"}) \
-                and not self._values_sum(s.expr):  # (a sum, of values: below)
+                and not self._values_sum(s.expr) and not self._lists_add(s.expr):
+            # (a sum of values, of lists: a value, below)
             self._concat(s.expr)
             return
         if _is_add(s.expr) and self._values_sum(s.expr) and self._put_values_sum(s.expr):
@@ -2563,6 +2564,12 @@ class _Compiler:
         self.emit(f"    {p}_jput(&o, {total});")
         self.emit("}")
         return True
+
+    def _lists_add(self, e: ir.BinOp) -> bool:
+        """Whether ``a + b`` is maybe of lists (an operand known to be one
+        maybe: Python's list +, see _add), not of strings only."""
+        return any(k != TOP.kinds and k & {"slist", "list", "msgs"}
+                   for k in (self.values.get(x, TOP).kinds for x in _operands(e)))
 
     def _concat(self, e: ir.BinOp) -> None:
         """``a + b`` of strings: Python's ``+``; any other operand (none,
