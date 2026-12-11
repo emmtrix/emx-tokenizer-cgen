@@ -2,7 +2,8 @@
 
 Supported so far: BPE, byte-level (GPT-2 style) or over characters
 (Llama-2 / SentencePiece style: ``byte_fallback``, ``unk_token``,
-``fuse_unk``), the NFC, NFKC, NFD and NFKD normalizers, the ``Replace`` (of one character) and
+``fuse_unk``), the NFC, NFKC, NFD, NFKD and StripAccents normalizers, the ``Replace`` (of one
+character) and
 ``Prepend`` normalizers of BPE over characters, ``Split``, ``Digits``,
 ``Punctuation`` and ``ByteLevel`` pre-tokenizers (splits also after
 ByteLevel), ``Metaspace`` (split false) for BPE over characters, added
@@ -22,7 +23,7 @@ It returns the number of ids, or ``(size_t)-1`` when *cap* is too small;
 ``cap >= len`` always suffices with byte-level BPE and WordPiece,
 ``cap >= 3 * len`` with Unigram (its lattice), ``cap >= 4 * len`` with NFC,
 ``cap >= 15 * len`` with NFKC, ``cap >= 5 * len`` with NFD, ``cap >= 15 * len``
-with NFKD (with byte-level BPE),
+with NFKD (with byte-level BPE), one more per byte for StripAccents,
 ``cap >= k * len`` with BPE over characters (*k*
 from the byte fallback of Replace, Prepend and Metaspace) and with
 BertNormalizer and Precompiled (*k* from their growth, 5 for
@@ -351,8 +352,9 @@ class _Norm:
     Replaces of a regex (pattern, content), also of a string other than one
     character or by nothing (escaped), in order, before the map and the
     prefix (Unigram only).  *steps*: the normalizers in their order, each
-    ("nfc", "bert", "precompiled", "map": the map and the prefix, or
-    ("regex", i)) once; as stages of the pipeline they run in it."""
+    ("nfc", "bert", "precompiled", "strip": StripAccents, "map": the map
+    and the prefix, or ("regex", i)) once; as stages of the pipeline they
+    run in it."""
 
     nfc: bool = False
     compat: bool = False  # (nfc) NFKC
@@ -379,6 +381,8 @@ class _Norm:
             elif step == "precompiled":
                 assert self.precompiled
                 text = self.precompiled.normalize(text)
+            elif step == "strip":
+                text = "".join(c for c in text if ord(c) not in _marks())
             elif step == "map":
                 mapped = "".join(self.charmap.get(ord(c), c) for c in text)
                 text = self.prefix + mapped if mapped else mapped
@@ -445,6 +449,12 @@ def _normalizer(node: dict | None) -> _Norm:
                 raise UnsupportedError("normalizer Precompiled with other normalizers")
             norm.precompiled = _precompiled.Charsmap.of(child.get("precompiled_charsmap"))
             norm.steps.append("precompiled")
+        elif kind == "StripAccents":
+            if "strip" in norm.steps and norm.steps[-1] != "strip":
+                # (one stage, like the forms)
+                raise UnsupportedError("normalizer StripAccents twice, apart")
+            if not norm.steps or norm.steps[-1] != "strip":  # (twice in a row: once)
+                norm.steps.append("strip")
         elif kind == "Prepend":  # to a non-empty string; Replace keeps it non-empty
             _map_step(norm)
             norm.prefix = child["prepend"] + norm.prefix
@@ -637,8 +647,9 @@ def _check_unsupported(tok: dict) -> _Norm:
     if _wordpiece_model(tok):
         if _byte_level(tok):
             raise UnsupportedError("WordPiece with a ByteLevel pre-tokenizer")
-        if norm.nfc or norm.charmap or norm.prefix:
-            raise UnsupportedError(f"WordPiece with normalizer {_form(norm)} / Replace / Prepend")
+        if norm.nfc or norm.charmap or norm.prefix or "strip" in norm.steps:
+            raise UnsupportedError(f"WordPiece with normalizer {_form(norm)} / Replace / Prepend"
+                                   " / StripAccents")
         if model.get("unk_token") not in model["vocab"]:
             # (tokenizers fails to encode a word without tokens)
             raise UnsupportedError("WordPiece unk_token not in the vocabulary")
@@ -667,9 +678,9 @@ def _check_unsupported(tok: dict) -> _Norm:
         if norm.charmap or norm.prefix:
             raise UnsupportedError("byte-level BPE with normalizer Replace / Prepend")
     else:
-        if norm.nfc or norm.bert or norm.precompiled:
+        if norm.nfc or norm.bert or norm.precompiled or "strip" in norm.steps:
             raise UnsupportedError(f"BPE over characters with {_form(norm)} / BertNormalizer / "
-                                   "Precompiled")
+                                   "Precompiled / StripAccents")
         if model.get("ignore_merges"):
             raise UnsupportedError("BPE over characters with ignore_merges")
         unk = model.get("unk_token")
@@ -867,6 +878,66 @@ def _nullable(items: list) -> bool:
         if op == rxp.FLAGS and not _nullable(arg[2]):
             return False
     return True
+
+
+@functools.lru_cache(maxsize=1)
+def _marks() -> frozenset[int]:
+    """The code points StripAccents drops: general category Mn, Mc or Me of
+    Unicode 9.0 (``unicode_normalization_alignments``' is_combining_mark)."""
+    return frozenset(c for a, b in category_data.MARK for c in range(a, b + 1))
+
+
+def _strip_c(prefix: str, nxt: str) -> str:
+    """The StripAccents stage: s[0, n) without the marks (see
+    :func:`_marks`; an invalid byte, also of an overlong form or beyond
+    U+10FFFF, stays) at the end of the ids buffer (sized first, then
+    written), then passed to *nxt* with the ids buffer before it; text with
+    no byte >= 0xCC (below U+0300, the first mark) passed as it is.  The
+    scan is serial by nature: a character's length (1 to 4 bytes) decides
+    where the next starts; no data-parallel form exists."""
+    p = prefix
+    none = f"{p.upper()}_NONE"
+    marks = {c: 1 for c in _marks()}
+    return _nfc._trie(p, "mark", "uint8_t", marks) + f"""
+/* The length of the character (or invalid byte) at s[i] (i < n) to *l:
+ * whether StripAccents drops it. */
+static bool {p}_mark_at(const unsigned char *s, size_t n, size_t i, size_t *l)
+{{
+    uint32_t u = {p}_cp(s, n, i, l);
+    if (u == 0xFFFFFFFFu || u > 0x10FFFFu || u < (*l == 2 ? 0x80u : *l == 3 ? 0x800u
+                                                  : *l == 4 ? 0x10000u : 0u)) {{
+        *l = 1;
+        return false;
+    }}
+    return {p}_mark_blk[(uint32_t){p}_mark_idx[u >> 7] << 7 | (u & 127u)] != 0;
+}}
+
+static size_t {p}_strip(const unsigned char *s, size_t n, uint32_t *ids, size_t cap,
+                        size_t out)
+{{
+    size_t i, k, l, t = 0, text;
+    unsigned char *d;
+    bool simple = true;
+    for (i = 0; i < n; i++)
+        simple = (bool)(simple & (s[i] < 0xCC));
+    if (simple)
+        return {nxt}(s, n, ids, cap, out);
+    if (cap > {none} / 4)
+        cap = {none} / 4;
+    for (i = 0; i < n; i += l)
+        if (!{p}_mark_at(s, n, i, &l))
+            t += l;
+    if (4 * (cap - out) < t)
+        return {none};
+    text = 4 * cap - t;
+    d = (unsigned char *)ids + text;
+    for (i = 0; i < n; i += l)
+        if (!{p}_mark_at(s, n, i, &l))
+            for (k = 0; k < l; k++)
+                *d++ = s[i + k];
+    return {nxt}((const unsigned char *)ids + text, t, ids, text / 4, out);
+}}
+"""
 
 
 def _replace_regex_growth(regex: str, content: str) -> Fraction:
@@ -2595,7 +2666,8 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
         unigram or any(_normalized(t) for t in added))
     if replace and not unigram:
         word_norm = _Norm()  # (the stage did it)
-    staged = nfc or norm.bert is not None or norm.precompiled is not None or replace
+    staged = (nfc or norm.bert is not None or norm.precompiled is not None or replace
+              or "strip" in norm.steps)
     if staged:  # tokenizers matches normalized tokens by their normalized content
         added = [{**t, "content": norm.apply(t["content"])} if _normalized(t) else t
                  for t in added]
@@ -2662,6 +2734,9 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
             elif step == "precompiled":
                 out.append(_precompiled.c_stage(p, "precompiled", nxt))
                 nxt = f"{p}_precompiled"
+            elif step == "strip":
+                out.append(_strip_c(p, nxt))
+                nxt = f"{p}_strip"
             elif step == "nfc":
                 form = "nfc" if norm.compose else "nfd"
                 out.append(_nfc.c_stage(p, form, nxt, compat=norm.compat,
@@ -2726,6 +2801,8 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
                 per_byte = _nfc.per_byte(norm.compat)
                 continue
             cps, text = _nfc.growth(norm.compat)
+        elif step == "strip":  # (never longer)
+            text = Fraction(1)
         elif not replace:
             continue
         elif step == "map":

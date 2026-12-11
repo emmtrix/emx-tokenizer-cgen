@@ -198,6 +198,11 @@ CASES: dict[str, tuple[str, dict]] = {
         "The NFKD normalizer (Unicode 9.0 tables, compatibility decompositions, no composition)",
         _byte_bpe(_MERGES, normalizer={"type": "NFKD"}),
     ),
+    "nfkd_strip_accents": (
+        "xlnet's NFKD, then StripAccents (the marks Mn, Mc, Me of Unicode 9.0 dropped)",
+        _byte_bpe(_MERGES, normalizer={"type": "Sequence", "normalizers": [
+            {"type": "NFKD"}, {"type": "StripAccents"}]}),
+    ),
     "template_processing": (
         "TemplateProcessing: `<s> $A </s>`; special token constants with the roles of a"
         " tokenizer_config.json (CONFIGS)",

@@ -616,6 +616,45 @@ def test_nfd(encoder):
     assert "tok_nfd(" in code and "tok_nfc(" not in code
 
 
+def test_strip_accents(encoder):
+    """Normalizer StripAccents (the marks Mn, Mc, Me of Unicode 9.0 dropped:
+    U+0D00, Mn since 10.0, stays; an invalid byte stays), alone and in a
+    Sequence (after NFD / NFKD, before NFC, after Replace / Prepend),
+    byte-level BPE and Unigram: as ``tokenizers``, also of a normalized
+    added token's content; cap >= the documented bound suffices."""
+    tokenizers = pytest.importorskip("tokenizers")
+    texts = ["e\u0301a\u0903b\u20ddc", "\u00e9\u00c5<s>", "\u0d00a\u1ab0", "x\u0301y",
+             "a\u0301x\u0301y", "\u0301\u0301", "plain ascii", "", "\uac01\u1e9b\u0323",
+             "\ufb01 \u0300 a"]
+    seqs = [["StripAccents"], ["NFD", "StripAccents"], ["NFKD", "StripAccents"],
+            ["StripAccents", "NFC"], ["StripAccents", "StripAccents"]]
+    byte_level = _tokenizer(["a b", f"{_B2U[0xEF]} {_B2U[0xBD]}"],
+                            added=[("<s>", {}), ("x\u0301y", {"normalized": True})])
+    tokenizers_ = []
+    for seq in seqs:
+        normalizer = _nseq(*({"type": f} for f in seq))
+        tokenizers_ += [dict(byte_level, normalizer=normalizer),
+                        _unigram_replace(normalizer, True)]
+    tokenizers_.append(_unigram_replace(_nseq(
+        {"type": "Prepend", "prepend": "\u2581"},
+        {"type": "Replace", "pattern": {"String": "a"}, "content": "a\u0301"},
+        {"type": "StripAccents"}), True))
+    for tokenizer in tokenizers_:
+        ref = tokenizers.Tokenizer.from_str(json.dumps(tokenizer))
+        found = re.search(r"cap >= (\d+) \* len always suffices", generate(tokenizer))
+        assert found
+        per_byte = int(found.group(1))
+        encode = encoder(tokenizer)
+        for text in texts:
+            want = ref.encode(text, add_special_tokens=False).ids
+            assert encode(text) == want, (tokenizer["normalizer"], text)
+            cap = min(per_byte * len(text.encode("utf-8")), 4096)
+            assert encode(text, cap=cap) == want, (tokenizer["normalizer"], text)
+    # An invalid byte passes through (byte-level: its byte's token).
+    encode = encoder(dict(byte_level, normalizer={"type": "StripAccents"}))
+    assert encode(b"a\xcc\x81\xffb") == encoder(byte_level)(b"a\xffb")
+
+
 def test_cap_char(encoder):
     """BPE over characters: cap >= (symbols per byte + symbols of the
     prefix) * len suffices; here (3 + 3) * len: U+2581 has no token and
@@ -6402,6 +6441,8 @@ def test_wordpiece_stream(streamer):
 
 @pytest.mark.parametrize("change, reason", [
     (lambda t: t.update(normalizer={"type": "NFC"}), "WordPiece with normalizer"),
+    (lambda t: t.update(normalizer={"type": "StripAccents"}),
+     "WordPiece with normalizer .*StripAccents"),
     (lambda t: t["model"].update(unk_token="[X]"), "WordPiece unk_token"),
     (lambda t: t.update(pre_tokenizer=_byte_level()), "WordPiece with a ByteLevel"),
 ])
@@ -6959,6 +7000,9 @@ def test_unigram_nfc_after_map_split(encoder):
      "normalizer NFC / NFKC / NFD / NFKD twice, apart"),
     ({"type": "Replace", "pattern": {}, "content": "x"}, False,
      "normalizer Replace of no string or regex"),
+    # One StripAccents stage (its table).
+    (_nseq({"type": "StripAccents"}, {"type": "NFD"}, {"type": "StripAccents"}), False,
+     "normalizer StripAccents twice, apart"),
 ])
 def test_unigram_replace_regex_unsupported(normalizer, added, reason):
     with pytest.raises(UnsupportedError, match=reason):
@@ -7426,6 +7470,12 @@ def test_precompiled_unsupported(change, reason):
 def test_precompiled_char_bpe_unsupported():
     tokenizer = _pc(_char_tokenizer("ab", ["a b"]))
     with pytest.raises(UnsupportedError, match="BPE over characters with .*Precompiled"):
+        generate(tokenizer)
+
+
+def test_strip_accents_char_bpe_unsupported():
+    tokenizer = _char_tokenizer("ab", ["a b"], normalizer={"type": "StripAccents"})
+    with pytest.raises(UnsupportedError, match="BPE over characters with .*StripAccents"):
         generate(tokenizer)
 
 
