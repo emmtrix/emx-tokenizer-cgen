@@ -4882,15 +4882,35 @@ def test_chat_messages_value_index_field(chat):
     from test_chat_differential import _reference
 
     msgs = [("user", "a", {"x": "X0"}), ("assistant", "b", {"x": "X1"})]
-    tools = [{"i": 0}, {"i": -1}, {"i": True}]
+    tools = [{"i": 0}, {"i": -1}, {"i": True}]  # (an int, < 0, a bool)
     for template in (
             "{% set ns = namespace(k=[1]) %}{{ messages[ns.k[0]].x }}",
             "{% for t in tools %}{{ messages[t.i].x }};{% endfor %}",
             "{% for t in tools %}{{ messages[t.i].x is defined }}"
-            "{{ messages[t.i].y is defined }};{% endfor %}"):
+            "{{ messages[t.i].y is defined }};{% endfor %}",
+            # a key of a value or an int, a bool known at the render
+            "{% for t in tools %}{{ messages[t.i or 1].x }};{% endfor %}",
+            "{% for t in tools %}{{ messages[t.i is number].x }};{% endfor %}"):
         ref = _reference(template, msgs, False, tools=tools)
         assert ref != -2
         assert chat(template)(msgs, tools=json.dumps(tools)) == ref, template
+    # Out of range, a name the list lacks, none: undefined; a list method's
+    # name, one starting with _: the render fails (a field of either too,
+    # also where only read, not written).
+    keys = (5, "nope", None, "append", "_x")
+    template = "{% for t in tools %}{{ messages[t.i] is defined }};{% endfor %}"
+    ref = _reference(template, msgs, False, tools=[{"i": i} for i in keys[:3]])
+    assert ref == "False;False;False;"
+    assert chat(template)(msgs, tools=json.dumps([{"i": i} for i in keys[:3]])) == ref
+    for template in (
+            "{% for t in tools %}{{ messages[t.i].x }}{% endfor %}",
+            "{% for t in tools %}{% set z = messages[t.i].x %}{% endfor %}",
+            "{% for t in tools %}{% if messages[t.i].x %}{% endif %}{% endfor %}",
+            "{% for t in tools %}{{ messages[t.i or 'nope'].x }}{% endfor %}"):
+        for i in keys:
+            tools = [{"i": i}]
+            assert _reference(template, msgs, False, tools=tools) == -2, (template, i)
+            assert chat(template)(msgs, tools=json.dumps(tools)) == -2, (template, i)
 
 
 def test_chat_index_names_cover_python():
