@@ -639,6 +639,9 @@ def test_strip_accents(encoder):
         {"type": "Prepend", "prepend": "\u2581"},
         {"type": "Replace", "pattern": {"String": "a"}, "content": "a\u0301"},
         {"type": "StripAccents"}), True))
+    # (text of marks only: nothing left, no prefix)
+    tokenizers_.append(_unigram_replace(_nseq(
+        {"type": "StripAccents"}, {"type": "Prepend", "prepend": "\u2581"}), True))
     for tokenizer in tokenizers_:
         ref = tokenizers.Tokenizer.from_str(json.dumps(tokenizer))
         found = re.search(r"cap >= (\d+) \* len always suffices", generate(tokenizer))
@@ -650,9 +653,11 @@ def test_strip_accents(encoder):
             assert encode(text) == want, (tokenizer["normalizer"], text)
             cap = min(per_byte * len(text.encode("utf-8")), 4096)
             assert encode(text, cap=cap) == want, (tokenizer["normalizer"], text)
-    # An invalid byte passes through (byte-level: its byte's token).
+    # An invalid byte passes through (byte-level: its byte's token); (the
+    # encoder fixture builds one binary: the last build is the live one).
+    want = encoder(byte_level)(b"a\xffb\xcc")
     encode = encoder(dict(byte_level, normalizer={"type": "StripAccents"}))
-    assert encode(b"a\xcc\x81\xffb") == encoder(byte_level)(b"a\xffb")
+    assert encode(b"a\xcc\x81\xffb\xcc") == want
 
 
 def test_cap_char(encoder):
@@ -6442,7 +6447,7 @@ def test_wordpiece_stream(streamer):
 @pytest.mark.parametrize("change, reason", [
     (lambda t: t.update(normalizer={"type": "NFC"}), "WordPiece with normalizer"),
     (lambda t: t.update(normalizer={"type": "StripAccents"}),
-     "WordPiece with normalizer .*StripAccents"),
+     "WordPiece with normalizer StripAccents$"),
     (lambda t: t["model"].update(unk_token="[X]"), "WordPiece unk_token"),
     (lambda t: t.update(pre_tokenizer=_byte_level()), "WordPiece with a ByteLevel"),
 ])
@@ -7475,7 +7480,7 @@ def test_precompiled_char_bpe_unsupported():
 
 def test_strip_accents_char_bpe_unsupported():
     tokenizer = _char_tokenizer("ab", ["a b"], normalizer={"type": "StripAccents"})
-    with pytest.raises(UnsupportedError, match="BPE over characters with .*StripAccents"):
+    with pytest.raises(UnsupportedError, match="BPE over characters with StripAccents$"):
         generate(tokenizer)
 
 

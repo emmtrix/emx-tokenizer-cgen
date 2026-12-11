@@ -23,7 +23,8 @@ It returns the number of ids, or ``(size_t)-1`` when *cap* is too small;
 ``cap >= len`` always suffices with byte-level BPE and WordPiece,
 ``cap >= 3 * len`` with Unigram (its lattice), ``cap >= 4 * len`` with NFC,
 ``cap >= 15 * len`` with NFKC, ``cap >= 5 * len`` with NFD, ``cap >= 15 * len``
-with NFKD (with byte-level BPE), one more per byte for StripAccents,
+with NFKD (with byte-level BPE), more with StripAccents (a stage that
+copies its text: 2 * len alone, 26 * len after NFKD),
 ``cap >= k * len`` with BPE over characters (*k*
 from the byte fallback of Replace, Prepend and Metaspace) and with
 BertNormalizer and Precompiled (*k* from their growth, 5 for
@@ -647,9 +648,10 @@ def _check_unsupported(tok: dict) -> _Norm:
     if _wordpiece_model(tok):
         if _byte_level(tok):
             raise UnsupportedError("WordPiece with a ByteLevel pre-tokenizer")
-        if norm.nfc or norm.charmap or norm.prefix or "strip" in norm.steps:
-            raise UnsupportedError(f"WordPiece with normalizer {_form(norm)} / Replace / Prepend"
-                                   " / StripAccents")
+        if norm.nfc or norm.charmap or norm.prefix:
+            raise UnsupportedError(f"WordPiece with normalizer {_form(norm)} / Replace / Prepend")
+        if "strip" in norm.steps:
+            raise UnsupportedError("WordPiece with normalizer StripAccents")
         if model.get("unk_token") not in model["vocab"]:
             # (tokenizers fails to encode a word without tokens)
             raise UnsupportedError("WordPiece unk_token not in the vocabulary")
@@ -678,9 +680,11 @@ def _check_unsupported(tok: dict) -> _Norm:
         if norm.charmap or norm.prefix:
             raise UnsupportedError("byte-level BPE with normalizer Replace / Prepend")
     else:
-        if norm.nfc or norm.bert or norm.precompiled or "strip" in norm.steps:
+        if norm.nfc or norm.bert or norm.precompiled:
             raise UnsupportedError(f"BPE over characters with {_form(norm)} / BertNormalizer / "
-                                   "Precompiled / StripAccents")
+                                   "Precompiled")
+        if "strip" in norm.steps:
+            raise UnsupportedError("BPE over characters with StripAccents")
         if model.get("ignore_merges"):
             raise UnsupportedError("BPE over characters with ignore_merges")
         unk = model.get("unk_token")
@@ -889,33 +893,35 @@ def _marks() -> frozenset[int]:
 
 def _strip_c(prefix: str, nxt: str) -> str:
     """The StripAccents stage: s[0, n) without the marks (see
-    :func:`_marks`; an invalid byte, also of an overlong form or beyond
-    U+10FFFF, stays) at the end of the ids buffer (sized first, then
-    written), then passed to *nxt* with the ids buffer before it; text with
-    no byte >= 0xCC (below U+0300, the first mark) passed as it is.  The
-    scan is serial by nature: a character's length (1 to 4 bytes) decides
-    where the next starts; no data-parallel form exists."""
+    :func:`_marks`; an invalid byte stays) at the end of the ids buffer,
+    then passed to *nxt* with the ids buffer before it; text with no byte
+    >= 0xCC (below U+0300, the first mark) passed as it is.  Each byte is
+    classified on its own (by the character of the nearest byte at or
+    before it that is no continuation byte, at most 3 back: every such byte
+    starts a character of the scan), the kept bytes counted (a reduction),
+    then compacted (stream compaction)."""
     p = prefix
     none = f"{p.upper()}_NONE"
     marks = {c: 1 for c in _marks()}
     return _nfc._trie(p, "mark", "uint8_t", marks) + f"""
-/* The length of the character (or invalid byte) at s[i] (i < n) to *l:
- * whether StripAccents drops it. */
-static bool {p}_mark_at(const unsigned char *s, size_t n, size_t i, size_t *l)
+/* Whether StripAccents keeps s[i] (i < n): not a byte of a mark.  Its
+ * character starts at the nearest byte at or before it that is no
+ * continuation byte, at most 3 back (else s[i] is an invalid byte). */
+static bool {p}_strip_keep(const unsigned char *s, size_t n, size_t i)
 {{
-    uint32_t u = {p}_cp(s, n, i, l);
-    if (u == 0xFFFFFFFFu || u > 0x10FFFFu || u < (*l == 2 ? 0x80u : *l == 3 ? 0x800u
-                                                  : *l == 4 ? 0x10000u : 0u)) {{
-        *l = 1;
-        return false;
-    }}
-    return {p}_mark_blk[(uint32_t){p}_mark_idx[u >> 7] << 7 | (u & 127u)] != 0;
+    size_t j = i, l;
+    uint32_t u;
+    while (j > 0 && i - j < 3 && (s[j] & 0xC0u) == 0x80u)
+        j--;
+    u = {p}_cp(s, n, j, &l);
+    return u == 0xFFFFFFFFu || j + l <= i
+        || {p}_mark_blk[(uint32_t){p}_mark_idx[u >> 7] << 7 | (u & 127u)] == 0;
 }}
 
 static size_t {p}_strip(const unsigned char *s, size_t n, uint32_t *ids, size_t cap,
                         size_t out)
 {{
-    size_t i, k, l, t = 0, text;
+    size_t i, t = 0, text;
     unsigned char *d;
     bool simple = true;
     for (i = 0; i < n; i++)
@@ -924,17 +930,15 @@ static size_t {p}_strip(const unsigned char *s, size_t n, uint32_t *ids, size_t 
         return {nxt}(s, n, ids, cap, out);
     if (cap > {none} / 4)
         cap = {none} / 4;
-    for (i = 0; i < n; i += l)
-        if (!{p}_mark_at(s, n, i, &l))
-            t += l;
+    for (i = 0; i < n; i++)
+        t += {p}_strip_keep(s, n, i);
     if (4 * (cap - out) < t)
         return {none};
     text = 4 * cap - t;
     d = (unsigned char *)ids + text;
-    for (i = 0; i < n; i += l)
-        if (!{p}_mark_at(s, n, i, &l))
-            for (k = 0; k < l; k++)
-                *d++ = s[i + k];
+    for (i = 0; i < n; i++)
+        if ({p}_strip_keep(s, n, i))
+            *d++ = s[i];
     return {nxt}((const unsigned char *)ids + text, t, ids, text / 4, out);
 }}
 """

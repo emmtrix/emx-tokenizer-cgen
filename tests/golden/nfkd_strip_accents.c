@@ -6236,23 +6236,24 @@ static const uint8_t tok_mark_blk[11520] = {
     1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
 };
 
-/* The length of the character (or invalid byte) at s[i] (i < n) to *l:
- * whether StripAccents drops it. */
-static bool tok_mark_at(const unsigned char *s, size_t n, size_t i, size_t *l)
+/* Whether StripAccents keeps s[i] (i < n): not a byte of a mark.  Its
+ * character starts at the nearest byte at or before it that is no
+ * continuation byte, at most 3 back (else s[i] is an invalid byte). */
+static bool tok_strip_keep(const unsigned char *s, size_t n, size_t i)
 {
-    uint32_t u = tok_cp(s, n, i, l);
-    if (u == 0xFFFFFFFFu || u > 0x10FFFFu || u < (*l == 2 ? 0x80u : *l == 3 ? 0x800u
-                                                  : *l == 4 ? 0x10000u : 0u)) {
-        *l = 1;
-        return false;
-    }
-    return tok_mark_blk[(uint32_t)tok_mark_idx[u >> 7] << 7 | (u & 127u)] != 0;
+    size_t j = i, l;
+    uint32_t u;
+    while (j > 0 && i - j < 3 && (s[j] & 0xC0u) == 0x80u)
+        j--;
+    u = tok_cp(s, n, j, &l);
+    return u == 0xFFFFFFFFu || j + l <= i
+        || tok_mark_blk[(uint32_t)tok_mark_idx[u >> 7] << 7 | (u & 127u)] == 0;
 }
 
 static size_t tok_strip(const unsigned char *s, size_t n, uint32_t *ids, size_t cap,
                         size_t out)
 {
-    size_t i, k, l, t = 0, text;
+    size_t i, t = 0, text;
     unsigned char *d;
     bool simple = true;
     for (i = 0; i < n; i++)
@@ -6261,17 +6262,15 @@ static size_t tok_strip(const unsigned char *s, size_t n, uint32_t *ids, size_t 
         return tok_split0(s, n, ids, cap, out);
     if (cap > TOK_NONE / 4)
         cap = TOK_NONE / 4;
-    for (i = 0; i < n; i += l)
-        if (!tok_mark_at(s, n, i, &l))
-            t += l;
+    for (i = 0; i < n; i++)
+        t += tok_strip_keep(s, n, i);
     if (4 * (cap - out) < t)
         return TOK_NONE;
     text = 4 * cap - t;
     d = (unsigned char *)ids + text;
-    for (i = 0; i < n; i += l)
-        if (!tok_mark_at(s, n, i, &l))
-            for (k = 0; k < l; k++)
-                *d++ = s[i + k];
+    for (i = 0; i < n; i++)
+        if (tok_strip_keep(s, n, i))
+            *d++ = s[i];
     return tok_split0((const unsigned char *)ids + text, t, ids, text / 4, out);
 }
 
