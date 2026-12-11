@@ -53,7 +53,8 @@ def _build(tmp_path, compat: bool):
         nfc.c_stage("t", "nfc", "put", compat=compat),
         _HARNESS,
     ])
-    c, exe = tmp_path / "nfc.c", tmp_path / "nfc"
+    name = "nfkc" if compat else "nfc"  # (both in one test: two binaries)
+    c, exe = tmp_path / f"{name}.c", tmp_path / name
     c.write_text(src, encoding="utf-8")
     subprocess.run(["gcc", *CFLAGS, "-o", str(exe), str(c)], check=True)
 
@@ -73,6 +74,11 @@ def c_nfc(tmp_path):
 @pytest.fixture
 def c_nfkc(tmp_path):
     return _build(tmp_path, True)
+
+
+def test_fixtures_build_apart(c_nfc, c_nfkc):
+    """NFC and NFKC built in one test: each its own binary."""
+    assert (c_nfc(["\ufb01"]), c_nfkc(["\ufb01"])) == (["\ufb01"], ["fi"])
 
 
 def test_c_stage_matches_reference(c_nfc):
