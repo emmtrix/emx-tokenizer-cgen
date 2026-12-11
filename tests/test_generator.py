@@ -8076,6 +8076,14 @@ def test_chat_value_attribute_set_to_concatenation(chat):
             ref = _reference(template, msgs, False, tools)
             assert ref != -2
             assert render(msgs, tools=json.dumps(tools)) == ref, (template, tools)
+    # (grown in a for: linear in scratch, the text's 1200 bytes and its
+    # copy fit 4096)
+    template = ("{% set h = namespace(v=tools[0]) %}{% for m in messages %}"
+                "{% set h.v = h.v ~ m.content %}{% endfor %}{{ h.v | length }}")
+    msgs = [("user", "%020d" % i) for i in range(60)]
+    ref = _reference(template, msgs, False, ["s"])
+    assert ref == "1201"
+    assert chat(template)(msgs, tools='["s"]', text_cap=4096) == ref
 
 
 def test_chat_macro_call_with_for(chat):

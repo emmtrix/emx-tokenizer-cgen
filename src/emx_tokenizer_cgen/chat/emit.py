@@ -3013,8 +3013,9 @@ class _Compiler:
         if (self.ns_names.get(name, name), key) not in self.jv_attrs or (name, key) in self.accs:
             return self.expr(e)
         t = self.jexpr(e)
-        if t.kind == "cat":  # (a ~ b of strings: joined, the string its value)
-            return _T("jv", self._joined(t))
+        if t.kind == "cat":  # (a ~ b of strings: the string its value; grown
+            # by itself + strings linear, see _grown; a variable's: see _joined)
+            return _T("jv", self._joined(t) if t.c in self.parts else self._grown(t).c)
         return _T("jv", t.c) if t.kind == "str" else t
 
     def _attr_var(self, attr: str, kind: str) -> _T:

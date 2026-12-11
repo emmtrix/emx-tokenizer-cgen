@@ -5102,6 +5102,33 @@ static struct tok_v tok_segs_str(struct tok_out *o, const struct tok_chat *st,
     return r;
 }
 
+/* The string of the n strings at a (a + b of them) as one: in scratch
+ * past a[0] where a[0] ends at the bottom of scratch (what was allocated
+ * last: a string grown by itself + strings, linear), else joined (see
+ * tok_join). */
+static struct tok_v tok_grow(struct tok_out *o, const struct tok_v *a, size_t n)
+{
+    struct tok_v r = a[0];
+    size_t i, j, m = 0;
+    char *s;
+    for (i = 0; i < n; i++)
+        if (a[i].k != 2)
+            break;
+    if (i < n || o->lit || o->sp == NULL || a[0].p + a[0].n != o->sp + o->sn)
+        return tok_join(o, (struct tok_v){(const char *)(const void *)a, n, 4},
+                      (struct tok_v){"", 0, 2});
+    for (i = 1; i < n; i++)
+        m += a[i].n;
+    s = tok_alloc(o, m);
+    if (s == NULL)
+        return r;
+    for (i = 1; i < n; i++)
+        for (j = 0; j < a[i].n; j++)
+            *s++ = a[i].p[j];
+    r.n += m;
+    return r;
+}
+
 /* Python's str.upper of Unicode 15.1.0 (the full case mapping: a code
  * point of a run (first, first + step, ... last) its delta added, a special
  * one (tok_up_sc) its string, bytes tok_up_so[i] to tok_up_so[i + 1] of tok_up_ss). */
@@ -7754,7 +7781,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     for (i0 = s0; i0 < st->n; i0++) {
         if (tok_jhasv(&o, tok_field(st, &o, i0, 0), v94)) {
             v95 = tok_jgetk(&o, v94, tok_field(st, &o, i0, 0));
-            v95 = tok_join(&o, (struct tok_v){(const char *)(const void *)(const struct tok_v[]){tok_jsv(&o, v95), tok_s(&o, tok_digit((long)(i0 - s0 + 1), 10000UL)), tok_digit((long)(i0 - s0 + 1), 1000UL), tok_digit((long)(i0 - s0 + 1), 100UL), tok_digit((long)(i0 - s0 + 1), 10UL), tok_digit((long)(i0 - s0 + 1), 1UL)}, 6, 4}, (struct tok_v){"", 0, 2});
+            v95 = tok_grow(&o, (const struct tok_v[]){tok_jsv(&o, v95), tok_s(&o, tok_digit((long)(i0 - s0 + 1), 10000UL)), tok_digit((long)(i0 - s0 + 1), 1000UL), tok_digit((long)(i0 - s0 + 1), 100UL), tok_digit((long)(i0 - s0 + 1), 10UL), tok_digit((long)(i0 - s0 + 1), 1UL)}, 6);
             tok_jput(&o, v95);
         }
     }
