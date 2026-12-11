@@ -2,7 +2,7 @@
 
 Supported so far: BPE, byte-level (GPT-2 style) or over characters
 (Llama-2 / SentencePiece style: ``byte_fallback``, ``unk_token``,
-``fuse_unk``), the NFC normalizer, the ``Replace`` (of one character) and
+``fuse_unk``), the NFC, NFKC, NFD and NFKD normalizers, the ``Replace`` (of one character) and
 ``Prepend`` normalizers of BPE over characters, ``Split``, ``Digits``,
 ``Punctuation`` and ``ByteLevel`` pre-tokenizers (splits also after
 ByteLevel), ``Metaspace`` (split false) for BPE over characters, added
@@ -21,7 +21,8 @@ and algorithms that can be vectorized.  Its one external symbol is::
 It returns the number of ids, or ``(size_t)-1`` when *cap* is too small;
 ``cap >= len`` always suffices with byte-level BPE and WordPiece,
 ``cap >= 3 * len`` with Unigram (its lattice), ``cap >= 4 * len`` with NFC,
-``cap >= 15 * len`` with NFKC,
+``cap >= 15 * len`` with NFKC, ``cap >= 5 * len`` with NFD, ``cap >= 15 * len``
+with NFKD (with byte-level BPE),
 ``cap >= k * len`` with BPE over characters (*k*
 from the byte fallback of Replace, Prepend and Metaspace) and with
 BertNormalizer and Precompiled (*k* from their growth, 5 for
@@ -342,7 +343,7 @@ def _pre_tokenizer_levels(node: dict | None) -> list[_Level]:
 
 @dataclass
 class _Norm:
-    """The normalizer: NFC (*compat*: NFKC), or a map of characters to
+    """The normalizer: NFC (*compat*: NFKC; not *compose*: NFD, NFKD), or a map of characters to
     strings (Replace) and a prefix of every non-empty segment (Prepend).  For the word function of
     BPE over characters also the Metaspace pre-tokenizer: *meta*, the
     replacement prepended to a segment that does not start with it (only to
@@ -355,6 +356,7 @@ class _Norm:
 
     nfc: bool = False
     compat: bool = False  # (nfc) NFKC
+    compose: bool = True  # (nfc) else NFD / NFKD
     bert: _bert.Bert | None = None  # BertNormalizer
     precompiled: _precompiled.Charsmap | None = None
     charmap: dict[int, str] = field(default_factory=dict)
@@ -369,7 +371,8 @@ class _Norm:
         Replace of a regex)."""
         for step in self.steps:
             if step == "nfc":
-                text = _nfc.nfc(text, self.compat)
+                text = (_nfc.nfc(text, self.compat) if self.compose
+                        else "".join(map(chr, _nfc.nfd(text, self.compat))))
             elif step == "bert":
                 assert self.bert
                 text = _bert.normalize(text, self.bert)
@@ -386,7 +389,7 @@ class _Norm:
 
 def _form(norm: _Norm) -> str:
     """The name of *norm*'s Unicode form (NFC also where it has none)."""
-    return "NFKC" if norm.compat else "NFC"
+    return ("NFK" if norm.compat else "NF") + ("C" if norm.compose else "D")
 
 
 def _normalizer(node: dict | None) -> _Norm:
@@ -396,12 +399,15 @@ def _normalizer(node: dict | None) -> _Norm:
     norm = _Norm()
     for child in nodes:
         kind = child["type"]
-        if kind in ("NFC", "NFKC"):  # (together NFKC: its output is in NFC)
+        if kind in ("NFC", "NFKC", "NFD", "NFKD"):
+            # Adjacent forms are one: compatibility if one is, composed if
+            # the last is (NFKC of NFD is NFKC, NFD of NFKC is NFKD).
             if norm.nfc and norm.steps[-1] != "nfc":
                 # (one stage: its form, its tables)
-                raise UnsupportedError("normalizer NFC / NFKC twice, apart")
+                raise UnsupportedError("normalizer NFC / NFKC / NFD / NFKD twice, apart")
             norm.nfc = True
-            norm.compat = norm.compat or kind == "NFKC"
+            norm.compat = norm.compat or kind.startswith("NFK")
+            norm.compose = kind.endswith("C")
             if not norm.steps or norm.steps[-1] != "nfc":
                 norm.steps.append("nfc")
         elif kind == "Replace" and not ("Regex" in child["pattern"]
@@ -2638,7 +2644,7 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
         out.append(_bpe(p, model, vocab) if byte_level
                    else _char_bpe(p, model, vocab, word_norm, len(before)))
     if nfc:
-        out.append(_nfc.c_tables(p, compat=norm.compat))
+        out.append(_nfc.c_tables(p, compose=norm.compose, compat=norm.compat))
     if norm.bert:
         out += [_nfc.c_tables(p, compose=False) if norm.bert.strip else _nfc.c_utf8(p),
                 _bert.c_tables(p, norm.bert)]
@@ -2657,8 +2663,10 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
                 out.append(_precompiled.c_stage(p, "precompiled", nxt))
                 nxt = f"{p}_precompiled"
             elif step == "nfc":
-                out.append(_nfc.c_stage(p, "nfc", nxt, compat=norm.compat))
-                nxt = f"{p}_nfc"
+                form = "nfc" if norm.compose else "nfd"
+                out.append(_nfc.c_stage(p, form, nxt, compat=norm.compat,
+                                        compose=norm.compose))
+                nxt = f"{p}_{form}"
             elif not replace:
                 continue
             elif step == "map":
@@ -2714,7 +2722,7 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
             assert norm.precompiled
             text = norm.precompiled.growth()
         elif step == "nfc":
-            if per_byte == 1:  # (the tighter bound of the stage alone)
+            if per_byte == 1 and norm.compose:  # (the tighter bound of NFC alone)
                 per_byte = _nfc.per_byte(norm.compat)
                 continue
             cps, text = _nfc.growth(norm.compat)
