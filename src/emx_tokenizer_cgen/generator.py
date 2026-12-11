@@ -647,8 +647,9 @@ def _c_bytes(name: str, data: bytes) -> str:
 
 
 def _replace_c(prefix: str, norm: _Norm, nxt: str) -> str:
-    """The Replace / Prepend stage (Unigram: its word function has no
-    normalizer): s[0, n) normalized to the end of the ids buffer (sized
+    """The Replace / Prepend stage (Unigram, whose word function has no
+    normalizer; BPE over characters with normalized added tokens, whose
+    word function then has none): s[0, n) normalized to the end of the ids buffer (sized
     first, then written), then passed to *nxt* with the ids buffer before
     it.  The prefix before a non-empty part, each character of the map by
     its string (a key's UTF-8 lead byte starts a character: matched at a
@@ -2532,16 +2533,18 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
         # tokenizers gives such a token the model's id and renumbers the
         # added tokens after it.
         raise UnsupportedError("added token with another id than in the vocabulary")
-    if (norm.charmap or norm.prefix) and not unigram and any(_normalized(t) for t in added):
-        # Replace / Prepend run in the word function, after the normalized
-        # added tokens would have been split off.
-        raise UnsupportedError("normalized added tokens with normalizer Replace / Prepend")
     # a normalizer stage in the pipeline
     if norm.regex and any(_normalized(t) for t in added):
         # (their normalized content would need the regex run here)
         raise UnsupportedError("normalized added tokens with normalizer Replace of a regex")
-    # (else in the word function)
-    replace = unigram and bool(norm.charmap or norm.prefix or norm.regex)
+    # Replace / Prepend: a stage of the pipeline for Unigram, and for BPE
+    # over characters with normalized added tokens (they match the
+    # normalized text, so it is normalized before they split it); else in
+    # the word function.
+    replace = bool(norm.charmap or norm.prefix or norm.regex) and (
+        unigram or any(_normalized(t) for t in added))
+    if replace and not unigram:
+        word_norm = _Norm()  # (the stage did it)
     staged = nfc or norm.bert is not None or norm.precompiled is not None or replace
     if staged:  # tokenizers matches normalized tokens by their normalized content
         added = [{**t, "content": norm.apply(t["content"])} if _normalized(t) else t

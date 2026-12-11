@@ -242,6 +242,15 @@ CASES: dict[str, tuple[str, dict]] = {
                   added=[("<s>", {})], unk=True, fallback=True,
                   decoder=_decoders(*_SP_DECODERS, _STRIP)),
     ),
+    "char_prepend_added": (
+        "H4 tiny-random Llama: Prepend U+2581, Replace ' ' by U+2581 (a stage before the"
+        " model: each part between the added tokens), <s> a normalized added token",
+        _char_bpe("abc" + _SP, _MERGES + [f"{_SP} a"],
+                  normalizer={"type": "Sequence", "normalizers": [
+                      {"type": "Prepend", "prepend": _SP}, _replace(" ", _SP)]},
+                  added=[("<s>", {"normalized": True})], unk=True, fallback=True,
+                  decoder=_decoders(*_SP_DECODERS, _STRIP)),
+    ),
     "metaspace": (
         "Mistral-7B: Metaspace (prepend_scheme first, split false), byte fallback, fused unk;"
         " decoders Replace, ByteFallback, Fuse, Strip",
