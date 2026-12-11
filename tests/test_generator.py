@@ -1091,7 +1091,8 @@ def test_decode_stream_any_ids_are_safe(streamer):
     (lambda t: t.update(normalizer=_replace(" ", "_")), "byte-level BPE with normalizer"),
     (lambda t: t.update(normalizer={"type": "Sequence", "normalizers": [
         {"type": "NFC"}, _replace(" ", "_")]}), "NFC with Replace"),
-    (lambda t: t.update(normalizer=_replace("ab", "_")), "Replace of a regex, a string"),
+    (lambda t: t.update(normalizer=_replace("ab", "_")),
+     "Replace of a regex, a string or by nothing \\(Unigram only"),
     (lambda t: t.update(pre_tokenizer=None, normalizer={"type": "NFC"}),
      "characters with NFC"),
     (lambda t: t.update(pre_tokenizer=_split("x", "Isolated")["pretokenizers"][0],
@@ -6827,6 +6828,31 @@ def test_unigram_replace_regex_pre_tokenizer(encoder, case):
     encode = encoder(tokenizer)
     for text, ids in expected.items():
         assert encode(text) == ids, text
+
+
+def _rs(src, dst):
+    return {"type": "Replace", "pattern": {"String": src}, "content": dst}
+
+
+def test_unigram_replace_string(encoder):
+    """A Replace of a string other than one character, or by nothing
+    (xlnet: "``" and "''" by '"'): the leftmost matches, not overlapping, as
+    a Replace of the string as a regex; also of regex metacharacters."""
+    tokenizers = pytest.importorskip("tokenizers")
+    texts = ["", "ab", "aaa", "aaaa", "``ab''", "a``b`'c''", "a.*b", ".*.*", "a+b\\c",
+             "(?x)[y]{2}|z^$", "a b ab", "<s>ab<s>", "a<s>a", "\u00e9a\u00e9\u00e9", "\n\n",
+             "x\u00e9 ab ba"]
+    for normalizer in (_nseq(_rs("``", '"'), _rs("''", '"')), _rs("aa", "b"),
+                       _rs("ab", ""), _rs("a", ""), _rs(".*", "\u2581"),
+                       _nseq(_rs("a+b\\", "x"), _rs("(?x)[y]{2}|z^$", "ab")),
+                       _rs("\u00e9\u00e9", "\u2581a"), _rs("\n", ""),
+                       _nseq(_rs("ab", "ba"), _rx("b+", "\u2581"), _rs("a\u2581", "x"))):
+        tokenizer = _unigram_replace(normalizer)
+        ref = tokenizers.Tokenizer.from_str(json.dumps(tokenizer))
+        encode = encoder(tokenizer)
+        for text in texts:
+            assert encode(text) == ref.encode(text, add_special_tokens=False).ids, (
+                normalizer, text)
 
 
 @pytest.mark.parametrize(("normalizer", "added", "reason"), [

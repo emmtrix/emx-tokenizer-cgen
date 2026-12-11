@@ -344,8 +344,9 @@ class _Norm:
     BPE over characters also the Metaspace pre-tokenizer: *meta*, the
     replacement prepended to a segment that does not start with it (only to
     the one at the start of the text with *meta_first*).  *regex*: the
-    Replaces of a regex (pattern, content), in order, before the map and
-    the prefix (Unigram only)."""
+    Replaces of a regex (pattern, content), also of a string other than one
+    character or by nothing (escaped), in order, before the map and the
+    prefix (Unigram only)."""
 
     nfc: bool = False
     compat: bool = False  # (nfc) NFKC
@@ -384,15 +385,21 @@ def _normalizer(node: dict | None) -> _Norm:
         if kind in ("NFC", "NFKC"):  # (together NFKC: its output is in NFC)
             norm.nfc = True
             norm.compat = norm.compat or kind == "NFKC"
-        elif kind == "Replace" and "Regex" in child["pattern"]:
+        elif kind == "Replace" and ("Regex" in child["pattern"] or len(
+                child["pattern"]["String"]) != 1 or not child["content"]):
+            # A string other than one character, or by nothing: its leftmost
+            # matches, not overlapping, are those of it as a regex.
+            src = child["pattern"].get("String")
+            if src == "":
+                raise UnsupportedError("normalizer Replace of an empty string")
             if norm.charmap or norm.prefix:
                 # (a regex scans the text: the map does not compose with it)
                 raise UnsupportedError("normalizer Replace of a regex after Replace / Prepend")
-            norm.regex.append((child["pattern"]["Regex"], child["content"]))
-        elif kind == "Replace":
-            src, dst = child["pattern"].get("String"), child["content"]
-            if src is None or len(src) != 1 or not dst:
-                raise UnsupportedError("normalizer Replace of a regex, a string or by nothing")
+            regex = child["pattern"]["Regex"] if src is None else "".join(
+                "\\" + c if c in _REGEX_META else c for c in src)
+            norm.regex.append((regex, child["content"]))
+        elif kind == "Replace":  # of one character by a string
+            src, dst = child["pattern"]["String"], child["content"]
             # Earlier replacements and the prefix are replaced as well.
             norm.charmap = {c: s.replace(src, dst) for c, s in norm.charmap.items()}
             norm.charmap.setdefault(ord(src), dst)
@@ -583,7 +590,8 @@ def _check_unsupported(tok: dict) -> _Norm:
     if norm.regex and model.get("type") != "Unigram":
         # (a stage of the pipeline; the word function of BPE over characters
         # replaces characters only)
-        raise UnsupportedError("normalizer Replace of a regex (Unigram only)")
+        raise UnsupportedError("normalizer Replace of a regex, a string or by nothing "
+                               "(Unigram only)")
     if _wordpiece_model(tok):
         if _byte_level(tok):
             raise UnsupportedError("WordPiece with a ByteLevel pre-tokenizer")
