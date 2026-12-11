@@ -7654,7 +7654,7 @@ def test_chat_tojson_sort_keys(chat):
     for _ in range(40):
         tools = [value(0) for _ in range(rng.randrange(1, 4))]
         text = json.dumps(tools, ensure_ascii=rng.random() < 0.5, indent=rng.choice([None, 2]))
-        assert render(msgs, tools=text, cap=1 << 16) == _reference(template, msgs, False, tools)
+        assert render(msgs, tools=text, cap=4096) == _reference(template, msgs, False, tools)
     # An array's items in one pass (sorted or not: linear in them).
     import time
     tools_text = json.dumps([[0] * 40000])
@@ -7662,7 +7662,7 @@ def test_chat_tojson_sort_keys(chat):
     for sort in ("false", "true"):
         render = chat("{{ tools | tojson(sort_keys=%s) | length }}" % sort)
         start = time.perf_counter()
-        assert render([], tools=tools_text, cap=1 << 20, text_cap=1 << 20) == "120002"
+        assert render([], tools=tools_text, text_cap=1 << 17) == "120002"
         took.append(time.perf_counter() - start)
     assert took[1] < 10 * took[0] + 1.0, took
 
