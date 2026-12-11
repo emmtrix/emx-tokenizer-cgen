@@ -575,9 +575,8 @@ def _check_unsupported(tok: dict) -> _Norm:
     if model.get("type") == "Unigram":
         if _byte_level(tok):
             raise UnsupportedError("Unigram with a ByteLevel pre-tokenizer")
-        if norm.nfc or norm.bert or norm.charmap or norm.prefix:
-            raise UnsupportedError("Unigram with normalizer NFC / BertNormalizer / Replace / "
-                                   "Prepend")
+        if norm.nfc or norm.bert:
+            raise UnsupportedError("Unigram with normalizer NFC / BertNormalizer")
         if model.get("unk_id") is None:
             # (tokenizers fails to encode a character without a token)
             raise UnsupportedError("Unigram without unk_id")
@@ -623,6 +622,93 @@ def _c_array(ctype: str, name: str, values, per_line: int = 12) -> str:
 
 def _c_bytes(name: str, data: bytes) -> str:
     return _c_array("uint8_t", name, data, per_line=20)
+
+
+def _replace_c(prefix: str, norm: _Norm, nxt: str) -> str:
+    """The Replace / Prepend stage (Unigram: its word function has no
+    normalizer): s[0, n) normalized to the end of the ids buffer (sized
+    first, then written), then passed to *nxt* with the ids buffer before
+    it.  The prefix before a non-empty part, each character of the map by
+    its string (a key's UTF-8 lead byte starts a character: matched at a
+    character's start only), any other byte itself."""
+    p = prefix
+    none = f"{p.upper()}_NONE"
+    pmap = sorted(norm.charmap.items())
+    keys = [chr(c).encode() for c, _ in pmap]
+    vals = [dst.encode() for _, dst in pmap]
+    pre = norm.prefix.encode()
+    koff = [0]
+    voff = [0]
+    for k, v in zip(keys, vals):
+        koff.append(koff[-1] + len(k))
+        voff.append(voff[-1] + len(v))
+    put_pre = (f"\n    if (n != 0)\n        for (i = 0; i < {len(pre)}; i++)\n"
+               f"            *d++ = {p}_rpre[i];") if pre else ""
+    parts = ([
+        _c_bytes(f"{p}_rkey", b"".join(keys)), _c_bytes(f"{p}_rval", b"".join(vals)),
+        _c_array("uint32_t", f"{p}_rkoff", koff), _c_array("uint32_t", f"{p}_rvoff", voff),
+    ] if pmap else []) + ([_c_bytes(f"{p}_rpre", pre)] if pre else [])
+    loop = f"""
+    size_t j, m, kl, vl;
+    for (j = 0; j < {len(pmap)}; j++) {{
+        kl = {p}_rkoff[j + 1] - {p}_rkoff[j];
+        if (n - i < kl)
+            continue;
+        for (m = 0; m < kl && s[i + m] == {p}_rkey[{p}_rkoff[j] + m]; m++)
+            ;
+        if (m < kl)
+            continue;
+        vl = {p}_rvoff[j + 1] - {p}_rvoff[j];
+        if (d != NULL)
+            for (m = 0; m < vl; m++)
+                d[m] = {p}_rval[{p}_rvoff[j] + m];
+        *k = kl;
+        return vl;
+    }}""" if pmap else "\n    (void)n;  /* (Prepend alone: every byte itself) */"
+    return "".join(parts) + f"""
+/* The replacement of the character (or byte) at s[i] (i < n): its length,
+ * its bytes to d (NULL: only counted); *k the bytes it replaces. */
+static size_t {p}_rrun(const unsigned char *s, size_t n, size_t i, size_t *k,
+                       unsigned char *d)
+{{{loop}
+    if (d != NULL)
+        d[0] = s[i];
+    *k = 1;
+    return 1;
+}}
+
+static size_t {p}_replace(const unsigned char *s, size_t n, uint32_t *ids, size_t cap,
+                         size_t out)
+{{
+    size_t i, k, w, t, room, text;
+    unsigned char *d;
+    if (cap > {none} / 4)
+        cap = {none} / 4;
+    room = 4 * (cap - out);
+    t = n != 0 ? {len(pre)} : 0;
+    if (t > room)
+        return {none};
+    for (i = 0; i < n; i += k) {{
+        w = {p}_rrun(s, n, i, &k, NULL);
+        if (w > room - t)
+            return {none};
+        t += w;
+    }}
+    text = 4 * cap - t;
+    d = (unsigned char *)ids + text;{put_pre}
+    for (i = 0; i < n; i += k)
+        d += {p}_rrun(s, n, i, &k, d);
+    return {nxt}((const unsigned char *)ids + text, t, ids, text / 4, out);
+}}
+"""
+
+
+def _replace_growth(norm: _Norm) -> Fraction:
+    """Bytes of the Replace / Prepend stage's text per byte of its part at
+    most (a part of one byte: its prefix too)."""
+    g = max([Fraction(len(dst.encode()), len(chr(c).encode()))
+             for c, dst in norm.charmap.items()] + [Fraction(1)])
+    return g + len(norm.prefix.encode())
 
 
 def _added_group(prefix: str, name: str, tokens: list[dict]) -> str:
@@ -2195,12 +2281,13 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
         # tokenizers gives such a token the model's id and renumbers the
         # added tokens after it.
         raise UnsupportedError("added token with another id than in the vocabulary")
-    if (norm.charmap or norm.prefix) and any(_normalized(t) for t in added):
+    if (norm.charmap or norm.prefix) and not unigram and any(_normalized(t) for t in added):
         # Replace / Prepend run in the word function, after the normalized
         # added tokens would have been split off.
         raise UnsupportedError("normalized added tokens with normalizer Replace / Prepend")
     # a normalizer stage in the pipeline
-    staged = nfc or norm.bert is not None or norm.precompiled is not None
+    replace = unigram and bool(norm.charmap or norm.prefix)  # (else in the word function)
+    staged = nfc or norm.bert is not None or norm.precompiled is not None or replace
     if staged:  # tokenizers matches normalized tokens by their normalized content
         added = [{**t, "content": norm.apply(t["content"])} if _normalized(t) else t
                  for t in added]
@@ -2264,6 +2351,9 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
         if norm.precompiled:
             out.append(_precompiled.c_stage(p, "precompiled", nxt))
             return f"{p}_precompiled"
+        if replace:
+            out.append(_replace_c(p, norm, nxt))
+            return f"{p}_replace"
         out.append(_nfc.c_stage(p, "nfc", nxt))
         return f"{p}_nfc"
 
@@ -2307,6 +2397,10 @@ def generate(tokenizer: dict | str, prefix: str = "tok", emit_main: bool = False
         # (per_byte per byte of the text), rounded down.
         g = norm.precompiled.growth()
         per_byte = math.ceil((per_byte + Fraction(1, 4)) * g + Fraction(3, 4))
+    if replace:
+        # As Precompiled's: the stage's text at the end of the ids buffer.
+        per_byte = math.ceil((per_byte + Fraction(1, 4)) * _replace_growth(norm)
+                             + Fraction(3, 4))
     bound = (f"{per_byte} * len" if per_byte > 1 else "len") + (
         f" + {nspecial}" if nspecial else "")
     limit, last, padding = _cut_pad(tok, nspecial)

@@ -6554,8 +6554,6 @@ def test_unigram_decode(decoder):
     (lambda t: t["model"]["vocab"].append(["a", -1.0]), "Unigram with a token twice"),
     (lambda t: t.update(pre_tokenizer={"type": "ByteLevel", "add_prefix_space": False}),
      "Unigram with a ByteLevel pre-tokenizer"),
-    (lambda t: t.update(normalizer={"type": "Prepend", "prepend": "_"}),
-     "Unigram with normalizer .*Prepend"),
     (lambda t: t.update(normalizer={"type": "NFC"}), "Unigram with normalizer NFC"),
 ])
 def test_unigram_unsupported(change, reason):
@@ -6563,6 +6561,86 @@ def test_unigram_unsupported(change, reason):
     change(tokenizer)
     with pytest.raises(UnsupportedError, match=reason):
         generate(tokenizer)
+
+
+def _unigram_replace(normalizer, added=False):
+    """_unigram (byte fallback) without a pre-tokenizer, with U+2581 tokens,
+    *normalizer*; *added*: " c" a normalized added token (id 22)."""
+    tokenizer = _unigram(True)
+    tokenizer["pre_tokenizer"] = None
+    tokenizer["model"]["vocab"] += [["\u2581", -1.0], ["\u2581a", -1.5], ["\u2581ab", -2.0],
+                                    ["b\u2581", -2.2]]
+    if added:
+        tokenizer["added_tokens"].append({
+            "id": 22, "content": " c", "single_word": False, "lstrip": False,
+            "rstrip": False, "normalized": True, "special": False})
+    tokenizer["normalizer"] = normalizer
+    return tokenizer
+
+
+_PREPEND_REPLACE = {"type": "Sequence", "normalizers": [
+    {"type": "Prepend", "prepend": "\u2581"},
+    {"type": "Replace", "pattern": {"String": " "}, "content": "\u2581"}]}
+
+# A replacement of 6 bytes for 1, a prefix of 2 bytes.
+_GROW = {"type": "Sequence", "normalizers": [
+    {"type": "Replace", "pattern": {"String": "a"}, "content": "\u4e2d\u4e2d"},
+    {"type": "Prepend", "prepend": "xx"}]}
+
+# Recorded from tokenizers 0.23.3 (encode without special tokens): the
+# normalizer runs on each part between the added tokens, Prepend only on a
+# non-empty one; a normalized added token matches the normalized text by
+# its normalized content (" c": "\u2581\u2581c").
+_UNIGRAM_REPLACE = [
+    (_PREPEND_REPLACE, False, {
+        '': [], ' ': [18, 18], 'ab': [20], 'a b': [19, 18, 2], 'ab c': [20, 18, 5],
+        ' ab': [18, 20], 'ab ': [20, 18], '<s>ab': [15, 20], 'a<s>b': [19, 15, 18, 2],
+        '<s>': [15], '<s> a': [15, 18, 19], 'a<s>': [19, 15], 'x\u00e9a b': [18, 10, 8, 18, 2],
+        'q a': [18, 0, 19], '\u2581a': [18, 19], 'a\u2581\u2581b': [19, 18, 18, 2],
+        '  ': [18, 18, 18], '<s><s>a': [15, 15, 19]}),
+    ({"type": "Replace", "pattern": {"String": " "}, "content": "xx"}, False, {
+        '': [], ' ': [11], 'ab': [3], 'a b': [1, 11, 2], 'ab c': [3, 11, 5], ' ab': [11, 3],
+        'ab ': [3, 11], '<s>ab': [15, 3], 'a<s>b': [1, 15, 2], '<s> a': [15, 11, 1],
+        'x\u00e9a b': [10, 8, 11, 2], 'q a': [0, 11, 1], '\u2581a': [19],
+        'a\u2581\u2581b': [1, 18, 18, 2], '  ': [11, 11], '<s><s>a': [15, 15, 1]}),
+    (_PREPEND_REPLACE, True, {
+        '': [], ' c': [22], 'a c': [19, 18, 5], 'a cb': [19, 18, 5, 2], ' c c': [22, 18, 5],
+        'ac': [19, 5], 'c': [18, 5], '<s> c': [15, 22], 'a  c': [19, 22],
+        ' c<s> c': [22, 15, 22]}),
+    ({"type": "Prepend", "prepend": "\u2581"}, False, {
+        '': [], ' ': [18, 0], 'ab': [20], 'a b': [19, 0, 2], '<s>ab': [15, 20],
+        'a<s>b': [19, 15, 18, 2], '<s>': [15], '\u2581a': [18, 19], 'q': [18, 0]}),
+    (_GROW, False, {
+        'a': [11, 9, 9], 'aaa': [11, 9, 9, 9, 9, 9, 9], 'b<s>a': [11, 2, 15, 11, 9, 9],
+        'x': [10, 11]}),
+]
+
+
+@pytest.mark.parametrize("case", range(len(_UNIGRAM_REPLACE)))
+def test_unigram_replace_prepend(encoder, case):
+    normalizer, added, expected = _UNIGRAM_REPLACE[case]
+    encode = encoder(_unigram_replace(normalizer, added))
+    for text, ids in expected.items():
+        assert encode(text) == ids, text
+
+
+def test_unigram_replace_cap(encoder):
+    # The bound holds for the most growing text: one byte between added
+    # tokens (its prefix too), each byte replaced by the longest string.
+    tokenizer = _unigram_replace(_GROW)
+    found = re.search(r"cap >= (\d+) \* len always suffices", generate(tokenizer))
+    assert found
+    per_byte = int(found.group(1))
+    flags = ["-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
+    encode = encoder(tokenizer, flags)
+    for text in ("a", "aaa", "a<s>a<s>a", "b<s>a"):
+        assert isinstance(encode(text, cap=per_byte * len(text.encode())), list), text
+    assert encode("aaa", cap=3) == -1
+    rnd = random.Random(2)
+    pieces = [b"a", b"b", b"x", b"<s>", b" ", b"\xc3\xa9", b"\xc3", b"\xff", b"\xe2\x96\x81"]
+    for _ in range(40):
+        text = b"".join(rnd.choice(pieces) for _ in range(rnd.randrange(12)))
+        assert isinstance(encode(text, cap=per_byte * len(text)), list), text
 
 
 # --- WhitespaceSplit --------------------------------------------------------

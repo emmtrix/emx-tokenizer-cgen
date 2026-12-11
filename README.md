@@ -38,8 +38,8 @@ most downloaded text-generation models, run by hand
 
 | Part | Supported | Not yet |
 |---|---|---|
-| Model | BPE: byte-level (GPT-2 style), over characters with byte fallback (Llama-2 style), `ignore_merges`; WordPiece (BERT); Unigram (SentencePiece; byte fallback) | Unigram with NFC, `Replace`, `Prepend` or `BertNormalizer`, or `Metaspace` without `split` |
-| Normalizer | NFC, `Replace`, `Prepend`, `BertNormalizer` (alone), `Precompiled` (alone; per grapheme as tokenizers, Unicode 17.0) | `Precompiled` with BPE over characters or with other normalizers |
+| Model | BPE: byte-level (GPT-2 style), over characters with byte fallback (Llama-2 style), `ignore_merges`; WordPiece (BERT); Unigram (SentencePiece; byte fallback) | Unigram with NFC or `BertNormalizer`, or `Metaspace` without `split` |
+| Normalizer | NFC, `Replace`, `Prepend` (with Unigram a stage before the model: also normalized added tokens), `BertNormalizer` (alone), `Precompiled` (alone; per grapheme as tokenizers, Unicode 17.0) | `Precompiled` with BPE over characters or with other normalizers |
 | Pre-tokenizer | `ByteLevel`, `Split`, `Digits`, `Punctuation`, `Metaspace`, `BertPreTokenizer`, `WhitespaceSplit`; `Metaspace` with `split` (Unigram, last, prepend_scheme always / never) | `Metaspace` with `split` for BPE / WordPiece, before other pre-tokenizers or with prepend_scheme first |
 | Added tokens | special and normalized, `lstrip` / `rstrip` | |
 | Post-processor | the special tokens of `TemplateProcessing`, `RobertaProcessing`, `BertProcessing` | |
