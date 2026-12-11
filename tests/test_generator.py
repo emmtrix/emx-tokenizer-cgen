@@ -1094,9 +1094,6 @@ def test_decode_stream_any_ids_are_safe(streamer):
     (lambda t: t.update(normalizer=_replace("ab", "_")), "Replace of a regex, a string"),
     (lambda t: t.update(pre_tokenizer=None, normalizer={"type": "NFC"}),
      "characters with NFC"),
-    (lambda t: t.update(pre_tokenizer=None, normalizer=_replace(" ", "_"),
-                        added_tokens=[{"id": 300, "content": "xyz", "normalized": True}]),
-     "normalized added tokens with normalizer Replace"),
     (lambda t: t.update(pre_tokenizer=_split("x", "Isolated")["pretokenizers"][0],
                         normalizer=_replace(" ", "_")), "splits with normalizer Replace"),
     # An inverted Split at a replaced-away string is no no-op (Removed: all).
@@ -6697,16 +6694,37 @@ def test_unigram_replace_prepend(encoder, case):
         assert encode(text) == ids, text
 
 
-def test_char_bpe_replace_normalized_added():
-    # BPE over characters: Replace / Prepend run in the word function, after
-    # the normalized added tokens would have been split off.
-    tokenizer = _unigram_replace(_PREPEND_REPLACE, True)
-    tokenizer["model"] = {"type": "BPE", "vocab": {"a": 0, "b": 1, "c": 2, "<s>": 15,
-                                                   " c": 22},
-                          "merges": [], "byte_fallback": False}
-    with pytest.raises(UnsupportedError,
-                       match="normalized added tokens with normalizer Replace / Prepend"):
-        generate(tokenizer)
+def test_char_bpe_replace_normalized_added(encoder):
+    """BPE over characters with Replace / Prepend and normalized added
+    tokens (HuggingFaceH4/tiny-random-LlamaForCausalLM): as ``tokenizers``,
+    the normalizer runs on each part between the non-normalized added
+    tokens, a normalized one matches the normalized text by its normalized
+    content ("<s>": "\u2581<s>"); cap >= the documented bound suffices."""
+    tokenizers = pytest.importorskip("tokenizers")
+    texts = ["<s>hi", "a <s> b", f"{_SP}<s>x", "hi</s>", "<unk>", " <s>", "<s><s>", "x<s>",
+             "a  b", "", " ", "</s> <s>", "<s> c", " c c", "a c", "ab c<s>", "\u00e9 <s>\u4e2d",
+             "  <s>  ", "<s>"]
+    merges = ("a b", f"{_SP} a", f"{_SP} <", "< s")
+    for normalizer in (_PHI3_NORM, _replace(" ", _SP), {"type": "Prepend", "prepend": _SP},
+                       {"type": "Sequence", "normalizers": [
+                           _replace("a", "\u4e2d\u4e2d"), {"type": "Prepend", "prepend": "xx"}]}):
+        for fallback in (False, True):
+            tokenizer = _char_tokenizer(
+                ["a", "b", "c", "h", "i", "x", "<", ">", "s", "/", _SP], merges,
+                normalizer=normalizer, unk=True, fallback=fallback,
+                added=[("<s>", {"normalized": True, "special": True}),
+                       ("</s>", {"normalized": False, "special": True}),
+                       (" c", {"normalized": True})])
+            ref = tokenizers.Tokenizer.from_str(json.dumps(tokenizer))
+            found = re.search(r"cap >= (\d+) \* len always suffices", generate(tokenizer))
+            assert found
+            per_byte = int(found.group(1))
+            encode = encoder(tokenizer)
+            for text in texts:
+                want = ref.encode(text, add_special_tokens=False).ids
+                assert encode(text) == want, (normalizer, fallback, text)
+                n = len(text.encode("utf-8"))
+                assert encode(text, cap=per_byte * n) == want, (normalizer, text)
 
 
 def test_unigram_replace_decode_added(decoder):
