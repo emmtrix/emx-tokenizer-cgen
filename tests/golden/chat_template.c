@@ -7045,6 +7045,30 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     tok_put_v(&o, tok_digit(v33, 100UL));
     tok_put_v(&o, tok_digit(v33, 10UL));
     tok_put_v(&o, tok_digit(v33, 1UL));
+    {
+        struct tok_v cv0;
+        {
+            struct tok_out oc0 = o;
+            o = tok_capture_start(&oc0);  /* (the output's from here) */
+            v33 = tok_add(&o, v33, 1L);
+            tok_jput(&o, tok_jidx(&o, v31, 0L));
+            tok_put(&o, "u", 1);
+            cv0 = tok_capture(&oc0, &o);
+            o = oc0;
+        }
+        (void)cv0;
+        tok_put(&o, "1", 1);
+    }
+    tok_put_v(&o, tok_digit(v33, 1000000000UL));
+    tok_put_v(&o, tok_digit(v33, 100000000UL));
+    tok_put_v(&o, tok_digit(v33, 10000000UL));
+    tok_put_v(&o, tok_digit(v33, 1000000UL));
+    tok_put_v(&o, tok_digit(v33, 100000UL));
+    tok_put_v(&o, tok_digit(v33, 10000UL));
+    tok_put_v(&o, tok_digit(v33, 1000UL));
+    tok_put_v(&o, tok_digit(v33, 100UL));
+    tok_put_v(&o, tok_digit(v33, 10UL));
+    tok_put_v(&o, tok_digit(v33, 1UL));
     v34 = ((size_t)-1);
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {
         v34 = tok_at(st, 0, st->n, 1L);
@@ -7155,10 +7179,10 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         t0 = tok_jitem(&o, f0, c0);
         (void)t0;
         {
-            struct tok_v cv0;
+            struct tok_v cv1;
             {
-                struct tok_out oc0 = o;
-                o = tok_capture_start(&oc0);  /* (the output's from here) */
+                struct tok_out oc1 = o;
+                o = tok_capture_start(&oc1);  /* (the output's from here) */
                 (void)(tok_jget(&o, t0, "type", 4));
                 f1 = tok_jget(&o, t0, "type", 4);
                 s1 = tok_jfor(&o, f1);
@@ -7168,10 +7192,11 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
                     tok_jput(&o, t1);
                     tok_put(&o, ".", 1);
                 }
-                cv0 = tok_capture(&oc0, &o);
-                o = oc0;
+                cv1 = tok_capture(&oc1, &o);
+                o = oc1;
             }
-            v43 = tok_lcat(&o, v43, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){cv0}), 1, 4));
+            (void)cv1;
+            v43 = tok_lcat(&o, v43, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){cv1}), 1, 4));
         }
     }
     tok_put_v(&o, tok_join(&o, v43, (struct tok_v){",", 1, 2}));
@@ -7923,40 +7948,23 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     if (st->n > 0) {
         tok_put(&o, "[", 1);
         {
-            struct tok_v cv1;
+            struct tok_v cv2;
             {
-                struct tok_out oc1 = o;
-                o = tok_capture_start(&oc1);  /* (the output's from here) */
+                struct tok_out oc2 = o;
+                o = tok_capture_start(&oc2);  /* (the output's from here) */
                 s0 = 0;
                 for (i0 = s0; i0 < st->n; i0++) {
                     tok_put(&o, " ", 1);
                     tok_put_v(&o, tok_field(st, &o, i0, 0));
                     tok_put(&o, " ", 1);
                 }
-                cv1 = tok_capture(&oc1, &o);
-                o = oc1;
+                cv2 = tok_capture(&oc2, &o);
+                o = oc2;
             }
-            tok_put_v(&o, tok_trim(cv1));
+            (void)cv2;
+            tok_put_v(&o, tok_trim(cv2));
         }
         tok_put(&o, "]", 1);
-    }
-    {
-        struct tok_v cv2;
-        {
-            struct tok_out oc2 = o;
-            o = tok_capture_start(&oc2);  /* (the output's from here) */
-            s0 = 0;
-            for (i0 = s0; i0 < st->n; i0++) {
-                tok_put(&o, " ", 1);
-                tok_put_v(&o, tok_field(st, &o, i0, 0));
-                tok_put(&o, " ", 1);
-            }
-            cv2 = tok_capture(&oc2, &o);
-            o = oc2;
-        }
-        tok_put(&o, "<", 1);
-        tok_put_v(&o, tok_string(tok_trim(cv2)));
-        tok_put(&o, ">", 1);
     }
     {
         struct tok_v cv3;
@@ -7972,10 +7980,10 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             cv3 = tok_capture(&oc3, &o);
             o = oc3;
         }
-        if (cv3.k != 2)
-            return TOK_CHAT_ERROR;
-        tok_put(&o, "|", 1);
-        tok_put_v(&o, cv3);
+        (void)cv3;
+        tok_put(&o, "<", 1);
+        tok_put_v(&o, tok_string(tok_trim(cv3)));
+        tok_put(&o, ">", 1);
     }
     {
         struct tok_v cv4;
@@ -7991,24 +7999,46 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             cv4 = tok_capture(&oc4, &o);
             o = oc4;
         }
-        if (tok_eq(tok_trim(cv4), (struct tok_v){"user", 4, 2})) {
+        (void)cv4;
+        if (cv4.k != 2)
+            return TOK_CHAT_ERROR;
+        tok_put(&o, "|", 1);
+        tok_put_v(&o, cv4);
+    }
+    {
+        struct tok_v cv5;
+        {
+            struct tok_out oc5 = o;
+            o = tok_capture_start(&oc5);  /* (the output's from here) */
+            s0 = 0;
+            for (i0 = s0; i0 < st->n; i0++) {
+                tok_put(&o, " ", 1);
+                tok_put_v(&o, tok_field(st, &o, i0, 0));
+                tok_put(&o, " ", 1);
+            }
+            cv5 = tok_capture(&oc5, &o);
+            o = oc5;
+        }
+        (void)cv5;
+        if (tok_eq(tok_trim(cv5), (struct tok_v){"user", 4, 2})) {
             tok_put(&o, "(one user)", 10);
         } else {
             {
-                struct tok_v cv5;
+                struct tok_v cv6;
                 {
-                    struct tok_out oc5 = o;
-                    o = tok_capture_start(&oc5);  /* (the output's from here) */
+                    struct tok_out oc6 = o;
+                    o = tok_capture_start(&oc6);  /* (the output's from here) */
                     s0 = 0;
                     for (i0 = s0; i0 < st->n; i0++) {
                         tok_put(&o, " ", 1);
                         tok_put_v(&o, tok_field(st, &o, i0, 0));
                         tok_put(&o, " ", 1);
                     }
-                    cv5 = tok_capture(&oc5, &o);
-                    o = oc5;
+                    cv6 = tok_capture(&oc6, &o);
+                    o = oc6;
                 }
-                if (tok_cmp((long)tok_chars(&o, cv5), 9L) > 0) {
+                (void)cv6;
+                if (tok_cmp((long)tok_chars(&o, cv6), 9L) > 0) {
                     tok_put(&o, "(long)", 6);
                 }
             }

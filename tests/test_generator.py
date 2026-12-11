@@ -1752,6 +1752,26 @@ def test_chat_macro_in_if(chat):
             chat(t)
 
 
+def test_chat_statements_call_argument_unread(chat):
+    """A call of a macro of statements as an argument the called macro
+    never reads: still made (its effects, its output dropped), its captured
+    text unread (compiles under -Werror); outputs: jinja2's."""
+    from test_chat_differential import _reference
+
+    msgs = [("user", "a")]
+    h = "{% macro h(n) %}{% set n.c = n.c + 1 %}x{% endmacro %}"
+    for template in (
+            h + "{% macro u(a, b) %}{{ a }}{% endmacro %}"
+            "{% set ns = namespace(c=0) %}{{ u(1, h(ns)) }}{{ ns.c }}",
+            h + "{% macro u(a, b) %}{{ a }}{% endmacro %}{% set ns = namespace(c=0) %}"
+            "{% for m in messages %}{{ u(1, h(ns)) }}{% endfor %}{{ ns.c }}",
+            h + "{% macro u(a, b) %}{% if a %}{{ b }}{% endif %}{% endmacro %}"
+            "{% set ns = namespace(c=0) %}{{ u(0, h(ns)) }}{{ u(1, h(ns)) }}{{ ns.c }}"):
+        ref = _reference(template, msgs + [("assistant", "b")], False)
+        assert ref != -2
+        assert chat(template)(msgs + [("assistant", "b")]) == ref, template
+
+
 def test_chat_macro_name_before_definition(chat):
     # Before its definition, and after the block of a local one, a macro's
     # name is undefined (else: refused, test_chat_unsupported); outputs:

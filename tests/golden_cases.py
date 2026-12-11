@@ -456,6 +456,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " messages[k], a string's [k] of a value of the tools (Jinja's getitem);"
         " a call of a macro defined in an if where it maybe did not run (Jinja's binding);"
         " a macro of a message argument that may fail (messages[k] of a value);"
+        " a call of a macro of statements as an argument never read (made, its text unread);"
         " + of an operand of any kind (Python's + by the kinds at the render);"
         " | items as a value (a generator: no attributes but its methods, iterable);"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
@@ -544,6 +545,7 @@ _CHAT_TEMPLATE = """\
 {%- set gw = namespace(n=0) %}
 {%- macro gv(c) %}{% set gw.n = gw.n + 1 %}{{ gy.k[0] }}{{ c }}{% endmacro %}
 {%- for m in messages %}{{ gv(m.role) }}{% endfor %}{{ gw.n }}
+{%- macro ga(a, b) %}{{ a }}{% endmacro %}{{ ga(1, gv('u')) }}{{ gw.n }}
 {%- set gb = none %}{% if messages | length > 1 %}{% set gb = messages[1] %}{% endif %}
 {%- if gb and gb.content %}<{{ gb.content }}>{% endif %}{{ gb is none }}{{ gb.role }}
 {%- set gb = messages[-1] if messages | length > 2 else none %}{{ gb is none }}{{ gb.role }}
