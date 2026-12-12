@@ -1893,6 +1893,13 @@ def test_chat_eq_bool_str(chat):
                      "{{ (messages[7].content ~ 'a') != (messages | length > 1) }}"):
         assert _reference(template, msgs, False) == -2
         assert chat(template)(msgs) == -2, template
+    # (a value of the tools: Python's == of it and the bool, True == 1)
+    tools = [1, True, "a", 5, None, [1], {"a": 1}, 0, False, 1.0, "True"]
+    template = ("{% for t in tools %}{{ (messages | length > 1) == t }}"
+                "{{ t != (messages | length > 5) }}{{ loop.first == t }}|{% endfor %}")
+    ref = _reference(template, msgs, False, tools=tools)
+    assert ref != -2
+    assert chat(template)(msgs, tools=json.dumps(tools)) == ref
 
 
 def test_chat_list_equality_not_translated(chat):

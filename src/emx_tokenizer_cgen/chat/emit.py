@@ -2322,6 +2322,12 @@ class _Compiler:
             if op in ("eq", "ne") and isinstance(const, ir.Const) \
                     and type(const.value) in (int, bool):  # by its value
                 return self._jeqc(b if b.kind == "jv" else a, const.value, op)
+            if op in ("eq", "ne") and {a.kind, b.kind} == {"jv", "bool"}:
+                # (a bool as its JSON value: Python's ==, True == 1; see P_jeq)
+                self.helpers.add("jeq")
+                x, y = (self._as_jv(t, f"comparison {op}") for t in (a, b))
+                c = f"{self.p}_jeq(&o, {x}, {y})"
+                return _T("bool", c if op == "eq" else f"!{c}")
             a, b = self._narrow(a), self._narrow(b)
         if op in ("eq", "ne") and a.kind == b.kind == "str":
             self.helpers.add("eq")
