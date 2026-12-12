@@ -1958,7 +1958,7 @@ class _Compiler:
         return _T("int", c)
 
     def _expr_Filter(self, e: ir.Filter) -> _T:
-        if e.name in ("length", "count") and not e.args and not e.kwargs \
+        if e.name == "length" and not e.args and not e.kwargs \
                 and generator(e.operand):  # (Python's len of it: see analyze)
             self.helpers.add("fail")
             return _T("int", f"((void){self.p}_fail(&o), 0L)")

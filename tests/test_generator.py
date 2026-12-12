@@ -1852,6 +1852,27 @@ def test_chat_generator_first(chat):
         assert chat(t)([], tools=r) == -2, (t, r)
 
 
+def test_chat_count(chat):
+    """count (docs: count): Jinja's alias of length, as length of the
+    messages, a string, a split, a value of the tools, a list."""
+    from test_chat_differential import _reference
+
+    t = ("{{ messages | count }},{{ messages[0].content | count }},"
+         "{{ messages[0].content.split('b') | count }},"
+         "{% if tools is not none %}{{ tools | count }}{% endif %},{{ [1, 2, 3] | count }},"
+         "{{ messages | selectattr('role', 'eq', 'user') | list | count }},"
+         "{% if tools %}{{ tools[0] | count }}{% endif %}")
+    msgs = [("user", "abc"), ("assistant", "b")]
+    for tl in ([{"a": 1}, {"b": 2}], [], None):
+        ref = _reference(t, msgs, False, tools=tl)
+        assert ref != -2, tl
+        assert chat(t)(msgs, tools=None if tl is None else json.dumps(tl)) == ref, tl
+    # Python's len of a number: its error, as length's.
+    t = "{{ tools[0].a | count }}"
+    assert _reference(t, msgs, False, tools=[{"a": 1}]) == -2
+    assert chat(t)(msgs, tools='[{"a": 1}]') == -2
+
+
 def test_chat_generator_length_last(chat):
     """length, last of a generator (selectattr of the messages, map,
     selectattr, unique of a value; docs: A generator): Jinja's error
