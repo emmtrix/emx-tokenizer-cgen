@@ -70,6 +70,10 @@ _CASE_METHODS: dict[str, Callable[[str], str]] = {"upper": case.upper, "lower": 
                                                   "capitalize": case.capitalize,
                                                   "title": case.ptitle}
 
+# find, rfind (-1 if none), index, rindex (Python's ValueError if none) of a
+# string: the index of a string in it, in code points.
+_FIND_METHODS = frozenset({"find", "rfind", "index", "rindex"})
+
 # The state: per symbol its value; per (namespace symbol, attribute) the
 # attribute's.  None: not reached.
 Env = dict
@@ -890,7 +894,8 @@ class Analysis:
 
     def _expr_Method(self, e: ir.Method, env: Env) -> V:
         """Python's str methods the translation knows (string_method):
-        startswith, endswith (a bool), count (an int), removeprefix,
+        startswith, endswith (a bool), count, find, rfind, index, rindex
+        (an int; index, rindex of none Python's ValueError), removeprefix,
         removesuffix, upper, lower, capitalize, title, strip, lstrip,
         rstrip, replace (a string), split
         (strs: its pieces, exact as a tuple). Of none, undefined: Jinja's
@@ -937,6 +942,12 @@ class Analysis:
             assert m is not None  # (see string_method)
             pieces = a.value.split(args[0].value, m)
             return of(kind, value=tuple(pieces), err=err)
+        if e.name in ("index", "rindex"):  # (none: Python's ValueError)
+            sub = args[0].value  # (a constant string: see string_method)
+            if a.exact() and isinstance(a.value, str) and isinstance(sub, str) \
+                    and sub not in a.value:
+                return FAILS
+            err = err or not (a.exact() and isinstance(a.value, str))
         if a.exact() and all(x.exact() for x in args):
             # (upper, lower, capitalize, title: the C's case data, see case)
             if e.name in _CASE_METHODS:
@@ -1704,7 +1715,8 @@ def string_method(e: ir.Method) -> str | None:
     translation knows with arguments it knows: startswith / endswith of a
     constant string; count of a constant string (int: Python's count of
     non-overlapping occurrences); removeprefix / removesuffix of a
-    constant string; upper / lower / capitalize (as the
+    constant string; find / rfind / index / rindex of a constant string
+    (int: its index in code points); upper / lower / capitalize (as the
     filters), title (Python's); strip / lstrip / rstrip of none or of constant ASCII
     characters (UTF-8: never a part of another character); split of a
     constant non-empty separator (strs: its pieces, indexed, in a for, its
@@ -1720,9 +1732,11 @@ def string_method(e: ir.Method) -> str | None:
     if e.kwargs or len(e.args) > 1:
         return None
     arg = e.args[0] if e.args else None
-    if e.name in ("startswith", "endswith", "count", "removeprefix", "removesuffix"):
+    if e.name in ("startswith", "endswith", "count", "removeprefix", "removesuffix") \
+            or e.name in _FIND_METHODS:
         ok = isinstance(arg, ir.Const) and type(arg.value) is str
-        kind = {"count": "int", "removeprefix": "str", "removesuffix": "str"}.get(e.name, "bool")
+        kind = {"removeprefix": "str", "removesuffix": "str", "startswith": "bool",
+                "endswith": "bool"}.get(e.name, "int")
         return kind if ok else None
     if e.name in ("upper", "lower", "capitalize", "title"):
         return "str" if arg is None else None

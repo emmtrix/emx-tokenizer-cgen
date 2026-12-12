@@ -420,6 +420,11 @@ a variable set to one or to none, or not set: none, undefined, not
   its non-overlapping occurrences, left to right; of `''` the code points
   + 1 (of a value of the tools not translated: of a list Python's
   `list.count`);
+- `find` / `rfind` / `index` / `rindex` of a constant (positional, no
+  start / end): Python's index in code points of its first (last)
+  occurrence (of `''`: 0, the length); none: `find` / `rfind` -1, `index`
+  / `rindex` Python's ValueError (the render fails); of none, undefined
+  Jinja's error (of a value of the tools not translated);
 - `removeprefix` / `removesuffix` of a constant (positional): Python's,
   the string without it if it starts (ends) with it, else the string;
   of none, undefined Jinja's error (of a value of the tools not
@@ -638,9 +643,9 @@ with a case per feature:
 - tojson in an output (of a string, none, a bool; an operand of its a + b)
 - string (of a string, none, undefined, a bool)
 - safe (~ of it)
-- a string's startswith / endswith / count / removeprefix / removesuffix /
-  upper / lower / capitalize / title / strip / lstrip / rstrip (of
-  whitespace, of ASCII characters)
+- a string's startswith / endswith / count / find / rfind / index /
+  rindex / removeprefix / removesuffix / upper / lower / capitalize /
+  title / strip / lstrip / rstrip (of whitespace, of ASCII characters)
 - split(sep)[k] (a piece, out of range undefined)
 - split(sep, 1)[-1], | length, in a for of split(sep, maxsplit=1) (the last
   piece the rest)

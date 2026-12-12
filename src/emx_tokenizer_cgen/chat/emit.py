@@ -1673,7 +1673,7 @@ class _Compiler:
         if string_method(e) is None or t.kind != "str":
             raise TemplateUnsupported(f"method {e.name} of {t.kind}")
         if e.name in ("count", "upper", "lower", "capitalize", "title", "removeprefix",
-                      "removesuffix") \
+                      "removesuffix", "find", "rfind", "index", "rindex") \
                 and not stringish(self.values.get(e.obj, TOP)):
             # (count: of a list Python's list.count, not str.count)
             raise TemplateUnsupported(f"method {e.name} of a value of the tools")
@@ -1702,6 +1702,14 @@ class _Compiler:
             end = "true" if e.name == "removesuffix" else "false"
             return _T("str", f"{self.p}_rmfix(&o, {t.c}, {c_string(data)}, {len(data)}, {end})",
                       string=True)
+        if e.name in ("find", "rfind", "index", "rindex"):
+            self.helpers.add("sfind")
+            assert arg is not None
+            data = arg.encode("utf-8")
+            last = "true" if e.name[0] == "r" else "false"
+            must = "true" if e.name.endswith("index") else "false"
+            return _T("int", f"{self.p}_sfind(&o, {t.c}, {c_string(data)}, {len(data)}, {last}, "
+                             f"{must})")
         if e.name == "count":
             self.helpers.add("scount")
             assert arg is not None
