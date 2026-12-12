@@ -1906,7 +1906,9 @@ _helper("jround", ("jdec", "alloc"), r"""
  * after the point: of an int itself, of a bool 1 / 0; of a float its
  * decimal (see P_jdec: the repr's digits) rounded, a tie of the text to
  * the even digit where the double is the tie (its digits D times 10^-q
- * with D / 5^q an int below 2^53), else not translated; the result as
+ * with D / 5^q an int), else up where the double is above it (D / 5^q to
+ * 53 bits rounded up), down where below; of q > 27 (5^q beyond 63 bits)
+ * not translated; the result as
  * "0.<digits>e<x>" in scratch (written as its repr, see P_jnum; zero 0.0
  * with its sign); of none, a string, a list, a dict, undefined Python's
  * error (the error flag). */
@@ -1917,7 +1919,8 @@ static struct P_v P_jround(struct P_out *o, struct P_v v, long p)
     char *s, buf[8];
     size_t k, i, j, b = 0;
     long x;
-    unsigned long long d = 0;
+    unsigned long long d = 0, f = 1, q;
+    int bits = 0;
     bool up = false;
     char c;
     if (v.k == 3 && (v.p[0] == 't' || v.p[0] == 'f')) {
@@ -1935,20 +1938,35 @@ static struct P_v P_jround(struct P_out *o, struct P_v v, long p)
         c = m.d[k + (k >= m.dot)];
         up = c > '5' || (c == '5' && k + 1 < m.n);
         if (c == '5' && k + 1 == m.n) {  /* a tie of the text */
-            if (m.n > 19) {
+            if (m.n > 15 || (long)m.n - m.x > 27) {  /* (5^q beyond 63 bits) */
                 o->err = true;
                 return r;
             }
             for (i = 0; i < m.n; i++)  /* Serial (rule 9): the digits' value */
                 d = d * 10 + (unsigned long long)(m.d[i + (i >= m.dot)] - '0');
-            /* Serial (rule 9): D / 5^q, q = n - x (at least 1) */
-            for (x = (long)m.n - m.x; x > 0 && d % 5 == 0; x--)
-                d /= 5;
-            if (x > 0 || d >= 9007199254740992ULL) {  /* the double not the tie */
-                o->err = true;
-                return r;
+            for (x = (long)m.n - m.x; x > 0; x--)  /* Serial (rule 9): 5^q */
+                f *= 5;
+            if (d % f == 0) {  /* the double the tie (D / 5^q below 2^50) */
+                up = k > 0 && (m.d[k - 1 + (k - 1 >= m.dot)] - '0') % 2 == 1;
+            } else {
+                /* The double above or below it: D / 5^q's binary digits
+                 * to 53 significant ones, rounded up where the rest
+                 * (its remainder d over f) is above a half (never a
+                 * half: f odd). */
+                for (q = d / f; q > 0; q >>= 1)  /* Serial (rule 9): its bits */
+                    bits++;
+                d %= f;
+                while (bits < 53) {  /* Serial (rule 9): long division */
+                    d <<= 1;
+                    if (d >= f) {
+                        d -= f;
+                        bits++;
+                    } else if (bits > 0) {
+                        bits++;
+                    }
+                }
+                up = 2 * d > f;
             }
-            up = k > 0 && (m.d[k - 1 + (k - 1 >= m.dot)] - '0') % 2 == 1;
         }
     }
     x = m.x;

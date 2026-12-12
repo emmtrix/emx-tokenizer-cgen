@@ -312,10 +312,11 @@ small the render returns `(size_t)-1`.
   precision at least 0: of an int itself, of a bool 1 / 0; of a float of
   the tools (also maybe another value built at render time) Python's: its
   decimal (the repr's digits) rounded to the precision, a tie to the even
-  digit (`2.5` 2.0, `0.125` 0.12, `-0.4` -0.0), exactly where the double
-  is the tie, else (`2.675`: the double below it) the render fails; of
-  none, a string, a list, a dict, undefined Python's error, the render
-  fails; else not translated.
+  digit (`2.5` 2.0, `0.125` 0.12, `-0.4` -0.0), exactly where the double is
+  the tie, else by the double's side of it (`2.675` 2.67: the double below
+  it; of more than 27 digits after the point not translated, the render
+  fails); of none, a string, a list, a dict, undefined Python's error, the
+  render fails; else not translated.
 - **`min` / `max`** of a list literal of ints: Python's; of an empty list
   undefined.
 - **`replace(old, new, count)`:** Python's `str.replace` of the strings of
