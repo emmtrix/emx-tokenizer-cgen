@@ -58,6 +58,7 @@ from .analyze import (
     sort_options,
     split_max,
     string_method,
+    sum_options,
     unique_case,
     values_add,
 )
@@ -1842,6 +1843,26 @@ class _Compiler:
         return _T("jv", f"{self.p}_jsort(&o, {t.c}, {flags}, {self._mparts(parts)}, "
                         f"{len(parts)})")
 
+    def _sum(self, e: ir.Filter) -> _T:
+        """``x | sum(attribute, start)`` (see analyze._sum): start an int, of
+        a list literal, a value of the tools, a string: P_jsum (an int)."""
+        options = sum_options(e)
+        if options is None:
+            raise TemplateUnsupported("filter sum of other arguments")
+        parts, start = options
+        sc = "0L"
+        if start is not None:
+            if self.values.get(start, TOP).kinds != {"int"}:
+                raise TemplateUnsupported("filter sum with a start of another kind")
+            sc = self.expr(start).c
+        kinds = self.values.get(e.operand, TOP).kinds
+        if not isinstance(e.operand, ir.List) and not (
+                kinds and kinds <= {"json", "str", "none", "undefined"}):
+            raise TemplateUnsupported(f"filter sum of {_jinja_type(e.operand)}")
+        t = self._as_jv(self.jexpr(e.operand), "filter sum")
+        self.helpers.add("jsum")
+        return _T("int", f"{self.p}_jsum(&o, {t}, {sc}, {self._mparts(parts)}, {len(parts)})")
+
     def _min_max(self, e: ir.Filter) -> _T:
         """``[a, b, ...] | min`` (max): Python's min (max) of ints, the
         first of equal ones (P_imin, P_imax); of an empty list undefined
@@ -1898,6 +1919,8 @@ class _Compiler:
             return self._min_max(e)
         if e.name == "sort":
             return self._sort(e)
+        if e.name == "sum":
+            return self._sum(e)
         if e.name in ("selectattr", "rejectattr", "list"):
             return self._selection(e)
         if e.name == "length" and not e.args and not e.kwargs:
