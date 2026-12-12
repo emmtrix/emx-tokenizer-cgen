@@ -273,7 +273,8 @@ small the render returns `(size_t)-1`.
 
 ## Filters
 
-- **`length`, `count`** (Jinja's same filter): of the messages; of a
+- **`length`, `count`** (Jinja's same filter: `count` translated as
+  `length`, a refusal names it `length`): of the messages; of a
   string its code points (of `a ~ b` the whole string, in scratch); of
   lists, dicts and values of the tools.
 - **`default` / `d`:** `x if x is defined else d`; with a constant
