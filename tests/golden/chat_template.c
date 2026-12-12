@@ -4481,6 +4481,15 @@ static int tok_jcmpv(struct tok_out *o, struct tok_v a, struct tok_v b)
     return c;
 }
 
+/* A part of an attribute path: a key (k, kn bytes; codes: its attribute's,
+ * see tok_jattr) or (k NULL) an int index i. */
+struct tok_mpart {
+    const char *k;
+    size_t kn;
+    long i;
+    unsigned codes;
+};
+
 /* The last index of t[0..n) (sorted, n > 0) whose value is at most c (0 if
  * none is): a branchless binary search, its trip count of n alone. */
 static size_t tok_upfind(const uint32_t *t, size_t n, unsigned long c)
@@ -4906,14 +4915,29 @@ static struct tok_v tok_lower(struct tok_out *o, struct tok_v v)
     return v;
 }
 
+/* The key of the item x of min / max: its attribute (Jinja's getitem of
+ * the np parts pt, see tok_jattr, tok_jidx; none: the item), of a string its
+ * lower case (tok_lower, in scratch) unless cs.  Serial (rule 9): the parts
+ * in turn. */
+static struct tok_v tok_mmkey(struct tok_out *o, struct tok_v x, bool cs, const struct tok_mpart *pt,
+                          size_t np)
+{
+    size_t j;
+    for (j = 0; j < np; j++)
+        x = pt[j].k == NULL ? tok_jidx(o, x, pt[j].i)
+                            : tok_jattr(o, x, pt[j].k, pt[j].kn, true, pt[j].codes);
+    return !cs && x.k == 2 ? tok_lower(o, x) : x;
+}
+
 /* Jinja's min (max: max) of v (a value of the template, built at the
  * render): Python's min of Python's list of v (see tok_jlist: of a string its
- * characters, of a dict its keys) by Jinja's key (a string's lower case,
- * tok_lower; else the item), the first of equal keys (see tok_jcmpv); of an
- * empty list, of undefined undefined; of none, a number, a bool, of items
- * Python does not order Python's error (the error flag).  The lower cases
- * in scratch, freed after each comparison. */
-static struct tok_v tok_jminmax(struct tok_out *o, struct tok_v v, int max)
+ * characters, of a dict its keys) by Jinja's key (see tok_mmkey), the first
+ * of equal keys (see tok_jcmpv), the item itself; of an empty list, of
+ * undefined undefined; of none, a number, a bool, of keys Python does not
+ * order Python's error (the error flag).  The keys in scratch, freed after
+ * each comparison. */
+static struct tok_v tok_jminmax(struct tok_out *o, struct tok_v v, int max, bool cs,
+                            const struct tok_mpart *pt, size_t np)
 {
     struct tok_v u = {0, 0, 0}, a, b;
     const struct tok_v *w;
@@ -4926,8 +4950,8 @@ static struct tok_v tok_jminmax(struct tok_out *o, struct tok_v v, int max)
     sn = o->sn;
     sc = o->sc;
     for (i = 1; i < v.n; i++) {  /* Serial (rule 9): Python's, item by item */
-        a = w[i].k == 2 ? tok_lower(o, w[i]) : w[i];
-        b = w[best].k == 2 ? tok_lower(o, w[best]) : w[best];
+        a = tok_mmkey(o, w[i], cs, pt, np);
+        b = tok_mmkey(o, w[best], cs, pt, np);
         if (o->n == (size_t)-1)  /* (scratch full) */
             return u;
         c = tok_jcmpv(o, a, b);
@@ -6525,15 +6549,6 @@ static struct tok_v tok_mreplace(struct tok_out *o, struct tok_v s, struct tok_v
     return tok_replace(o, s, a, b, count);
 }
 
-/* A part of an attribute path: a key (k, kn bytes; codes: its attribute's,
- * see tok_jattr) or (k NULL) an int index i. */
-struct tok_mpart {
-    const char *k;
-    size_t kn;
-    long i;
-    unsigned codes;
-};
-
 /* Jinja's map(attribute=..., default=d) of v as a list: per item of
  * Python's list of v (see tok_jlist) Jinja's getitem of each of the np parts
  * pt (undefined: d where dflt, after each part; of undefined Jinja's
@@ -7646,10 +7661,10 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_digit(v26, 10UL));
         tok_put_v(&o, tok_digit(v26, 1UL));
         tok_jput(&o, tok_jround(&o, tok_jget(&o, tok_jidx(&o, tv, -1L), "e", 1), 7L));
-        tok_jput(&o, tok_jminmax(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_jget(&o, tok_jidx(&o, tv, -1L), "e", 1), (struct tok_v){"1e-07", 5, 3}, tok_jget(&o, tok_jidx(&o, tv, -1L), "strict", 6)}), 3, 4), 1));
-        tok_jput(&o, tok_jminmax(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_jget(&o, tok_jidx(&o, tv, -1L), "e", 1), (struct tok_v){"2", 1, 3}}), 2, 4), 0));
-        tok_jput(&o, tok_jminmax(&o, tok_jget(&o, tok_jget(&o, tok_jidx(&o, tv, 0L), "function", 8), "name", 4), 1));
-        tok_jput(&o, tok_jminmax(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_jget(&o, tok_jget(&o, tok_jidx(&o, tv, -1L), "function", 8), "name", 4), (struct tok_v){"Mo", 2, 2}}), 2, 4), 0));
+        tok_jput(&o, tok_jminmax(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_jget(&o, tok_jidx(&o, tv, -1L), "e", 1), (struct tok_v){"1e-07", 5, 3}, tok_jget(&o, tok_jidx(&o, tv, -1L), "strict", 6)}), 3, 4), 1, false, (const struct tok_mpart *)0, 0));
+        tok_jput(&o, tok_jminmax(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_jget(&o, tok_jidx(&o, tv, -1L), "e", 1), (struct tok_v){"2", 1, 3}}), 2, 4), 0, false, (const struct tok_mpart *)0, 0));
+        tok_jput(&o, tok_jminmax(&o, tok_jget(&o, tok_jget(&o, tok_jidx(&o, tv, 0L), "function", 8), "name", 4), 1, false, (const struct tok_mpart *)0, 0));
+        tok_jput(&o, tok_jminmax(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_jget(&o, tok_jget(&o, tok_jidx(&o, tv, -1L), "function", 8), "name", 4), (struct tok_v){"Mo", 2, 2}}), 2, 4), 0, false, (const struct tok_mpart *)0, 0));
         v27 = tok_jsum(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_jget(&o, tok_jidx(&o, tv, -1L), "strict", 6), tok_jget(&o, tok_jget(&o, tok_jidx(&o, tv, -1L), "function", 8), "n", 1)}), 2, 4), (long)(st->n - 0), (const struct tok_mpart *)0, 0);
         tok_put_v(&o, tok_digit(v27, 0UL));
         tok_put_v(&o, tok_digit(v27, 1000000000UL));
@@ -7662,6 +7677,8 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_digit(v27, 100UL));
         tok_put_v(&o, tok_digit(v27, 10UL));
         tok_put_v(&o, tok_digit(v27, 1UL));
+        tok_jput(&o, tok_jget(&o, tok_jminmax(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_jget(&o, tok_jidx(&o, tv, 0L), "function", 8), tok_jget(&o, tok_jidx(&o, tv, -1L), "function", 8)}), 2, 4), 0, false, (const struct tok_mpart[]){{"name", 4, 0L, 0u}}, 1), "name", 4));
+        tok_jput(&o, tok_jminmax(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_jget(&o, tok_jget(&o, tok_jidx(&o, tv, 0L), "function", 8), "name", 4), (struct tok_v){"X", 1, 2}}), 2, 4), 1, true, (const struct tok_mpart *)0, 0));
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {
         v28 = (long)(st->n - 0);

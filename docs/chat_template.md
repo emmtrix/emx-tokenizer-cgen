@@ -328,19 +328,22 @@ small the render returns `(size_t)-1`.
   translated, the render fails; of a call `sum` does not take (more
   arguments, others, one twice) Python's error, the render fails; of a
   start of another kind, other operands not translated.
-- **`min` / `max`** (no arguments) of a list literal of ints: Python's; of
+- **`min(case_sensitive, attribute)` / `max`** (constants, positional
+  or keywords; attribute see `sort`) of a list literal of ints: Python's; of
   an empty list undefined; of known items folded (Jinja's: strings by their
   lower case); of a value of the tools, of a string, of a list literal of
   such values, strings, numbers, bools, none: Jinja's, Python's min (max)
   of Python's list of it (of a string its characters, of a dict its keys)
-  by the key of each item (a string's lower case, Python's `str.lower`;
-  else the item: numbers by value, lists by their items, see the
-  comparisons), the first of equal keys, the item itself; of an empty list
+  by the key of each item (its attribute, Jinja's getitem; of a string
+  its lower case, Python's `str.lower`, unless case_sensitive; else
+  itself: numbers by value, lists by their items, see the comparisons),
+  the first of equal keys, the item itself; of an empty list
   or undefined undefined; of a list literal of one undefined undefined, of
-  more with undefined its error; of none, a number, a bool, of items Python
-  does not order (a string and a number, none, dicts) its error, the render
-  fails; of a message, a list of messages, of the tools themselves not
-  translated.
+  more with undefined its error; of none, a number, a bool, of keys Python
+  does not order (a string and a number, none, dicts, undefined) its error,
+  of a call `min` does not take Python's error, the render fails; of a
+  message, a list of messages, of the tools themselves, of other arguments
+  not translated.
 - **`replace(old, new, count)`:** Python's `str.replace` of the strings of
   them (as `| string`); `count` an int (a bool as one; none or left out:
   all; of mixed kinds beyond ±(2^31 − 1) the render fails); in scratch, a

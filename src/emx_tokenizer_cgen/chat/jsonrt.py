@@ -2101,15 +2101,30 @@ static int P_jcmpv(struct P_out *o, struct P_v a, struct P_v b)
 }
 """)
 
-_helper("jminmax", ("jlist", "vitems", "jcmpv", "lower"), r"""
+_helper("jminmax", ("mpart", "jlist", "vitems", "jattr", "jidx", "jcmpv", "lower"), r"""
+/* The key of the item x of min / max: its attribute (Jinja's getitem of
+ * the np parts pt, see P_jattr, P_jidx; none: the item), of a string its
+ * lower case (P_lower, in scratch) unless cs.  Serial (rule 9): the parts
+ * in turn. */
+static struct P_v P_mmkey(struct P_out *o, struct P_v x, bool cs, const struct P_mpart *pt,
+                          size_t np)
+{
+    size_t j;
+    for (j = 0; j < np; j++)
+        x = pt[j].k == NULL ? P_jidx(o, x, pt[j].i)
+                            : P_jattr(o, x, pt[j].k, pt[j].kn, true, pt[j].codes);
+    return !cs && x.k == 2 ? P_lower(o, x) : x;
+}
+
 /* Jinja's min (max: max) of v (a value of the template, built at the
  * render): Python's min of Python's list of v (see P_jlist: of a string its
- * characters, of a dict its keys) by Jinja's key (a string's lower case,
- * P_lower; else the item), the first of equal keys (see P_jcmpv); of an
- * empty list, of undefined undefined; of none, a number, a bool, of items
- * Python does not order Python's error (the error flag).  The lower cases
- * in scratch, freed after each comparison. */
-static struct P_v P_jminmax(struct P_out *o, struct P_v v, int max)
+ * characters, of a dict its keys) by Jinja's key (see P_mmkey), the first
+ * of equal keys (see P_jcmpv), the item itself; of an empty list, of
+ * undefined undefined; of none, a number, a bool, of keys Python does not
+ * order Python's error (the error flag).  The keys in scratch, freed after
+ * each comparison. */
+static struct P_v P_jminmax(struct P_out *o, struct P_v v, int max, bool cs,
+                            const struct P_mpart *pt, size_t np)
 {
     struct P_v u = {0, 0, 0}, a, b;
     const struct P_v *w;
@@ -2122,8 +2137,8 @@ static struct P_v P_jminmax(struct P_out *o, struct P_v v, int max)
     sn = o->sn;
     sc = o->sc;
     for (i = 1; i < v.n; i++) {  /* Serial (rule 9): Python's, item by item */
-        a = w[i].k == 2 ? P_lower(o, w[i]) : w[i];
-        b = w[best].k == 2 ? P_lower(o, w[best]) : w[best];
+        a = P_mmkey(o, w[i], cs, pt, np);
+        b = P_mmkey(o, w[best], cs, pt, np);
         if (o->n == (size_t)-1)  /* (scratch full) */
             return u;
         c = P_jcmpv(o, a, b);

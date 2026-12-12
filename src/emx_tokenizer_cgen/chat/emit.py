@@ -52,6 +52,7 @@ from .analyze import (
     json_separators,
     map_attribute,
     map_filter,
+    minmax_options,
     no_attribute,
     replace_args,
     select_attribute,
@@ -1868,15 +1869,21 @@ class _Compiler:
         first of equal ones (P_imin, P_imax); of an empty list undefined
         (Jinja's); of a value of the tools, of a string, of a list literal
         of such values, strings, numbers, bools, none: P_jminmax (strings by
-        their lower case).  Of other items, other operands,
-        with arguments (case_sensitive, attribute) not translated."""
-        if e.args or e.kwargs:
-            raise TemplateUnsupported(f"filter {e.name} with arguments")
+        their lower case unless case_sensitive; the key of each item its
+        attribute).  Of other items, other operands, other arguments not
+        translated."""
+        options = minmax_options(e)
+        if options is None:
+            raise TemplateUnsupported(f"filter {e.name} of other arguments")
+        cs, parts = options
         kinds = self.values.get(e, TOP).kinds
         if "json" in kinds and kinds <= {"json", "undefined"}:  # (of values: see P_jminmax)
             t = self._as_jv(self.jexpr(e.operand), f"filter {e.name}")
             self.helpers.add("jminmax")
-            return _T("jv", f"{self.p}_jminmax(&o, {t}, {int(e.name == 'max')})")
+            return _T("jv", f"{self.p}_jminmax(&o, {t}, {int(e.name == 'max')}, "
+                            f"{'true' if cs else 'false'}, {self._mparts(parts)}, {len(parts)})")
+        if parts:
+            raise TemplateUnsupported(f"filter {e.name} of {_jinja_type(e.operand)}")
         if not isinstance(e.operand, ir.List):
             raise TemplateUnsupported(f"filter {e.name} of {_jinja_type(e.operand)}")
         if not e.operand.items:
