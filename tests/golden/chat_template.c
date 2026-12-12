@@ -6227,10 +6227,12 @@ static struct tok_v tok_upper(struct tok_out *o, struct tok_v v)
     return v;
 }
 
-/* Python's str.capitalize of Unicode 15.1.0: the first code point's
- * title case (its upper (tok_upone) but of tok_ti_sc: bytes tok_ti_so[i] to
- * tok_ti_so[i + 1] of tok_ti_ss), the rest's lower (tok_loone, of the whole
- * string: a capital sigma's context too). */
+/* The title case of a code point of Unicode 15.1.0 (its upper
+ * (tok_upone) but of tok_ti_sc: bytes tok_ti_so[i] to tok_ti_so[i + 1] of
+ * tok_ti_ss), as Python's str.capitalize of its first code point and
+ * str.title of a code point not after a cased one read it (tok_caone at 0);
+ * tok_caone past 0: the lower (tok_loone, of the whole string: a capital
+ * sigma's context too). */
 static const uint32_t tok_ti_sc[135] = {
     0x00DF, 0x01C4, 0x01C5, 0x01C6, 0x01C7, 0x01C8, 0x01C9, 0x01CA,
     0x01CB, 0x01CC, 0x01F1, 0x01F2, 0x01F3, 0x0587, 0x10D0, 0x10D1,
@@ -6444,6 +6446,60 @@ static struct tok_v tok_capitalize(struct tok_out *o, struct tok_v v)
         return v;
     for (i = 0; i < v.n; i += k) {
         w = tok_caone(v.p, v.n, i, b, &k);
+        for (j = 0; j < w; j++)
+            *s++ = b[j];
+    }
+    v.p = s - n;
+    v.n = n;
+    return v;
+}
+
+/* The case-ignorable code points cased too (str.title's cased: tok_cased_*
+ * and these), ranges (first, last). */
+static const uint32_t tok_cig_first[24] = {
+    0x02B0, 0x02C0, 0x02E0, 0x0345, 0x037A, 0x10FC, 0x1D2C, 0x1D78,
+    0x1D9B, 0x2071, 0x207F, 0x2090, 0x2C7C, 0xA69C, 0xA770, 0xA7F2,
+    0xA7F8, 0xAB5C, 0xAB69, 0x10780, 0x10783, 0x10787, 0x107B2, 0x1E030
+};
+static const uint32_t tok_cig_last[24] = {
+    0x02B8, 0x02C1, 0x02E4, 0x0345, 0x037A, 0x10FC, 0x1D6A, 0x1D78,
+    0x1DBF, 0x2071, 0x207F, 0x209C, 0x2C7D, 0xA69D, 0xA770, 0xA7F4,
+    0xA7F9, 0xAB5F, 0xAB69, 0x10780, 0x10785, 0x107B0, 0x107BA, 0x1E06D
+};
+
+/* Python's str.title of the string v (valid UTF-8), in scratch (no code
+ * point changed: v itself): a code point after a cased one (tok_LOCASED,
+ * tok_cig_*) its lower (tok_loone, of the whole string: a capital sigma's
+ * context too), else its title case (tok_caone of it first).  Serial (rule
+ * 9): a step per code point, its case by the one before it. */
+static size_t tok_ptone(struct tok_v v, size_t i, bool *cased, char *b, size_t *k)
+{
+    unsigned long c;
+    size_t m, w = *cased ? tok_loone(v.p, v.n, i, b, k) : tok_caone(v.p + i, v.n - i, 0, b, k);
+    *cased = tok_cpdec(v.p + i, v.n - i, &c, &m)
+        && (tok_LOCASED(c) || tok_inranges(tok_cig_first, tok_cig_last,
+                                       sizeof tok_cig_first / sizeof tok_cig_first[0], c));
+    return w;
+}
+
+static struct tok_v tok_ptitle(struct tok_out *o, struct tok_v v)
+{
+    char b[12], *s;
+    size_t i, j, k, w, n = 0;
+    bool same = true, cased = false;
+    for (i = 0; i < v.n; i += k) {  /* its length */
+        w = tok_ptone(v, i, &cased, b, &k);
+        for (j = 0; same && j < w; j++)
+            same = w == k && b[j] == v.p[i + j];
+        n += w;
+    }
+    if (same)
+        return v;
+    s = tok_alloc(o, n);
+    if (s == NULL)
+        return v;
+    for (i = 0, cased = false; i < v.n; i += k) {
+        w = tok_ptone(v, i, &cased, b, &k);
         for (j = 0; j < w; j++)
             *s++ = b[j];
     }
@@ -7807,6 +7863,9 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     if (st->n > 0) {
         tok_put_v(&o, tok_capitalize(&o, tok_mstr(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0))));
         tok_put_v(&o, tok_lower(&o, tok_mstr(&o, tok_upper(&o, tok_mstr(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1))))));
+    }
+    if (st->n > 0) {
+        tok_put_v(&o, tok_ptitle(&o, tok_mstr(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1))));
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {
         v32 = (long)(st->n - 0);

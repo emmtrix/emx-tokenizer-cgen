@@ -30,6 +30,7 @@ from __future__ import annotations
 from .case_data import (
     CASE_IGNORABLE,
     CASED,
+    CASED_IGNORABLE,
     LOWER_RUNS,
     LOWER_SPECIAL,
     TITLE_SPECIAL,
@@ -3526,11 +3527,13 @@ static struct P_v P_lower(struct P_out *o, struct P_v v)
 }
 """)
 
-_helper("capitalize", ("alloc", "uptab", "lotab"), r"""
-/* Python's str.capitalize of Unicode """ + UNICODE_VERSION + r""": the first code point's
- * title case (its upper (P_upone) but of P_ti_sc: bytes P_ti_so[i] to
- * P_ti_so[i + 1] of P_ti_ss), the rest's lower (P_loone, of the whole
- * string: a capital sigma's context too). */
+_helper("titab", ("uptab", "lotab"), r"""
+/* The title case of a code point of Unicode """ + UNICODE_VERSION + r""" (its upper
+ * (P_upone) but of P_ti_sc: bytes P_ti_so[i] to P_ti_so[i + 1] of
+ * P_ti_ss), as Python's str.capitalize of its first code point and
+ * str.title of a code point not after a cased one read it (P_caone at 0);
+ * P_caone past 0: the lower (P_loone, of the whole string: a capital
+ * sigma's context too). */
 """ + _special_table("ti", TITLE_SPECIAL) + r"""
 /* The capitalize of the code point at p[i] (of p[0..n), i < n) in b (at
  * most 12 bytes), its length; *k the bytes it takes. */
@@ -3547,7 +3550,9 @@ static size_t P_caone(const char *p, size_t n, size_t i, char *b, size_t *k)
     }
     return P_upone(p, n, b, k);
 }
+""")
 
+_helper("capitalize", ("alloc", "titab"), r"""
 /* Jinja's capitalize of the string v (valid UTF-8): Python's
  * str.capitalize, in scratch (no code point changed: v itself).  Serial
  * (rule 9): a step per code point, of varying length in UTF-8 and in its
@@ -3570,6 +3575,52 @@ static struct P_v P_capitalize(struct P_out *o, struct P_v v)
         return v;
     for (i = 0; i < v.n; i += k) {
         w = P_caone(v.p, v.n, i, b, &k);
+        for (j = 0; j < w; j++)
+            *s++ = b[j];
+    }
+    v.p = s - n;
+    v.n = n;
+    return v;
+}
+""")
+
+_helper("ptitle", ("alloc", "titab"), r"""
+/* The case-ignorable code points cased too (str.title's cased: P_cased_*
+ * and these), ranges (first, last). */
+""" + _range_table("cig", CASED_IGNORABLE) + r"""
+/* Python's str.title of the string v (valid UTF-8), in scratch (no code
+ * point changed: v itself): a code point after a cased one (P_LOCASED,
+ * P_cig_*) its lower (P_loone, of the whole string: a capital sigma's
+ * context too), else its title case (P_caone of it first).  Serial (rule
+ * 9): a step per code point, its case by the one before it. */
+static size_t P_ptone(struct P_v v, size_t i, bool *cased, char *b, size_t *k)
+{
+    unsigned long c;
+    size_t m, w = *cased ? P_loone(v.p, v.n, i, b, k) : P_caone(v.p + i, v.n - i, 0, b, k);
+    *cased = P_cpdec(v.p + i, v.n - i, &c, &m)
+        && (P_LOCASED(c) || P_inranges(P_cig_first, P_cig_last,
+                                       sizeof P_cig_first / sizeof P_cig_first[0], c));
+    return w;
+}
+
+static struct P_v P_ptitle(struct P_out *o, struct P_v v)
+{
+    char b[12], *s;
+    size_t i, j, k, w, n = 0;
+    bool same = true, cased = false;
+    for (i = 0; i < v.n; i += k) {  /* its length */
+        w = P_ptone(v, i, &cased, b, &k);
+        for (j = 0; same && j < w; j++)
+            same = w == k && b[j] == v.p[i + j];
+        n += w;
+    }
+    if (same)
+        return v;
+    s = P_alloc(o, n);
+    if (s == NULL)
+        return v;
+    for (i = 0, cased = false; i < v.n; i += k) {
+        w = P_ptone(v, i, &cased, b, &k);
         for (j = 0; j < w; j++)
             *s++ = b[j];
     }

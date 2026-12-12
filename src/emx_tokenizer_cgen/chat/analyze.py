@@ -63,9 +63,12 @@ _STR_FILTERS: dict[str, Callable[[str], str]] = {"trim": str.strip, "upper": cas
                                                  "capitalize": case.capitalize,
                                                  "title": case.title}
 
-# The str methods of a string as those filters (of none, undefined: Jinja's
-# error, not the filter's string of it).
-_CASE_METHODS = frozenset({"upper", "lower", "capitalize"})
+# The str methods of case of a string (of none, undefined: Jinja's error,
+# not the filters' string of it): upper, lower, capitalize as those filters;
+# title Python's (not Jinja's filter: see case.ptitle).
+_CASE_METHODS: dict[str, Callable[[str], str]] = {"upper": case.upper, "lower": case.lower,
+                                                  "capitalize": case.capitalize,
+                                                  "title": case.ptitle}
 
 # The state: per symbol its value; per (namespace symbol, attribute) the
 # attribute's.  None: not reached.
@@ -888,9 +891,9 @@ class Analysis:
     def _expr_Method(self, e: ir.Method, env: Env) -> V:
         """Python's str methods the translation knows (string_method):
         startswith, endswith (a bool), count (an int), upper, lower,
-        capitalize, strip, lstrip, rstrip, replace (a string), split (strs: its pieces, exact as a
-        tuple). Of none, undefined:
-        Jinja's error (calling an undefined attribute)."""
+        capitalize, title, strip, lstrip, rstrip, replace (a string), split
+        (strs: its pieces, exact as a tuple). Of none, undefined: Jinja's
+        error (calling an undefined attribute)."""
         a = self.expr(e.obj, env)
         args = [self.expr(x, env) for x in e.args]
         for x in e.kwargs.values():
@@ -934,9 +937,9 @@ class Analysis:
             pieces = a.value.split(args[0].value, m)
             return of(kind, value=tuple(pieces), err=err)
         if a.exact() and all(x.exact() for x in args):
-            # (upper, lower, capitalize: the C's case data, see _STR_FILTERS)
+            # (upper, lower, capitalize, title: the C's case data, see case)
             if e.name in _CASE_METHODS:
-                value = _STR_FILTERS[e.name](str(a.value))
+                value = _CASE_METHODS[e.name](str(a.value))
             else:
                 value = getattr(a.value, e.name)(*(x.value for x in args))
             return of(kind, value=tuple(value) if kind == "strs" else value, err=err)
@@ -1700,7 +1703,7 @@ def string_method(e: ir.Method) -> str | None:
     translation knows with arguments it knows: startswith / endswith of a
     constant string; count of a constant string (int: Python's count of
     non-overlapping occurrences); upper / lower / capitalize (as the
-    filters); strip / lstrip / rstrip of none or of constant ASCII
+    filters), title (Python's); strip / lstrip / rstrip of none or of constant ASCII
     characters (UTF-8: never a part of another character); split of a
     constant non-empty separator (strs: its pieces, indexed, in a for, its
     length);
@@ -1718,7 +1721,7 @@ def string_method(e: ir.Method) -> str | None:
     if e.name in ("startswith", "endswith", "count"):
         ok = isinstance(arg, ir.Const) and type(arg.value) is str
         return ("int" if e.name == "count" else "bool") if ok else None
-    if e.name in ("upper", "lower", "capitalize"):
+    if e.name in ("upper", "lower", "capitalize", "title"):
         return "str" if arg is None else None
     if e.name in ("strip", "lstrip", "rstrip"):
         ok = arg is None or isinstance(arg, ir.Const) and (

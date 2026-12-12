@@ -7,7 +7,9 @@ a final sigma where a cased code point (CASED) is before it, none after it,
 case-ignorable ones (CASE_IGNORABLE, cased or not) between skipped, else a
 small sigma; CASED, CASE_IGNORABLE ranges (first, last).  TITLE_SPECIAL
 the code points whose title case (str.capitalize of it) is not its upper
-(code point, its title case)."""
+(code point, its title case).  CASED_IGNORABLE the case-ignorable code
+points cased too (str.title's cased: CASED and these), ranges (first,
+last)."""
 
 from __future__ import annotations
 
@@ -1232,4 +1234,31 @@ TITLE_SPECIAL: tuple[tuple[int, str], ...] = (
     (0xFB15, '\u0544\u056b'),
     (0xFB16, '\u054e\u0576'),
     (0xFB17, '\u0544\u056d'),
+)
+
+CASED_IGNORABLE: tuple[tuple[int, int], ...] = (
+    (0x02B0, 0x02B8),
+    (0x02C0, 0x02C1),
+    (0x02E0, 0x02E4),
+    (0x0345, 0x0345),
+    (0x037A, 0x037A),
+    (0x10FC, 0x10FC),
+    (0x1D2C, 0x1D6A),
+    (0x1D78, 0x1D78),
+    (0x1D9B, 0x1DBF),
+    (0x2071, 0x2071),
+    (0x207F, 0x207F),
+    (0x2090, 0x209C),
+    (0x2C7C, 0x2C7D),
+    (0xA69C, 0xA69D),
+    (0xA770, 0xA770),
+    (0xA7F2, 0xA7F4),
+    (0xA7F8, 0xA7F9),
+    (0xAB5C, 0xAB5F),
+    (0xAB69, 0xAB69),
+    (0x10780, 0x10780),
+    (0x10783, 0x10785),
+    (0x10787, 0x107B0),
+    (0x107B2, 0x107BA),
+    (0x1E030, 0x1E06D),
 )
