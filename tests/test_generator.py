@@ -3132,6 +3132,31 @@ def test_chat_int_value_at_render(chat):
     assert render([("u", "")] * 200, max_msgs=256, text_cap=8192) == "200"
 
 
+def test_chat_int_of_value(chat):
+    """Jinja's int of a value of the tools (docs: int): of a number its int
+    (a float truncated toward 0, exactly), of a bool 1 / 0, of a string, none
+    as of a string, of a list or a dict the default 0; of undefined Jinja's
+    error; beyond 32 bits the render fails."""
+    from test_chat_differential import _reference
+
+    raw = ('[2.5, -2.5, 3.7, 1e-7, -0.0, 2, true, false, "12", " 7 ", "2.5", "x", null, [1],'
+           ' {"a": 1}, 2147483647.9, -2147483647.5, 1E3, 12.5e-1, 0.0, 99999.99999]')
+    tools = json.loads(raw)
+    template = ("{% for t in tools %}{{ t | int }},{% endfor %}"
+                "{% for i in range(tools[0] | int) %}{{ i }}{% endfor %}{{ (tools[2] | int) + 1 }}"
+                "{{ [2.9999999999999996][0] | int }}{{ [-1.5][0] | int }}")
+    ref = _reference(template, [], False, tools=tools)
+    assert ref != -2
+    assert chat(template)([], tools=raw) == ref
+    # Of undefined Jinja's error; beyond 32 bits the render fails.
+    template = "{{ tools[0].nope | int }}"
+    assert _reference(template, [], False, tools=[{}]) == -2
+    assert chat(template)([], tools="[{}]") == -2
+    for r in ("[2147483648.5]", "[-2147483648.5]", "[1e10]", "[1e300]", "[2147483648]"):
+        assert _reference("{{ tools[0] | int }}", [], False, tools=json.loads(r)) != -2
+        assert chat("{{ tools[0] | int }}")([], tools=r) == -2, r
+
+
 def test_chat_list_append_containers_linear(chat):
     # a list appended in a for with items built at the render (dicts, lists:
     # their items in scratch too): scratch linear in the items, not

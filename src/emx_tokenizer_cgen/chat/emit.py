@@ -2006,10 +2006,13 @@ class _Compiler:
                 return self.expr(e.operand)
             if kinds == {"bool"}:
                 return _T("int", f"({self.truth(e.operand)} ? 1L : 0L)")
-            t = self.expr(e.operand)
+            t = self.jexpr(e.operand) if "json" in kinds else self.expr(e.operand)
             if t.kind == "str" and not e.args and not e.kwargs:  # (or none)
                 self.helpers.add("toint")
                 return _T("int", f"{self.p}_toint(&o, {t.c})")
+            if t.kind == "jv" and not e.args and not e.kwargs:  # (see P_jtoint)
+                self.helpers |= {"toint", "jtoint"}  # (P_toint before: see runtime)
+                return _T("int", f"{self.p}_jtoint(&o, {t.c})")
         if e.name == "items" and not e.args and not e.kwargs:
             # Jinja's items filter as a value (a for's: see _for): a
             # generator, of any operand (no mapping fails when iterated),
