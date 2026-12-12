@@ -302,7 +302,11 @@ small the render returns `(size_t)-1`.
   the last message, of a split's pieces the first / the last piece, of a
   string its first / last code point (also of `a ~ b`); of an empty one,
   of undefined undefined; of none the render fails (Python's `iter`,
-  `reversed`).  Of a value of the tools, of a selection: not translated.
+  `reversed`).  Of a value of the tools, a list, a dict: its first / last
+  item (of an object, a dict its first / last key, of a string its code
+  point; of an empty one, of undefined undefined; of a number, a bool,
+  none the render fails); of a message as a value (a dict: its fields'
+  order not kept), of a selection: not translated.
 - **`dictsort`, `items`, `tojson`, `join`, `list`:** see the tools and the
   lists below.
 - **`selectattr` / `rejectattr`** of the messages (of a string field: a

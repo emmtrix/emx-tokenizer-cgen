@@ -1271,6 +1271,10 @@ class _Compiler:
             self.helpers |= {"char", "fchar"}
             return _T("str", f"{self.p}_fchar(&o, {obj.c}, "
                              f"{'0L' if e.of_filter == 'first' else '-1L'})")
+        if e.of_filter and obj.kind == "jv":  # | first, | last of a value of the tools
+            self.helpers.add("jfl")
+            return _T("jv", f"{self.p}_jfl(&o, {obj.c}, "
+                            f"{'false' if e.of_filter == 'first' else 'true'})")
         if obj.kind == "cat" and isinstance(e.key, ir.Slice):  # (a + b of strings: one)
             obj = _T("str", self._joined(obj))
         if obj.kind == "str" and isinstance(e.key, ir.Slice) \

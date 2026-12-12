@@ -302,6 +302,16 @@ class Analysis:
             if obj.exact() and isinstance(obj.value, str) and obj.value:
                 return of("str", value=obj.value[0 if e.of_filter == "first" else -1], err=err)
             return of(*({"str", "undefined"} if "str" in obj.kinds else {"undefined"}), err=err)
+        if e.of_filter and _jsonish(obj):
+            # Of a value of the tools, a list, a dict: its item 0 / -1, its
+            # first / last key, its code point (of an empty one, of
+            # undefined undefined; of none, a number, a bool Python's error:
+            # see P_jfl); of a message as a value (a dict) its key: the
+            # order of its fields not kept
+            if obj.md:
+                raise TemplateUnsupported(f"filter {e.of_filter} of a message as a value")
+            err = obj.err or bool(obj.kinds & {"json", "none"})
+            return of("json", "undefined", err=err)
         if obj.kinds == {"undefined"}:  # nor an item
             return FAILS
         if _jsonish(obj) and isinstance(e.key, ir.Slice):
@@ -1774,8 +1784,10 @@ def first_last(kinds: frozenset[str]) -> bool:
     """``| first`` / ``| last`` of *kinds* translated: as item 0 / -1 of the
     messages, of a split's pieces (not maybe undefined, none: their item's
     semantics, not the filter's); of a string, none, undefined see
-    P_fchar."""
-    return kinds in ({"msgs"}, {"strs"}) or kinds <= {"str", "none", "undefined"}
+    P_fchar; of a value of the tools, a list, a dict (or none, undefined)
+    see P_jfl."""
+    return kinds in ({"msgs"}, {"strs"}) or kinds <= {"str", "none", "undefined"} \
+        or kinds <= _DYNAMIC | {"none", "undefined"}
 
 
 def _stringish(v: V) -> bool:
