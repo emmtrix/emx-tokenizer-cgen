@@ -1798,6 +1798,45 @@ def test_chat_macro_and_variable_of_one_name(chat):
         assert chat(template)(msgs) == ref, template
 
 
+def test_chat_eq_float_constant(chat):
+    """== / != of a float constant and a value built at the render (docs:
+    Floats): an int, a bool by value (Python's 1 == 1.0), a string, a
+    message, the messages, none, undefined never equal; the operand still
+    evaluated (one that fails: the render fails)."""
+    from test_chat_differential import _reference
+
+    msgs = [("user", "Hi"), ("assistant", "a")]
+    for template in ("{{ (messages | length) == 2.0 }}{{ (messages | length) != 2.5 }}"
+                     "{{ 1.0 == messages | length }}{{ (messages | length) == 1e300 }}",
+                     "{% for m in messages %}{{ loop.index == 1.0 }}{{ loop.index0 != 0.0 }}"
+                     "{{ m.content == 2.5 }}{{ m.role != 1.0 }}{{ m == 2.0 }}{% endfor %}",
+                     "{{ messages == 2.5 }}{{ messages[0].content ~ 'x' != 2.5 }}",
+                     "{{ x == 2.5 }}{{ none != 1.0 }}{{ messages[5] == 1.0 }}",
+                     "{{ (messages | length > 1) == 1.0 }}{{ (messages | length > 5) != 0.0 }}",
+                     "{{ messages[0].content in ['Hi', 2.5] }}",
+                     # (beyond every int at the render: never equal)
+                     "{{ (messages | length) == 2147483648.0 }}{{ (messages | length) != 1e10 }}"
+                     "{{ (messages | length) == -2147483648.0 }}",
+                     # (an int or a bool: by value)
+                     "{{ (messages | length > 1 if messages else 3) == 1.0 }}"
+                     "{{ (messages | length > 1 if messages else 3) != 3.0 }}",
+                     # (-0.0 equal to 0, False; a bool never 2.0)
+                     "{{ (messages | length) - 2 == -0.0 }}{{ (messages | length > 5) == -0.0 }}"
+                     "{{ (messages | length > 1) != 2.0 }}{{ (messages | length > 1) == 2.0 }}",
+                     # (a message or none)
+                     "{% set m = messages[0] if messages | length > 5 else none %}"
+                     "{{ m == 2.5 }}{{ m != 0.0 }}{% set m = messages[1] if messages else none %}"
+                     "{{ m == 1.0 }}"):
+        ref = _reference(template, msgs, False)
+        assert ref != -2
+        assert chat(template)(msgs) == ref, template
+    for template in ("{{ messages[5].content == 2.5 }}",  # (fails in jinja2: here too)
+                     "{{ (messages[7].content ~ 'a') != 2.5 }}",
+                     "{{ (messages | length) % ((messages | length) - 2) != 1.5 }}"):
+        assert _reference(template, msgs, False) == -2
+        assert chat(template)(msgs) == -2, template
+
+
 def test_chat_list_equality_not_translated(chat):
     """== of two lists, dicts (docs: Comparisons): the same one, two of the
     same JSON text equal (jinja2's); two others: the render fails (Python's

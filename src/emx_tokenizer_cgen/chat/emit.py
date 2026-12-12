@@ -265,6 +265,10 @@ def _num_text(value: object) -> str | None:
         return str(int(value))
     return format(Decimal(repr(value)), "f")
 
+# Kinds never equal to a float (Python's ==: a string, a dict, a list, none).
+_FLOAT_NEVER = frozenset({"str", "msg", "msgs", "none", "undefined"})
+
+
 @dataclass
 class _Frame:
     insert: int  # index into the lines: where the scope's variables are initialized
@@ -2214,6 +2218,35 @@ class _Compiler:
         c = f"{self.p}_jeqc({v.c}, {c_string(data)}, {len(data)})"
         return _T("bool", c if op == "eq" else f"!{c}")
 
+    def _float_eq(self, other: ir.Expr, kinds: frozenset[str] | set[str], value: float,
+                  op: str) -> _T:
+        """``other == value`` (``!=``: *op* ne) of a finite float constant and
+        an operand of no value of the tools (its *kinds*): an int, a bool by
+        value (Python's 1 == 1.0: of an integral one the int's comparison, one
+        beyond every int never equal; of different kinds see P_jeqc); a
+        string, a message, the messages, none, undefined never equal, the
+        operand still evaluated (it may fail); another refused before it is
+        translated."""
+        if not kinds or not kinds <= _FLOAT_NEVER | {"int", "bool"}:
+            raise TemplateUnsupported("float known only at the render")
+        if "int" in kinds and "bool" not in kinds and float(value).is_integer() \
+                and abs(value) <= _LONG_MAX:  # (beyond: no int, see _LONG_MAX)
+            return self._expr_Compare(ir.Compare(other, [(op, ir.Const(int(value)))]))
+        t = self.jexpr(other)
+        if t.kind == "jv":  # (operands of different kinds: by value, see P_jeqc)
+            return self._jeqc(t, value, op)
+        if t.kind == "bool" and value in (0.0, 1.0):  # (Python's True == 1.0)
+            return _T("bool", f"(({t.c}) {'==' if op == 'eq' else '!='} {int(value)})")
+        if t.kind in ("str", "cat"):  # (every part evaluated)
+            c = self._literal_array(t) if t.kind == "cat" else t.c
+            return _T("bool", f"((void)({c}), {'false' if op == 'eq' else 'true'})")
+        if t.kind == "msgn":  # a message or none: its index evaluated, never equal
+            self.helpers.add("cmp")
+            return _T("bool", f"({self.p}_cmp((long)({t.c}), 0L) {'==' if op == 'eq' else '!='} 2)")
+        if t.kind not in ("int", "iu", "bool", "msgs", "msg", "strs", "segs"):
+            raise TemplateUnsupported(f"comparison {op} of {t.kind} and a float")
+        return self._known(t, op != "eq")
+
     def _expr_Compare(self, e: ir.Compare) -> _T:
         if len(e.ops) != 1:
             raise TemplateUnsupported("chained comparison")
@@ -2231,9 +2264,11 @@ class _Compiler:
                     # A float constant (no value of its own: see _expr_Const)
                     # and a value of the tools: by its value, see P_jeqc;
                     # another operand refused before it is translated.
-                    v = self.jexpr(other) if "json" in self.values.get(other, TOP).kinds \
-                        else None
-                    if v is None or v.kind != "jv":
+                    kinds = self.values.get(other, TOP).kinds
+                    if "json" not in kinds:
+                        return self._float_eq(other, kinds, const.value, op)
+                    v = self.jexpr(other)
+                    if v.kind != "jv":
                         raise TemplateUnsupported("float known only at the render")
                     return self._jeqc(v, const.value, op)
         if op in ("in", "notin") and isinstance(e.left, ir.Const) \

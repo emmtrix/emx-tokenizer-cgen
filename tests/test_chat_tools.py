@@ -173,10 +173,11 @@ def test_tools_eq_float_constant(chat):  # noqa: F811  (the fixture)
         assert render(_MSGS, tools=text) == expected, text
     _same(chat, "{% for x in tools %}{{ x == -2.5 }}{{ x != -1e+300 }}{% endfor %}",
           [[-2.5, 2.5, -2, "-2.5"]])
-    # Against another operand (not a value of the tools): not translated,
-    # refused before that operand is translated.
+    # Against a list built at render time: not translated, refused before
+    # that operand is translated (a string, an int: see
+    # test_chat_eq_float_constant).
     with pytest.raises(UnsupportedError, match="float known only at the render"):
-        chat("{{ 2.5 == (messages | map(attribute='content') | join | upper) }}")
+        chat("{% set l = [messages[0].content] %}{{ 2.5 == l }}")
 
 
 def test_tools_in_float_constant(chat):  # noqa: F811  (the fixture)
@@ -205,13 +206,17 @@ def test_tools_in_float_constant(chat):  # noqa: F811  (the fixture)
     assert chat(template)(_MSGS, tools=json.dumps(tools)) == expected
     template = "{% set l = ['a', 'b'] %}{{ 2.5 in l }}{{ 2.5 not in l }}"  # (a list of strings)
     assert _reference(template, _MSGS, False, None) == chat(template)(_MSGS) == "FalseTrue"
-    # Of another operand (the messages, a message's field): not translated,
-    # refused before it is translated.
-    for template in ("{{ 2.5 in messages }}",
-                     "{% for m in messages %}{{ m.role in ['user', 2.5] }}{% endfor %}"):
-        assert _reference(template, _MSGS, False, None) != -2
-        with pytest.raises(UnsupportedError, match="float known only at the render"):
-            chat(template)
+    # Of a list of constants: of each == (a message's field too).
+    template = "{% for m in messages %}{{ m.role in ['user', 2.5] }}{% endfor %}"
+    expected = _reference(template, _MSGS, False, None)
+    assert expected != -2
+    assert chat(template)(_MSGS) == expected
+    # In another operand (the messages): not translated, refused before it
+    # is translated.
+    template = "{{ 2.5 in messages }}"
+    assert _reference(template, _MSGS, False, None) != -2
+    with pytest.raises(UnsupportedError, match="float known only at the render"):
+        chat(template)
 
 
 def test_tools_for_string(chat):  # noqa: F811  (the fixture)
