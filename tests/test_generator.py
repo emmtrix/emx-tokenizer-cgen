@@ -1930,6 +1930,55 @@ def test_chat_eq_bool_str(chat):
     assert chat(template)(msgs, tools=json.dumps(tools)) == ref
 
 
+def test_chat_first_last_tools(chat):
+    """`| first` / `| last` of a value of the tools, a list, a dict (docs:
+    first / last): Jinja's next(iter(v)), next(reversed(v)): of an array,
+    a list its item 0 / -1, of an object, a dict its first / last key, of a
+    string its code point; of an empty one, of undefined undefined; of
+    none, a number, a bool Python's error."""
+    from test_chat_differential import _reference
+
+    msgs = [("user", "a"), ("assistant", "b")]
+    both = "{{ tools | first }}|{{ tools | last }}"
+    item = "{{ tools[0] | first }}|{{ tools[0] | last }}"
+    cases = [([1, 2], both), ([True], both), (["ab", "c"], both), ([[1, "x"]], both),
+             ([{"a": 1}, {"b": 2}], both), ([None, 1.0], both), ([], both),
+             ([[1, "x"], 2], item), (["héllo"], item), ([{"a": 1, "b": [2]}], item),
+             ([[]], item), ([""], item), ([{}], item), ([[{"k": None}, [3]]], item),
+             ([True], "{{ (messages | length > 0) == tools | first }}"
+                      "{{ tools | last != (messages | length > 5) }}"),
+             ([1], "{{ tools[5] | first }}|{{ tools[5] | last }}"),
+             ([1, 2], "{% set x = [tools | length, 'b'] %}{{ x | first }}|{{ x | last }}"
+                      "|{{ (tools + x) | last }}|{{ tools[1:] | first }}"),
+             ([{"a": 1, "b": 2}], "{% for k in tools %}{{ k | first }}|{{ k | last }}"
+                                  "{% endfor %}"),
+             ([{"type": 1, "x": 2}], "{{ dict(tools[0], type=5) | first }}"  # (a dict)
+                                     "|{{ dict(tools[0], y=5) | last }}"
+                                     "|{{ dict(tools[0], type=5) | last }}")]
+    for tools, template in cases:
+        ref = _reference(template, msgs, False, tools=tools)
+        assert ref != -2, (tools, template)
+        assert chat(template)(msgs, tools=json.dumps(tools)) == ref, (tools, template)
+    # (of a number, a bool, none: the render fails, as Jinja)
+    for tools, template in (([1], item), ([True], item), ([None], item), ([2.5], item),
+                            (None, both), ([{"a": 1}], "{{ tools[0].items | first }}")):
+        ref = _reference(template, msgs, False, tools=tools)
+        assert ref == -2, (tools, template)
+        got = chat(template)(msgs, tools=None if tools is None else json.dumps(tools))
+        assert got == -2, (tools, template)
+    # (a message as a value, a value holding one: its fields' order not
+    # kept; a selection)
+    for template, what in (("{{ [messages[0]] | last }}", "filter last of a message as a value"),
+                           ("{{ {'a': messages[0]}.a | first }}",
+                            "filter first of a message as a value"),
+                           ("{{ dict(messages[0]) | last }}",
+                            "filter last of a message as a value"),
+                           ("{{ messages | selectattr('role', 'equalto', 'user') | first }}",
+                            "filter first of sel")):
+        with pytest.raises(UnsupportedError, match=what):
+            chat(template)
+
+
 def test_chat_list_equality(chat):
     """== / != of two lists, dicts (docs: Comparisons): Python's, deep (built
     at render time, of the tools, mixed): a list item by item, a dict its
@@ -2289,11 +2338,14 @@ def test_chat_filter_first_last(chat):
         for messages in ([("user", "")], [("user", "a")]):
             assert chat(t)(messages, False) == _reference(t, messages, False) == -2, \
                 (f, messages)
-    # Of a value of the tools (a dict: its first key): not translated, as
-    # tools none (rendering with tools fails).
-    render = chat("{% if tools %}{% for t in tools %}{{ t | first }}{% endfor %}{% endif %}x")
+    # Of a value of the tools (a dict: its first key): Python's (see
+    # test_chat_first_last_tools).
+    t = "{% if tools %}{% for t in tools %}{{ t | first }}{% endfor %}{% endif %}x"
+    render = chat(t)
     assert render([("user", "a")], False) == "x"
-    assert render([("user", "a")], False, tools=[{"a": 1}]) == -2
+    ref = _reference(t, [("user", "a")], False, tools=[{"a": 1}])
+    assert ref != -2
+    assert render([("user", "a")], False, tools=[{"a": 1}]) == ref
 
 
 def test_chat_mixed_kinds_as_value(chat):
@@ -3052,12 +3104,14 @@ def test_chat_set_json_refused(chat):
     # A template whose reads of a JSON field are not translated: translated
     # as if it were never set (undefined); a message with it set makes the
     # render fail (as tools refused), left out (NULL) not.
+    # (batch: a stand-in for a read not translated)
     render = chat("{% for m in messages %}{{ m.role }}{% if m.tool_calls is defined %}"
-                  "{{ m.tool_calls | first }}{% endif %}{% endfor %}")
+                  "{{ m.tool_calls | batch(2) | list }}{% endif %}{% endfor %}")
     assert render([("u", "a"), ("v", "b", {"tool_calls": None})]) == "uv"
     assert render([("u", "a"), ("v", "b", {"tool_calls": []})]) == -2
     src = generate(_BYTES, chat_template="{% if messages[0].tool_calls %}"
-                                         "{{ messages[0].tool_calls | first }}{% endif %}")
+                                         "{{ messages[0].tool_calls | batch(2) | list }}"
+                                         "{% endif %}")
     assert "#define TOK_CHAT_JSON_REFUSED 1\n" in src
     assert "#define TOK_CHAT_JSON_FIELDS(X)\n" in src
     assert "#define TOK_CHAT_JSON_REFUSED 0\n" in generate(
@@ -3065,9 +3119,11 @@ def test_chat_set_json_refused(chat):
 
 
 def test_chat_set_json_refused_reset(tmp_path):
-    # A refused JSON field set again, left out (NULL): the render renders.
+    # A refused JSON field set again, left out (NULL): the render renders
+    # (batch: a stand-in for a read not translated).
     src = generate(_BYTES, chat_template="{% if messages[0].tool_calls %}"
-                                         "{{ messages[0].tool_calls | first }}{% endif %}x") + r"""
+                                         "{{ messages[0].tool_calls | batch(2) | list }}"
+                                         "{% endif %}x") + r"""
 #include <stdio.h>
 int main(void)
 {
@@ -3183,8 +3239,9 @@ int main(void)
     ("{% for m in messages %}{% set add_generation_prompt = 1 %}{% set tools = 2 %}"
      "{{ add_generation_prompt + tools }}{% endfor %}",
      b"0 role,1 content,2 reasoning_content,|3 - 0 0 0 0 65536\n"),
-    # The tools' reads not translated: tools passed are the render's error.
-    ("{% if tools %}{{ tools | first }}{% endif %}x",
+    # The tools' reads not translated (batch: a stand-in for a read not
+    # translated): tools passed are the render's error.
+    ("{% if tools %}{{ tools | batch(2) | list }}{% endif %}x",
      b"0 role,1 content,2 reasoning_content,|3 - 0 0 0 1 65536\n"),
 ])
 def test_chat_macros(tmp_path, template, expected):

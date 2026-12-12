@@ -712,6 +712,38 @@ static struct P_v P_jidx(struct P_out *o, struct P_v v, long k)
 }
 """)
 
+_helper("jfl", ("jidx", "jstr", "jnext", "vitems"), r"""
+/* Jinja's v | first, v | last (last true): next(iter(v)), next(reversed(v))
+ * of a value of the tools, a list, a dict: of an array, a list its element
+ * 0 / -1, of an object, a dict (string keys) its first / last key, of a
+ * string its code point 0 / -1 (see P_char); of an empty one, of undefined
+ * undefined; of none, a number, a bool, a method Python's error (the error
+ * flag). */
+static struct P_v P_jfl(struct P_out *o, struct P_v v, bool last)
+{
+    struct P_v u = {0, 0, 0};
+    const char *s, *t, *e = v.p + v.n;
+    if (v.k == 0)
+        return u;
+    if (v.k == 2 || v.k == 4 || (v.k == 3 && v.p[0] == '['))
+        return P_jidx(o, v, last ? -1L : 0L);
+    if (v.k == 5)
+        return v.n == 0 ? u : P_vitems(v)[last ? 2 * (v.n - 1) : 0];
+    if (v.k != 3 || v.p[0] != '{') {
+        o->err = true;
+        return u;
+    }
+    s = P_jsp(v.p + 1, e);
+    if (*s == '}')
+        return u;
+    /* (serial: an object's last member is found by walking its members) */
+    if (last)
+        for (t = P_jnext(v, s); *t != '}'; t = P_jnext(v, t))
+            s = t;
+    return P_jstr(o, s);
+}
+""")
+
 _helper("jhas", ("jkeyis", "jnext", "jval", "dkey"), r"""
 /* Python's k in v (k a string, kn bytes): of an object, a dict a key k, of
  * an array, a list an element k, of a string a substring; of undefined

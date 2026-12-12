@@ -302,7 +302,12 @@ small the render returns `(size_t)-1`.
   the last message, of a split's pieces the first / the last piece, of a
   string its first / last code point (also of `a ~ b`); of an empty one,
   of undefined undefined; of none the render fails (Python's `iter`,
-  `reversed`).  Of a value of the tools, of a selection: not translated.
+  `reversed`).  Of a value of the tools, a list, a dict: its first / last
+  item (of an object, a dict its first / last key, of a string its code
+  point; of an empty one, of undefined undefined; of a number, a bool,
+  none, a method the render fails); of a message as a value (a dict:
+  its fields' order not kept), also of a list, a dict holding one, of a
+  selection: not translated.
 - **`dictsort`, `items`, `tojson`, `join`, `list`:** see the tools and the
   lists below.
 - **`selectattr` / `rejectattr`** of the messages (of a string field: a
@@ -468,14 +473,13 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   to a string and to a bool or an int.
 - **`strftime_now`** of other conversions (`%H`, ...) or of a format not
   constant.
-- **Filters:** most others; `first` / `last` of a value of the tools, of a
-  selection; a `selectattr` of a JSON field but in a `for`;
-  of the tools `items()` but in a `for`; `| items` as a value iterated
-  (but `for k, v in x | items`: `list`, `join`, `in`, a `for` of one
-  target, also through a variable or a macro's argument) or an item of
-  a list or dict literal, as a string
-  (Jinja's: its address) the render fails; `unique` with
-  `attribute` or other than as a `| list`;
+- **Filters:** most others; `first` / `last` of a selection, of a message
+  as a value (also a value holding one); a `selectattr` of a JSON field
+  but in a `for`; of the tools `items()` but in a `for`; `| items` as a
+  value iterated (but `for k, v in x | items`: `list`, `join`, `in`, a
+  `for` of one target, also through a variable or a macro's argument) or
+  an item of a list or dict literal, as a string (Jinja's: its address)
+  the render fails; `unique` with `attribute` or other than as a `| list`;
   `sort` with an `attribute` of a comma or a negative int, arguments not
   constants or too many arguments.
 
@@ -559,7 +563,8 @@ with a case per feature:
 - a conditional of two slices of the messages
 - a slice of the messages with an end (`[:-1]`, `[1:3]`), set again in an if
 - `is true` / `is false` of a bool and of a value of the tools
-- `first` / `last` of a split's pieces, of the messages, of a string
+- `first` / `last` of a split's pieces, of the messages, of a string, of
+  a value of the tools (an array, an object's key)
 - a macro reading a template variable and setting a namespace attribute
 - a message or none (a variable, a conditional), narrowed by `and`
 - a growing string set again in a for over the messages (in an if's else)

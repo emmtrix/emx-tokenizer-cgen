@@ -440,6 +440,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " in with a float constant (a list of constants, a value of the tools);"
         " for k, v in x | dictsort of the tools;"
         " a slice of a value of the tools (a list, a string);"
+        " | first / | last of a value of the tools (an array, an object's key);"
         " a split set to a variable;"
         " min / max of a list of ints;"
         " a macro defined in an if;"
@@ -512,6 +513,7 @@ _CHAT_TEMPLATE = """\
     {{- t.function.n in [2.5, 2] }}{{ 2.5 in t.function }}
     {{- t.function.n ~ '|' }}{{ t.function.parameters ~ ['x', none] }}
     {{- t.function.n | trim }}{% endfor %}
+    {{- (tools | first).type }}{{ tools[0].function | first }}{{ tools | last | last }}
 {%- endif %}
 {%- if messages | length > 1 %}{% set n2 = messages | length %}{% endif %}{{ n2 is defined }}
 {{- n2 is number }}{{ [n2 or 'none', n2 if n2 else false] | tojson }}{{ n2 or 0 }}
