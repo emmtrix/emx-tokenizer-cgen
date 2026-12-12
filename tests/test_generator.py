@@ -1951,7 +1951,10 @@ def test_chat_first_last_tools(chat):
              ([1, 2], "{% set x = [tools | length, 'b'] %}{{ x | first }}|{{ x | last }}"
                       "|{{ (tools + x) | last }}|{{ tools[1:] | first }}"),
              ([{"a": 1, "b": 2}], "{% for k in tools %}{{ k | first }}|{{ k | last }}"
-                                  "{% endfor %}")]
+                                  "{% endfor %}"),
+             ([{"type": 1, "x": 2}], "{{ dict(tools[0], type=5) | first }}"  # (a dict)
+                                     "|{{ dict(tools[0], y=5) | last }}"
+                                     "|{{ dict(tools[0], type=5) | last }}")]
     for tools, template in cases:
         ref = _reference(template, msgs, False, tools=tools)
         assert ref != -2, (tools, template)
@@ -3093,6 +3096,7 @@ def test_chat_set_json_refused(chat):
     # A template whose reads of a JSON field are not translated: translated
     # as if it were never set (undefined); a message with it set makes the
     # render fail (as tools refused), left out (NULL) not.
+    # (batch: a stand-in for a read not translated)
     render = chat("{% for m in messages %}{{ m.role }}{% if m.tool_calls is defined %}"
                   "{{ m.tool_calls | batch(2) | list }}{% endif %}{% endfor %}")
     assert render([("u", "a"), ("v", "b", {"tool_calls": None})]) == "uv"
@@ -3107,7 +3111,8 @@ def test_chat_set_json_refused(chat):
 
 
 def test_chat_set_json_refused_reset(tmp_path):
-    # A refused JSON field set again, left out (NULL): the render renders.
+    # A refused JSON field set again, left out (NULL): the render renders
+    # (batch: a stand-in for a read not translated).
     src = generate(_BYTES, chat_template="{% if messages[0].tool_calls %}"
                                          "{{ messages[0].tool_calls | batch(2) | list }}"
                                          "{% endif %}x") + r"""
@@ -3226,7 +3231,8 @@ int main(void)
     ("{% for m in messages %}{% set add_generation_prompt = 1 %}{% set tools = 2 %}"
      "{{ add_generation_prompt + tools }}{% endfor %}",
      b"0 role,1 content,2 reasoning_content,|3 - 0 0 0 0 65536\n"),
-    # The tools' reads not translated: tools passed are the render's error.
+    # The tools' reads not translated (batch: a stand-in for a read not
+    # translated): tools passed are the render's error.
     ("{% if tools %}{{ tools | batch(2) | list }}{% endif %}x",
      b"0 role,1 content,2 reasoning_content,|3 - 0 0 0 1 65536\n"),
 ])

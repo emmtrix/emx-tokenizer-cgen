@@ -306,7 +306,8 @@ small the render returns `(size_t)-1`.
   item (of an object, a dict its first / last key, of a string its code
   point; of an empty one, of undefined undefined; of a number, a bool,
   none the render fails); of a message as a value (a dict: its fields'
-  order not kept), of a selection: not translated.
+  order not kept), also of a list, a dict holding one, of a selection: not
+  translated.
 - **`dictsort`, `items`, `tojson`, `join`, `list`:** see the tools and the
   lists below.
 - **`selectattr` / `rejectattr`** of the messages (of a string field: a
