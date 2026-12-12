@@ -1771,8 +1771,9 @@ def test_chat_min_max_generator(chat):
 def test_chat_generator_operand(chat):
     """A generator (map, selectattr, unique of a value) as the operand of a
     filter taking Python's list of it (map, selectattr, unique, sort, list,
-    join, min / max), of a for: Jinja's, as of its list; of in (Jinja's:
-    up to the first equal item) not translated (docs: A generator)."""
+    join, min / max), of a for: Jinja's, as of its list; of in, of a for
+    with break (Jinja's: up to the first equal item, the break) not
+    translated (docs: A generator)."""
     from test_chat_differential import _reference
 
     raw = json.dumps([{"type": "function", "function": {"name": "now", "d": "b"}},
@@ -1802,6 +1803,11 @@ def test_chat_generator_operand(chat):
               "{{ 1.5 in tools | map(attribute='a') }}"):
         with pytest.raises(UnsupportedError, match="in of a generator"):
             chat(t)
+    # A for with break over a generator: Jinja's stops there (a later
+    # item's error not raised), not translated.
+    t = "{% for n in tools | map(attribute='a.b') %}{{ n }}{% break %}{% endfor %}"
+    with pytest.raises(UnsupportedError, match="for with break over a generator"):
+        chat(t)
 
 
 def test_chat_sum(chat):

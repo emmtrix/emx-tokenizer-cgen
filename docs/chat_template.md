@@ -370,8 +370,9 @@ small the render returns `(size_t)-1`.
   value, also of another generator) as the operand of `map`, `selectattr`
   / `rejectattr`, `unique`, `sort`, `list`, `join`, `min` / `max`, of a
   `for`: as its list (Jinja iterates it once: its items); of `in` (Jinja's
-  stops at the first equal item: a later item's error not raised), of
-  others (`length`: Jinja's error; `first`, `| items` as a value) not
+  stops at the first equal item: a later item's error not raised), of a
+  `for` with `break` (Jinja's stops there; also a break of a nested for),
+  of others (`length`: Jinja's error; `first`, `| items` as a value) not
   translated.
 - **`sort(reverse, case_sensitive, attribute)`** (constants, positional or
   as keywords): Jinja's `do_sort`, a stable sort over Python's iteration
