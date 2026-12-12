@@ -1873,6 +1873,33 @@ def test_chat_eq_bool_int(chat):
     assert orders == [False, False]
 
 
+def test_chat_in_messages(chat):
+    """`x in messages` of a number, a string, a bool (docs: Comparisons):
+    Python's, never (a message a dict: no item equal), x evaluated (it may
+    fail); in a message (a dict: its keys) a number never."""
+    from test_chat_differential import _reference
+
+    msgs = [("user", "a"), ("assistant", "b")]
+    for template in ("{{ 2.5 in messages }}{{ 2.5 not in messages }}{{ 1 in messages }}",
+                     "{{ 'user' in messages }}{{ messages[0].role not in messages }}"
+                     "{{ (messages | length) in messages[1:] }}{{ true in messages }}",
+                     "{% for m in messages %}{{ 2.5 in m }}{{ 0.0 not in m }}"
+                     "{{ loop.index in messages }}{% endfor %}",
+                     "{{ (messages[0].role ~ 'x') in messages }}{{ (1 % 1) in messages }}"
+                     "{{ 2.5 in messages[0].role.split(' ') }}{{ 2.5 not in messages[1:] }}"):
+        ref = _reference(template, msgs, False)
+        assert ref != -2
+        assert chat(template)(msgs) == ref, template
+    # (the left operand fails: the render fails, as Jinja)
+    template = "{{ (1 % (messages | length - 2)) in messages }}"
+    assert _reference(template, msgs, False) == chat(template)(msgs) == -2
+    # (a message in the messages, a float in a string: not translated)
+    for template, what in (("{{ messages[0] in messages }}", "comparison in of msg and msgs"),
+                           ("{{ 2.5 in messages[0].content }}", "float known only")):
+        with pytest.raises(UnsupportedError, match=what):
+            chat(template)
+
+
 def test_chat_eq_bool_str(chat):
     """== / != of a bool and a string, none, undefined, a message, the
     messages (docs: Comparisons): never equal (Python's); both operands
