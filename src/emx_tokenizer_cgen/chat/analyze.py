@@ -617,6 +617,18 @@ class Analysis:
         kwargs = {k: self.expr(x, env) for k, x in e.kwargs.items()}
         if e.name == "int":
             return _int(a, args, kwargs)
+        if e.name == "abs" and not e.args and not e.kwargs and not a.exact():
+            # Python's abs: of an int an int (within ours: see emit), of a
+            # bool 0 or 1, of a value of the tools (maybe an int, a bool
+            # built at render time) a value (of another Python's error).
+            if a.kinds == {"int"}:
+                return interval(0 if a.lo <= 0 <= a.hi else min(abs(a.lo), abs(a.hi)),
+                                max(abs(a.lo), abs(a.hi)), a.err)
+            if a.kinds == {"bool"}:
+                return interval(0, 1, a.err)
+            if "json" in a.kinds and a.kinds <= {"json", "int", "bool", "undefined", "none",
+                                                 "str"}:
+                return of("json", err=True)
         if e.name == "float":
             return _float(a, args, kwargs)
         if e.name in ("min", "max") and isinstance(e.operand, ir.List) and not e.args \

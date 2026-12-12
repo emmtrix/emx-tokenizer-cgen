@@ -289,6 +289,11 @@ small the render returns `(size_t)-1`.
   point's title case (e.g. `ǆ` to `ǅ`, `ß` to `Ss`), the rest as `lower`.
 - **`title`:** Jinja's: per word (split at whitespace, `-`, `(`, `{`, `[`,
   `<`) its first code point's `upper`, the rest's `lower` of it alone.
+- **`abs`:** Python's: of an int built at render time an int, of a bool
+  0 / 1; of a number of the tools (also maybe an int or a bool built at
+  render time) its decimal without its sign (a float stays a float:
+  `-2.5` 2.5, `-0.0` 0.0); of a string, none, a list, a dict, undefined
+  Python's error, the render fails.
 - **`int`** (no arguments): of a string (also `a ~ b`) or none Python's
   int of it, else of its float, else 0; of a value of the tools (also in a
   list built at render time, also maybe an int or a bool built at render

@@ -1831,6 +1831,36 @@ fail:
 }
 """)
 
+_helper("iabs", (), r"""
+/* Python's abs of an int x (of ours: within [-2147483647, 2147483647]). */
+static long P_iabs(long x)
+{
+    return x < 0 ? -x : x;
+}
+""")
+
+_helper("jabs", ("jcont",), r"""
+/* Python's abs of v (a template value of the tools): of a number its text
+ * without its sign (a float stays one, -0.0 0.0), of a bool 1 or 0; else
+ * Python's error (the error flag; v). */
+static struct P_v P_jabs(struct P_out *o, struct P_v v)
+{
+    if (v.k == 3 && P_jcont(v) == 0 && v.n > 0 && (v.p[0] == 't' || v.p[0] == 'f')) {
+        v.p = v.p[0] == 't' ? "1" : "0";
+        v.n = 1;
+        return v;
+    }
+    if (v.k == 3 && P_jcont(v) == 0 && v.n > 1 && v.p[0] == '-') {
+        v.p++;
+        v.n--;
+        return v;
+    }
+    if (v.k != 3 || P_jcont(v) != 0 || v.p[0] == 'n')
+        o->err = true;
+    return v;
+}
+""")
+
 _helper("jcmpi", ("jdec", "numcmp"), r"""
 /* Python's ordering of v (a template value of the tools) and x: of a
  * number or a bool the sign of v - x (by value), else Python's error (the

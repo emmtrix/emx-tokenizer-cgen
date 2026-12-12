@@ -2017,6 +2017,17 @@ class _Compiler:
             if t.kind == "jv" and not e.args and not e.kwargs:  # (see P_jtoint)
                 self.helpers |= {"toint", "jtoint"}  # (P_toint before: see runtime)
                 return _T("int", f"{self.p}_jtoint(&o, {t.c})")
+        if e.name == "abs" and not e.args and not e.kwargs:  # (Python's abs: see P_jabs)
+            kinds = self.values.get(e.operand, TOP).kinds
+            if kinds == {"int"}:
+                self.helpers.add("iabs")
+                return _T("int", f"{self.p}_iabs({self.expr(e.operand).c})")
+            if kinds == {"bool"}:
+                return _T("int", f"({self.truth(e.operand)} ? 1L : 0L)")
+            if "json" in kinds:
+                t = self.jexpr(e.operand)
+                self.helpers.add("jabs")
+                return _T("jv", f"{self.p}_jabs(&o, {self._as_jv(t, 'filter abs')})")
         if e.name == "items" and not e.args and not e.kwargs:
             # Jinja's items filter as a value (a for's: see _for): a
             # generator, of any operand (no mapping fails when iterated),
