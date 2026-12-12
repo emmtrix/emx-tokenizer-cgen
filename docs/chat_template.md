@@ -400,8 +400,7 @@ small the render returns `(size_t)-1`.
   test of `equalto`, `ne`, `defined`, `undefined`, `none`, `string` or its
   truth) as a list (`| list`; of the generator itself `length` the render
   fails, see A generator): indexed, its `length` and truth; as the
-  iterable of a
-  `for` see [Statements](#statements).
+  iterable of a `for` see [Statements](#statements).
   Of a list built at the render (of messages as values too), of a value
   of the tools as a `| list`: the items of Python's iteration of it
   whose attribute (a path as for `map`; Jinja's getitem of each part, of
@@ -568,8 +567,8 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
 - **`strftime_now`** of other conversions (`%H`, ...) or of a format not
   constant.
 - **Filters:** most others; `first` of a selection, `first` / `last` of a
-  message as a value (also a value holding one); a `selectattr` of a JSON field
-  but in a `for`; of the tools `items()` but in a `for`; `| items` as a
+  message as a value (also a value holding one); a `selectattr` of a JSON
+  field but in a `for`; of the tools `items()` but in a `for`; `| items` as a
   value iterated (but `for k, v in x | items`: `list`, `join`, `in`, a
   `for` of one target, also through a variable or a macro's argument) or
   an item of a list or dict literal, as a string (Jinja's: its address)

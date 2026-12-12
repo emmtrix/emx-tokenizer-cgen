@@ -1866,7 +1866,9 @@ def test_chat_generator_length_last(chat):
               "{{ tools | map(attribute='a') | length }}",
               "{{ tools | map(attribute='a') | last }}",
               "{{ tools | selectattr('a') | last }}",
-              "{{ tools | unique | last }}"):
+              "{{ tools | unique | last }}",
+              "{{ tools | map(attribute='a') | count }}",
+              "{% macro m(x) %}{{ x | map('upper') | length }}{% endmacro %}a{{ m(['a']) }}"):
         for tl in (tools, None):
             assert _reference(t, msgs, False, tools=tl) == -2, (t, tl)
             assert chat(t)(msgs, tools=None if tl is None else json.dumps(tl)) == -2, (t, tl)
