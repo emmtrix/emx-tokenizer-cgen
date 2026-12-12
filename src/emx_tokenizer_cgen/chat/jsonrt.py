@@ -1919,7 +1919,7 @@ static struct P_v P_jround(struct P_out *o, struct P_v v, long p)
     char *s, buf[8];
     size_t k, i, j, b = 0;
     long x;
-    unsigned long long d = 0, f = 1, q;
+    unsigned long long d = 0, f = 1, t;
     int bits = 0;
     bool up = false;
     char c;
@@ -1953,7 +1953,7 @@ static struct P_v P_jround(struct P_out *o, struct P_v v, long p)
                  * to 53 significant ones, rounded up where the rest
                  * (its remainder d over f) is above a half (never a
                  * half: f odd). */
-                for (q = d / f; q > 0; q >>= 1)  /* Serial (rule 9): its bits */
+                for (t = d / f; t > 0; t >>= 1)  /* Serial (rule 9): its bits */
                     bits++;
                 d %= f;
                 while (bits < 53) {  /* Serial (rule 9): long division */

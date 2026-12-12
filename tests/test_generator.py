@@ -3256,7 +3256,7 @@ def test_chat_round(chat):
     ref = _reference(template, [], False, tools=json.loads(ties))
     assert ref != -2
     assert chat(template)([], tools=ties) == ref
-    # Ties of random digits, 1 to 15 of them, at each precision.
+    # Ties of random digits, 2 to 15 of them, at each precision.
     rnd = random.Random(5)
     for p in range(7):
         vals = []
@@ -3267,7 +3267,7 @@ def test_chat_round(chat):
         ref = _reference(template, [], False, tools=vals)
         assert ref != -2
         assert chat(template)([], tools=json.dumps(vals)) == ref, p
-    # Of 5^q beyond 64 bits (q > 27): not translated.
+    # Of 5^q beyond 63 bits (q > 27): not translated.
     assert _reference("{{ tools[0] | round(28) }}", [], False, tools=[1.5e-28]) != -2
     assert chat("{{ tools[0] | round(28) }}")([], tools="[1.5e-28]") == -2
     # Scratch full ("0.<digits>e<x>": k + 12 bytes): -1, not the error.
