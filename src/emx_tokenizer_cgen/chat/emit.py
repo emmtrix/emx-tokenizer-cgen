@@ -1845,10 +1845,16 @@ class _Compiler:
     def _min_max(self, e: ir.Filter) -> _T:
         """``[a, b, ...] | min`` (max): Python's min (max) of ints, the
         first of equal ones (P_imin, P_imax); of an empty list undefined
-        (Jinja's).  Of other items, other operands, with arguments
-        (case_sensitive, attribute) not translated."""
+        (Jinja's); of a value of the tools, of a list literal of such
+        values, numbers, bools: P_jminmax.  Of other items, other operands,
+        with arguments (case_sensitive, attribute) not translated."""
         if e.args or e.kwargs:
             raise TemplateUnsupported(f"filter {e.name} with arguments")
+        kinds = self.values.get(e, TOP).kinds
+        if "json" in kinds and kinds <= {"json", "undefined"}:  # (of values: see P_jminmax)
+            t = self._as_jv(self.jexpr(e.operand), f"filter {e.name}")
+            self.helpers.add("jminmax")
+            return _T("jv", f"{self.p}_jminmax(&o, {t}, {int(e.name == 'max')})")
         if not isinstance(e.operand, ir.List):
             raise TemplateUnsupported(f"filter {e.name} of {_jinja_type(e.operand)}")
         if not e.operand.items:

@@ -317,8 +317,15 @@ small the render returns `(size_t)-1`.
   it; of more than 27 digits after the point not translated, the render
   fails); of none, a string, a list, a dict, undefined Python's error, the
   render fails; else not translated.
-- **`min` / `max`** of a list literal of ints: Python's; of an empty list
-  undefined.
+- **`min` / `max`** (no arguments) of a list literal of ints: Python's; of
+  an empty list undefined; of known items folded (Jinja's: strings by their
+  lower case); of a value of the tools, of a list literal of such values,
+  numbers, bools: Python's (see the comparisons: numbers by value, lists by
+  their items), the first of equal items, of an empty list or undefined
+  undefined; of items Python does not order (a string and a number, none,
+  dicts) its error, the render fails; of two strings or more (Jinja's: by
+  their lower case), of a string, a dict, a list of messages not
+  translated, the render fails.
 - **`replace(old, new, count)`:** Python's `str.replace` of the strings of
   them (as `| string`); `count` an int (a bool as one; none or left out:
   all; of mixed kinds beyond ±(2^31 − 1) the render fails); in scratch, a

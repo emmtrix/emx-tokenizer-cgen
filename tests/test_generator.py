@@ -1598,10 +1598,41 @@ def test_chat_min_max(chat):
     for msgs in ([("u", "")], [("user", "abcdefg"), ("a", "xy"), ("s", "\u00e9\u00e9\u00e9")]):
         assert render(msgs) == _reference(template, msgs, False)
     # Not translated: other items, arguments.
-    for t, reason in (("{{ ['a', 'b'] | min }}", "filter min of"),
+    for t, reason in (("{{ [messages[0].content, 'b'] | min }}", "filter min of"),
                       ("{{ [1, 2] | max(attribute='x') }}", "filter max with")):
         with pytest.raises(UnsupportedError, match=reason):
             chat(t)
+
+
+def test_chat_min_max_values(chat):
+    """min / max (docs: min / max) of a value of the tools, of a list
+    literal of such values, numbers, bools (also of known ones, folded):
+    Python's of them (numbers by value, lists by their items), the first of
+    equal ones; of an empty list undefined; of items Python does not order
+    (a string and a number, none, dicts) its error; of two strings or more
+    (Jinja's: by their lower case) not translated, the render fails."""
+    from test_chat_differential import _reference
+
+    raw = ('[[2.5, 1, -3.5, 7, 1e-7], [1, 1.0, true], [], [[1, 2], [1, 3], [0, 9]], ["a"],'
+           ' [null], [-0.0, 0], [false, 0, -1e-7]]')
+    tools = json.loads(raw)
+    template = ("{% for t in tools %}{{ t | max }},{{ t | min }},{{ (t | max) is defined }},"
+                "{{ t | min is number }}|{% endfor %}"
+                "{{ [tools[0][0], 2] | max }}{{ [tools[0][0], 2.0, tools[1][2]] | min }}"
+                "{{ [tools[0][1], messages | length] | max }}{{ [1.5, 2] | max }}"
+                "{{ [1.5, 2.5, true] | min }}{{ tools[0][:2] | max }}{{ (tools[0] | max) == 7 }}"
+                "{{ tools[3] | max | tojson }}{{ [tools[0][3], 7.0] | max is float }}")
+    msgs = [("user", "abc")]
+    ref = _reference(template, msgs, False, tools=tools)
+    assert ref != -2
+    assert chat(template)(msgs, tools=raw) == ref
+    # Python's error: not ordered.
+    for r in ('[[1, "a"]]', "[[{}, {}]]", "[[null, 1]]", '[[[1], 2]]'):
+        assert _reference("{{ tools[0] | max }}", [], False, tools=json.loads(r)) == -2
+        assert chat("{{ tools[0] | max }}")([], tools=r) == -2, r
+    # Strings (Jinja: by their lower case): not translated.
+    assert _reference("{{ tools[0] | max }}", [], False, tools=[["a", "B"]]) != -2
+    assert chat("{{ tools[0] | max }}")([], tools='[["a", "B"]]') == -2
 
 
 def test_chat_recursive_macro_in_if(chat):

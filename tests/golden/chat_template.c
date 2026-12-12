@@ -4481,6 +4481,44 @@ static int tok_jcmpv(struct tok_out *o, struct tok_v a, struct tok_v b)
     return c;
 }
 
+/* Jinja's min (max: max) of v (a list of the tools, built at the render):
+ * Python's, the first of equal items (see tok_jcmpv), of an empty list
+ * undefined; of two strings or more not translated (Jinja's: by their
+ * lower case); of undefined undefined (Jinja's: iterated as empty); of
+ * none, a number, a bool Python's error; of a string, a dict not
+ * translated (the error flag). */
+static struct tok_v tok_jminmax(struct tok_out *o, struct tok_v v, int max)
+{
+    struct tok_v u = {0, 0, 0};
+    const struct tok_v *w;
+    size_t i, best = 0, strs = 0;
+    int c;
+    if (v.k == 0)
+        return u;
+    if (v.k != 4 && (v.k != 3 || tok_jcont(v) != 1)) {
+        o->err = true;
+        return u;
+    }
+    v = tok_jlist(o, v);
+    if (v.n == 0)  /* (empty; scratch full) */
+        return u;
+    w = tok_vitems(v);
+    for (i = 0; i < v.n; i++)  /* Serial (rule 9): the strings among the items */
+        strs += w[i].k == 2 || (w[i].k == 3 && w[i].p[0] == '"');
+    if (strs > 1) {
+        o->err = true;
+        return u;
+    }
+    for (i = 1; i < v.n; i++) {  /* Serial (rule 9): Python's, item by item */
+        c = tok_jcmpv(o, w[i], w[best]);
+        if (o->err || o->n == (size_t)-1)
+            return u;
+        if (max ? c > 0 : c < 0)
+            best = i;
+    }
+    return w[best];
+}
+
 /* Python's ordering of v (a template value of the tools) and a float
  * constant (its text, n bytes: see emit's _num_text): of a number or a bool
  * the sign of v - k (by value, exact: see tok_jvnum), else Python's error
@@ -7561,6 +7599,8 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_digit(v26, 10UL));
         tok_put_v(&o, tok_digit(v26, 1UL));
         tok_jput(&o, tok_jround(&o, tok_jget(&o, tok_jidx(&o, tv, -1L), "e", 1), 7L));
+        tok_jput(&o, tok_jminmax(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_jget(&o, tok_jidx(&o, tv, -1L), "e", 1), (struct tok_v){"1e-07", 5, 3}, tok_jget(&o, tok_jidx(&o, tv, -1L), "strict", 6)}), 3, 4), 1));
+        tok_jput(&o, tok_jminmax(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_jget(&o, tok_jidx(&o, tv, -1L), "e", 1), (struct tok_v){"2", 1, 3}}), 2, 4), 0));
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {
         v27 = (long)(st->n - 0);
