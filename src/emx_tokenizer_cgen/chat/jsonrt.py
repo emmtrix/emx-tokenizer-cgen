@@ -16,10 +16,12 @@ most 64 containers deep and 65536 items each (the bound of a for's loop
 counters over an array, as of the messages; a for over a string counts its
 code points, up to 2147483647), an object of 4096 keys at most and no key
 twice (Python keeps the last value at the first key's place; the check
-compares each key with those before it), numbers without an exponent:
-ints of at most 4300 digits (Python's limit) and decimals of at most 15
-significant digits, 0 or in [0.0001, 1e16) (their Python repr: the digits
-without the trailing zeros of the fraction).
+compares each key with those before it), numbers: ints (without a
+fraction or an exponent) of at most 4300 digits (Python's limit), floats
+of at most 15 significant digits, 0 or in the normal range of a double
+([1e-307, 1e308): their Python repr the significant digits), from 1e16
+exactly a double (Python compares a float with an int by the double's
+value: of an exact one by its decimal one).
 """
 
 from __future__ import annotations
@@ -262,8 +264,11 @@ _helper("jvnum", (), r"""
  * P_jvalid): past it, else NULL. */
 static const char *P_jvnum(const char *s, const char *e)
 {
-    const char *i0, *f0 = NULL, *t, *first = NULL, *last = NULL;
+    const char *i0, *ie, *f0 = NULL, *fe = NULL, *t, *first = NULL, *last = NULL;
+    unsigned long long k = 0;
     size_t sig = 0;
+    long x = 0, ex = 0;
+    bool eneg = false, expo = false;
     if (s < e && *s == '-')
         s++;
     i0 = s;
@@ -274,20 +279,30 @@ static const char *P_jvnum(const char *s, const char *e)
     else
         while (s < e && *s >= '0' && *s <= '9')
             s++;
+    ie = s;
     if (s < e && *s == '.') {
         f0 = ++s;
         while (s < e && *s >= '0' && *s <= '9')
             s++;
         if (s == f0)
             return NULL;
+        fe = s;
     }
-    if (s < e && (*s == 'e' || *s == 'E'))  /* an exponent: not handled */
-        return NULL;
-    if (!f0)  /* an int: Python's limit of digits */
+    if (s < e && (*s == 'e' || *s == 'E')) {
+        expo = true;
+        if (++s < e && (*s == '+' || *s == '-'))
+            eneg = *s++ == '-';
+        if (s == e || *s < '0' || *s > '9')
+            return NULL;
+        for (; s < e && *s >= '0' && *s <= '9'; s++)
+            if (ex < 100000)  /* (saturated: beyond the range anyway) */
+                ex = ex * 10 + (*s - '0');
+    }
+    if (!f0 && !expo)  /* an int: Python's limit of digits */
         return s - i0 <= 4300 ? s : NULL;
-    if (f0 - 1 - i0 > 16)  /* 1e16 or more: Python prints an exponent */
-        return NULL;
-    for (t = i0; t < s; t++)
+    /* A float: its significant digits (Serial, rule 9: a scan of the
+     * digits, at most 4300 + the fraction's) */
+    for (t = i0; t < (fe ? fe : ie); t++)
         if (*t >= '1' && *t <= '9') {
             if (!first)
                 first = t;
@@ -296,11 +311,22 @@ static const char *P_jvnum(const char *s, const char *e)
     if (!first)  /* zero */
         return s;
     for (t = first; t <= last; t++)
-        sig += *t != '.';
-    if (sig > 15)  /* more: Python's repr may differ */
+        if (*t != '.') {
+            if (++sig > 15)  /* more: Python's repr may differ */
+                return NULL;
+            k = k * 10 + (unsigned long long)(*t - '0');
+        }
+    x = (first < ie ? (long)(ie - first) : -(long)(first - f0)) + (eneg ? -ex : ex);
+    if (x > 308 || x < -306)  /* (0.D times 10^x) beyond the normal range */
         return NULL;
-    if (first > f0 + 3)  /* below 0.0001: Python prints an exponent */
-        return NULL;
+    if (x > 16) {  /* an int k times 10^(x - sig): exactly a double? */
+        while (k % 2 == 0)
+            k /= 2;
+        /* Serial (rule 9): k times 5 each, at most 22 times below 2^53 */
+        for (ex = x - (long)sig; ex > 0; ex--)
+            if ((k *= 5) > 9007199254740992ULL)
+                return NULL;
+    }
     return s;
 }
 """)
@@ -880,7 +906,7 @@ static bool P_jtrue(struct P_v v)
         return *P_jsp(v.p + 1, v.p + v.n) != v.p[v.n - 1];
     if (v.p[0] == 't' || v.p[0] == 'f')
         return v.p[0] == 't';
-    for (i = 0; i < v.n; i++)  /* a number: not zero */
+    for (i = 0; i < v.n && v.p[i] != 'e' && v.p[i] != 'E'; i++)  /* a number: not zero */
         if (v.p[i] >= '1' && v.p[i] <= '9')
             return true;
     return false;
@@ -1022,25 +1048,61 @@ static struct P_v P_jitem(struct P_out *o, struct P_v v, const char *s)
 }
 """)
 
-_helper("jnum", ("put",), r"""
+_helper("jnum", ("put", "jdec"), r"""
 /* A (valid, see P_jvalid) JSON number as Python prints it: an int as is
- * (-0 as 0), a decimal without the trailing zeros of its fraction (one
- * digit kept). */
+ * (-0 as 0); a float its repr: its significant digits (see P_jdec), with
+ * the point among them, or 0.000 before them, or zeros and .0 after them;
+ * of 1e16 or more, below 0.0001 one digit, the point, the others, e, the
+ * exponent's sign and at least two digits. */
 static void P_jnum(struct P_out *w, const char *s, size_t n)
 {
-    size_t dot, end;
-    for (dot = 0; dot < n && s[dot] != '.'; dot++)
-        ;
-    if (dot == n) {
+    struct P_num m;
+    char buf[8];
+    size_t i, k = 0;
+    long x;
+    (void)P_jdec(s, n, &m);
+    if (!m.flt) {
         if (n == 2 && s[0] == '-' && s[1] == '0')
             P_put(w, "0", 1);
         else
             P_put(w, s, n);
         return;
     }
-    for (end = n; end > dot + 2 && s[end - 1] == '0'; end--)
-        ;
-    P_put(w, s, end);
+    if (m.neg)
+        P_put(w, "-", 1);
+    if (m.n == 0) {
+        P_put(w, "0.0", 3);
+        return;
+    }
+    /* Serial (rule 9): the digits in turn, at most 15 and 322 zeros */
+    if (m.x > 16 || m.x < -3) {
+        P_put(w, m.d, 1);
+        if (m.n > 1)
+            P_put(w, ".", 1);
+        for (i = 1; i < m.n; i++)
+            P_put(w, m.d + i + (i >= m.dot), 1);
+        x = m.x - 1;
+        P_put(w, x < 0 ? "e-" : "e+", 2);
+        x = x < 0 ? -x : x;
+        do {
+            buf[sizeof buf - 1 - k++] = (char)('0' + x % 10);
+            x /= 10;
+        } while (x > 0 || k < 2);
+        P_put(w, buf + sizeof buf - k, k);
+        return;
+    }
+    if (m.x <= 0) {
+        P_put(w, "0.", 2);
+        for (x = m.x; x < 0; x++)
+            P_put(w, "0", 1);
+    }
+    for (i = 0; i < m.n || (long)i < m.x; i++) {
+        if ((long)i == m.x && m.x > 0)
+            P_put(w, ".", 1);
+        P_put(w, i < m.n ? m.d + i + (i >= m.dot) : "0", 1);
+    }
+    if ((long)m.n <= m.x)
+        P_put(w, ".0", 2);
 }
 """)
 
@@ -1223,7 +1285,7 @@ static void P_jput(struct P_out *o, struct P_v v)
 }
 """)
 
-_helper("jsv", ("pyreprs",), r"""
+_helper("jsv", ("pyreprs", "jdec"), r"""
 /* Jinja's str() of v as a string (as P_jput writes it; a view of v's text
  * or a constant, of an array, an object, a list, a dict Python's repr in
  * scratch); of a method Python's error (the error flag, undefined). */
@@ -1232,6 +1294,7 @@ static struct P_v P_jsv(struct P_out *o, struct P_v v)
     static const struct P_v none = {"None", 4, 2}, yes = {"True", 4, 2}, no = {"False", 5, 2},
                             zero = {"0", 1, 2}, empty = {"", 0, 2};
     size_t dot, end;
+    struct P_num m;
     if (v.k == 2)
         return v;
     if (v.k == 1)
@@ -1247,6 +1310,11 @@ static struct P_v P_jsv(struct P_out *o, struct P_v v)
         return v.p[0] == 't' ? yes : no;
     if (v.n == 2 && v.p[0] == '-' && v.p[1] == '0')
         return zero;
+    (void)P_jdec(v.p, v.n, &m);
+    for (end = 0; end < v.n && v.p[end] != 'e' && v.p[end] != 'E'; end++)
+        ;
+    if (m.flt && (end < v.n || m.x > 16 || m.x < -3))
+        return P_pyreprs(o, v);  /* (an exponent, Python's repr one: see P_jnum) */
     for (dot = 0; dot < v.n && v.p[dot] != '.'; dot++)
         ;
     for (end = v.n; dot < v.n && end > dot + 2 && v.p[end - 1] == '0'; end--)
@@ -1273,64 +1341,119 @@ static struct P_v P_js(struct P_out *o, struct P_v v)
 """)
 
 _helper("jdec", (), r"""
-/* A JSON number or bool (n bytes; validated: no leading zeros, no
- * exponent, an int of up to 4300 digits, a decimal of at most 15
- * significant digits) as its decimal value: the sign,
- * the integer digits (d, dn), the fraction digits but trailing zeros (f,
- * fn); a bool 1 or 0; -0 not negative.  Else (a string, none, an array, an
- * object) false. */
-static bool P_jdec(const char *s, size_t n, const char **d, size_t *dn, const char **f,
-                   size_t *fn, bool *neg)
+/* A JSON number or bool (n bytes; validated, see P_jvnum) as its decimal
+ * value: *neg its sign (of -0 too), m->flt a float (a fraction, an
+ * exponent), its significant digits (the first non-zero to the last: m->n
+ * digits at m->d, a point among them skipped: digit i at d[i + (i >=
+ * dot)]) and the exponent m->x (the value 0.D times 10^x); zero no digits;
+ * a bool 1 or 0.  Else (a string, none, an array, an object) false. */
+struct P_num {
+    const char *d;
+    size_t n, dot;
+    long x;
+    bool neg, flt;
+};
+
+static bool P_jdec(const char *s, size_t n, struct P_num *m)
 {
-    size_t i;
-    *neg = false;
-    *f = s;
-    *fn = 0;
+    const char *e = s + n, *ie, *f0 = NULL, *fe, *t, *first = NULL, *last = NULL;
+    long ex = 0;
+    bool eneg = false;
+    m->d = s;
+    m->n = m->dot = 0;
+    m->x = 0;
+    m->neg = m->flt = false;
     if (s[0] == 't' || s[0] == 'f') {
-        *d = s[0] == 't' ? "1" : "0";
-        *dn = 1;
+        if (s[0] == 't') {
+            m->d = "1";
+            m->n = m->dot = 1;
+            m->x = 1;
+        }
         return true;
     }
     if (s[0] != '-' && (s[0] < '0' || s[0] > '9'))
         return false;
     if (s[0] == '-') {
-        *neg = true;
+        m->neg = true;
         s++;
-        n--;
     }
-    for (i = 0; i < n && s[i] != '.'; i++)
+    for (t = s; t < e && *t >= '0' && *t <= '9'; t++)
         ;
-    *d = s;
-    *dn = i;
-    if (i < n) {
-        *f = s + i + 1;
-        *fn = n - i - 1;
-        while (*fn > 0 && (*f)[*fn - 1] == '0')
-            (*fn)--;
+    ie = fe = t;
+    if (t < e && *t == '.') {
+        f0 = ++t;
+        while (t < e && *t >= '0' && *t <= '9')
+            t++;
+        fe = t;
+        m->flt = true;
     }
-    if (*dn == 1 && s[0] == '0' && *fn == 0)
-        *neg = false;  /* -0 */
+    if (t < e && (*t == 'e' || *t == 'E')) {
+        m->flt = true;
+        if (++t < e && (*t == '+' || *t == '-'))
+            eneg = *t++ == '-';
+        for (; t < e; t++)
+            if (ex < 100000)
+                ex = ex * 10 + (*t - '0');
+    }
+    /* Serial (rule 9): a scan of the digits for the first, last non-zero */
+    for (t = s; t < fe; t++)
+        if (*t >= '1' && *t <= '9') {
+            if (!first)
+                first = t;
+            last = t;
+        }
+    if (!first)
+        return true;
+    m->d = first;
+    m->n = (size_t)(last - first + 1);
+    m->dot = m->n;
+    if (first < ie) {
+        m->x = (long)(ie - first);
+        if (last > ie) {  /* the point among the digits */
+            m->dot = (size_t)(ie - first);
+            m->n--;
+        }
+    } else {
+        m->x = -(long)(first - f0);
+    }
+    m->x += eneg ? -ex : ex;
     return true;
 }
 """)
 
-_helper("jdec_eq", ("jdec",), r"""
+_helper("numcmp", ("jdec",), r"""
+/* Python's order of two numbers (see P_jdec): -1, 0, 1 by value (exact: a
+ * float as validated orders as its decimal value, see P_jvnum). */
+static int P_numcmp(const struct P_num *a, const struct P_num *b)
+{
+    int sa = a->n == 0 ? 0 : a->neg ? -1 : 1, sb = b->n == 0 ? 0 : b->neg ? -1 : 1, c = 0;
+    size_t i;
+    char da, db;
+    if (sa != sb)
+        return sa < sb ? -1 : 1;
+    if (sa == 0)
+        return 0;
+    if (a->x != b->x)
+        c = a->x > b->x ? 1 : -1;
+    /* Serial (rule 9): the digits to the first difference */
+    for (i = 0; c == 0 && i < a->n && i < b->n; i++) {
+        da = a->d[i + (i >= a->dot)];
+        db = b->d[i + (i >= b->dot)];
+        c = da == db ? 0 : da > db ? 1 : -1;
+    }
+    if (c == 0 && a->n != b->n)  /* (no trailing zeros: the longer the larger) */
+        c = a->n > b->n ? 1 : -1;
+    return sa < 0 ? -c : c;
+}
+""")
+
+_helper("jdec_eq", ("jdec", "numcmp"), r"""
 /* Two JSON numbers or bools: Python's == of their values. */
 static bool P_jdec_eq(const char *s, size_t n, const char *t, size_t m, bool *num)
 {
-    const char *a, *af, *b, *bf;
-    size_t an, afn, bn, bfn, i;
-    bool aneg, bneg;
-    *num = P_jdec(s, n, &a, &an, &af, &afn, &aneg) && P_jdec(t, m, &b, &bn, &bf, &bfn, &bneg);
-    if (!*num || aneg != bneg || an != bn || afn != bfn)
-        return false;
-    for (i = 0; i < an && a[i] == b[i]; i++)
-        ;
-    if (i < an)
-        return false;
-    for (i = 0; i < afn && af[i] == bf[i]; i++)
-        ;
-    return i == afn;
+    struct P_num a, b;
+    *num = P_jdec(s, n, &a) && P_jdec(t, m, &b);
+    return *num && P_numcmp(&a, &b) == 0;
 }
 """)
 
@@ -1671,19 +1794,17 @@ fail:
 }
 """)
 
-_helper("jcmpi", ("jdec",), r"""
+_helper("jcmpi", ("jdec", "numcmp"), r"""
 /* Python's ordering of v (a template value of the tools) and x: of a
  * number or a bool the sign of v - x (by value), else Python's error (the
  * error flag; 0). */
 static int P_jcmpi(struct P_out *o, struct P_v v, long x)
 {
     char buf[24];
-    const char *d, *f;
-    size_t dn, fn, xn = 0, i;
+    size_t xn = 0;
     unsigned long m = x < 0 ? 0UL - (unsigned long)x : (unsigned long)x;
-    int sv, sx, c = 0;
-    bool neg;
-    if (v.k != 3 || !P_jdec(v.p, v.n, &d, &dn, &f, &fn, &neg)) {
+    struct P_num a, b;
+    if (v.k != 3 || !P_jdec(v.p, v.n, &a)) {
         o->err = true;
         return 0;
     }
@@ -1691,18 +1812,10 @@ static int P_jcmpi(struct P_out *o, struct P_v v, long x)
         buf[sizeof buf - 1 - xn++] = (char)('0' + m % 10);
         m /= 10;
     } while (m > 0);
-    sv = dn == 1 && d[0] == '0' && fn == 0 ? 0 : neg ? -1 : 1;
-    sx = x < 0 ? -1 : x > 0;
-    if (sv != sx)
-        return sv > sx ? 1 : -1;
-    if (dn != xn) {
-        c = dn > xn ? 1 : -1;
-    } else {
-        for (i = 0; i < dn && d[i] == buf[sizeof buf - xn + i]; i++)
-            ;
-        c = i == dn ? (fn > 0) : d[i] > buf[sizeof buf - xn + i] ? 1 : -1;
-    }
-    return sv < 0 ? -c : c;
+    if (x < 0)
+        buf[sizeof buf - 1 - xn++] = '-';
+    (void)P_jdec(buf + sizeof buf - xn, xn, &b);
+    return P_numcmp(&a, &b);
 }
 """)
 
@@ -1712,9 +1825,9 @@ _helper("jhasi", ("jcmpi", "jdec", "jval", "jnext", "jsp", "jend", "vitems"), r"
  * false (no key); else Python's error (the error flag).  In no scratch. */
 static bool P_jhasi(struct P_out *o, long x, struct P_v v)
 {
-    const char *s, *e = v.p + v.n, *d, *f;
-    size_t i, dn, fn;
-    bool neg;
+    const char *s, *e = v.p + v.n;
+    size_t i;
+    struct P_num m;
     struct P_v u;
     if (v.k == 0 || v.k == 5 || (v.k == 3 && v.p[0] == '{'))
         return false;
@@ -1722,7 +1835,7 @@ static bool P_jhasi(struct P_out *o, long x, struct P_v v)
         s = v.k == 4 ? 0 : P_jsp(v.p + 1, e);
         for (i = 0; v.k == 4 ? i < v.n : *s != ']'; i++) {
             u = v.k == 4 ? P_vitems(v)[i] : P_jval(o, s, P_jend(s, e));
-            if (u.k == 3 && P_jdec(u.p, u.n, &d, &dn, &f, &fn, &neg) && P_jcmpi(o, u, x) == 0)
+            if (u.k == 3 && P_jdec(u.p, u.n, &m) && P_jcmpi(o, u, x) == 0)
                 return true;
             if (v.k == 3)
                 s = P_jnext(v, s);
@@ -3419,31 +3532,15 @@ static struct P_v P_jdict(struct P_out *o, struct P_v b, const struct P_v *s, si
 }
 """)
 
-_helper("jdcmp", ("jdec",), r"""
+_helper("jdcmp", ("jdec", "numcmp"), r"""
 /* Python's order of two JSON numbers or bools (s, n bytes; t, m bytes;
- * see P_jdec): -1, 0, 1 by value (exact: a decimal of at most 15
- * significant digits orders as its float). */
+ * see P_jdec, P_numcmp): -1, 0, 1 by value. */
 static int P_jdcmp(const char *s, size_t n, const char *t, size_t m)
 {
-    const char *a, *af, *b, *bf;
-    size_t an, afn, bn, bfn, i;
-    bool aneg, bneg;
-    int sa, sb, c = 0;
-    (void)P_jdec(s, n, &a, &an, &af, &afn, &aneg);
-    (void)P_jdec(t, m, &b, &bn, &bf, &bfn, &bneg);
-    sa = an == 1 && a[0] == '0' && afn == 0 ? 0 : aneg ? -1 : 1;
-    sb = bn == 1 && b[0] == '0' && bfn == 0 ? 0 : bneg ? -1 : 1;
-    if (sa != sb)
-        return sa < sb ? -1 : 1;
-    if (an != bn)
-        c = an > bn ? 1 : -1;
-    for (i = 0; c == 0 && i < an; i++)
-        c = a[i] == b[i] ? 0 : a[i] > b[i] ? 1 : -1;
-    for (i = 0; c == 0 && i < afn && i < bfn; i++)
-        c = af[i] == bf[i] ? 0 : af[i] > bf[i] ? 1 : -1;
-    if (c == 0 && afn != bfn)  /* (no trailing zeros: the longer the larger) */
-        c = afn > bfn ? 1 : -1;
-    return sa < 0 ? -c : c;
+    struct P_num a, b;
+    (void)P_jdec(s, n, &a);
+    (void)P_jdec(t, m, &b);
+    return P_numcmp(&a, &b);
 }
 """)
 
@@ -3457,9 +3554,8 @@ _helper("jsort", ("mpart", "jlist", "vitems", "valloc", "jattr", "jidx", "jdec",
  * dicts not translated (the error flag). */
 static int P_skcmp(struct P_out *o, struct P_v a, struct P_v b)
 {
-    const char *d, *f;
-    size_t i, dn, fn;
-    bool neg;
+    size_t i;
+    struct P_num m;
     if (a.k == 2 && b.k == 2) {
         for (i = 0; i < a.n && i < b.n && a.p[i] == b.p[i]; i++)
             ;
@@ -3467,8 +3563,7 @@ static int P_skcmp(struct P_out *o, struct P_v a, struct P_v b)
             return (unsigned char)a.p[i] < (unsigned char)b.p[i] ? -1 : 1;
         return a.n == b.n ? 0 : a.n < b.n ? -1 : 1;
     }
-    if (a.k == 3 && b.k == 3 && P_jdec(a.p, a.n, &d, &dn, &f, &fn, &neg)
-            && P_jdec(b.p, b.n, &d, &dn, &f, &fn, &neg))
+    if (a.k == 3 && b.k == 3 && P_jdec(a.p, a.n, &m) && P_jdec(b.p, b.n, &m))
         return P_jdcmp(a.p, a.n, b.p, b.n);
     if (a.k == b.k && (a.k == 0 || a.k == 1))
         return 0;
