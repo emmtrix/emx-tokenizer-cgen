@@ -3270,6 +3270,43 @@ def test_chat_items_length(chat):
         assert chat(t)(msgs, tools=json.dumps(r)) == -2, r
 
 
+def test_chat_str_count(chat):
+    """str.count of a constant string (docs: String methods): Python's
+    count of non-overlapping occurrences in code points, of an empty one
+    the length + 1; of none, undefined Jinja's error."""
+    from test_chat_differential import _reference
+
+    c = "messages[0].content"
+    t = ("{{ %s.count('a') }},{{ %s.count('aa') }},{{ %s.count('') }},"
+         "{{ %s.count('\u00e4') }},{{ (%s + 'a').count('a') + 1 }},"
+         "{{ %s.count('x') == 0 }}") % ((c,) * 6)
+    for content, want in (("aaa\u00e4b\u00e4", "3,1,7,2,5,True"), ("", "0,0,1,0,2,True")):
+        msgs = [("user", content)]
+        ref = _reference(t, msgs, False)
+        assert ref == want
+        assert chat(t)(msgs) == ref
+    msgs = [("user", "a")]
+    for t in ("{{ messages[0].nope.count('a') }}", "{{ messages[0].nope.count('') }}"):
+        ref = _reference(t, msgs, False)
+        assert ref == -2, t
+        assert chat(t)(msgs) == ref, t
+    # of a value of the tools not translated (of a list Python's list.count):
+    # the tools refused, rendering with them fails
+    for t in ("{% for t in tools %}{{ t.name.count('a') }}{% endfor %}",
+              "{% for t in tools %}{{ t.name.count('a') + 1 }}{% endfor %}"):
+        assert "tools not translated: method count of a value of the tools" \
+            in generate(_BYTES, chat_template=t)
+        for tl in ([{"name": ["a"]}], [{"name": "abca"}]):
+            assert _reference(t, msgs, False, tools=tl) in ("1", "2", "3"), tl
+            assert chat(t)(msgs, tools=json.dumps(tl)) == -2, tl
+    # none on one path (the C helper's error flag), a string on the other
+    t = "{% set s = messages[0].content if messages | length > 1 else none %}{{ s.count('a') }}"
+    for msgs, want in (([("user", "a")], -2), ([("user", "aaaa"), ("user", "b")], "4")):
+        ref = _reference(t, msgs, False)
+        assert ref == want
+        assert chat(t)(msgs) == ref
+
+
 def test_chat_keys_views_without_scratch(chat):
     # in, length of x.keys() / x.values() read the object itself: in a for
     # over the messages no scratch per test (the text buffer would not hold

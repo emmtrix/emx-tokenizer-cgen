@@ -390,7 +390,7 @@ class Analysis:
                               for b in bounds)
                     return of("str", value=obj.value[lo:hi], err=err)
                 return of("str", err=err)
-        if _stringish(obj) and key is not None and key.kinds == {"int"}:
+        if stringish(obj) and key is not None and key.kinds == {"int"}:
             # Jinja's getitem of a string: its code point k (from the end if
             # negative); out of range, of none: undefined; of undefined fails.
             err = obj.err or key.err or "undefined" in obj.kinds
@@ -421,7 +421,7 @@ class Analysis:
                     return of("json", "undefined", err=err)
                 return of("str", "undefined", err=err)
             return of("undefined", err=err)  # the C API sets no other field
-        if _stringish(obj) and no_attribute(key):
+        if stringish(obj) and no_attribute(key):
             # Jinja: of a string (none) an attribute it lacks is undefined
             # (an item of a str key: the attribute); of undefined it fails.
             return of("undefined", err=obj.err or "undefined" in obj.kinds)
@@ -883,8 +883,9 @@ class Analysis:
 
     def _expr_Method(self, e: ir.Method, env: Env) -> V:
         """Python's str methods the translation knows (string_method):
-        startswith, endswith (a bool), strip, lstrip, rstrip (a string),
-        split (strs: its pieces, exact as a tuple). Of none, undefined:
+        startswith, endswith (a bool), count (an int), strip, lstrip,
+        rstrip, replace (a string), split (strs: its pieces, exact as a
+        tuple). Of none, undefined:
         Jinja's error (calling an undefined attribute)."""
         a = self.expr(e.obj, env)
         args = [self.expr(x, env) for x in e.args]
@@ -902,7 +903,7 @@ class Analysis:
             self._whole(a, f"method {e.name}")
             return of("json", err=True)  # an object's keys, values (else: fails)
         kind = string_method(e)
-        if kind is None or not _stringish(a):
+        if kind is None or not stringish(a):
             return TOP
         if "str" not in a.kinds:  # of none
             return FAILS
@@ -1687,9 +1688,10 @@ def json_options(e: ir.Filter) -> bool | None:
 
 
 def string_method(e: ir.Method) -> str | None:
-    """The kind of *e*'s value (bool, str, strs) if it is a str method the
+    """The kind of *e*'s value (bool, int, str, strs) if it is a str method the
     translation knows with arguments it knows: startswith / endswith of a
-    constant string; strip / lstrip / rstrip of none or of constant ASCII
+    constant string; count of a constant string (int: Python's count of
+    non-overlapping occurrences); strip / lstrip / rstrip of none or of constant ASCII
     characters (UTF-8: never a part of another character); split of a
     constant non-empty separator (strs: its pieces, indexed, in a for, its
     length);
@@ -1704,9 +1706,9 @@ def string_method(e: ir.Method) -> str | None:
     if e.kwargs or len(e.args) > 1:
         return None
     arg = e.args[0] if e.args else None
-    if e.name in ("startswith", "endswith"):
+    if e.name in ("startswith", "endswith", "count"):
         ok = isinstance(arg, ir.Const) and type(arg.value) is str
-        return "bool" if ok else None
+        return ("int" if e.name == "count" else "bool") if ok else None
     if e.name in ("strip", "lstrip", "rstrip"):
         ok = arg is None or isinstance(arg, ir.Const) and (
             arg.value is None or type(arg.value) is str and arg.value.isascii())
@@ -2000,7 +2002,7 @@ def first_last(kinds: frozenset[str]) -> bool:
         or kinds <= _DYNAMIC | {"none", "undefined"}
 
 
-def _stringish(v: V) -> bool:
+def stringish(v: V) -> bool:
     """*v* a string or none (or undefined), not surely undefined."""
     return bool(v.kinds & {"str", "none"}) and v.kinds <= {"str", "none", "undefined"}
 

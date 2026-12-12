@@ -60,6 +60,7 @@ from .analyze import (
     sort_options,
     split_max,
     string_method,
+    stringish,
     sum_options,
     unique_case,
     values_add,
@@ -1671,6 +1672,9 @@ class _Compiler:
             return self._replace_method(e, t)
         if string_method(e) is None or t.kind != "str":
             raise TemplateUnsupported(f"method {e.name} of {t.kind}")
+        if e.name == "count" and not stringish(self.values.get(e.obj, TOP)):
+            # (of a list Python's list.count, not str.count)
+            raise TemplateUnsupported("method count of a value of the tools")
         arg = e.args[0].value if e.args and isinstance(e.args[0], ir.Const) else None
         assert arg is None or isinstance(arg, str)  # (see string_method)
         if e.name == "split":  # its pieces: indexed (see _item), in a for (_split_for), length
@@ -1684,6 +1688,11 @@ class _Compiler:
             data = arg.encode("utf-8")
             end = "true" if e.name == "endswith" else "false"
             return _T("bool", f"{self.p}_affix(&o, {t.c}, {c_string(data)}, {len(data)}, {end})")
+        if e.name == "count":
+            self.helpers.add("scount")
+            assert arg is not None
+            data = arg.encode("utf-8")
+            return _T("int", f"{self.p}_scount(&o, {t.c}, {c_string(data)}, {len(data)})")
         self.helpers.add("strip")
         mode = {"lstrip": 1, "rstrip": 2, "strip": 3}[e.name]
         chars = "0, 0" if arg is None else f"{c_string(arg.encode())}, {len(arg)}"
