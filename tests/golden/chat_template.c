@@ -4160,6 +4160,108 @@ static int tok_jcmpi(struct tok_out *o, struct tok_v v, long x)
     return tok_numcmp(&a, &b);
 }
 
+/* n items of scratch (aligned; at the top as tok_alloc); NULL when too small
+ * (the render returns (size_t)-1). */
+static struct tok_v *tok_valloc(struct tok_out *o, size_t n)
+{
+    struct tok_al {
+        char c;
+        struct tok_v v;
+    };
+    size_t a = offsetof(struct tok_al, v);
+    size_t pad = (a - (size_t)((uintptr_t)(o->sp + o->sn) % a)) % a, top;
+    struct tok_v *v;
+    if (o->lit) {
+        if (n > (o->sc - o->sn) / sizeof(struct tok_v)) {
+            o->n = (size_t)-1;
+            return NULL;
+        }
+        top = o->sc - n * sizeof(struct tok_v);
+        top -= (size_t)((uintptr_t)(o->sp + top) % a);
+        if (top < o->sn || top > o->sc) {  /* (the padding: wrapped below 0) */
+            o->n = (size_t)-1;
+            return NULL;
+        }
+        o->sc = top;
+        return (struct tok_v *)(void *)(o->sp + top);
+    }
+    if (pad > o->sc - o->sn || n > (o->sc - o->sn - pad) / sizeof(struct tok_v)) {
+        o->n = (size_t)-1;
+        return NULL;
+    }
+    v = (struct tok_v *)(void *)(o->sp + o->sn + pad);
+    o->sn += pad + n * sizeof(struct tok_v);
+    return v;
+}
+
+/* Python's list of v: a list itself, an array's elements, an object's, a
+ * dict's keys, a string's characters (in scratch, see tok_jitem); of
+ * undefined an empty list; else Python's error (the error flag). */
+static struct tok_v tok_jlist(struct tok_out *o, struct tok_v v)
+{
+    struct tok_v l = {0, 0, 4}, *items;
+    size_t n, i;
+    const char *c;
+    if (v.k == 4)
+        return v;
+    n = tok_jfor(o, v);
+    if (n == 0)
+        return l;
+    items = tok_valloc(o, n);
+    if (items == NULL)  /* (scratch full) */
+        return l;
+    for (i = 0, c = tok_jfirst(v); i < n; i++, c = tok_jnext(v, c))
+        items[i] = tok_jitem(o, v, c);
+    l.p = (const char *)(const void *)items;
+    l.n = n;
+    return l;
+}
+
+/* Python's ordering of a and b (template values of the tools, built at
+ * the render): the sign of a - b; of two strings by code point (UTF-8
+ * bytes), two numbers or bools by value, two lists by their first unequal
+ * items (tok_jeq), else by their lengths; else Python's error (the error
+ * flag; 0): a string and a number, none, undefined, a dict.  No recursion:
+ * of two lists the walk goes on with their first unequal items.  Serial
+ * (rule 9): the bytes, the items in turn up to the first unequal (as
+ * Python's, the rest unread). */
+static int tok_jcmpv(struct tok_out *o, struct tok_v a, struct tok_v b)
+{
+    struct tok_num x, y;
+    const struct tok_v *u, *w;
+    size_t i;
+    for (;;) {
+        if (a.k == 2 && b.k == 2) {
+            for (i = 0; i < a.n && i < b.n && a.p[i] == b.p[i]; i++)
+                ;
+            if (i < a.n && i < b.n)
+                return (unsigned char)a.p[i] < (unsigned char)b.p[i] ? -1 : 1;
+            return a.n == b.n ? 0 : a.n < b.n ? -1 : 1;
+        }
+        if (a.k == 3 && b.k == 3 && tok_jcont(a) == 0 && tok_jcont(b) == 0
+                && tok_jdec(a.p, a.n, &x) && tok_jdec(b.p, b.n, &y))
+            return tok_numcmp(&x, &y);
+        if (tok_jcont(a) != 1 || tok_jcont(b) != 1)
+            break;
+        a = tok_jlist(o, a);
+        b = tok_jlist(o, b);
+        if (o->err)
+            return 0;
+        u = tok_vitems(a);
+        w = tok_vitems(b);
+        for (i = 0; i < a.n && i < b.n && tok_jeq(o, u[i], w[i]); i++)
+            ;
+        if (o->err)
+            return 0;
+        if (i == a.n || i == b.n)
+            return a.n == b.n ? 0 : a.n < b.n ? -1 : 1;
+        a = u[i];
+        b = w[i];
+    }
+    o->err = true;
+    return 0;
+}
+
 /* Python's ordering of v (a template value of the tools) and a float
  * constant (its text, n bytes: see emit's _num_text): of a number or a bool
  * the sign of v - k (by value, exact: see tok_jvnum), else Python's error
@@ -4538,40 +4640,6 @@ static struct tok_v tok_capture(struct tok_out *o, struct tok_out *w)
     return r;
 }
 
-/* n items of scratch (aligned; at the top as tok_alloc); NULL when too small
- * (the render returns (size_t)-1). */
-static struct tok_v *tok_valloc(struct tok_out *o, size_t n)
-{
-    struct tok_al {
-        char c;
-        struct tok_v v;
-    };
-    size_t a = offsetof(struct tok_al, v);
-    size_t pad = (a - (size_t)((uintptr_t)(o->sp + o->sn) % a)) % a, top;
-    struct tok_v *v;
-    if (o->lit) {
-        if (n > (o->sc - o->sn) / sizeof(struct tok_v)) {
-            o->n = (size_t)-1;
-            return NULL;
-        }
-        top = o->sc - n * sizeof(struct tok_v);
-        top -= (size_t)((uintptr_t)(o->sp + top) % a);
-        if (top < o->sn || top > o->sc) {  /* (the padding: wrapped below 0) */
-            o->n = (size_t)-1;
-            return NULL;
-        }
-        o->sc = top;
-        return (struct tok_v *)(void *)(o->sp + top);
-    }
-    if (pad > o->sc - o->sn || n > (o->sc - o->sn - pad) / sizeof(struct tok_v)) {
-        o->n = (size_t)-1;
-        return NULL;
-    }
-    v = (struct tok_v *)(void *)(o->sp + o->sn + pad);
-    o->sn += pad + n * sizeof(struct tok_v);
-    return v;
-}
-
 /* A literal's items about to be built: see tok_list (a call, so sequenced
  * where two are arguments of one call). */
 static void tok_lit(struct tok_out *o)
@@ -4659,29 +4727,6 @@ static struct tok_v tok_msgsv(const struct tok_chat *st, struct tok_out *o, size
     l.n = st->n - start;
     for (i = 0; i < l.n; i++)
         v[i] = tok_msgv(st, o, start + i, names, nf);
-    return l;
-}
-
-/* Python's list of v: a list itself, an array's elements, an object's, a
- * dict's keys, a string's characters (in scratch, see tok_jitem); of
- * undefined an empty list; else Python's error (the error flag). */
-static struct tok_v tok_jlist(struct tok_out *o, struct tok_v v)
-{
-    struct tok_v l = {0, 0, 4}, *items;
-    size_t n, i;
-    const char *c;
-    if (v.k == 4)
-        return v;
-    n = tok_jfor(o, v);
-    if (n == 0)
-        return l;
-    items = tok_valloc(o, n);
-    if (items == NULL)  /* (scratch full) */
-        return l;
-    for (i = 0, c = tok_jfirst(v); i < n; i++, c = tok_jnext(v, c))
-        items[i] = tok_jitem(o, v, c);
-    l.p = (const char *)(const void *)items;
-    l.n = n;
     return l;
 }
 
@@ -7264,6 +7309,8 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     if ((void)(tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0)), true) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     if (tok_eq(tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0), (struct tok_v){"user", 4, 2}) || ((void)(tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0)), false)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     if (tok_cmp(((long)((tok_cmp((long)(st->n - 0), 1L) > 0))), 1L) == 0) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
+    if (tok_jcmpv(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0), (struct tok_v){"v", 1, 2}) < 0) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
+    if (tok_jcmpv(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0), tok_field(st, &o, tok_at(st, 0, st->n, -1L), 0)) >= 0) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     if (!((void)((tok_cmp((long)(st->n - 0), 1L) > 0)), (tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0).k == 3))) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     if ((void)((tok_cmp((long)(st->n - 0), 5L) > 0)), ((struct tok_v){0, 0, 1}.k == 3)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     if (tok_jeq(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0), tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"1", 1, 3}}), 1, 4)}), 2, 4), tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"user", 4, 2}, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){((true) ? (struct tok_v){"true", 4, 3} : (struct tok_v){"false", 5, 3})}), 1, 4)}), 2, 4))) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
