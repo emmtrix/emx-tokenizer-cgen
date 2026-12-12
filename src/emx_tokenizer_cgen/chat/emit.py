@@ -1620,9 +1620,11 @@ class _Compiler:
         dict; else Python's error): the list of its keys, its values (see
         P_jview), where a dict view acts as that list (a for, in, length,
         list, join); else None.  *use* "in": of keys() the object itself
-        (its keys), "length": its count (see P_jitems), in no scratch."""
-        if not (isinstance(e, ir.Method) and e.name in ("keys", "values")
-                and not e.args and not e.kwargs):
+        (its keys), "length": its count (see P_jitems), in no scratch; of
+        ``x.items()`` only "length" (its pairs as a value not translated:
+        Python's tuples)."""
+        if not (isinstance(e, ir.Method) and not e.args and not e.kwargs
+                and (e.name in ("keys", "values") or e.name == "items" and use == "length")):
             return None
         obj = self.jexpr(e.obj)
         if obj.kind != "jv":

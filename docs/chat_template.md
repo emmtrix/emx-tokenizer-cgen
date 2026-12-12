@@ -459,7 +459,8 @@ and the messages' JSON fields (`tool_calls`) are read in place:
   each item a scan of the members: quadratic in them; of a non-mapping the
   render fails);
 - `x.keys()` / `x.values()` of an object in a `for`, `in`, `length`,
-  `list`, `join`; `x.get(k, d)` as Python's `dict.get` (also of a message
+  `list`, `join`; `x.items() | length` (its members' count; of another
+  value the render fails); `x.get(k, d)` as Python's `dict.get` (also of a message
   and a dict built at render time);
 - `.attr` / `['key']` / `[k]` (of a string: its code point; k a string or
   int known at the render: the member, the item, of a method's name the
@@ -570,7 +571,8 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   constant.
 - **Filters:** most others; `first` of a selection, `first` / `last` of a
   message as a value (also a value holding one); a `selectattr` of a JSON
-  field but in a `for`; of the tools `items()` but in a `for`; `| items` as a
+  field but in a `for`; of the tools `items()` but in a `for` and
+  `length` (as a value: Python's tuples); `| items` as a
   value iterated (but `for k, v in x | items`: `list`, `join`, `in`, a
   `for` of one target, also through a variable or a macro's argument) or
   an item of a list or dict literal, as a string (Jinja's: its address)

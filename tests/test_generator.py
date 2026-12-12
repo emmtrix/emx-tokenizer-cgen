@@ -3252,6 +3252,24 @@ def test_chat_for_over_range(chat):
                 template, msgs, False, tools=t), (template, t)
 
 
+def test_chat_items_length(chat):
+    """length of x.items() (docs: keys() / values()): its count, as of
+    keys(); of a list, a string, a number Python's error."""
+    from test_chat_differential import _reference
+
+    t = ("{{ tools[0].items() | length }},{{ tools[0].function.parameters.items() | count }},"
+         "{{ (tools[0].function.items() | length) > 1 }}")
+    msgs = [("user", "a")]
+    tl = [{"type": "function", "function": {"name": "f", "parameters": {"type": "object"}}}]
+    ref = _reference(t, msgs, False, tools=tl)
+    assert ref == "2,1,True"
+    assert chat(t)(msgs, tools=json.dumps(tl)) == ref
+    for r in ([[1]], ["ab"], [1]):  # (no items())
+        t = "{{ tools[0].items() | length }}"
+        assert _reference(t, msgs, False, tools=r) == -2, r
+        assert chat(t)(msgs, tools=json.dumps(r)) == -2, r
+
+
 def test_chat_keys_views_without_scratch(chat):
     # in, length of x.keys() / x.values() read the object itself: in a for
     # over the messages no scratch per test (the text buffer would not hold
