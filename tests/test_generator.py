@@ -1852,6 +1852,36 @@ def test_chat_generator_first(chat):
         assert chat(t)([], tools=r) == -2, (t, r)
 
 
+def test_chat_generator_length_last(chat):
+    """length, last of a generator (selectattr of the messages, map,
+    selectattr, unique of a value; docs: A generator): Jinja's error
+    (Python's len, reversed of a generator), the render fails where
+    reached; of its list translated."""
+    from test_chat_differential import _reference
+
+    msgs = [("user", "a"), ("assistant", "b")]
+    tools = [{"a": 1}, {"a": 2}]
+    for t in ("{{ messages | selectattr('role', 'eq', 'user') | length }}",
+              "{{ messages | rejectattr('role', 'eq', 'user') | last }}",
+              "{{ tools | map(attribute='a') | length }}",
+              "{{ tools | map(attribute='a') | last }}",
+              "{{ tools | selectattr('a') | last }}",
+              "{{ tools | unique | last }}",
+              "{{ tools | map(attribute='a') | count }}",
+              "{% macro m(x) %}{{ x | map('upper') | length }}{% endmacro %}a{{ m(['a']) }}"):
+        for tl in (tools, None):
+            assert _reference(t, msgs, False, tools=tl) == -2, (t, tl)
+            assert chat(t)(msgs, tools=None if tl is None else json.dumps(tl)) == -2, (t, tl)
+    t = ("x{% if messages | length > 5 %}{{ messages | selectattr('role') | length }}"
+         "{{ tools | map(attribute='a') | last }}{% endif %},"
+         "{{ messages | selectattr('role', 'eq', 'user') | list | length }},"
+         "{{ tools | map(attribute='a') | list | last }}")
+    for tl in (tools, None):
+        ref = _reference(t, msgs, False, tools=tl)
+        assert ref != -2, tl
+        assert chat(t)(msgs, tools=None if tl is None else json.dumps(tl)) == ref, tl
+
+
 def test_chat_sum(chat):
     """sum (docs: sum): Jinja's, Python's sum of Python's list of the value
     (of the items' attribute) from start: of ints, bools an int; of an
@@ -7422,8 +7452,9 @@ def test_chat_and_or_chain(chat):
     ("{{ messages[::2] | length }}", "slice of the messages with a step"),
     ("{{ messages[1:][:1] | length }}",
      "slice with an end of a slice of the messages not in a variable"),
-    # | first, | last of a selection (a generator: its item, not item 0).
-    ("{{ (messages | selectattr('role') | last).role }}", "filter last of sel"),
+    # | first of a selection (a generator: its item, not item 0; last: the
+    # render fails, see test_chat_generator_length_last).
+    ("{{ (messages | selectattr('role') | first).role }}", "filter first of sel"),
 ])
 def test_chat_unsupported(template, reason):
     with pytest.raises(UnsupportedError, match=f"chat template: {reason}"):

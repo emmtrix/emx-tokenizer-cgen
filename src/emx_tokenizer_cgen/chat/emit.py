@@ -48,6 +48,7 @@ from .analyze import (
     absent,
     attr_test,
     first_last,
+    generator,
     json_options,
     json_separators,
     map_attribute,
@@ -1284,6 +1285,9 @@ class _Compiler:
             loop = self.counters[e.obj.loop]
             return _T("jv", loop["item"] if e.key.value == 0 else loop["member"])
         kinds = self.values.get(e.obj, TOP).kinds
+        if e.of_filter == "last" and generator(e.obj):  # (Python's reversed of it: see analyze)
+            self.helpers.add("fail")
+            return _T("jv", f"{self.p}_fail(&o)")
         if e.of_filter == "first" and kinds == {"sel"} \
                 and self.values.get(e.obj, TOP).value == ():  # (an empty selection)
             return self._undefined()
@@ -1954,6 +1958,10 @@ class _Compiler:
         return _T("int", c)
 
     def _expr_Filter(self, e: ir.Filter) -> _T:
+        if e.name in ("length", "count") and not e.args and not e.kwargs \
+                and generator(e.operand):  # (Python's len of it: see analyze)
+            self.helpers.add("fail")
+            return _T("int", f"((void){self.p}_fail(&o), 0L)")
         if e.name == "list" and not e.args and not e.kwargs:
             t = self._generated(e.operand)
             if t is not None:
