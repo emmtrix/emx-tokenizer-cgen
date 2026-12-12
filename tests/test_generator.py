@@ -3307,6 +3307,34 @@ def test_chat_str_count(chat):
         assert chat(t)(msgs) == ref
 
 
+def test_chat_case_methods(chat):
+    """upper() / lower() / capitalize() of a string (docs: String methods):
+    as the filters (Python's, of the C's case data); of none, undefined
+    Jinja's error (not "NONE"); of a value of the tools not translated."""
+    from test_chat_differential import _reference
+
+    c = "messages[0].content"
+    t = ("{{ %s.upper() }}|{{ %s.lower() }}|{{ %s.capitalize() }}|"
+         "{{ (%s ~ 'x').upper() }}|{{ %s.lower().startswith('a') }}|"
+         "{{ %s.upper() == 'ABC' }}") % ((c,) * 6)
+    for content in ("abc", "\u00dfa \u01c6B \u0130x", "aBC dEF", ""):
+        msgs = [("user", content)]
+        ref = _reference(t, msgs, False)
+        assert ref != -2
+        assert chat(t)(msgs) == ref, content
+    t = "{% set s = messages[0].content if messages | length > 1 else none %}{{ s.M }}"
+    for m in ("upper()", "lower()", "capitalize()"):
+        for msgs, want in (([("user", "a")], -2), ([("user", "aB"), ("user", "b")], None)):
+            ref = _reference(t.replace("M", m), msgs, False)
+            assert ref != -2 if want is None else ref == want
+            assert chat(t.replace("M", m))(msgs) == ref
+        assert _reference("{{ messages[0].nope.%s }}" % m, [("user", "a")], False) == -2
+        assert chat("{{ messages[0].nope.%s }}" % m)([("user", "a")]) == -2
+        t2 = "{% for t in tools %}{{ t.name.M }}{% endfor %}".replace("M", m)
+        assert f"tools not translated: method {m[:-2]} of a value of the tools" \
+            in generate(_BYTES, chat_template=t2)
+
+
 def test_chat_keys_views_without_scratch(chat):
     # in, length of x.keys() / x.values() read the object itself: in a for
     # over the messages no scratch per test (the text buffer would not hold

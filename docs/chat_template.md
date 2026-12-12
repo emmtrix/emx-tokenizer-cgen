@@ -420,6 +420,9 @@ a variable set to one or to none, or not set: none, undefined, not
   its non-overlapping occurrences, left to right; of `''` the code points
   + 1 (of a value of the tools not translated: of a list Python's
   `list.count`);
+- `upper()` / `lower()` / `capitalize()`: as the filters (Python's, see
+  Filters), but of none, undefined Jinja's error (a method of them), not
+  the string of it (of a value of the tools not translated);
 - `strip` / `lstrip` / `rstrip` of whitespace or constant ASCII characters;
 - `split` of a constant separator (and a constant int `maxsplit` of
   32 bits, positional or keyword: at most that many pieces split off left to
@@ -626,8 +629,8 @@ with a case per feature:
 - tojson in an output (of a string, none, a bool; an operand of its a + b)
 - string (of a string, none, undefined, a bool)
 - safe (~ of it)
-- a string's startswith / endswith / count / strip / lstrip / rstrip (of
-  whitespace, of ASCII characters)
+- a string's startswith / endswith / count / upper / lower / capitalize /
+  strip / lstrip / rstrip (of whitespace, of ASCII characters)
 - split(sep)[k] (a piece, out of range undefined)
 - split(sep, 1)[-1], | length, in a for of split(sep, maxsplit=1) (the last
   piece the rest)
