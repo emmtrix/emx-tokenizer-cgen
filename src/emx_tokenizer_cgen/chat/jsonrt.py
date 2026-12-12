@@ -1350,7 +1350,9 @@ _helper("jeq", ("jeq1", "jcont", "jcount", "jnext", "jval", "jstr", "jkeyis", "d
  * the containers compared (both of items) are a stack, at most P_JEQ_DEPTH
  * deep (deeper: not translated, the error flag; a value of the tools at
  * most 64).
- * Serial (rule 9): the items in turn, the first unequal ends the walk. */
+ * Serial (rule 9): the items in turn, the first unequal ends the walk; a
+ * key of a looked up in b by a scan (of an object, a dict at most 4096
+ * keys: n (n + 1) / 2 key compares at most). */
 #define P_JEQ_DEPTH 80
 static bool P_jeq(struct P_out *o, struct P_v v, struct P_v w)
 {

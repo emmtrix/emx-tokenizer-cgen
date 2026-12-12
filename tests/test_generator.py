@@ -1960,7 +1960,6 @@ def test_chat_list_equality(chat):
     start = time.monotonic()
     assert render(msgs, tools=big) == "TrueFalse"
     assert time.monotonic() - start < 0.4  # (from its start per item: 1.2 s)
-    assert time.monotonic() - start < 2
     # (a list of the tools against the messages, a dict against a message:
     # not translated)
     template = "{{ tools[0].l == messages }}"
