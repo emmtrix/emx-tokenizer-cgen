@@ -883,8 +883,9 @@ class Analysis:
 
     def _expr_Method(self, e: ir.Method, env: Env) -> V:
         """Python's str methods the translation knows (string_method):
-        startswith, endswith (a bool), strip, lstrip, rstrip (a string),
-        split (strs: its pieces, exact as a tuple). Of none, undefined:
+        startswith, endswith (a bool), count (an int), strip, lstrip,
+        rstrip, replace (a string), split (strs: its pieces, exact as a
+        tuple). Of none, undefined:
         Jinja's error (calling an undefined attribute)."""
         a = self.expr(e.obj, env)
         args = [self.expr(x, env) for x in e.args]

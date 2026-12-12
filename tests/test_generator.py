@@ -3290,6 +3290,12 @@ def test_chat_str_count(chat):
         ref = _reference(t, msgs, False)
         assert ref == -2, t
         assert chat(t)(msgs) == ref, t
+    # none on one path (the C helper's error flag), a string on the other
+    t = "{% set s = messages[0].content if messages | length > 1 else none %}{{ s.count('a') }}"
+    for msgs, want in (([("user", "a")], -2), ([("user", "aaaa"), ("user", "b")], "4")):
+        ref = _reference(t, msgs, False)
+        assert ref == want
+        assert chat(t)(msgs) == ref
 
 
 def test_chat_keys_views_without_scratch(chat):
