@@ -35,7 +35,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, fields, replace
 from typing import Any
 
-from jinja2.filters import do_float, do_int
+from jinja2.filters import do_float, do_int, do_round
 
 from . import case, ir, jsonrt
 from .domain import (
@@ -634,6 +634,8 @@ class Analysis:
                 return of("json", err=True)
         if e.name == "float":
             return _float(a, args, kwargs)
+        if e.name == "round":
+            return _round(a, args, kwargs)
         if e.name in ("min", "max") and isinstance(e.operand, ir.List) and not e.args \
                 and not e.kwargs:
             # Python's min / max of a list literal: of ints (see emit) an int
@@ -1503,6 +1505,44 @@ def _float(a: V, args: list[V], kwargs: dict[str, V]) -> V:
     if isinstance(value, float) and not math.isfinite(value):
         return TOP  # (inf, nan: not translated)
     return replace(const(value), err=a.err)
+
+
+def _round(a: V, args: list[V], kwargs: dict[str, V]) -> V:
+    """Jinja's round (do_round: Python's round of the value to the
+    precision, else math's ceil / floor of it): of a known value folded
+    (its error Python's); its arguments known, the method common, the
+    precision at least 0: of an int itself, of a bool 0 or 1, of a value of
+    the tools (also maybe another value built at render time) a value (see
+    emit); else not translated."""
+    names = ("precision", "method")
+    if len(args) > 2 or not set(kwargs) <= set(names) \
+            or any(n in kwargs for n in names[:len(args)]):
+        return FAILS  # (Python's TypeError of the call)
+    given = dict(zip(names, args)) | kwargs
+    if any(x.err or not x.exact() for x in given.values()):
+        return TOP
+    opts: dict = {k: x.value for k, x in given.items()}
+    if a.exact():
+        if not isinstance(a.value, (int, float)):  # (a bool an int)
+            return FAILS  # (Python's TypeError: no __round__; undefined too)
+        try:
+            value = do_round(a.value, **opts)
+        except Exception:  # noqa: BLE001 (Python's error of any value, method)
+            return FAILS
+        if isinstance(value, float) and not math.isfinite(value):
+            return TOP  # (inf, nan: not translated)
+        return replace(const(value), err=a.err)
+    precision = opts.get("precision", 0)
+    if opts.get("method", "common") != "common" or not isinstance(precision, int) \
+            or precision < 0:
+        return TOP
+    if a.kinds == {"int"}:
+        return a  # (Python's round of an int: itself)
+    if a.kinds == {"bool"}:
+        return interval(0, 1, a.err)
+    if "json" in a.kinds:
+        return of("json", err=True)  # (see P_jround)
+    return TOP
 
 
 _ORDERS: dict[str, Callable[[Any, Any], bool]] = {

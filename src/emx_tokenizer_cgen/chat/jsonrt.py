@@ -1901,6 +1901,99 @@ static struct P_v P_jfloat(struct P_out *o, struct P_v v)
 }
 """)
 
+_helper("jround", ("jdec", "alloc"), r"""
+/* Python's round of v (a template value of the tools) to p >= 0 digits
+ * after the point: of an int itself, of a bool 1 / 0; of a float its
+ * decimal (see P_jdec: the repr's digits) rounded, a tie of the text to
+ * the even digit where the double is the tie (its digits D times 10^-q
+ * with D / 5^q an int below 2^53), else not translated; the result as
+ * "0.<digits>e<x>" in scratch (written as its repr, see P_jnum; zero 0.0
+ * with its sign); of none, a string, a list, a dict, undefined Python's
+ * error (the error flag). */
+static struct P_v P_jround(struct P_out *o, struct P_v v, long p)
+{
+    struct P_v r = {"0", 1, 3};
+    struct P_num m;
+    char *s, buf[8];
+    size_t k, i, j, b = 0;
+    long x;
+    unsigned long long d = 0;
+    bool up = false;
+    char c;
+    if (v.k == 3 && (v.p[0] == 't' || v.p[0] == 'f')) {
+        r.p = v.p[0] == 't' ? "1" : "0";
+        return r;
+    }
+    if (v.k != 3 || !P_jdec(v.p, v.n, &m)) {
+        o->err = true;
+        return r;
+    }
+    if (!m.flt || m.n == 0 || m.x + p >= (long)m.n)
+        return v;  /* an int, zero, no digit to round: itself */
+    k = m.x + p > 0 ? (size_t)(m.x + p) : 0;
+    if (m.x + p >= 0) {
+        c = m.d[k + (k >= m.dot)];
+        up = c > '5' || (c == '5' && k + 1 < m.n);
+        if (c == '5' && k + 1 == m.n) {  /* a tie of the text */
+            if (m.n > 19) {
+                o->err = true;
+                return r;
+            }
+            for (i = 0; i < m.n; i++)  /* Serial (rule 9): the digits' value */
+                d = d * 10 + (unsigned long long)(m.d[i + (i >= m.dot)] - '0');
+            /* Serial (rule 9): D / 5^q, q = n - x (at least 1) */
+            for (x = (long)m.n - m.x; x > 0 && d % 5 == 0; x--)
+                d /= 5;
+            if (x > 0 || d >= 9007199254740992ULL) {  /* the double not the tie */
+                o->err = true;
+                return r;
+            }
+            up = k > 0 && (m.d[k - 1 + (k - 1 >= m.dot)] - '0') % 2 == 1;
+        }
+    }
+    x = m.x;
+    if (up) {
+        /* Serial (rule 9): the carry, the last kept 9s dropped */
+        while (k > 0 && m.d[k - 1 + (k - 1 >= m.dot)] == '9')
+            k--;
+        if (k == 0)
+            x++;
+    }
+    if (k == 0 && !up) {
+        r.p = m.neg ? "-0.0" : "0.0";
+        r.n = m.neg ? 4 : 3;
+        return r;
+    }
+    s = P_alloc(o, k + 12);
+    if (s == NULL)  /* (scratch full) */
+        return r;
+    j = 0;
+    if (m.neg)
+        s[j++] = '-';
+    s[j++] = '0';
+    s[j++] = '.';
+    for (i = 0; i < k; i++)  /* Serial (rule 9): a copy */
+        s[j++] = m.d[i + (i >= m.dot)];
+    if (up && k == 0)
+        s[j++] = '1';
+    else if (up)
+        s[j - 1]++;
+    s[j++] = 'e';
+    if (x < 0)
+        s[j++] = '-';
+    x = x < 0 ? -x : x;
+    do {  /* Serial (rule 9): the exponent's digits */
+        buf[sizeof buf - 1 - b++] = (char)('0' + x % 10);
+        x /= 10;
+    } while (x > 0);
+    for (i = 0; i < b; i++)  /* Serial (rule 9): a copy */
+        s[j++] = buf[sizeof buf - b + i];
+    r.p = s;
+    r.n = j;
+    return r;
+}
+""")
+
 _helper("jcmpi", ("jdec", "numcmp"), r"""
 /* Python's ordering of v (a template value of the tools) and x: of a
  * number or a bool the sign of v - x (by value), else Python's error (the
