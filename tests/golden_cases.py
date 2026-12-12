@@ -443,6 +443,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " | first / | last of a value of the tools (an array, an object's key);"
         " a JSON number with an exponent (Python's repr, tojson, order);"
         " < of a float constant (a value of the tools, an int);"
+        " a float constant as a list's item;"
         " a split set to a variable;"
         " min / max of a list of ints;"
         " a macro defined in an if;"
@@ -517,7 +518,7 @@ _CHAT_TEMPLATE = """\
     {{- t.function.n | trim }}{% endfor %}
     {{- (tools | first).type }}{{ tools[0].function | first }}{{ tools | last | last }}
     {{- tools[-1].e }}{{ tools[-1].e | tojson }}{{ tools[-1].e < 1 }}{{ tools[-1].e < 1e-7 }}
-    {{- 0.5 < messages | length }}
+    {{- 0.5 < messages | length }}{{ [tools[-1].e, 2.0, 1e-7] | tojson }}
 {%- endif %}
 {%- if messages | length > 1 %}{% set n2 = messages | length %}{% endif %}{{ n2 is defined }}
 {{- n2 is number }}{{ [n2 or 'none', n2 if n2 else false] | tojson }}{{ n2 or 0 }}

@@ -2059,6 +2059,33 @@ def test_chat_float_order(chat):
         chat("{{ nope < 0.5 }}")
 
 
+def test_chat_float_items(chat):
+    """A float constant as an item of a list, a dict built at render time
+    (docs: Floats): Python's float (its repr, tojson, ==, order, sort, in,
+    tests); one from 2^53 not its repr's value (1e23): not translated."""
+    from test_chat_differential import _reference
+
+    msgs = [("user", "a")]
+    raw = '[{"a": 1.5, "l": [1, 2.0], "e": 1e-7}, 2, 0.5, 1e16, 9007199254740992, 9007199254740993]'
+    tools = json.loads(raw)
+    template = ("{% set l = [1.5, 2.0, -0.0, 1e-7, 0.1 + 0.2, 1e16, 1e22, 2.5e-300, 0.5] %}"
+                "{{ l }}{{ l | tojson }}{% for x in l %}{{ x }}|{{ x | string }}|{{ x is float }}"
+                "{{ x == 2 }}{{ x < 1 }}{{ x > 2 }}{{ x == tools[0].e }};{% endfor %}"
+                "{{ l | sort | join(',') }}{{ 2 in l }}{{ tools[0].a in l }}{{ l[4] in tools }}"
+                "{{ [1.5] == [tools[0].a] }}{{ [1, 2.0] == tools[0].l }}"
+                "{{ tools[0] == {'a': 1.5, 'l': [1, 2], 'e': 1e-7} }}"
+                "{{ {'a': 1.5, 'b': [0.25]} | tojson }}{{ l[5] == tools[3] }}"
+                "{{ l | unique | list }}{{ l | tojson(indent=1) }}{{ l | sort(reverse=true) }}"
+                "{% set b = [9007199254740992.0] %}{{ b }}{{ b == [tools[4]] }}"
+                "{{ b == [tools[5]] }}")
+    ref = _reference(template, msgs, False, tools=tools)
+    assert ref != -2
+    assert chat(template)(msgs, tools=raw) == ref
+    for bad in ("[1e23]", "[1152921504606846976.0]", "[1e100]"):  # (from 2^53 not exactly its repr)
+        with pytest.raises(UnsupportedError, match="float known only at the render"):
+            chat("{{ %s }}" % bad)
+
+
 def test_chat_list_equality(chat):
     """== / != of two lists, dicts (docs: Comparisons): Python's, deep (built
     at render time, of the tools, mixed): a list item by item, a dict its
@@ -8975,8 +9002,10 @@ def test_chat_float_constants(chat):
     # (known only at the render: of the messages)
     with pytest.raises(UnsupportedError, match="float"):
         chat("{% for m in messages %}{{ 0.5 if m.role == 'user' else 1.5 }}{% endfor %}")
-    with pytest.raises(UnsupportedError, match="float"):  # (an item of a list at the render)
-        chat("{{ [0.5, 1] | tojson }}")
+    # (an item of a list at the render: a value, see test_chat_float_items)
+    assert chat("{{ [0.5, 1] | tojson }}")(msgs) == "[0.5, 1]"
+    with pytest.raises(UnsupportedError, match="float"):  # (not its repr's value)
+        chat("{{ [1e23, 1] | tojson }}")
     # (0.0 or -0.0 by the messages: two values, == but written apart)
     with pytest.raises(UnsupportedError, match="float"):
         chat("{{ 0.0 if messages else -0.0 }}")
