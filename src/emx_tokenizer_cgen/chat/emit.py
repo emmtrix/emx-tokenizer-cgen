@@ -1672,7 +1672,8 @@ class _Compiler:
             return self._replace_method(e, t)
         if string_method(e) is None or t.kind != "str":
             raise TemplateUnsupported(f"method {e.name} of {t.kind}")
-        if e.name in ("count", "upper", "lower", "capitalize", "title") \
+        if e.name in ("count", "upper", "lower", "capitalize", "title", "removeprefix",
+                      "removesuffix") \
                 and not stringish(self.values.get(e.obj, TOP)):
             # (count: of a list Python's list.count, not str.count)
             raise TemplateUnsupported(f"method {e.name} of a value of the tools")
@@ -1694,6 +1695,13 @@ class _Compiler:
             name = "ptitle" if e.name == "title" else e.name
             self.helpers |= {"mstr", name}
             return _T("str", f"{self.p}_{name}(&o, {self.p}_mstr(&o, {t.c}))", string=True)
+        if e.name in ("removeprefix", "removesuffix"):
+            self.helpers.add("rmfix")
+            assert arg is not None
+            data = arg.encode("utf-8")
+            end = "true" if e.name == "removesuffix" else "false"
+            return _T("str", f"{self.p}_rmfix(&o, {t.c}, {c_string(data)}, {len(data)}, {end})",
+                      string=True)
         if e.name == "count":
             self.helpers.add("scount")
             assert arg is not None

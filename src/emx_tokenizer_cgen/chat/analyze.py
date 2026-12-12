@@ -890,8 +890,9 @@ class Analysis:
 
     def _expr_Method(self, e: ir.Method, env: Env) -> V:
         """Python's str methods the translation knows (string_method):
-        startswith, endswith (a bool), count (an int), upper, lower,
-        capitalize, title, strip, lstrip, rstrip, replace (a string), split
+        startswith, endswith (a bool), count (an int), removeprefix,
+        removesuffix, upper, lower, capitalize, title, strip, lstrip,
+        rstrip, replace (a string), split
         (strs: its pieces, exact as a tuple). Of none, undefined: Jinja's
         error (calling an undefined attribute)."""
         a = self.expr(e.obj, env)
@@ -1702,7 +1703,8 @@ def string_method(e: ir.Method) -> str | None:
     """The kind of *e*'s value (bool, int, str, strs) if it is a str method the
     translation knows with arguments it knows: startswith / endswith of a
     constant string; count of a constant string (int: Python's count of
-    non-overlapping occurrences); upper / lower / capitalize (as the
+    non-overlapping occurrences); removeprefix / removesuffix of a
+    constant string; upper / lower / capitalize (as the
     filters), title (Python's); strip / lstrip / rstrip of none or of constant ASCII
     characters (UTF-8: never a part of another character); split of a
     constant non-empty separator (strs: its pieces, indexed, in a for, its
@@ -1718,9 +1720,10 @@ def string_method(e: ir.Method) -> str | None:
     if e.kwargs or len(e.args) > 1:
         return None
     arg = e.args[0] if e.args else None
-    if e.name in ("startswith", "endswith", "count"):
+    if e.name in ("startswith", "endswith", "count", "removeprefix", "removesuffix"):
         ok = isinstance(arg, ir.Const) and type(arg.value) is str
-        return ("int" if e.name == "count" else "bool") if ok else None
+        kind = {"count": "int", "removeprefix": "str", "removesuffix": "str"}.get(e.name, "bool")
+        return kind if ok else None
     if e.name in ("upper", "lower", "capitalize", "title"):
         return "str" if arg is None else None
     if e.name in ("strip", "lstrip", "rstrip"):

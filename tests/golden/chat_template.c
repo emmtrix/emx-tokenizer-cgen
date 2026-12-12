@@ -1501,6 +1501,31 @@ static bool tok_affix(struct tok_out *o, struct tok_v v, const char *s, size_t n
     return true;
 }
 
+/* Python's str.removeprefix (end false), removesuffix (end true) of v and
+ * the string s[0, n): v without it if v starts (ends) with it, else v
+ * (UTF-8: bytes compare as code points); of none, undefined Jinja's error
+ * (the error flag). */
+static struct tok_v tok_rmfix(struct tok_out *o, struct tok_v v, const char *s, size_t n,
+                              bool end)
+{
+    static const struct tok_v empty = {"", 0, 2};
+    size_t i, at;
+    if (v.k != 2) {
+        o->err = true;
+        return empty;
+    }
+    if (n > v.n)
+        return v;
+    at = end ? v.n - n : 0;
+    for (i = 0; i < n; i++)
+        if (v.p[at + i] != s[i])
+            return v;
+    if (!end)
+        v.p += n;
+    v.n -= n;
+    return v;
+}
+
 /* The string v, the object of a str method; of none, undefined Jinja's
  * error (the error flag), "" for the method. */
 static struct tok_v tok_mstr(struct tok_out *o, struct tok_v v)
@@ -7866,6 +7891,8 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     }
     if (st->n > 0) {
         tok_put_v(&o, tok_ptitle(&o, tok_mstr(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1))));
+        tok_put_v(&o, tok_rmfix(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1), "He", 2, false));
+        tok_put_v(&o, tok_rmfix(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0), "er", 2, true));
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {
         v32 = (long)(st->n - 0);

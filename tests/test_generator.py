@@ -3362,6 +3362,34 @@ def test_chat_title_method(chat):
         in generate(_BYTES, chat_template=t)
 
 
+def test_chat_removeprefix_removesuffix(chat):
+    """removeprefix / removesuffix of a constant string (docs: String
+    methods): Python's (the string without it if it starts / ends with it,
+    else itself); of none, undefined Jinja's error."""
+    from test_chat_differential import _reference
+
+    c = "messages[0].content"
+    t = ("{{ %s.removeprefix('<s>') }}|{{ %s.removesuffix('</s>') }}|{{ %s.removeprefix('') }}|"
+         "{{ %s.removesuffix('\u00e4') | length }}|{{ (%s ~ '</s>').removesuffix('</s>') }}|"
+         "{{ %s.removeprefix('<s>').removesuffix('</s>').strip() }}") % ((c,) * 6)
+    for content in ("<s> hi </s>", "<s>", "</s>", "", "a\u00e4", "<s<s>>", "x</s></s>"):
+        msgs = [("user", content)]
+        ref = _reference(t, msgs, False)
+        assert ref != -2
+        assert chat(t)(msgs) == ref, content
+    t = ("{% set s = messages[0].content if messages | length > 1 else none %}"
+         "{{ s.removeprefix('a') }}")
+    assert _reference(t, [("user", "a")], False) == chat(t)([("user", "a")]) == -2
+    assert chat(t)([("user", "ab"), ("user", "")]) == "b"
+    t = "{{ messages[0].nope.removesuffix('a') }}"
+    assert _reference(t, [("user", "a")], False) == chat(t)([("user", "a")]) == -2
+    t = "{{ 'abc'.removeprefix('ab') ~ 'abc'.removesuffix('bc') }}"
+    assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == "ca"
+    t = "{% for t in tools %}{{ t.name.removeprefix('a') }}{% endfor %}"
+    assert "tools not translated: method removeprefix of a value of the tools" \
+        in generate(_BYTES, chat_template=t)
+
+
 def test_chat_keys_views_without_scratch(chat):
     # in, length of x.keys() / x.values() read the object itself: in a for
     # over the messages no scratch per test (the text buffer would not hold
