@@ -155,7 +155,9 @@ small the render returns `(size_t)-1`.
   - `in` / `not in` of a list or tuple of constants: `==` of each.
   - A bool against an int (built at render time, a constant): as Python's,
     the bool an int 0 / 1 (`(messages | length > 1) == 1`, `loop.first <
-    2`).
+    2`); `==` / `!=` against a value of the tools: Python's `==` of numbers
+    (`True == 1`, `1.0`); against a string, none, undefined, a message or
+    the messages: never equal (both operands evaluated).
   - `==` / `!=` of two messages: the same one is equal, two differing in a
     string field the template reads (or in one set or not) are not equal;
     else the render fails (a field the C API drops, a JSON field's value).

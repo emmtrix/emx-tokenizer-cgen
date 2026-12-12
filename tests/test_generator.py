@@ -1872,6 +1872,36 @@ def test_chat_eq_bool_int(chat):
     assert orders == [False, False]
 
 
+def test_chat_eq_bool_str(chat):
+    """== / != of a bool and a string, none, undefined, a message, the
+    messages (docs: Comparisons): never equal (Python's); both operands
+    evaluated (one that fails: the render fails)."""
+    from test_chat_differential import _reference
+
+    msgs = [("user", "Hi"), ("assistant", "a")]
+    for template in ("{{ (messages | length > 1) == y }}{{ (messages | length > 1) != y }}"
+                     "{{ none == (messages | length > 5) }}{{ (messages | length > 1) != none }}",
+                     "{% for m in messages %}{{ loop.first == m.role }}{{ m.content != loop.last }}"
+                     "{{ loop.first == 'True' }}{{ (m.role ~ 'x') == loop.last }}"
+                     "{{ loop.first == m }}{{ messages != loop.last }}{% endfor %}",
+                     "{{ (messages | length > 1) == messages[5] }}"
+                     "{{ (messages | length > 1) != messages[0].foo }}"):
+        ref = _reference(template, msgs, False)
+        assert ref != -2
+        assert chat(template)(msgs) == ref, template
+    for template in ("{{ (messages | length > 1) == messages[5].content }}",
+                     "{{ (messages[7].content ~ 'a') != (messages | length > 1) }}"):
+        assert _reference(template, msgs, False) == -2
+        assert chat(template)(msgs) == -2, template
+    # (a value of the tools: Python's == of it and the bool, True == 1)
+    tools = [1, True, "a", 5, None, [1], {"a": 1}, 0, False, 1.0, "True"]
+    template = ("{% for t in tools %}{{ (messages | length > 1) == t }}"
+                "{{ t != (messages | length > 5) }}{{ loop.first == t }}|{% endfor %}")
+    ref = _reference(template, msgs, False, tools=tools)
+    assert ref != -2
+    assert chat(template)(msgs, tools=json.dumps(tools)) == ref
+
+
 def test_chat_list_equality_not_translated(chat):
     """== of two lists, dicts (docs: Comparisons): the same one, two of the
     same JSON text equal (jinja2's); two others: the render fails (Python's
