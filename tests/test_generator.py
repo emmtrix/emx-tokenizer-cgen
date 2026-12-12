@@ -3144,7 +3144,10 @@ def test_chat_int_of_value(chat):
     tools = json.loads(raw)
     template = ("{% for t in tools %}{{ t | int }},{% endfor %}"
                 "{% for i in range(tools[0] | int) %}{{ i }}{% endfor %}{{ (tools[2] | int) + 1 }}"
-                "{{ [2.9999999999999996][0] | int }}{{ [-1.5][0] | int }}")
+                "{{ [2.9999999999999996][0] | int }}{{ [-1.5][0] | int }}"
+                "{{ (tools[0] if tools else 1) | int }}{{ (tools[2] if tools else true) | int }}"
+                "{{ (tools[5] if tools else messages | length) | int }}"
+                "{{ (tools[0] ~ '') | int }}{{ ('1' ~ tools[5]) | int }}")
     ref = _reference(template, [], False, tools=tools)
     assert ref != -2
     assert chat(template)([], tools=raw) == ref
