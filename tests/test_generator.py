@@ -1671,10 +1671,16 @@ def test_chat_min_max_strings(chat):
     for r in ('[["x", 1]]', "[null]", "[5]", "[true]"):
         assert _reference("{{ tools[0] | max }}", [], False, tools=json.loads(r)) == -2
         assert chat("{{ tools[0] | max }}")([], tools=r) == -2, r
-    # Scratch full (the lower cases): the render returns -1.
-    t, r = "{{ tools[0] | max }}", json.dumps([["\u00c9" * 8, "\u00e9" * 9]])
+    # Scratch full (the lower cases): the render returns -1.  Items of the
+    # same bytes lower case already (no scratch for their keys) render at a
+    # cap where the lower cases do not fit.
+    t = "{{ tools[0] | max }}"
+    r = json.dumps([["\u00c9" * 8, "\u00e9" * 9]], ensure_ascii=False)
+    same = json.dumps([["aa" * 8, "bb" * 9]])
     assert chat(t)([], tools=r) == _reference(t, [], False, tools=json.loads(r))
-    assert any(chat(t)([], tools=r, text_cap=c) == -1 for c in (8, 16, 24, 32))
+    cap = next(c for c in range(0, 4096, 4) if chat(t)([], tools=same, text_cap=c) != -1)
+    assert chat(t)([], tools=same, text_cap=cap) == "bb" * 9
+    assert chat(t)([], tools=r, text_cap=cap) == -1
 
 
 def test_chat_recursive_macro_in_if(chat):

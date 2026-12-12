@@ -328,7 +328,8 @@ small the render returns `(size_t)-1`.
   or undefined undefined; of a list literal of one undefined undefined, of
   more with undefined its error; of none, a number, a bool, of items Python
   does not order (a string and a number, none, dicts) its error, the render
-  fails; of a list of messages, of the tools themselves not translated.
+  fails; of a message, a list of messages, of the tools themselves not
+  translated.
 - **`replace(old, new, count)`:** Python's `str.replace` of the strings of
   them (as `| string`); `count` an int (a bool as one; none or left out:
   all; of mixed kinds beyond ±(2^31 − 1) the render fails); in scratch, a
