@@ -230,10 +230,10 @@ small the render returns `(size_t)-1`.
   render time: a value as one of the tools (its repr, `tojson`, `==`,
   order, `sort`, `in`, tests: `[1.5, 2.0] == tools[0].l`); so also `in` /
   `not in` of a list of constants with one (`x in [2.5, 'a']`, x a value of
-  the tools or one of these; of a list built at render time not translated)
-  and one `in` a value of the tools or a list built at render time (an item
-  equal by value; of an object: its keys, never; of a string: Python's
-  error).
+  the tools or one of these; x a value of the tools also in a list built at
+  render time) and one `in` a value of the tools or a list built at render
+  time (an item equal by value; of an object: its keys, never; of a string:
+  Python's error).
 - **`~` and `| string`:** Python's `str`: of an int a constant only; of a
   value of the tools or of operands of different kinds a number as Python
   prints it, `True`, `False`, `None`; of an array, an object, a list or

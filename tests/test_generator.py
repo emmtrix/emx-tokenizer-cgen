@@ -2066,7 +2066,7 @@ def test_chat_float_items(chat):
     from test_chat_differential import _reference
 
     msgs = [("user", "a")]
-    raw = '[{"a": 1.5, "l": [1, 2.0], "e": 1e-7}, 2, 0.5, 1e16]'
+    raw = '[{"a": 1.5, "l": [1, 2.0], "e": 1e-7}, 2, 0.5, 1e16, 9007199254740992, 9007199254740993]'
     tools = json.loads(raw)
     template = ("{% set l = [1.5, 2.0, -0.0, 1e-7, 0.1 + 0.2, 1e16, 1e22, 2.5e-300, 0.5] %}"
                 "{{ l }}{{ l | tojson }}{% for x in l %}{{ x }}|{{ x | string }}|{{ x is float }}"
@@ -2074,12 +2074,16 @@ def test_chat_float_items(chat):
                 "{{ l | sort | join(',') }}{{ 2 in l }}{{ tools[0].a in l }}{{ l[4] in tools }}"
                 "{{ [1.5] == [tools[0].a] }}{{ [1, 2.0] == tools[0].l }}"
                 "{{ tools[0] == {'a': 1.5, 'l': [1, 2], 'e': 1e-7} }}"
-                "{{ {'a': 1.5, 'b': [0.25]} | tojson }}{{ l[5] == tools[3] }}")
+                "{{ {'a': 1.5, 'b': [0.25]} | tojson }}{{ l[5] == tools[3] }}"
+                "{{ l | unique | list }}{{ l | tojson(indent=1) }}{{ l | sort(reverse=true) }}"
+                "{% set b = [9007199254740992.0] %}{{ b }}{{ b == [tools[4]] }}"
+                "{{ b == [tools[5]] }}")
     ref = _reference(template, msgs, False, tools=tools)
     assert ref != -2
     assert chat(template)(msgs, tools=raw) == ref
-    with pytest.raises(UnsupportedError, match="float known only at the render"):
-        chat("{{ [1e23] }}")
+    for bad in ("[1e23]", "[1152921504606846976.0]", "[1e100]"):  # (from 2^53 not exactly its repr)
+        with pytest.raises(UnsupportedError, match="float known only at the render"):
+            chat("{{ %s }}" % bad)
 
 
 def test_chat_list_equality(chat):

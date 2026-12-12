@@ -268,11 +268,11 @@ def _num_text(value: object) -> str | None:
 def _float_text(value: float) -> str:
     """A float constant as an item of a value (kind 3): its JSON text
     (json.dumps: Python's repr, `2.0`, `1e-07`), read as a value of the
-    tools is (compared by its decimal value: of a float below 2^53 its
-    repr's orders as the float against every int and every float of the
-    tools, the shortest decimal of that float).  Not finite, or from 2^53
-    one not exactly its repr's value (`1e23`): a float known only at the
-    render (TemplateUnsupported)."""
+    tools is.  Compared by its decimal value: below 2^53 the repr's value
+    orders as the float does against every int, every float of the tools
+    and every other constant (the repr is the shortest decimal rounding to
+    the float).  Not finite, or from 2^53 one not exactly its repr's value
+    (`1e23`): a float known only at the render (TemplateUnsupported)."""
     if not math.isfinite(value) or abs(value) >= 2.0 ** 53 \
             and Decimal(repr(value)) != Decimal(value):
         raise TemplateUnsupported("float known only at the render")
