@@ -615,8 +615,9 @@ class Analysis:
         """Jinja's min / max (do_min: Python's min of the items by the key,
         see minmax_options): of a list literal of ints an int within theirs;
         of an empty one undefined; of known items folded; of a value of the
-        tools, a string, a list literal of such values, strings, numbers,
-        bools, none a value (see P_jminmax); of a call min does not take
+        tools, a list built at render time (a generator too), a string, a
+        list literal of such values, strings, numbers, bools, none a value
+        (see P_jminmax); of a call min does not take
         Python's error; else None (not translated)."""
         names = ("case_sensitive", "attribute")
         if len(args) > len(names) or not set(kwargs) <= set(names) \
@@ -627,10 +628,13 @@ class Analysis:
             return None
         cs, parts = options
         if not isinstance(e.operand, ir.List):
-            if a.kinds & {"json", "str"} and a.kinds <= {"json", "str", "undefined"}:
-                return of("json", "undefined", err=True)  # (see P_jminmax)
-            if a.kinds == {"undefined"}:
-                return UNDEFINED  # (Jinja's: iterated as empty)
+            if a.kinds and (_jsonish(a) or _chars(a.kinds)):
+                # (of a value, a list built at render time, a generator: of
+                # its items, see P_jminmax; of a message as a value its keys)
+                self._whole(a, f"filter {e.name}")
+                return of("json", "undefined", err=True)
+            if a.kinds == {"undefined"} or a.kinds == {"sel"} and a.value == ():
+                return UNDEFINED.failing(a.err)  # (Jinja's: iterated as empty)
             if a.kinds and a.kinds <= {"int", "bool", "float", "none"}:
                 return FAILS  # (Python's TypeError: not iterable)
             return None

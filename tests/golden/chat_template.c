@@ -7684,6 +7684,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_digit(v27, 1UL));
         tok_jput(&o, tok_jget(&o, tok_jminmax(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_jget(&o, tok_jidx(&o, tv, 0L), "function", 8), tok_jget(&o, tok_jidx(&o, tv, -1L), "function", 8)}), 2, 4), 0, false, (const struct tok_mpart[]){{"name", 4, 0L, 0u}}, 1), "name", 4));
         tok_jput(&o, tok_jminmax(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_jget(&o, tok_jget(&o, tok_jidx(&o, tv, 0L), "function", 8), "name", 4), (struct tok_v){"X", 1, 2}}), 2, 4), 1, true, (const struct tok_mpart *)0, 0));
+        tok_jput(&o, tok_jminmax(&o, tok_jmapattr(&o, tv, (const struct tok_mpart[]){{"function", 8, 0L, 0u}, {"name", 4, 0L, 0u}}, 2, (struct tok_v){0, 0, 0}, false), 0, false, (const struct tok_mpart *)0, 0));
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {
         v28 = (long)(st->n - 0);
