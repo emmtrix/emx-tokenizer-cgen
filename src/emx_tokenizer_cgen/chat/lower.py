@@ -608,7 +608,9 @@ class Lowering:
             return ir.Getitem(self.expr(node.node), key, node.name)
         args = self._call_args(node)
         assert args is not None
-        return ir.Filter(node.name, self.expr(node.node), *args)
+        # count: Jinja's length (the same filter function)
+        name = "length" if node.name == "count" else node.name
+        return ir.Filter(name, self.expr(node.node), *args)
 
     def _default(self, node: nodes.Filter) -> ir.Expr:
         """``x | default(d, boolean)`` (Jinja's do_default): ``x if x is

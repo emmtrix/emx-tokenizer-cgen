@@ -668,7 +668,7 @@ class Analysis:
         a = self.expr(e.operand, env)
         args = [self.expr(x, env) for x in e.args]
         kwargs = {k: self.expr(x, env) for k, x in e.kwargs.items()}
-        if e.name in ("length", "count") and not e.args and not e.kwargs \
+        if e.name == "length" and not e.args and not e.kwargs \
                 and generator(e.operand):
             return FAILS  # (Python's len of a generator: its error)
         if e.name == "int":
@@ -1414,7 +1414,7 @@ def _md_key(md: int) -> int:
     return md if md == _MD_DEEP else max(md - 1, 0)
 
 
-_NO_MARKUP = frozenset({"length", "count", "join", "tojson", "int", "float", "replace"})
+_NO_MARKUP = frozenset({"length", "join", "tojson", "int", "float", "replace"})
 
 
 def _value_children(e: ir.Expr) -> list[ir.Expr]:
