@@ -120,17 +120,17 @@ def test_tools_errors(chat):  # noqa: F811  (the fixture)
         _same(chat, template, [_TOOLS])
     # Two numbers or bools compared: by their value (1 == 1.0, True == 1,
     # 0.5 == 0.50, -0.0 == 0); a container with a scalar never equal; two
-    # containers of different text: not translated (the render's error).
+    # containers deep, by their items (docs: Comparisons).
     template = "{{ tools[0].a == tools[0].b }}{{ tools[0].a != tools[0].b }}"
     render = chat(template)
     for text in ('[{"a": 1, "b": 1.0}]', '[{"a": true, "b": 1}]', '[{"a": 1.0, "b": true}]',
                  '[{"a": false, "b": -0.0}]', '[{"a": 0.5, "b": 0.50}]', '[{"a": 0.5, "b": 0.05}]',
                  '[{"a": -1.5, "b": 1.5}]', '[{"a": 12.25, "b": 12.250}]', '[{"a": 10, "b": 1.0}]',
                  '[{"a": true, "b": false}]', '[{"a": null, "b": 0}]', '[{"a": [1], "b": 1}]',
-                 '[{"a": 1, "b": {"x": 1}}]', '[{"a": 2.5, "b": 25}]', '[{"a": 0.0, "b": 0}]'):
+                 '[{"a": 1, "b": {"x": 1}}]', '[{"a": 2.5, "b": 25}]', '[{"a": 0.0, "b": 0}]',
+                 '[{"a": [1], "b": [1.0]}]', '[{"a": [1], "b": [2]}]', '[{"a": [1], "b": {}}]'):
         expected = _reference(template, _MSGS, False, json.loads(text))
         assert render(_MSGS, tools=text) == expected, text
-    assert render(_MSGS, tools='[{"a": [1], "b": [1.0]}]') == -2
     assert render(_MSGS, tools='[{"a": [1], "b": [1]}]') == "TrueFalse"
     _same(chat, "{{ tools[0].a == tools[0].b }}{{ tools[0].a == 'x' }}",
           [[{"a": 1, "b": 1}], [{"a": "x", "b": "y"}], [{"a": None, "b": None}]])

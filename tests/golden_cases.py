@@ -518,6 +518,7 @@ _CHAT_TEMPLATE = """\
 {{- (messages | length) == 2.0 }}{{ messages[0].role != 1.5 }}
 {{- messages[0].role in ['user', 2.5] }}{{ (messages | length > 1) == 1 }}
 {{- (messages | length > 1) != messages[0].role }}{{ none == (messages | length > 5) }}
+{{- [messages[0].role, [1]] == ['user', [true]] }}{{ {'a': [messages | length]} != {'a': [2]} }}
 {{- 'u=' ~ (messages | selectattr('role', 'equalto', 'user') | list | length) }}
 {%- for m in messages[-1:] %}({{ m.role }}{{ messages[(messages | length) - 2:] | length }})
 {{- messages[messages | length > 1:] | length }}{%- endfor %}

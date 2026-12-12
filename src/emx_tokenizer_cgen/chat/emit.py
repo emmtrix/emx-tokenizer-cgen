@@ -1085,10 +1085,8 @@ class _Compiler:
         p = self.p
         call = "msgv" if t.kind == "msg" else "msgsv"
         self.helpers.add(call)
-        names = ", ".join(f"{{{c_string(f.encode())}, {len(f.encode())}, 2}}"
-                          for f in self.fields)
-        return _T("jv", f"{p}_{call}(st, &o, {t.c}, (const struct {p}_v[]){{{names}}}, "
-                        f"{len(self.fields)})")
+        # (the keys: p_mnames, see runtime.api: its address marks a message's dict)
+        return _T("jv", f"{p}_{call}(st, &o, {t.c}, {p}_mnames, {len(self.fields)})")
 
     def _container(self, items: list[str], k: int) -> _T:
         """The list (*k* 4) or dict (5: its keys and values in turn) of
