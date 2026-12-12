@@ -3082,26 +3082,16 @@ static bool tok_jdec_eq(const char *s, size_t n, const char *t, size_t m, bool *
     return i == afn;
 }
 
-/* Python's v == w (one a template value of the tools): a number, a bool,
- * an array, an object never equals a string, none, undefined; two numbers
- * or bools by their value (1 == 1.0, True == 1); a container never equals
- * a scalar; two containers of the same text (a list, a dict: itself)
- * equal, else not translated (the error flag); a method never equals
- * another value, two not translated (the error flag). */
-static bool tok_jeq(struct tok_out *o, struct tok_v v, struct tok_v w)
+/* Python's v == w of two values not both containers (see tok_jeq): a number,
+ * a bool, an array, an object never equals a string, none, undefined; two
+ * numbers or bools by their value (1 == 1.0, True == 1); a container never
+ * equals a scalar; a method never equals another value, two not translated
+ * (the error flag). */
+static bool tok_jeq1(struct tok_out *o, struct tok_v v, struct tok_v w)
 {
-    bool num, eq, vc, wc;
+    bool num, eq;
     if (v.k < 0 || w.k < 0) {
         if (v.k < 0 && w.k < 0)
-            o->err = true;
-        return false;
-    }
-    if (v.k >= 4 || w.k >= 4) {  /* a list, a dict: itself; never a scalar */
-        if (v.k == w.k && v.p == w.p && v.n == w.n)
-            return true;
-        vc = v.k >= 4 || (v.k == 3 && (v.p[0] == '[' || v.p[0] == '{'));
-        wc = w.k >= 4 || (w.k == 3 && (w.p[0] == '[' || w.p[0] == '{'));
-        if (vc && wc)
             o->err = true;
         return false;
     }
@@ -3109,22 +3099,126 @@ static bool tok_jeq(struct tok_out *o, struct tok_v v, struct tok_v w)
         if (tok_eq(v, w))
             return true;
         eq = tok_jdec_eq(v.p, v.n, w.p, w.n, &num);
-        if (num)
-            return eq;
-        vc = v.p[0] == '[' || v.p[0] == '{';
-        wc = w.p[0] == '[' || w.p[0] == '{';
-        if (vc && wc)
-            o->err = true;
-        return false;
+        return num && eq;
     }
     return tok_eq(v, w);
 }
 
+/* v a list (an array): 1, a dict (an object): 2, else 0. */
+static int tok_jcont(struct tok_v v)
+{
+    if (v.k == 4 || v.k == 5)
+        return v.k - 3;
+    if (v.k == 3 && (v.p[0] == '[' || v.p[0] == '{'))
+        return v.p[0] == '[' ? 1 : 2;
+    return 0;
+}
+
+/* Python's v == w (one a template value of the tools, built at the render):
+ * of two scalars tok_jeq1; a list never equals a dict, a container never a
+ * scalar; two lists (arrays) of as many items each item equal to the other's
+ * at its index, two dicts (objects) of as many keys each key's value equal
+ * to the other's value of that key (in any order; a key the other lacks:
+ * not equal); the first unequal item decides (as Python's, the rest
+ * unread).  Itself equal (Python's identity, as of its ==).  No recursion:
+ * the containers compared are a stack, at most tok_JEQ_DEPTH deep (deeper:
+ * not translated, the error flag; a value of the tools at most 64).
+ * Serial (rule 9): the items in turn, the first unequal ends the walk. */
+#define tok_JEQ_DEPTH 80
+static bool tok_jeq(struct tok_out *o, struct tok_v v, struct tok_v w)
+{
+    struct {
+        struct tok_v a, b;  /* the two containers */
+        const char *s;    /* of an array, an object a: its item at i */
+        size_t i, n;      /* the item, of n */
+    } st[tok_JEQ_DEPTH];
+    const char *t, *e;
+    size_t top = 0, j;
+    int c;
+    bool eq;
+    for (;;) {
+        c = tok_jcont(v);
+        if (v.k >= 0 && v.k == w.k && v.p == w.p && v.n == w.n)
+            eq = true;  /* (itself) */
+        else if (c == 0 || tok_jcont(w) == 0)
+            eq = tok_jeq1(o, v, w);  /* (a container and a scalar: never) */
+        else if (c != tok_jcont(w))
+            eq = false;
+        else {
+            if (top == tok_JEQ_DEPTH) {
+                o->err = true;
+                return false;
+            }
+            st[top].a = v;
+            st[top].b = w;
+            st[top].i = 0;
+            st[top].n = v.k >= 4 ? v.n : tok_jcount(v);
+            st[top].s = v.k >= 4 ? 0 : tok_jsp(v.p + 1, v.p + v.n);
+            eq = st[top].n == (w.k >= 4 ? w.n : tok_jcount(w));
+            if (eq && st[top].n > 0) {
+                top++;
+                goto item;
+            }
+        }
+        for (;;) {  /* the container compared: its next item */
+            if (!eq || top == 0)
+                return eq;
+            st[top - 1].i++;
+            if (st[top - 1].a.k < 4)
+                st[top - 1].s = tok_jnext(st[top - 1].a, st[top - 1].s);
+            if (st[top - 1].i < st[top - 1].n)
+                break;
+            top--;  /* (all equal) */
+        }
+    item:  /* v, w: the items at i of the containers at top - 1 */
+        if (tok_jcont(st[top - 1].a) == 1) {
+            if (st[top - 1].a.k == 4) {
+                v = tok_vitems(st[top - 1].a)[st[top - 1].i];
+            } else {
+                e = st[top - 1].a.p + st[top - 1].a.n;
+                v = tok_jval(o, st[top - 1].s, tok_jend(st[top - 1].s, e));
+            }
+            if (st[top - 1].b.k == 4) {
+                w = tok_vitems(st[top - 1].b)[st[top - 1].i];
+            } else {  /* (the array b from its start: n (n - 1) / 2 steps at most) */
+                e = st[top - 1].b.p + st[top - 1].b.n;
+                for (t = tok_jsp(st[top - 1].b.p + 1, e), j = 0; j < st[top - 1].i; j++)
+                    t = tok_jnext(st[top - 1].b, t);
+                w = tok_jval(o, t, tok_jend(t, e));
+            }
+            continue;
+        }
+        if (st[top - 1].a.k == 5) {  /* the key, its value */
+            w = tok_vitems(st[top - 1].a)[2 * st[top - 1].i];
+            v = tok_vitems(st[top - 1].a)[2 * st[top - 1].i + 1];
+        } else {
+            e = st[top - 1].a.p + st[top - 1].a.n;
+            w = tok_jstr(o, st[top - 1].s);
+            t = tok_jsp(tok_jsp(tok_jend(st[top - 1].s, e), e) + 1, e);
+            v = tok_jval(o, t, tok_jend(t, e));
+        }
+        if (st[top - 1].b.k == 5) {  /* the other's value of that key */
+            if (!tok_dkey(st[top - 1].b, w.p, w.n, &j))
+                return false;
+            w = tok_vitems(st[top - 1].b)[2 * j + 1];
+        } else {
+            e = st[top - 1].b.p + st[top - 1].b.n;
+            for (t = tok_jsp(st[top - 1].b.p + 1, e); *t == '"' && !tok_jkeyis(t, w.p, w.n);
+                 t = tok_jnext(st[top - 1].b, t))
+                ;
+            if (*t != '"')
+                return false;
+            t = tok_jsp(tok_jsp(tok_jend(t, e), e) + 1, e);
+            w = tok_jval(o, t, tok_jend(t, e));
+        }
+    }
+}
+
 /* Python's a in v of a value a (Jinja's): of a string a see tok_jhas; of v
  * undefined false; of a list, an array an item equal to a (see tok_jeq:
- * undefined equals undefined; an item tok_jeq cannot compare, the error
- * flag, kept only where no item is equal: Python's == of it is no error,
- * a later equal one decides); of a dict, an object (string keys) none (a
+ * undefined equals undefined; an item tok_jeq cannot compare, two methods,
+ * nested too deep: the error flag, kept only where no item is equal); of
+ * a dict, an object (string keys) none (a
  * list, a dict: unhashable, Python's error); else Python's error (the
  * error flag). */
 static bool tok_jhasv(struct tok_out *o, struct tok_v a, struct tok_v v)
@@ -6101,10 +6195,9 @@ static int tok_jdcmp(const char *s, size_t n, const char *t, size_t m)
 /* Python's order of two sort keys a, b (Python's list compare of [a] and
  * [b]: equal (==) 0, else a < b): strings by code point (UTF-8 bytes),
  * numbers and bools by value, none and none, undefined and undefined, two
- * lists or dicts tok_jeq finds equal (the same one, the same JSON text)
- * equal; else Python's error (the error flag; 0): a string and a number,
- * none and another; two other lists, dicts not translated (the error
- * flag). */
+ * lists or dicts tok_jeq finds equal equal; else Python's error (the error
+ * flag; 0): a string and a number, none and another; two unequal lists,
+ * dicts not translated (the error flag). */
 static int tok_skcmp(struct tok_out *o, struct tok_v a, struct tok_v b)
 {
     const char *d, *f;
@@ -6981,6 +7074,8 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     if (tok_cmp(((long)((tok_cmp((long)(st->n - 0), 1L) > 0))), 1L) == 0) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     if (!((void)((tok_cmp((long)(st->n - 0), 1L) > 0)), (tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0).k == 3))) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     if ((void)((tok_cmp((long)(st->n - 0), 5L) > 0)), ((struct tok_v){0, 0, 1}.k == 3)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
+    if (tok_jeq(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0), tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"1", 1, 3}}), 1, 4)}), 2, 4), tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"user", 4, 2}, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){((true) ? (struct tok_v){"true", 4, 3} : (struct tok_v){"false", 5, 3})}), 1, 4)}), 2, 4))) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
+    if (!tok_jeq(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"a", 1, 2}, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_jlong(&o, (long)(st->n - 0))}), 1, 4)}), 1, 5), tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"a", 1, 2}, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"2", 1, 3}}), 1, 4)}), 1, 5))) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     tok_put(&o, "u=", 2);
     tok_put_v(&o, tok_ldec(&o, (long)tok_sel_len(st, 0, 0, 1, 2, "user", 4, false)));
     s0 = tok_from(0, st->n, -1L);

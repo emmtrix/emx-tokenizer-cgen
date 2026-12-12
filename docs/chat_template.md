@@ -162,19 +162,18 @@ small the render returns `(size_t)-1`.
     string field the template reads (or in one set or not) are not equal;
     else the render fails (a field the C API drops, a JSON field's value).
   - `==` / `!=` of two lists or dicts (built at render time, of the
-    tools): the same one, two empty lists (two empty dicts) built at
-    render time, two values of the tools of the same JSON text (byte for
-    byte) are equal; one against a string, an int, a float (of the tools;
-    a float constant: one of the tools against it), a bool, none or
-    undefined is not equal; else the render fails (Python's `==` of their
-    items not translated: two built non-empty ones, an empty list against
-    an empty dict, a built one against a value of the tools, two values of
-    the tools differing in their JSON text's spaces, a slice, `tools|list`,
-    a value of the tools against the messages or a constant list such as
-    `[]`, `[[1, 2]]`; a dict of the tools against a message: not
-    translated). As `in` of a list of them: true at an equal item, also
-    after one it cannot compare (Python's `==` of that one raises no
-    error); no equal item and one it cannot compare: the render fails.
+    tools, mixed): Python's, deep: two lists of as many items, each equal
+    to the other's at its index (`[1, 2] == tools[0].l`, nested), two dicts
+    of the same keys (in any order), each key's value equal to the other's
+    (`{'a': 1} == tools[0].d`); the items by Python's `==` (`1 == 1.0`,
+    `True == 1`, strings decoded: `"\u00e9" == 'é'`, undefined equal to
+    undefined); a list never equal to a dict, one against a string, an int,
+    a float (of the tools; a float constant: one of the tools against it),
+    a bool, none or undefined not equal. The first unequal item decides;
+    nested more than 80 lists or dicts deep (with those of the tools, at
+    most 64), the render fails. A value of the tools against the messages,
+    a dict of the tools against a message: not translated. As `in` of a
+    list of them: true at an equal item.
 - **`and` / `or` / `not`, `a if c else b`:** of operands of one kind, of
   strings and values: the operand, a value; of other kinds (strings, ints
   also maybe undefined, bools) the operand as a value; of ints and ints

@@ -1902,67 +1902,55 @@ def test_chat_eq_bool_str(chat):
     assert chat(template)(msgs, tools=json.dumps(tools)) == ref
 
 
-def test_chat_list_equality_not_translated(chat):
-    """== of two lists, dicts (docs: Comparisons): the same one, two of the
-    same JSON text equal (jinja2's); two others: the render fails (Python's
-    == of their items not translated)."""
+def test_chat_list_equality(chat):
+    """== / != of two lists, dicts (docs: Comparisons): Python's, deep (built
+    at render time, of the tools, mixed): a list item by item, a dict its
+    keys in any order, the items by Python's == (1 == 1.0, True == 1, a
+    string decoded); a list never equal to a dict; also as `in`."""
     from test_chat_differential import _reference
 
     msgs = [("user", "a")]
-    tools = '[{"l": [1, 2]}]'
-    for template in ("{% set l = ['a', messages[0].role] %}{{ l == l }}{{ l != l }}",
-                     "{% for t in tools %}{{ t.l == tools[0].l }}{% endfor %}"):
+    tools = ('[{"l": [1, 2], "f": 2.5, "d": {"a": 1, "b": [true, "\\u00e9"]}}, '
+             '{"l": [1,  2.0], "d": {"b": [1, "\u00e9"], "a": 1.0}}, {"l": [3], "d": {"a": 1}}, '
+             '{"ll": [[1, 2], [3]], "m": [4], "e": [], "o": {}}, '
+             '{"k": {"\\u00e9": [1.0]}}]')
+    for template in (
+            "{% set l = ['a', messages[0].role] %}{{ l == l }}{{ l != l }}",
+            "{{ ['a', 'b'] == ['a', 'b'] }}{{ ['a', 'b'] == ['b', 'a'] }}{{ [1] != [1, 1] }}",
+            "{% set l = [1, 2] %}{{ l != [1] }}{{ l == tools[0].l }}{{ tools[1].l == l }}",
+            "{% for t in tools[:3] %}{{ t.l == [1, 2] }}{{ t.l == tools[0].l }}{% endfor %}",
+            "{{ tools[0].d == tools[1].d }}{{ tools[0].d != tools[2].d }}"
+            "{{ tools[0].d == {'b': [1, 'é'], 'a': true} }}{{ {'a': 1} == tools[2].d }}",
+            "{{ tools[3].ll == [tools[0].l, [3]] }}{{ tools[3].ll == [[1, tools[1].l[1]], [3]] }}"
+            "{{ tools[3].ll != [[1, 2], [3, 4]] }}{{ [tools[3].ll] == [[[1, 2], [3]]] }}",
+            "{{ tools[3].e == [] }}{{ tools[3].o == {} }}{{ tools[3].e == tools[3].o }}"
+            "{% set a = {} %}{{ [] == a }}{{ [] == [] }}{{ a == {} }}",
+            "{{ tools | list == tools | list }}{{ tools[0:1] == tools[0:1] }}"
+            "{{ tools[0:1] == tools[1:2] }}",
+            "{{ [x] == [y] }}{{ [x] == [none] }}{{ {'a': x} == {'a': y} }}{{ {'a': x} == {} }}"
+            "{{ {'a': x} == {'b': x} }}{{ {'a': x} == {'b': 1} }}",
+            "{{ tools[4].k == {'é': [1]} }}{{ {'é': [true]} == tools[4].k }}"
+            "{{ tools[4].k != {'e': [1]} }}{{ tools[4].k == tools[4] }}",
+            "{{ [tools[0].l, 'a'] == [[1, 2], 'a'] }}{{ [[1, 2]] == [tools[0].d] }}",
+            "{{ tools[0].l in [[1, 2]] }}{{ tools[3].m in tools[3].ll }}"
+            "{{ tools[1].l in tools[3].ll }}{{ tools[2].l in [tools[0].l, 5] }}"
+            "{{ tools[2].l not in [5, tools[0].l] }}",
+            "{{ tools[0].l == tools[0].f }}{{ tools[0] != tools[0].f }}{{ tools[0].l == 'a' }}"):
         ref = _reference(template, msgs, False, tools=json.loads(tools))
         assert ref != -2
         assert chat(template)(msgs, tools=tools) == ref, template
-    for template in ("{{ ['a', 'b'] == ['a', 'b'] }}",
-                     "{% set l = [1, 2] %}{{ l != [1] }}",
-                     "{% for t in tools %}{{ t.l == [1, 2] }}{% endfor %}"):
-        assert _reference(template, msgs, False, tools=json.loads(tools)) != -2
-        assert chat(template)(msgs, tools=tools) == -2, template
-    # (two values of the tools: of the same JSON text equal; against a
-    # string, none: not equal; as `in`: an item equal, also after one it
-    # cannot compare; none equal and one it cannot compare: the render fails)
-    tools = '[{"l": [1, 2], "f": 2.5}, {"l": [1, 2]}, {"l": [3]}]'
-    for template in ("{{ tools[0].l == tools[1].l }}{{ tools[0].l in [tools[1].l] }}",
-                     "{{ tools[0].l == 'a' }}{{ tools[0].l != none }}",
-                     "{{ tools[2].l in [tools[2].l, tools[0].l] }}",
-                     "{{ tools[2].l in [tools[0].l, tools[2].l] }}"
-                     "{{ tools[2].l not in tools | map(attribute='l') | list }}"
-                     "{{ tools[0].l in [5, tools[2].l, 'a', tools[1].l] }}",
-                     # (two empty ones built at render time: equal)
-                     "{% set a = {} %}{% set b = {} %}{{ [] == [] }}{{ a != b }}",
-                     "{{ tools[0].l == true }}{{ tools[0].l != nothing }}",
-                     "{{ tools[0].l == tools[0].f }}{{ tools[0] != tools[0].f }}",
-                     "{{ tools[0].l != 2.5 }}{{ tools[0] == 2.5 }}"):
-        ref = _reference(template, msgs, False, tools=json.loads(tools))
-        assert ref != -2
-        assert chat(template)(msgs, tools=tools) == ref, template
-    for template in ("{{ tools[2].l in [tools[0].l, 5] }}",
-                     "{{ tools[2].l not in [5, tools[0].l] }}",
-                     "{{ tools[0].l in [[1, 2]] }}",
-                     "{{ tools|list == tools|list }}",
-                     "{{ tools[0].l == messages }}",
-                     "{% set a = [1, 2] %}{{ a == tools[0].l }}",
-                     "{{ tools[0].l == [] }}",
-                     "{% set a = {} %}{{ [] == a }}",
-                     "{{ tools[0:1] == tools[0:1] }}"):
-        assert _reference(template, msgs, False, tools=json.loads(tools)) != -2
-        assert chat(template)(msgs, tools=tools) == -2, template
-    # (in of a JSON array of the tools: as of a list built at render time)
-    nested = '[{"ll": [[1, 2], [3]], "l": [3], "m": [4]}]'
-    template = "{{ tools[0].l in tools[0].ll }}{{ tools[0].l not in tools[0].ll }}"
-    ref = _reference(template, msgs, False, tools=json.loads(nested))
-    assert ref != -2
-    assert chat(template)(msgs, tools=nested) == ref
-    template = "{{ tools[0].m in tools[0].ll }}"
-    assert _reference(template, msgs, False, tools=json.loads(nested)) != -2
-    assert chat(template)(msgs, tools=nested) == -2
-    # (two values of the tools of a JSON text differing in its spaces)
-    template, spaced = "{{ tools[0].l == tools[1].l }}", '[{"l": [1, 2]}, {"l": [1,  2]}]'
-    assert _reference(template, msgs, False, tools=json.loads(spaced)) != -2
-    assert chat(template)(msgs, tools=spaced) == -2
-    # (a dict of the tools against a message: not translated)
+    # 62 arrays of the tools (64 containers deep), 18 lists around: 80 deep,
+    # compared; 19: deeper than the comparison's stack, not translated
+    deep = '[{"d": %s}, {"d": %s}]' % ("[" * 62 + "]" * 62, "[" * 62 + "]" * 62)
+    for n, out in ((18, "True"), (19, -2)):
+        template = "{{ %stools[0].d%s == %stools[1].d%s }}" % ("[" * n, "]" * n, "[" * n, "]" * n)
+        assert _reference(template, msgs, False, tools=json.loads(deep)) == "True"
+        assert chat(template)(msgs, tools=deep) == out
+    # (a list of the tools against the messages, a dict against a message:
+    # not translated)
+    template = "{{ tools[0].l == messages }}"
+    assert _reference(template, msgs, False, tools=json.loads(tools)) != -2
+    assert chat(template)(msgs, tools=tools) == -2
     template = "{{ tools[0] == messages[0] }}"
     assert _reference(template, msgs, False, tools=json.loads(tools)) != -2
     with pytest.raises(UnsupportedError, match="comparison eq of str and msg"):
