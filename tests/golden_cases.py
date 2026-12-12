@@ -521,6 +521,7 @@ _CHAT_TEMPLATE = """\
     {{- 0.5 < messages | length }}{{ [tools[-1].e, 2.0, 1e-7] | tojson }}
     {{- tools[-1].e | int }}{{ (tools[-1].e | int) + 1 }}
     {{- tools[-1].e | abs }}{{ (messages | length - 3) | abs }}
+    {{- tools[-1].e | float }}{{ (tools[-1].e | float) is float }}
 {%- endif %}
 {%- if messages | length > 1 %}{% set n2 = messages | length %}{% endif %}{{ n2 is defined }}
 {{- n2 is number }}{{ [n2 or 'none', n2 if n2 else false] | tojson }}{{ n2 or 0 }}

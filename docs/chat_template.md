@@ -301,6 +301,12 @@ small the render returns `(size_t)-1`.
   `2.5` 2, `-2.5` -2, `1e-7` 0), of a bool 1 / 0, of a string or none as
   of a string, of a list or a dict 0; of undefined Jinja's error; beyond
   32 bits (Python's ints are unbounded) the render fails.
+- **`float`** (no arguments): of a constant folded; of a value of the tools
+  (also maybe another value built at render time): of a float itself,
+  of an int below 10^16 of at most 15 significant digits its float (its
+  decimal and `.0`, exactly; `-0` 0.0), of a bool 1.0 / 0.0, of none, a
+  list or a dict 0.0; of undefined Jinja's error; of a string or a larger
+  int not translated, the render fails.
 - **`min` / `max`** of a list literal of ints: Python's; of an empty list
   undefined.
 - **`replace(old, new, count)`:** Python's `str.replace` of the strings of

@@ -3184,6 +3184,43 @@ def test_chat_abs(chat):
         assert chat(template)(msgs, tools=raw) == -2, t
 
 
+def test_chat_float_of_value(chat):
+    """Jinja's float of a value of the tools (docs: float): of a float
+    itself, of an int below 1e16 of at most 15 significant digits its float
+    (exact), of a bool 1.0 / 0.0, of none, a list, a dict the default 0.0;
+    of undefined Jinja's error; of a string, a larger int the render fails."""
+    from test_chat_differential import _reference
+
+    raw = ('[2.5, -2, 0, -0, 1e-7, 1E3, true, false, null, [1], {"a": 1}, 123456789012345,'
+           ' -9999999999999990, 2147483648, -0.0]')
+    tools = json.loads(raw)
+    template = ("{% for t in tools %}{{ t | float }},{% endfor %}"
+                "{{ tools[1] | float == -2 }}{{ (tools[1] | float) is float }}"
+                "{{ [tools[1] | float] | tojson }}{{ tools[11] | float > 1e14 }}"
+                "{{ (tools[1] if tools else 1) | float }}{{ (tools[6] | float) | int }}"
+                "{{ ([3][0]) | float }}")
+    ref = _reference(template, [], False, tools=tools)
+    assert ref != -2
+    assert chat(template)([], tools=raw) == ref
+    template = "{{ tools[0].nope | float }}"
+    assert _reference(template, [], False, tools=[{}]) == -2
+    assert chat(template)([], tools="[{}]") == -2
+    for r in ('["2.5"]', "[10000000000000000]", "[1234567890123456]"):
+        assert _reference("{{ tools[0] | float }}", [], False, tools=json.loads(r)) != -2
+        assert chat("{{ tools[0] | float }}")([], tools=r) == -2, r
+    # Of a value of the tools or a list, a dict built at render time: a value.
+    template = ("{% set x = (tools[0] if tools[0] < 5 else [1]) | float %}"
+                "{{ x | abs }}{{ x | int }}{{ x is float }}"
+                "{% set y = (tools[0] if tools[0] > 5 else {'a': 1}) | float %}{{ y | int }}")
+    ref = _reference(template, [], False, tools=[-7])
+    assert ref != -2
+    assert chat(template)([], tools="[-7]") == ref
+    # Scratch full (its text and ".0"): -1, not the error.
+    render = chat("{{ tools[0] | float }}")
+    assert render([], tools="[123456789012345]", text_cap=17) == "123456789012345.0"
+    assert render([], tools="[123456789012345]", text_cap=16) == -1
+
+
 def test_chat_list_append_containers_linear(chat):
     # a list appended in a for with items built at the render (dicts, lists:
     # their items in scratch too): scratch linear in the items, not

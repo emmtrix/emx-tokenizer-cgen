@@ -4192,6 +4192,44 @@ static struct tok_v tok_jabs(struct tok_out *o, struct tok_v v)
     return v;
 }
 
+/* Jinja's float of v (a template value of the tools): of a float itself;
+ * of an int below 1e16 of at most 15 significant digits its float (exact:
+ * its digits times 5^k below 2^53), its text and ".0" (in scratch; -0
+ * 0.0); of a bool 1.0 / 0.0; of none, a list, a dict the default 0.0; of
+ * undefined Jinja's error; of a string, a larger int not translated (the
+ * error flag). */
+static struct tok_v tok_jfloat(struct tok_out *o, struct tok_v v)
+{
+    struct tok_v r = {"0.0", 3, 3};
+    struct tok_num m;
+    char *s;
+    size_t i;
+    if (v.k == 1 || v.k >= 4 || (v.k == 3 && tok_jcont(v) != 0))
+        return r;
+    if (v.k == 3 && (v.p[0] == 't' || v.p[0] == 'f')) {
+        r.p = v.p[0] == 't' ? "1.0" : "0.0";
+        return r;
+    }
+    if (v.k != 3 || !tok_jdec(v.p, v.n, &m) || (!m.flt && (m.n > 15 || m.x > 16))) {
+        o->err = true;
+        return r;
+    }
+    if (m.flt)
+        return v;
+    if (m.n == 0)
+        return r;
+    s = tok_alloc(o, v.n + 2);
+    if (s == NULL)  /* (scratch full) */
+        return r;
+    for (i = 0; i < v.n; i++)  /* Serial (rule 9): a copy */
+        s[i] = v.p[i];
+    s[v.n] = '.';
+    s[v.n + 1] = '0';
+    r.p = s;
+    r.n = v.n + 2;
+    return r;
+}
+
 /* Python's ordering of v (a template value of the tools) and x: of a
  * number or a bool the sign of v - x (by value), else Python's error (the
  * error flag; 0). */
@@ -7401,6 +7439,8 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_digit(v25, 100UL));
         tok_put_v(&o, tok_digit(v25, 10UL));
         tok_put_v(&o, tok_digit(v25, 1UL));
+        tok_jput(&o, tok_jfloat(&o, tok_jget(&o, tok_jidx(&o, tv, -1L), "e", 1)));
+        if (tok_jtest(tok_jfloat(&o, tok_jget(&o, tok_jidx(&o, tv, -1L), "e", 1)), 6)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {
         v26 = (long)(st->n - 0);
