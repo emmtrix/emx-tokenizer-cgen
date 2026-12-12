@@ -1990,13 +1990,23 @@ def test_chat_json_exponent(chat):
 
     msgs = [("user", "a")]
     raw = ("[1e20, 1.5E-7, 2e0, -3.25e2, 1e16, 1e15, 0.0001e0, 1E-5, 12345e-2, 1e+2, 0e5,"
-           " -0e0, 1.0e-4, 1234567890e10, 100000000000000000.0, 0.00000125]")
+           " -0e0, 1.0e-4, 1234567890e10, 100000000000000000.0, 0.00000125, 1e-307,"
+           " 2.5E-100, -1.25e-300, 1e22, 4e22]")
     tools = json.loads(raw)
     template = ("{% for t in tools %}{{ t }}|{{ t | tojson }}|{{ t is float }}{{ t is integer }}"
                 "{{ t == 100 }}{{ t > 1 }}{{ t < 1 }}{{ t == 1e20 }}{{ t != 1.5e-7 }}"
                 "{% if t %}T{% endif %}|{{ t | string }};{% endfor %}"
                 "{{ tools | tojson }}{{ tools }}{{ tools | sort | join(',') }}"
                 "{{ tools[0] == tools[0] }}{{ tools[3] != -325 }}")
+    ref = _reference(template, msgs, False, tools=tools)
+    assert ref != -2
+    assert chat(template)(msgs, tools=raw) == ref
+    # A message's JSON field (as the tools), tojson(sort_keys=true).
+    template = ("{% for m in messages %}{% for k, v in m.tool_calls[0] | dictsort %}{{ k }}="
+                "{{ v }}|{{ v | tojson }}|{{ v < 1 }};{% endfor %}"
+                "{{ m.tool_calls | tojson(sort_keys=true) }}{% endfor %}"
+                "{{ tools | tojson(sort_keys=true) }}")
+    msgs = [("assistant", None, {"tool_calls": [{"b": 1e20, "a": -1.5e-7, "c": 1e-307}]})]
     ref = _reference(template, msgs, False, tools=tools)
     assert ref != -2
     assert chat(template)(msgs, tools=raw) == ref

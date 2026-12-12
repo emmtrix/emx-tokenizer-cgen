@@ -294,6 +294,7 @@ static const char *P_jvnum(const char *s, const char *e)
             eneg = *s++ == '-';
         if (s == e || *s < '0' || *s > '9')
             return NULL;
+        /* Serial (rule 9): the exponent's digits in turn, as the others */
         for (; s < e && *s >= '0' && *s <= '9'; s++)
             if (ex < 100000)  /* (saturated: beyond the range anyway) */
                 ex = ex * 10 + (*s - '0');
@@ -906,6 +907,7 @@ static bool P_jtrue(struct P_v v)
         return *P_jsp(v.p + 1, v.p + v.n) != v.p[v.n - 1];
     if (v.p[0] == 't' || v.p[0] == 'f')
         return v.p[0] == 't';
+    /* Serial (rule 9): a scan of the digits before the exponent */
     for (i = 0; i < v.n && v.p[i] != 'e' && v.p[i] != 'E'; i++)  /* a number: not zero */
         if (v.p[i] >= '1' && v.p[i] <= '9')
             return true;
@@ -1311,6 +1313,7 @@ static struct P_v P_jsv(struct P_out *o, struct P_v v)
     if (v.n == 2 && v.p[0] == '-' && v.p[1] == '0')
         return zero;
     (void)P_jdec(v.p, v.n, &m);
+    /* Serial (rule 9): scans of the number's text for an exponent, the point */
     for (end = 0; end < v.n && v.p[end] != 'e' && v.p[end] != 'E'; end++)
         ;
     if (m.flt && (end < v.n || m.x > 16 || m.x < -3))
@@ -1377,6 +1380,7 @@ static bool P_jdec(const char *s, size_t n, struct P_num *m)
         m->neg = true;
         s++;
     }
+    /* Serial (rule 9): scans of the int part, the fraction, the exponent */
     for (t = s; t < e && *t >= '0' && *t <= '9'; t++)
         ;
     ie = fe = t;
@@ -1808,6 +1812,7 @@ static int P_jcmpi(struct P_out *o, struct P_v v, long x)
         o->err = true;
         return 0;
     }
+    /* Serial (rule 9): x's decimal digits, last first */
     do {
         buf[sizeof buf - 1 - xn++] = (char)('0' + m % 10);
         m /= 10;

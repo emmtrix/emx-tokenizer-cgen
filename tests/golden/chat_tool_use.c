@@ -1414,6 +1414,7 @@ static const char *tok_jvnum(const char *s, const char *e)
             eneg = *s++ == '-';
         if (s == e || *s < '0' || *s > '9')
             return NULL;
+        /* Serial (rule 9): the exponent's digits in turn, as the others */
         for (; s < e && *s >= '0' && *s <= '9'; s++)
             if (ex < 100000)  /* (saturated: beyond the range anyway) */
                 ex = ex * 10 + (*s - '0');
@@ -1755,6 +1756,7 @@ static bool tok_jdec(const char *s, size_t n, struct tok_num *m)
         m->neg = true;
         s++;
     }
+    /* Serial (rule 9): scans of the int part, the fraction, the exponent */
     for (t = s; t < e && *t >= '0' && *t <= '9'; t++)
         ;
     ie = fe = t;
@@ -2245,6 +2247,7 @@ static struct tok_v tok_jsv(struct tok_out *o, struct tok_v v)
     if (v.n == 2 && v.p[0] == '-' && v.p[1] == '0')
         return zero;
     (void)tok_jdec(v.p, v.n, &m);
+    /* Serial (rule 9): scans of the number's text for an exponent, the point */
     for (end = 0; end < v.n && v.p[end] != 'e' && v.p[end] != 'E'; end++)
         ;
     if (m.flt && (end < v.n || m.x > 16 || m.x < -3))
