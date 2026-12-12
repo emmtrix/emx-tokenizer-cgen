@@ -76,8 +76,9 @@ def _reference(template: str, messages, agp: bool, tools=None):
     except (jinja2.TemplateError, TypeError, ZeroDivisionError):  # the render's error
         return -2
     except (ValueError, OverflowError) as e:  # range's (step 0, more than MAX_RANGE), a
-        # slice's step 0
-        if "range" not in str(e) and str(e) != "slice step cannot be zero":
+        # slice's step 0, str.index's (rindex's) of a string not in it
+        if "range" not in str(e) and str(e) not in ("slice step cannot be zero",
+                                                    "substring not found"):
             raise
         return -2
     except KeyError as e:  # a slice of a dict (hashable since Python 3.12)

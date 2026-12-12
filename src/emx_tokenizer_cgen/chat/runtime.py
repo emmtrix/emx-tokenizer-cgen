@@ -449,6 +449,42 @@ static bool {p}_affix(struct {p}_out *o, struct {p}_v v, const char *s, size_t n
     return true;
 }}
 """)
+    if "sfind" in used:
+        helpers.append(f"""
+/* Python's str.find (last false), rfind (last true) of v and the string
+ * s[0, n): the index in code points of its first (last) occurrence, -1 if
+ * none; index, rindex (must true): none Python's ValueError (the error
+ * flag).  UTF-8: a byte match is a code point match.  Of none, undefined
+ * Jinja's error (the error flag).  Serial (rule 9): a scan for the first
+ * (last) match, then a count of the code points before it. */
+static long {p}_sfind(struct {p}_out *o, struct {p}_v v, const char *s, size_t n, bool last,
+                      bool must)
+{{
+    size_t i, j, at = (size_t)-1;
+    long c = 0;
+    if (v.k != 2) {{
+        o->err = true;
+        return 0;
+    }}
+    for (i = 0; i + n <= v.n; i++) {{
+        for (j = 0; j < n && v.p[i + j] == s[j]; j++)
+            ;
+        if (j == n) {{
+            at = i;
+            if (!last)
+                break;
+        }}
+    }}
+    if (at == (size_t)-1) {{
+        if (must)
+            o->err = true;
+        return -1;
+    }}
+    for (i = 0; i < at; i++)
+        c += ((unsigned char)v.p[i] & 0xC0) != 0x80;
+    return c;
+}}
+""")
     if "rmfix" in used:
         helpers.append(f"""
 /* Python's str.removeprefix (end false), removesuffix (end true) of v and

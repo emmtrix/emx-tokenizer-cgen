@@ -3390,6 +3390,42 @@ def test_chat_removeprefix_removesuffix(chat):
         in generate(_BYTES, chat_template=t)
 
 
+def test_chat_str_find_index(chat):
+    """find / rfind / index / rindex of a constant string (docs: String
+    methods): Python's index in code points of its first (last) occurrence,
+    find / rfind -1 if none, index / rindex Python's ValueError (the render
+    fails); of none, undefined Jinja's error."""
+    from test_chat_differential import _reference
+
+    c = "messages[0].content"
+    t = ("{{ %s.find('a') }},{{ %s.rfind('a') }},{{ %s.find('') }},{{ %s.rfind('') }},"
+         "{{ %s.find('\u00e4b') }},{{ %s.rfind('aa') }},{{ (%s ~ 'a').find('a') + 1 }},"
+         "{{ %s.find('zz') < 0 }}") % ((c,) * 8)
+    for content in ("xa\u00e4b\U0001f600aaa", "", "a", "\u00e4\u00e4\u00e4b", "aaaa"):
+        msgs = [("user", content)]
+        ref = _reference(t, msgs, False)
+        assert ref != -2
+        assert chat(t)(msgs) == ref, content
+    t = "{{ %s.index('b') }},{{ %s.rindex('\u00e4') }},{{ %s.index('') }}" % ((c,) * 3)
+    for content, ok in (("\u00e4b\u00e4b", True), ("b", False), ("\u00e4", False)):
+        msgs = [("user", content)]
+        ref = _reference(t, msgs, False)
+        assert (ref != -2) == ok
+        assert chat(t)(msgs) == ref, content
+    for m in ("find('a')", "index('a')", "rfind('a')", "rindex('a')"):
+        t = ("{% set s = messages[0].content if messages | length > 1 else none %}{{ s.M }}"
+             .replace("M", m))
+        assert _reference(t, [("user", "a")], False) == chat(t)([("user", "a")]) == -2
+        assert chat(t)([("user", "ba"), ("user", "")]) == "1"
+        t = "{% for t in tools %}{{ t.name.M }}{% endfor %}".replace("M", m)
+        assert f"tools not translated: method {m[:-5]} of a value of the tools" \
+            in generate(_BYTES, chat_template=t)
+    t = "{{ 'abcb'.find('b') }}{{ 'abcb'.rindex('b') }}"
+    assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == "13"
+    t = "{{ 'abc'.index('z') }}"  # (folded: Python's ValueError, the render fails)
+    assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == -2
+
+
 def test_chat_keys_views_without_scratch(chat):
     # in, length of x.keys() / x.values() read the object itself: in a for
     # over the messages no scratch per test (the text buffer would not hold
