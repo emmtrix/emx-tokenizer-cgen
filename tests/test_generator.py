@@ -1771,8 +1771,8 @@ def test_chat_min_max_generator(chat):
 def test_chat_generator_operand(chat):
     """A generator (map, selectattr, unique of a value) as the operand of a
     filter taking Python's list of it (map, selectattr, unique, sort, list,
-    join, min / max), of in, of a for: Jinja's, as of its list (docs:
-    map)."""
+    join, min / max), of a for: Jinja's, as of its list; of in (Jinja's:
+    up to the first equal item) not translated (docs: A generator)."""
     from test_chat_differential import _reference
 
     raw = json.dumps([{"type": "function", "function": {"name": "now", "d": "b"}},
@@ -1787,8 +1787,7 @@ def test_chat_generator_operand(chat):
                 "| tojson }},"
                 "{{ tools | map(attribute='function.name') | sort | tojson }},"
                 "{{ tools | map(attribute='function.name') | join(', ') }},"
-                "{{ 'now' in tools | map(attribute='function.name') }},"
-                "{{ 'x' not in tools | map(attribute='function.name') }},"
+                "{{ 'now' in tools | map(attribute='function.name') | list }},"
                 "{% for n in tools | map(attribute='function.name') %}{{ n }}{{ loop.length }}"
                 "{% endfor %},{{ tools | map(attribute='type') | unique | max }},"
                 "{{ tools | map(attribute='type') | unique | sort | join }}")
@@ -1797,6 +1796,12 @@ def test_chat_generator_operand(chat):
         assert ref != -2
         assert chat(template)([("user", "Z")], tools=None if tools is None
                               else json.dumps(tools)) == ref, tools
+    # in of a generator: Jinja's stops at the first equal item (a later
+    # item's error not raised), not translated.
+    for t in ("{{ 1 in tools | map(attribute='a.b') }}", "{{ 'a' not in tools | unique }}",
+              "{{ 1.5 in tools | map(attribute='a') }}"):
+        with pytest.raises(UnsupportedError, match="in of a generator"):
+            chat(t)
 
 
 def test_chat_sum(chat):

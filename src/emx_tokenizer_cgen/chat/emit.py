@@ -1630,10 +1630,14 @@ class _Compiler:
         """jexpr of *e*, a dict view (see _view), a generator (map, unique,
         selectattr of a value: see _generated; iterated once, Python's
         list of it its items) as its list.  ``| items`` as a value not
-        translated: its items iterated once."""
+        translated: its items iterated once.  Of *use* "in" a generator not
+        translated: Python's in stops at the first equal item (a later
+        item's error not raised; the list: all built)."""
         if self.values.get(e, TOP).gen:
             raise TemplateUnsupported(f"a generator (| items as a value) iterated ({use})")
         g = self._generated(e)
+        if g is not None and use == "in":
+            raise TemplateUnsupported("in of a generator (Jinja's: up to the first equal item)")
         if g is not None:
             return g
         t = self._view(e, use)
