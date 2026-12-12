@@ -1837,6 +1837,41 @@ def test_chat_eq_float_constant(chat):
         assert chat(template)(msgs) == -2, template
 
 
+def test_chat_eq_bool_int(chat):
+    """== / != and the orderings of a bool and an int built at the render, a
+    constant (docs: Comparisons): Python's (the bool an int 0 / 1: True ==
+    1, False < 1; another int never equal); both operands evaluated (one
+    that fails: the render fails)."""
+    from test_chat_differential import _reference
+
+    msgs = [("user", "Hi"), ("assistant", "a")]
+    for template in ("{{ (messages | length > 1) == 1 }}{{ (messages | length > 1) != 0 }}"
+                     "{{ 0 == (messages | length > 5) }}{{ (messages | length > 1) == 2 }}",
+                     "{{ (messages | length > 1) == messages | length - 1 }}"
+                     "{{ messages | length != (messages | length > 5) }}",
+                     "{% for m in messages %}{{ loop.first == loop.index0 }}"
+                     "{{ loop.last != loop.index }}{{ (m.role == 'user') == 1 }}{% endfor %}",
+                     "{{ (messages | length > 1) == x | default(1) }}",
+                     # (an ordering: of 0 / 1)
+                     "{{ (messages | length > 1) < 2 }}{{ 1 >= (messages | length > 5) }}"
+                     "{{ (messages | length > 1) > messages | length }}"):
+        ref = _reference(template, msgs, False)
+        assert ref != -2
+        assert chat(template)(msgs) == ref, template
+    template = "{{ (messages | length > 1) == 1 % ((messages | length) - 2) }}"
+    assert _reference(template, msgs, False) == -2
+    assert chat(template)(msgs) == -2
+    # (of plain operands an ordering cannot fail: no failure path)
+    from emx_tokenizer_cgen.chat import _ENV
+    from emx_tokenizer_cgen.chat.analyze import analyze
+    from emx_tokenizer_cgen.chat.lower import Lowering
+    stmts = Lowering(None).lower(_ENV.parse(
+        "{% for m in messages %}{{ loop.first < loop.index }}{{ 2 >= loop.last }}{% endfor %}"))
+    values, _ = analyze(stmts, ("role",))
+    orders = [v.err for e, v in values.items() if type(e).__name__ == "Compare"]
+    assert orders == [False, False]
+
+
 def test_chat_list_equality_not_translated(chat):
     """== of two lists, dicts (docs: Comparisons): the same one, two of the
     same JSON text equal (jinja2's); two others: the render fails (Python's
