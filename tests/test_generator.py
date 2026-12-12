@@ -3335,6 +3335,33 @@ def test_chat_case_methods(chat):
             in generate(_BYTES, chat_template=t2)
 
 
+def test_chat_title_method(chat):
+    """title() of a string (docs: String methods): Python's str.title (a
+    code point after a cased one its lower, else its title case), not
+    Jinja's title filter; of none, undefined Jinja's error."""
+    from test_chat_differential import _reference
+
+    t = ("{{ messages[0].content.title() }}|{{ messages[0].content | title }}|"
+         "{{ (messages[0].content ~ ' x').title() == 'X' }}")
+    for content in ("they're bill's 1st-class (x) a_b", "\u01c6emal \u01c4x \u01c5Y",
+                    "\u03a3\u0391\u03a3 \u03c3\u03b1\u03c2 \u03a3", "\u00df x \ufb01sh",
+                    "aBc1dEF g2H", "", "\u0130stanbul \u1f80 \u1fb3",
+                    # (cased and case-ignorable: a code point after them lower)
+                    "a\u02b0b \u0345b x\u1d2cY\u03a3 \u02b0\u03a3 1\u02b0B"):
+        msgs = [("user", content)]
+        ref = _reference(t, msgs, False)
+        assert ref != -2
+        assert chat(t)(msgs) == ref, content
+    t = "{{ 'they\\'re ǆx'.title() }}"
+    assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == "They'Re ǅx"
+    t = "{% set s = messages[0].content if messages | length > 1 else none %}{{ s.title() }}"
+    assert _reference(t, [("user", "a")], False) == chat(t)([("user", "a")]) == -2
+    assert chat(t)([("user", "ab cD"), ("user", "")]) == "Ab Cd"
+    t = "{% for t in tools %}{{ t.name.title() }}{% endfor %}"
+    assert "tools not translated: method title of a value of the tools" \
+        in generate(_BYTES, chat_template=t)
+
+
 def test_chat_keys_views_without_scratch(chat):
     # in, length of x.keys() / x.values() read the object itself: in a for
     # over the messages no scratch per test (the text buffer would not hold

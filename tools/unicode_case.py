@@ -2,8 +2,8 @@
 """Write ``src/emx_tokenizer_cgen/chat/case_data.py``: Python's ``str.upper``
 and ``str.lower`` of every code point (the full case mapping, e.g. U+00DF to
 "SS"; Jinja's ``upper`` / ``lower`` filters), its title case where not its
-upper (``capitalize``'s first code point) and the code points lower's
-final sigma reads (Cased, Case_Ignorable), of the Unicode of the oracle's
+upper (``capitalize``'s first code point), the code points lower's
+final sigma reads (Cased, Case_Ignorable) and str.title's cased ones, of the Unicode of the oracle's
 Python (``transformers`` renders the chat templates with it).
 
 Usage (with a Python of that Unicode, ``unicodedata.unidata_version``):
@@ -77,12 +77,22 @@ def _sigma_sets() -> tuple[list[int], list[int]]:
     return ignorable, cased
 
 
+def _title_cased(ignorable: list[int], cased: list[int]) -> list[int]:
+    """The case-ignorable code points that are cased too (Cased of all:
+    CASED and these), as Python's str.title reads them: a code point after
+    one of them its lower."""
+    title_cased = {cp for cp in _every() if ("A" + chr(cp) + "A").title()[-1] == "a"}
+    assert set(cased) <= title_cased and title_cased - set(cased) <= set(ignorable)
+    return sorted(title_cased - set(cased))
+
+
 def main() -> None:
     if unicodedata.unidata_version != VERSION:
         sys.exit(f"needs a Python of Unicode {VERSION}, not {unicodedata.unidata_version}")
     up_runs, up_special = _mapping(str.upper)
     low_runs, low_special = _mapping(str.lower, frozenset({ord(SIGMA)}))
     ignorable, cased = _sigma_sets()
+    cased_ignorable = _title_cased(ignorable, cased)
     title = [(cp, chr(cp).capitalize()) for cp in _every()
              if chr(cp).capitalize() != chr(cp).upper()]
 
@@ -107,13 +117,15 @@ def main() -> None:
              "case-ignorable ones (CASE_IGNORABLE, cased or not) between skipped, else a",
              "small sigma; CASED, CASE_IGNORABLE ranges (first, last).  TITLE_SPECIAL",
              "the code points whose title case (str.capitalize of it) is not its upper",
-             '(code point, its title case)."""', "",
+             "(code point, its title case).  CASED_IGNORABLE the case-ignorable code",
+             "points cased too (str.title's cased: CASED and these), ranges (first,",
+             'last)."""', "",
              "from __future__ import annotations", "",
              f'UNICODE_VERSION = "{VERSION}"', ""]
     lines += runs("UPPER_RUNS", up_runs) + special("UPPER_SPECIAL", up_special)
     lines += runs("LOWER_RUNS", low_runs) + special("LOWER_SPECIAL", low_special)
     lines += ranges("CASED", cased) + ranges("CASE_IGNORABLE", ignorable)
-    lines += special("TITLE_SPECIAL", title)
+    lines += special("TITLE_SPECIAL", title) + ranges("CASED_IGNORABLE", cased_ignorable)
     OUT.write_text("\n".join(lines), encoding="utf-8")
 
 

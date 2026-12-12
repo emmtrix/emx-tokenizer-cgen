@@ -11,6 +11,7 @@ from functools import cache
 from .case_data import (
     CASE_IGNORABLE,
     CASED,
+    CASED_IGNORABLE,
     LOWER_RUNS,
     LOWER_SPECIAL,
     TITLE_SPECIAL,
@@ -98,6 +99,19 @@ def capitalize(s: str) -> str:
         return s
     first = _title().get(ord(s[0])) or upper(s[0])
     return first + "".join(_lower_at(s, i) for i in range(1, len(s)))
+
+
+def ptitle(s: str) -> str:
+    """Python's ``s.title()`` of Unicode ``case_data.UNICODE_VERSION``
+    (CPython's do_title): a code point after a cased one (CASED,
+    CASED_IGNORABLE) its lower (as lower: of the whole string), else its
+    title case."""
+    cased = _sets()[1] | {c for f, la in CASED_IGNORABLE for c in range(f, la + 1)}
+    out, prev = [], False
+    for i, ch in enumerate(s):
+        out.append(_lower_at(s, i) if prev else _title().get(ord(ch)) or upper(ch))
+        prev = ord(ch) in cased
+    return "".join(out)
 
 
 # Jinja's do_title's word split (\s: str.isspace, the same in every Unicode).
