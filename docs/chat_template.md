@@ -435,7 +435,7 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   condition of the messages, an item of a list); JSON floats of more than
   15 significant digits, beyond the normal range of a double ([1e-307,
   1e308)), from 1e16 not exactly a double (`1e23`, `1.5e300`: an exact
-  one is an odd int below 2^53 times 5^p, p ≤ 22, times a power of 2, so
+  one is an odd int times 5^p below 2^53 (so p ≤ 22) times a power of 2, so
   below 1e37; Python compares it with an int by the double's
   value; the render fails); content parts; a
   message or none (not narrowed) written, compared, as a value, its
