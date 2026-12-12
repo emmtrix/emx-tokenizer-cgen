@@ -211,12 +211,9 @@ def test_tools_in_float_constant(chat):  # noqa: F811  (the fixture)
     expected = _reference(template, _MSGS, False, None)
     assert expected != -2
     assert chat(template)(_MSGS) == expected
-    # In another operand (the messages): not translated, refused before it
-    # is translated.
-    template = "{{ 2.5 in messages }}"
-    assert _reference(template, _MSGS, False, None) != -2
-    with pytest.raises(UnsupportedError, match="float known only at the render"):
-        chat(template)
+    # In the messages, a message: never (see test_chat_in_messages).
+    template = "{{ 2.5 in messages }}{{ 2.5 in messages[0] }}"
+    assert _reference(template, _MSGS, False, None) == chat(template)(_MSGS) == "FalseFalse"
 
 
 def test_tools_for_string(chat):  # noqa: F811  (the fixture)

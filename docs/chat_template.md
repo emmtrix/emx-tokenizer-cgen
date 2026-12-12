@@ -153,6 +153,10 @@ small the render returns `(size_t)-1`.
 
 - **Comparisons:** `==`, `!=`, `<`, `<=`, `>`, `>=`.
   - `in` / `not in` of a list or tuple of constants: `==` of each.
+  - `in` / `not in` the messages (also a slice) of a number (a float
+    constant too), a string, a bool: never (a message is a dict, equal to
+    none of them; the left operand evaluated); a float constant in a
+    message (its keys) or a split's pieces: never.
   - A bool against an int (built at render time, a constant): as Python's,
     the bool an int 0 / 1 (`(messages | length > 1) == 1`, `loop.first <
     2`); `==` / `!=` against a value of the tools: Python's `==` of numbers

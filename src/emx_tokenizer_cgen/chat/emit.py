@@ -2276,6 +2276,11 @@ class _Compiler:
             # P_jeq); else refused before the operand is translated.
             v = self._viewed(right, "in") \
                 if self.values.get(right, TOP).kinds & {"json", "list", "slist"} else None
+            if v is None:  # the messages, a message (its keys), strings: no item equal
+                t = self.jexpr(right)
+                if t.kind in ("msgs", "msg", "strs"):
+                    c = self._never(t, "comparison in")
+                    return _T("bool", c if e.ops[0][0] == "in" else f"!{c}")
             if v is None or v.kind != "jv":
                 raise TemplateUnsupported("float known only at the render")
             text = _num_text(e.left.value)
@@ -2403,13 +2408,16 @@ class _Compiler:
 
     def _contains(self, a: _T, b: _T, left: ir.Expr) -> str:
         """C condition: Python's ``a in b`` (*left*: a's expression) of a
-        message (a dict: a key of it, the fields the C API sets), of
-        undefined (no items), of strings (a substring)."""
-        def false() -> str:  # both evaluated (may fail)
-            return f"({self._never(a, 'comparison in')} | {self._never(b, 'comparison in')})"
+        message (a dict: a key of it, the fields the C API sets), of the
+        messages (dicts: a number, a string never), of undefined (no
+        items), of strings (a substring)."""
+        def false() -> str:  # both evaluated (may fail), in turn
+            return f"((void){self._never(a, 'comparison in')}, {self._never(b, 'comparison in')})"
 
         if b.kind == "str" and b.known == 0:
             return false()
+        if b.kind == "msgs" and a.kind in ("int", "bool", "str", "cat"):
+            return false()  # (a message a dict: never equal to a number, a string)
         if b.kind == "msg":
             if a.kind in ("int", "bool") or a.kind == "str" and a.known is not None:
                 return false()  # no key of the message (hashable: no error)
