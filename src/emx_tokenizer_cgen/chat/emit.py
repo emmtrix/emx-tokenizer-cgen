@@ -1864,11 +1864,28 @@ class _Compiler:
         self.helpers.add("jsum")
         return _T("int", f"{self.p}_jsum(&o, {t}, {sc}, {self._mparts(parts)}, {len(parts)})")
 
+    def _generated(self, e: ir.Expr) -> _T | None:
+        """Python's list of a generator *e* (map, unique, selectattr of a
+        value: see _mapped, _mapped_attribute, _unique, _selected), else
+        None."""
+        if not isinstance(e, ir.Filter):
+            return None
+        if map_filter(e) is not None:
+            return self._mapped(e)
+        if map_attribute(e) is not None:
+            return self._mapped_attribute(e)
+        if unique_case(e) is not None:
+            return self._unique(e)
+        if select_attribute(e) is not None and "list" in self.values.get(e, TOP).kinds:
+            return self._selected(e)
+        return None
+
     def _min_max(self, e: ir.Filter) -> _T:
         """``[a, b, ...] | min`` (max): Python's min (max) of ints, the
         first of equal ones (P_imin, P_imax); of an empty list undefined
-        (Jinja's); of a value of the tools, of a string, of a list literal
-        of such values, strings, numbers, bools, none: P_jminmax (strings by
+        (Jinja's); of a value of the tools, a list built at render time (a
+        generator: its list), a string, a list literal of such values,
+        strings, numbers, bools, none: P_jminmax (strings by
         their lower case unless case_sensitive; the key of each item its
         attribute).  Of other items, other operands, other arguments not
         translated."""
@@ -1878,7 +1895,8 @@ class _Compiler:
         cs, parts = options
         kinds = self.values.get(e, TOP).kinds
         if "json" in kinds and kinds <= {"json", "undefined"}:  # (of values: see P_jminmax)
-            t = self._as_jv(self.jexpr(e.operand), f"filter {e.name}")
+            g = self._generated(e.operand)  # (of a generator: of its items, as of its list)
+            t = g.c if g is not None else self._as_jv(self.jexpr(e.operand), f"filter {e.name}")
             self.helpers.add("jminmax")
             return _T("jv", f"{self.p}_jminmax(&o, {t}, {int(e.name == 'max')}, "
                             f"{'true' if cs else 'false'}, {self._mparts(parts)}, {len(parts)})")
@@ -1900,19 +1918,10 @@ class _Compiler:
         return _T("int", c)
 
     def _expr_Filter(self, e: ir.Filter) -> _T:
-        if e.name == "list" and not e.args and not e.kwargs \
-                and isinstance(e.operand, ir.Filter) and map_filter(e.operand) is not None:
-            return self._mapped(e.operand)
-        if e.name == "list" and not e.args and not e.kwargs \
-                and isinstance(e.operand, ir.Filter) and map_attribute(e.operand) is not None:
-            return self._mapped_attribute(e.operand)
-        if e.name == "list" and not e.args and not e.kwargs \
-                and isinstance(e.operand, ir.Filter) and unique_case(e.operand) is not None:
-            return self._unique(e.operand)
-        if e.name == "list" and not e.args and not e.kwargs \
-                and isinstance(e.operand, ir.Filter) and select_attribute(e.operand) is not None \
-                and "list" in self.values.get(e.operand, TOP).kinds:
-            return self._selected(e.operand)
+        if e.name == "list" and not e.args and not e.kwargs:
+            t = self._generated(e.operand)
+            if t is not None:
+                return t
         if e.name == "list" and not e.args and not e.kwargs \
                 and not self.values.get(e.operand, TOP).kinds <= {"sel", "msgs"}:
             t = self._viewed(e.operand)  # (a value: see P_jlist; a string one too)

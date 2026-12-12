@@ -529,6 +529,7 @@ _CHAT_TEMPLATE = """\
     {{- [tools[-1].strict, tools[-1].function.n] | sum(start=messages | length) }}
     {{- ([tools[0].function, tools[-1].function] | min(attribute='name')).name }}
     {{- [tools[0].function.name, 'X'] | max(true) }}
+    {{- tools | map(attribute='function.name') | min }}
 {%- endif %}
 {%- if messages | length > 1 %}{% set n2 = messages | length %}{% endif %}{{ n2 is defined }}
 {{- n2 is number }}{{ [n2 or 'none', n2 if n2 else false] | tojson }}{{ n2 or 0 }}

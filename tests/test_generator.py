@@ -1730,6 +1730,35 @@ def test_chat_min_max_arguments(chat):
         assert chat(t)([], tools=r) == -2, (t, r)
 
 
+def test_chat_min_max_generator(chat):
+    """min / max (docs: min / max) of a generator (map, selectattr, unique
+    of a value): Jinja's, Python's min (max) of its items as of its list;
+    of none undefined; of keys Python does not order its error."""
+    from test_chat_differential import _reference
+
+    raw = json.dumps([{"type": "function", "function": {"name": "now", "d": "b"}},
+                      {"type": "function", "function": {"name": "Weather", "d": "a"}},
+                      {"type": "x", "function": {"name": "z", "d": "c"}}])
+    template = ("{{ tools | map(attribute='function.name') | max }},"
+                "{{ tools | map(attribute='function.name') | min(true) }},"
+                "{{ tools | map(attribute='function') | min(attribute='d') | tojson }},"
+                "{{ tools[0].function | map('upper') | max }},"
+                "{{ tools | selectattr('type', 'eq', 'function') "
+                "| max(attribute='function.name') | tojson }},"
+                "{{ tools[1].function | unique | min }},"
+                "{{ (tools | selectattr('type', 'eq', 'y') | max) is defined }},"
+                "{{ (tools | map(attribute='nope') | list | first | default('u')) }}")
+    for msgs in ([("user", "Z")],):
+        ref = _reference(template, msgs, False, tools=json.loads(raw))
+        assert ref != -2
+        assert chat(template)(msgs, tools=raw) == ref, msgs
+    # Python's error: keys not ordered (undefined items compared).
+    for t, r in (("{{ tools | map(attribute='x') | max }}", "[{}, {}]"),
+                 ("{{ tools | map(attribute='a') | min }}", '[{"a": 1}, {"a": "b"}]')):
+        assert _reference(t, [], False, tools=json.loads(r)) == -2, t
+        assert chat(t)([], tools=r) == -2, (t, r)
+
+
 def test_chat_sum(chat):
     """sum (docs: sum): Jinja's, Python's sum of Python's list of the value
     (of the items' attribute) from start: of ints, bools an int; of an
