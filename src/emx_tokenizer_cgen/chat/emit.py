@@ -2222,16 +2222,19 @@ class _Compiler:
                   op: str) -> _T:
         """``other == value`` (``!=``: *op* ne) of a finite float constant and
         an operand of no value of the tools (its *kinds*): an int, a bool by
-        value (Python's 1 == 1.0: of an integral one the int's comparison); a
+        value (Python's 1 == 1.0: of an integral one the int's comparison, one
+        beyond every int never equal; of different kinds see P_jeqc); a
         string, a message, the messages, none, undefined never equal, the
         operand still evaluated (it may fail); another refused before it is
         translated."""
         if not kinds or not kinds <= _FLOAT_NEVER | {"int", "bool"}:
             raise TemplateUnsupported("float known only at the render")
         if "int" in kinds and "bool" not in kinds and float(value).is_integer() \
-                and abs(value) < 2 ** 63:
+                and abs(value) <= _LONG_MAX:  # (beyond: no int, see _LONG_MAX)
             return self._expr_Compare(ir.Compare(other, [(op, ir.Const(int(value)))]))
         t = self.jexpr(other)
+        if t.kind == "jv":  # (operands of different kinds: by value, see P_jeqc)
+            return self._jeqc(t, value, op)
         if t.kind == "bool" and value in (0.0, 1.0):  # (Python's True == 1.0)
             return _T("bool", f"(({t.c}) {'==' if op == 'eq' else '!='} {int(value)})")
         if t.kind in ("str", "cat"):  # (every part evaluated)

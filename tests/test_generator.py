@@ -1813,7 +1813,13 @@ def test_chat_eq_float_constant(chat):
                      "{{ messages == 2.5 }}{{ messages[0].content ~ 'x' != 2.5 }}",
                      "{{ x == 2.5 }}{{ none != 1.0 }}{{ messages[5] == 1.0 }}",
                      "{{ (messages | length > 1) == 1.0 }}{{ (messages | length > 5) != 0.0 }}",
-                     "{{ messages[0].content in ['Hi', 2.5] }}"):
+                     "{{ messages[0].content in ['Hi', 2.5] }}",
+                     # (beyond every int at the render: never equal)
+                     "{{ (messages | length) == 2147483648.0 }}{{ (messages | length) != 1e10 }}"
+                     "{{ (messages | length) == -2147483648.0 }}",
+                     # (an int or a bool: by value)
+                     "{{ (messages | length > 1 if messages else 3) == 1.0 }}"
+                     "{{ (messages | length > 1 if messages else 3) != 3.0 }}"):
         ref = _reference(template, msgs, False)
         assert ref != -2
         assert chat(template)(msgs) == ref, template
