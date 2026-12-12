@@ -1134,6 +1134,11 @@ struct tok_out {
     int lit;
 };
 
+/* The keys of a message as a value (see tok_msgv): its fields' names, in an
+ * array of their own (its address marks a message's dict, see tok_jeq). */
+static const char tok_mkeys[] = "rolecontentreasoning_contentnametool_calls";
+static const struct tok_v tok_mnames[] = {{tok_mkeys + 0, 4, 2}, {tok_mkeys + 4, 7, 2}, {tok_mkeys + 11, 17, 2}, {tok_mkeys + 28, 4, 2}, {tok_mkeys + 32, 10, 2}};
+
 static void tok_put(struct tok_out *o, const char *s, size_t n)
 {
     size_t i;
@@ -3114,6 +3119,26 @@ static int tok_jcont(struct tok_v v)
     return 0;
 }
 
+/* The dict v a message's (see tok_msgv: its keys tok_mnames', of none set p
+ * tok_mnames); where the render holds no message as a value none. */
+#define tok_JEQ_MSGS 1
+#if tok_JEQ_MSGS
+static bool tok_jmsg(struct tok_v v)
+{
+    size_t f;
+    if (v.k != 5)
+        return false;
+    if (v.n == 0)
+        return v.p == (const char *)(const void *)tok_mnames;
+    for (f = 0; f < sizeof tok_mnames / sizeof tok_mnames[0]; f++)
+        if (tok_vitems(v)[0].p == tok_mnames[f].p)
+            return true;
+    return false;
+}
+#else
+#define tok_jmsg(v) false
+#endif
+
 /* Python's v == w (one a template value of the tools, built at the render):
  * of two scalars tok_jeq1; a list never equals a dict, a container never a
  * scalar; two lists (arrays) of as many items each item equal to the other's
@@ -3126,7 +3151,11 @@ static int tok_jcont(struct tok_v v)
  * most 64).
  * Serial (rule 9): the items in turn, the first unequal ends the walk; a
  * key of a looked up in b by a scan (of an object, a dict at most 4096
- * keys: n (n + 1) / 2 key compares at most). */
+ * keys: n (n + 1) / 2 keys passed at most, each its value's text).  A
+ * message's dict (tok_msgv: of the fields the template reads, the C API
+ * drops the others; its keys tok_mnames') and another dict, not itself: not
+ * translated (the error flag; tok_JEQ_MSGS 1 where the render holds a
+ * message as a value, see helpers). */
 #define tok_JEQ_DEPTH 80
 static bool tok_jeq(struct tok_out *o, struct tok_v v, struct tok_v w)
 {
@@ -3142,13 +3171,16 @@ static bool tok_jeq(struct tok_out *o, struct tok_v v, struct tok_v w)
     bool eq;
     for (;;) {
         c = tok_jcont(v);
-        if (v.k >= 0 && v.k == w.k && v.p == w.p && v.n == w.n)
-            eq = true;  /* (itself) */
+        if (v.k >= 0 && v.k == w.k && v.p == w.p && v.n == w.n && (v.k != 5 || v.n > 0))
+            eq = true;  /* (itself; of no pairs maybe a message's, see tok_msgv) */
         else if (c == 0 || tok_jcont(w) == 0)
             eq = tok_jeq1(o, v, w);  /* (a container and a scalar: never) */
         else if (c != tok_jcont(w))
             eq = false;
-        else {
+        else if (tok_JEQ_MSGS && c == 2 && (tok_jmsg(v) || tok_jmsg(w))) {
+            o->err = true;  /* (a message's dict: its other fields unknown) */
+            return false;
+        } else {
             j = v.k >= 4 ? v.n : tok_jcount(v);
             eq = j == (w.k >= 4 ? w.n : tok_jcount(w));
             if (eq && j > 0) {  /* (else no frame: of other counts, empty) */
@@ -4412,8 +4444,9 @@ static struct tok_v tok_list(struct tok_out *o, const struct tok_v *s, size_t n,
     return l;
 }
 
-/* Message m as a value: the dict of its fields set (names[f], nf fields;
- * a JSON one read as the tools), in scratch; out of range undefined. */
+/* Message m as a value: the dict of its fields set (names[f], nf fields:
+ * tok_mnames, see tok_jeq; a JSON one read as the tools), in scratch (of none
+ * set: p names); out of range undefined. */
 static struct tok_v tok_msgv(const struct tok_chat *st, struct tok_out *o, size_t m,
                          const struct tok_v *names, int nf)
 {
@@ -4426,6 +4459,9 @@ static struct tok_v tok_msgv(const struct tok_chat *st, struct tok_out *o, size_
     for (f = 0; f < nf; f++)
         n += st->msgs[m].kind[f] != 0;
     d.k = 5;
+    d.p = (const char *)(const void *)names;
+    if (n == 0)
+        return d;
     v = tok_valloc(o, 2 * n);
     if (v == NULL)
         return d;
@@ -7104,7 +7140,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     }
     if (tok_at(st, 0, st->n, ((tok_cmp((long)(st->n - 0), 1L) > 0) ? 1L : 0L)) < st->n) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     if (tok_at(st, 0, st->n, (v27 = ((long)(st->n - 0) - 1L), ((tok_cmp(v27, 2L) < 0) ? ((tok_cmp(v27, 0L) == 0) ? 1L : 0L) : (-2147483647L - 1)))) < st->n) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
-    v28 = tok_msgsv(st, &o, 0, (const struct tok_v[]){{"role", 4, 2}, {"content", 7, 2}, {"reasoning_content", 17, 2}, {"name", 4, 2}, {"tool_calls", 10, 2}}, 5);
+    v28 = tok_msgsv(st, &o, 0, tok_mnames, 5);
     if (tok_cmp((long)(st->n - 0), 2L) > 0) {
         v28 = tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"role", 4, 2}, (struct tok_v){"*", 1, 2}}), 1, 5)}), 1, 4);
     }
@@ -7867,7 +7903,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     }
     if (v77.k != 0) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     tok_put_v(&o, v77);
-    f0 = tok_lcat(&o, tok_msgsv(st, &o, 0, (const struct tok_v[]){{"role", 4, 2}, {"content", 7, 2}, {"reasoning_content", 17, 2}, {"name", 4, 2}, {"tool_calls", 10, 2}}, 5), tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"role", 4, 2}, (struct tok_v){"x", 1, 2}}), 1, 5)}), 1, 4));
+    f0 = tok_lcat(&o, tok_msgsv(st, &o, 0, tok_mnames, 5), tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"role", 4, 2}, (struct tok_v){"x", 1, 2}}), 1, 5)}), 1, 4));
     s0 = tok_jfor(&o, f0);
     for (i0 = 0, c0 = s0 ? tok_jfirst(f0) : 0; i0 < s0; i0++, c0 = tok_jnext(f0, c0)) {
         t0 = tok_jitem(&o, f0, c0);
@@ -7911,7 +7947,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_digit(v79, 10UL));
         tok_put_v(&o, tok_digit(v79, 1UL));
     }
-    v80 = tok_msgsv(st, &o, 0, (const struct tok_v[]){{"role", 4, 2}, {"content", 7, 2}, {"reasoning_content", 17, 2}, {"name", 4, 2}, {"tool_calls", 10, 2}}, 5);
+    v80 = tok_msgsv(st, &o, 0, tok_mnames, 5);
     if (tok_cmp((long)(st->n - 0), 2L) > 0) {
         v80 = tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"role", 4, 2}, (struct tok_v){"n", 1, 2}}), 1, 5)}), 1, 4);
     }
@@ -8029,7 +8065,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     }
     tok_jput(&o, v89);
     if (!tok_jeqc(v89, "false", 5)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
-    v90 = tok_msgsv(st, &o, 0, (const struct tok_v[]){{"role", 4, 2}, {"content", 7, 2}, {"reasoning_content", 17, 2}, {"name", 4, 2}, {"tool_calls", 10, 2}}, 5);
+    v90 = tok_msgsv(st, &o, 0, tok_mnames, 5);
     if (st->n > 0) {
         v90 = tok_lcat(&o, v90, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"role", 4, 2}, (struct tok_v){"z", 1, 2}}), 1, 5)}), 1, 4));
     }
@@ -8044,7 +8080,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     v91 = tok_jdict(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"a", 1, 2}, (struct tok_v){"1", 1, 3}, (struct tok_v){"b", 1, 2}, (struct tok_v){"2", 1, 3}}), 2, 5), (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"b", 1, 2}, (struct tok_v){"3", 1, 3}, (struct tok_v){"c", 1, 2}, tok_jlong(&o, (long)(st->n - 0))}), 2);
     tok_jdump(&o, &o, v91, -1L, false, NULL, false);
     if (st->n > 0) {
-        tok_jput(&o, tok_jget(&o, tok_jdict(&o, tok_msgv(st, &o, tok_at(st, 0, st->n, 0L), (const struct tok_v[]){{"role", 4, 2}, {"content", 7, 2}, {"reasoning_content", 17, 2}, {"name", 4, 2}, {"tool_calls", 10, 2}}, 5), (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"role", 4, 2}, (struct tok_v){"R", 1, 2}}), 1), "role", 4));
+        tok_jput(&o, tok_jget(&o, tok_jdict(&o, tok_msgv(st, &o, tok_at(st, 0, st->n, 0L), tok_mnames, 5), (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"role", 4, 2}, (struct tok_v){"R", 1, 2}}), 1), "role", 4));
     }
     f0 = tok_jslice(&o, tok_jslice(&o, v90, 0L, 0, -1L, 1, 0L, 0), 0L, 0, 0L, 0, -1L, 1);
     s0 = tok_jfor(&o, f0);

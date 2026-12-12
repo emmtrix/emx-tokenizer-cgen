@@ -1960,6 +1960,26 @@ def test_chat_list_equality(chat):
     start = time.monotonic()
     assert render(msgs, tools=big) == "TrueFalse"
     assert time.monotonic() - start < 0.4  # (from its start per item: 1.2 s)
+    # A message as a value: a dict of the fields the template reads (the C
+    # API drops the others: Python's == of two of them, of one and another
+    # dict not known): a message's dict against another dict, not itself,
+    # not translated
+    two = [("user", "a"), ("user", "a", {"name": "x"})]
+    for template in ("{{ [messages[0]] == [messages[1]] }}",
+                     "{{ {'m': messages[0]} != {'m': messages[1]} }}",
+                     "{{ [messages[0]] == [{'role': 'user', 'content': 'a'}] }}",
+                     "{{ [[messages[1]]] != [[messages[1]]] }}"):
+        assert _reference(template, two, False) != -2
+        assert chat(template)(two) == -2, template
+    # (a message's dict against a list, a scalar: never equal; itself equal;
+    # other dicts of the template compared)
+    for template in ("{{ [messages[0]] == [[1]] }}{{ [messages[0]] != ['a'] }}",
+                     "{% set l = [messages[1]] %}{{ l == l }}{{ l[0] == l[0] }}",
+                     "{{ {'a': 1} == {'a': 1} }}{{ {'role': 'user'} != {'role': 'x'} }}"
+                     "{{ [messages[0]] | length }}"):
+        ref = _reference(template, two, False)
+        assert ref != -2
+        assert chat(template)(two) == ref, template
     # (a list of the tools against the messages, a dict against a message:
     # not translated)
     template = "{{ tools[0].l == messages }}"

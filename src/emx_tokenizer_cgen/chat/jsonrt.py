@@ -1338,7 +1338,29 @@ static int P_jcont(struct P_v v)
 }
 """)
 
-_helper("jeq", ("jeq1", "jcont", "jcount", "jnext", "jval", "jstr", "jkeyis", "dkey",
+_helper("jmsg", ("vitems",), r"""
+/* The dict v a message's (see P_msgv: its keys P_mnames', of none set p
+ * P_mnames); where the render holds no message as a value none. */
+#define P_JEQ_MSGS 0
+#if P_JEQ_MSGS
+static bool P_jmsg(struct P_v v)
+{
+    size_t f;
+    if (v.k != 5)
+        return false;
+    if (v.n == 0)
+        return v.p == (const char *)(const void *)P_mnames;
+    for (f = 0; f < sizeof P_mnames / sizeof P_mnames[0]; f++)
+        if (P_vitems(v)[0].p == P_mnames[f].p)
+            return true;
+    return false;
+}
+#else
+#define P_jmsg(v) false
+#endif
+""")
+
+_helper("jeq", ("jeq1", "jcont", "jmsg", "jcount", "jnext", "jval", "jstr", "jkeyis", "dkey",
                 "vitems"), r"""
 /* Python's v == w (one a template value of the tools, built at the render):
  * of two scalars P_jeq1; a list never equals a dict, a container never a
@@ -1352,7 +1374,11 @@ _helper("jeq", ("jeq1", "jcont", "jcount", "jnext", "jval", "jstr", "jkeyis", "d
  * most 64).
  * Serial (rule 9): the items in turn, the first unequal ends the walk; a
  * key of a looked up in b by a scan (of an object, a dict at most 4096
- * keys: n (n + 1) / 2 key compares at most). */
+ * keys: n (n + 1) / 2 keys passed at most, each its value's text).  A
+ * message's dict (P_msgv: of the fields the template reads, the C API
+ * drops the others; its keys P_mnames') and another dict, not itself: not
+ * translated (the error flag; P_JEQ_MSGS 1 where the render holds a
+ * message as a value, see helpers). */
 #define P_JEQ_DEPTH 80
 static bool P_jeq(struct P_out *o, struct P_v v, struct P_v w)
 {
@@ -1368,13 +1394,16 @@ static bool P_jeq(struct P_out *o, struct P_v v, struct P_v w)
     bool eq;
     for (;;) {
         c = P_jcont(v);
-        if (v.k >= 0 && v.k == w.k && v.p == w.p && v.n == w.n)
-            eq = true;  /* (itself) */
+        if (v.k >= 0 && v.k == w.k && v.p == w.p && v.n == w.n && (v.k != 5 || v.n > 0))
+            eq = true;  /* (itself; of no pairs maybe a message's, see P_msgv) */
         else if (c == 0 || P_jcont(w) == 0)
             eq = P_jeq1(o, v, w);  /* (a container and a scalar: never) */
         else if (c != P_jcont(w))
             eq = false;
-        else {
+        else if (P_JEQ_MSGS && c == 2 && (P_jmsg(v) || P_jmsg(w))) {
+            o->err = true;  /* (a message's dict: its other fields unknown) */
+            return false;
+        } else {
             j = v.k >= 4 ? v.n : P_jcount(v);
             eq = j == (w.k >= 4 ? w.n : P_jcount(w));
             if (eq && j > 0) {  /* (else no frame: of other counts, empty) */
@@ -2145,8 +2174,9 @@ static struct P_v P_list(struct P_out *o, const struct P_v *s, size_t n, int k)
 """)
 
 _helper("msgv", ("valloc", "jval"), r"""
-/* Message m as a value: the dict of its fields set (names[f], nf fields;
- * a JSON one read as the tools), in scratch; out of range undefined. */
+/* Message m as a value: the dict of its fields set (names[f], nf fields:
+ * P_mnames, see P_jeq; a JSON one read as the tools), in scratch (of none
+ * set: p names); out of range undefined. */
 static struct P_v P_msgv(const struct P_chat *st, struct P_out *o, size_t m,
                          const struct P_v *names, int nf)
 {
@@ -2159,6 +2189,9 @@ static struct P_v P_msgv(const struct P_chat *st, struct P_out *o, size_t m,
     for (f = 0; f < nf; f++)
         n += st->msgs[m].kind[f] != 0;
     d.k = 5;
+    d.p = (const char *)(const void *)names;
+    if (n == 0)
+        return d;
     v = P_valloc(o, 2 * n);
     if (v == NULL)
         return d;
@@ -3525,4 +3558,6 @@ def helpers(p: str, used: set[str]) -> list[str]:
                 continue
             stack.append((n, True))
             stack.extend((d, False) for d in reversed(_C[n][1]) if d not in seen)
-    return [_C[n][0].replace("P_", f"{p}_") for n in order if n in used]
+    msgs = "msgv" in used  # (a message as a value: see P_jeq)
+    return [_C[n][0].replace("P_JEQ_MSGS 0", f"P_JEQ_MSGS {int(msgs)}").replace("P_", f"{p}_")
+            for n in order if n in used]

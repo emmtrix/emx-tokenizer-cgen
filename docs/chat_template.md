@@ -171,8 +171,11 @@ small the render returns `(size_t)-1`.
     a float (of the tools; a float constant: one of the tools against it),
     a bool, none or undefined not equal. The first unequal item decides;
     compared more than 80 non-empty lists or dicts deep (with those of the
-    tools, at most 64), the render fails. A value of the tools against the
-    messages, a dict of the tools against a message: not translated. As
+    tools, at most 64), the render fails. A message as a value (in a list
+    or a dict) is a dict of the fields the template reads (the C API drops
+    the others): against another dict, not itself, the render fails. A
+    value of the tools against the messages, a dict of the tools against a
+    message: not translated. As
     `in` of a list of them: true at an equal item, also after one it cannot
     compare (two methods, nested too deep); no equal item and one it cannot
     compare: the render fails.

@@ -1528,6 +1528,18 @@ def api(p: str, used: set[str], slots: int, body: str, fields: tuple[str, ...],
     flags += f"#define {P}_CHAT_JSON_REFUSED {int(bool(refused))}\n"
     # The strings a loop appends to (namespace), per message: written by
     # the render.
+    mnames = ""
+    if "msgv" in jsonrt.closure(used):  # (a message as a value: see P_msgv, P_jeq)
+        offs, at = [], 0
+        for f in fields:
+            offs.append(f"{{{p}_mkeys + {at}, {len(f.encode('utf-8'))}, 2}}")
+            at += len(f.encode("utf-8"))
+        mnames = (f"""
+/* The keys of a message as a value (see {p}_msgv): its fields' names, in an
+ * array of their own (its address marks a message's dict, see {p}_jeq). */
+static const char {p}_mkeys[] = {c_string(b"".join(f.encode("utf-8") for f in fields))};
+static const struct {p}_v {p}_mnames[] = {{{", ".join(offs)}}};
+""")
     slots_decl = (f"\n    struct {p}_v r[{slots}]; /* {p}_chat_render's: the strings "
                   "a loop appends */" if slots else "")
     return f"""
@@ -1587,7 +1599,7 @@ struct {p}_out {{
     size_t sc, sn;
     int lit;
 }};
-{"".join(helpers(p, used, slots))}{functions}
+{mnames}{"".join(helpers(p, used, slots))}{functions}
 /* An empty conversation in the caller's buffers. */
 void {p}_chat_init(struct {p}_chat *st, struct {p}_chat_msg *msgs, size_t max_msgs,
                    char *text, size_t cap)
