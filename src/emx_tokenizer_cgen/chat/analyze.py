@@ -629,6 +629,10 @@ class Analysis:
         if not isinstance(e.operand, ir.List):
             if a.kinds & {"json", "str"} and a.kinds <= {"json", "str", "undefined"}:
                 return of("json", "undefined", err=True)  # (see P_jminmax)
+            if a.kinds == {"undefined"}:
+                return UNDEFINED  # (Jinja's: iterated as empty)
+            if a.kinds and a.kinds <= {"int", "bool", "float", "none"}:
+                return FAILS  # (Python's TypeError: not iterable)
             return None
         items = [self.last[x] for x in e.operand.items]  # (of a above)
         err = any(v.err for v in items)

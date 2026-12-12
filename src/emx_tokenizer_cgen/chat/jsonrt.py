@@ -2136,6 +2136,11 @@ static struct P_v P_jminmax(struct P_out *o, struct P_v v, int max, bool cs,
     w = P_vitems(v);
     sn = o->sn;
     sc = o->sc;
+    (void)P_mmkey(o, w[0], cs, pt, np);  /* (Python's key of each item, of one too) */
+    o->sn = sn;
+    o->sc = sc;
+    if (o->err || o->n == (size_t)-1)
+        return u;
     for (i = 1; i < v.n; i++) {  /* Serial (rule 9): Python's, item by item */
         a = P_mmkey(o, w[i], cs, pt, np);
         b = P_mmkey(o, w[best], cs, pt, np);

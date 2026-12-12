@@ -4949,6 +4949,11 @@ static struct tok_v tok_jminmax(struct tok_out *o, struct tok_v v, int max, bool
     w = tok_vitems(v);
     sn = o->sn;
     sc = o->sc;
+    (void)tok_mmkey(o, w[0], cs, pt, np);  /* (Python's key of each item, of one too) */
+    o->sn = sn;
+    o->sc = sc;
+    if (o->err || o->n == (size_t)-1)
+        return u;
     for (i = 1; i < v.n; i++) {  /* Serial (rule 9): Python's, item by item */
         a = tok_mmkey(o, w[i], cs, pt, np);
         b = tok_mmkey(o, w[best], cs, pt, np);

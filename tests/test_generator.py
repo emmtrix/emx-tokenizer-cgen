@@ -1706,7 +1706,8 @@ def test_chat_min_max_arguments(chat):
                 "{{ (tools[5] | min(attribute='n')) is defined }},{{ tools[6] | max(true) }},"
                 "{{ [messages[0].content, 'b', 'B'] | max(case_sensitive=true) }},"
                 "{{ ['a', 'B'] | max(true) }}{{ ['a', 'B'] | max(case_sensitive=0) }},"
-                "{{ [3, 1, 2] | min(true) }},"
+                "{{ [3, 1, 2] | min(true) }},{{ (nope | max(attribute='x')) is defined }},"
+                "{{ [tools[4][0]] | max(attribute='m') | tojson }},"
                 "{{ [tools[1][0], tools[1][1]] | max(attribute='n') | tojson }}")
     for msgs in ([("user", "Z")], [("user", "a")]):
         ref = _reference(template, msgs, False, tools=json.loads(raw))
@@ -1719,7 +1720,12 @@ def test_chat_min_max_arguments(chat):
                  ("{{ tools[0] | max(true, 'm', 1) }}", "[[1]]"),
                  ("{{ tools[0] | max(true, case_sensitive=false) }}", "[[1]]"),
                  ("{{ tools[0] | max(key='m') }}", "[[1]]"),
-                 ("{{ [1, 2] | max(attribute='x') }}", "[]")):
+                 ("{{ [1, 2] | max(attribute='x') }}", "[]"),
+                 ("{{ [nope] | max(attribute='x') }}", "[]"),
+                 ("{{ tools[0] | max(attribute='a.b') }}", "[[{}]]"),
+                 ("{{ tools[0] | min(attribute='a.0') }}", '[[{"b": 1}]]'),
+                 ("{{ (messages | length) | max }}", "[]"), ("{{ none | min(true) }}", "[]"),
+                 ("{{ (tools | length) | max(attribute='x') }}", "[]")):
         assert _reference(t, [], False, tools=json.loads(r)) == -2, t
         assert chat(t)([], tools=r) == -2, (t, r)
 
