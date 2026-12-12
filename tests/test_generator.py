@@ -3249,6 +3249,10 @@ def test_chat_round(chat):
     # A tie of the text the double is not (2.675 is below it): not translated.
     assert _reference("{{ tools[0] | round(2) }}", [], False, tools=[2.675]) != -2
     assert chat("{{ tools[0] | round(2) }}")([], tools="[2.675]") == -2
+    # Scratch full ("0.<digits>e<x>": k + 12 bytes): -1, not the error.
+    render = chat("{{ tools[0] | round(2) }}")
+    assert render([], tools="[123.456]", text_cap=17) == "123.46"
+    assert render([], tools="[123.456]", text_cap=16) == -1
 
 
 def test_chat_list_append_containers_linear(chat):
