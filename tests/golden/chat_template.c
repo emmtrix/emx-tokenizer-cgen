@@ -6227,10 +6227,12 @@ static struct tok_v tok_upper(struct tok_out *o, struct tok_v v)
     return v;
 }
 
-/* Python's str.capitalize of Unicode 15.1.0: the first code point's
- * title case (its upper (tok_upone) but of tok_ti_sc: bytes tok_ti_so[i] to
- * tok_ti_so[i + 1] of tok_ti_ss), the rest's lower (tok_loone, of the whole
- * string: a capital sigma's context too). */
+/* The title case of a code point of Unicode 15.1.0 (its upper
+ * (tok_upone) but of tok_ti_sc: bytes tok_ti_so[i] to tok_ti_so[i + 1] of
+ * tok_ti_ss), as Python's str.capitalize of its first code point and
+ * str.title of a code point not after a cased one read it (tok_caone at 0);
+ * tok_caone past 0: the lower (tok_loone, of the whole string: a capital
+ * sigma's context too). */
 static const uint32_t tok_ti_sc[135] = {
     0x00DF, 0x01C4, 0x01C5, 0x01C6, 0x01C7, 0x01C8, 0x01C9, 0x01CA,
     0x01CB, 0x01CC, 0x01F1, 0x01F2, 0x01F3, 0x0587, 0x10D0, 0x10D1,

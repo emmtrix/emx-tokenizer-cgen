@@ -1,7 +1,8 @@
-"""Python's str.upper, str.lower and str.capitalize of the Unicode of
-case_data, whatever the Unicode of the running Python, and Jinja's title of
-them: what the C of the upper, lower, capitalize and title filters computes,
-so the constant folding agrees with it."""
+"""Python's str.upper, str.lower, str.capitalize and str.title of the
+Unicode of case_data, whatever the Unicode of the running Python, and
+Jinja's title of them: what the C of the upper, lower, capitalize and title
+filters and of the title method computes, so the constant folding agrees
+with it."""
 
 from __future__ import annotations
 

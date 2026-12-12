@@ -3528,10 +3528,12 @@ static struct P_v P_lower(struct P_out *o, struct P_v v)
 """)
 
 _helper("titab", ("uptab", "lotab"), r"""
-/* Python's str.capitalize of Unicode """ + UNICODE_VERSION + r""": the first code point's
- * title case (its upper (P_upone) but of P_ti_sc: bytes P_ti_so[i] to
- * P_ti_so[i + 1] of P_ti_ss), the rest's lower (P_loone, of the whole
- * string: a capital sigma's context too). */
+/* The title case of a code point of Unicode """ + UNICODE_VERSION + r""" (its upper
+ * (P_upone) but of P_ti_sc: bytes P_ti_so[i] to P_ti_so[i + 1] of
+ * P_ti_ss), as Python's str.capitalize of its first code point and
+ * str.title of a code point not after a cased one read it (P_caone at 0);
+ * P_caone past 0: the lower (P_loone, of the whole string: a capital
+ * sigma's context too). */
 """ + _special_table("ti", TITLE_SPECIAL) + r"""
 /* The capitalize of the code point at p[i] (of p[0..n), i < n) in b (at
  * most 12 bytes), its length; *k the bytes it takes. */
