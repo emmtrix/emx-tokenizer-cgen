@@ -1440,9 +1440,9 @@ def _int(a: V, args: list[V], kwargs: dict[str, V]) -> V:
     """Jinja's int (do_int: Python's int of a string in the base, else of
     any value; failing, of its float; failing, the default): of a known
     value folded, of an int itself, of a bool 0 or 1, of a string (or
-    none: 0) at run time without arguments an int (beyond 32 bits, see
-    emit: the C's error); of undefined it fails (Jinja's Undefined has no
-    int)."""
+    none: 0), a value of the tools (also maybe an int, a bool) at run time
+    without arguments an int (beyond 32 bits, see emit: the C's error); of
+    undefined it fails (Jinja's Undefined has no int)."""
     params = ("default", "base")
     if len(args) > len(params) or not set(kwargs) <= set(params[len(args):]):
         return FAILS  # (Python's TypeError of the call)
@@ -1461,6 +1461,9 @@ def _int(a: V, args: list[V], kwargs: dict[str, V]) -> V:
         return interval(0, 1, a.err)
     if "str" in a.kinds and a.kinds <= {"str", "none", "undefined"} and not given:
         return interval(-(2**31 - 1), 2**31 - 1, err=True)
+    if "json" in a.kinds and a.kinds <= {"json", "str", "none", "undefined", "int", "bool"} \
+            and not given:
+        return interval(-(2**31 - 1), 2**31 - 1, err=True)  # (a value of the tools: P_jtoint)
     return TOP
 
 

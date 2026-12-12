@@ -1799,6 +1799,38 @@ fail:
 }
 """)
 
+_helper("jtoint", ("jdec", "jcont"), r"""
+/* Jinja's int of v (a template value of the tools): of a number its int (a
+ * float truncated toward 0: of its decimal, exact, a float's decimal not
+ * across an int from its value, see P_jvnum, emit's _num_text), of a bool
+ * 1 or 0, of a string, none as of a string (P_toint), of a list, a dict
+ * the default 0; of undefined Jinja's error (the error flag).  The error
+ * flag where it is not an int of 32 bits. */
+static long P_jtoint(struct P_out *o, struct P_v v)
+{
+    struct P_num m;
+    long x = 0, c;
+    size_t i;
+    if (v.k == 1 || v.k == 2)
+        return P_toint(o, v);
+    if (v.k >= 4 || (v.k == 3 && P_jcont(v) != 0))
+        return 0;
+    if (v.k != 3 || !P_jdec(v.p, v.n, &m) || m.x > 10)
+        goto fail;
+    /* Serial (rule 9): the digits of its int part, first first */
+    for (i = 0; m.x > 0 && i < (size_t)m.x; i++) {
+        c = i < m.n ? m.d[i + (i >= m.dot)] - '0' : 0;
+        if (x > (2147483647L - c) / 10)
+            goto fail;
+        x = x * 10 + c;
+    }
+    return m.neg ? -x : x;
+fail:
+    o->err = true;
+    return 0;
+}
+""")
+
 _helper("jcmpi", ("jdec", "numcmp"), r"""
 /* Python's ordering of v (a template value of the tools) and x: of a
  * number or a bool the sign of v - x (by value), else Python's error (the
