@@ -3270,6 +3270,28 @@ def test_chat_items_length(chat):
         assert chat(t)(msgs, tools=json.dumps(r)) == -2, r
 
 
+def test_chat_str_count(chat):
+    """str.count of a constant string (docs: String methods): Python's
+    count of non-overlapping occurrences in code points, of an empty one
+    the length + 1; of none, undefined Jinja's error."""
+    from test_chat_differential import _reference
+
+    c = "messages[0].content"
+    t = ("{{ %s.count('a') }},{{ %s.count('aa') }},{{ %s.count('') }},"
+         "{{ %s.count('\u00e4') }},{{ (%s + 'a').count('a') + 1 }},"
+         "{{ %s.count('x') == 0 }}") % ((c,) * 6)
+    for content, want in (("aaa\u00e4b\u00e4", "3,1,7,2,5,True"), ("", "0,0,1,0,2,True")):
+        msgs = [("user", content)]
+        ref = _reference(t, msgs, False)
+        assert ref == want
+        assert chat(t)(msgs) == ref
+    msgs = [("user", "a")]
+    for t in ("{{ messages[0].nope.count('a') }}", "{{ messages[0].nope.count('') }}"):
+        ref = _reference(t, msgs, False)
+        assert ref == -2, t
+        assert chat(t)(msgs) == ref, t
+
+
 def test_chat_keys_views_without_scratch(chat):
     # in, length of x.keys() / x.values() read the object itself: in a for
     # over the messages no scratch per test (the text buffer would not hold

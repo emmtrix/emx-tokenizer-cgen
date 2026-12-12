@@ -449,6 +449,38 @@ static bool {p}_affix(struct {p}_out *o, struct {p}_v v, const char *s, size_t n
     return true;
 }}
 """)
+    if "scount" in used:
+        helpers.append(f"""
+/* Python's str.count of v and the string s[0, n): its non-overlapping
+ * occurrences, left to right (UTF-8: a byte match is a code point match,
+ * no character starts inside another); of an empty s the code points + 1;
+ * of none, undefined Jinja's error (the error flag).  Serial (rule 9):
+ * the next match starts after the previous one. */
+static long {p}_scount(struct {p}_out *o, struct {p}_v v, const char *s, size_t n)
+{{
+    size_t i, j;
+    long c = 0;
+    if (v.k != 2) {{
+        o->err = true;
+        return 0;
+    }}
+    if (n == 0) {{
+        for (i = 0; i < v.n; i++)
+            c += ((unsigned char)v.p[i] & 0xC0) != 0x80;
+        return c + 1;
+    }}
+    for (i = 0; i + n <= v.n;) {{
+        for (j = 0; j < n && v.p[i + j] == s[j]; j++)
+            ;
+        if (j == n) {{
+            c++;
+            i += n;
+        }} else
+            i++;
+    }}
+    return c;
+}}
+""")
     if "true_cat" in used:
         helpers.append(f"""
 /* The truth value of a string of parts a[0, n): a string, one part not

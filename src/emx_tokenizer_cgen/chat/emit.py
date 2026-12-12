@@ -1684,6 +1684,11 @@ class _Compiler:
             data = arg.encode("utf-8")
             end = "true" if e.name == "endswith" else "false"
             return _T("bool", f"{self.p}_affix(&o, {t.c}, {c_string(data)}, {len(data)}, {end})")
+        if e.name == "count":
+            self.helpers.add("scount")
+            assert arg is not None
+            data = arg.encode("utf-8")
+            return _T("int", f"{self.p}_scount(&o, {t.c}, {c_string(data)}, {len(data)})")
         self.helpers.add("strip")
         mode = {"lstrip": 1, "rstrip": 2, "strip": 3}[e.name]
         chars = "0, 0" if arg is None else f"{c_string(arg.encode())}, {len(arg)}"

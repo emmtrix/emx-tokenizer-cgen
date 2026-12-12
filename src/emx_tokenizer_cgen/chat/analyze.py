@@ -1687,9 +1687,10 @@ def json_options(e: ir.Filter) -> bool | None:
 
 
 def string_method(e: ir.Method) -> str | None:
-    """The kind of *e*'s value (bool, str, strs) if it is a str method the
+    """The kind of *e*'s value (bool, int, str, strs) if it is a str method the
     translation knows with arguments it knows: startswith / endswith of a
-    constant string; strip / lstrip / rstrip of none or of constant ASCII
+    constant string; count of a constant string (int: Python's count of
+    non-overlapping occurrences); strip / lstrip / rstrip of none or of constant ASCII
     characters (UTF-8: never a part of another character); split of a
     constant non-empty separator (strs: its pieces, indexed, in a for, its
     length);
@@ -1704,9 +1705,9 @@ def string_method(e: ir.Method) -> str | None:
     if e.kwargs or len(e.args) > 1:
         return None
     arg = e.args[0] if e.args else None
-    if e.name in ("startswith", "endswith"):
+    if e.name in ("startswith", "endswith", "count"):
         ok = isinstance(arg, ir.Const) and type(arg.value) is str
-        return "bool" if ok else None
+        return ("int" if e.name == "count" else "bool") if ok else None
     if e.name in ("strip", "lstrip", "rstrip"):
         ok = arg is None or isinstance(arg, ir.Const) and (
             arg.value is None or type(arg.value) is str and arg.value.isascii())
