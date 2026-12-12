@@ -2112,6 +2112,14 @@ def test_chat_value_order(chat):
     ref = _reference(template, msgs, False, tools=tools)
     assert ref != -2
     assert chat(template)(msgs, tools=raw) == ref
+    # Its scratch freed after each comparison (P_jlist's copies of arrays).
+    raw2 = json.dumps([list(range(60)), list(range(59)) + [99]])
+    template = ("{% for m in messages %}{{ tools[0] < tools[1] }}{{ tools[1] <= tools[0] }}"
+                "{% endfor %}")
+    msgs4 = msgs * 2
+    ref = _reference(template, msgs4, False, tools=json.loads(raw2))
+    assert ref != -2
+    assert chat(template)(msgs4, tools=raw2) == ref
     # Not ordered by Python (TypeError): the render fails.
     for a, b in (("tools[3]", "tools[2]"), ("tools[0]", "tools[1]"), ("tools[4]", "tools[3]"),
                  ("tools[8]", "[1, 2]"), ("messages[0].content", "tools[2]"),

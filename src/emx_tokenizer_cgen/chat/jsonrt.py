@@ -1831,10 +1831,11 @@ _helper("jcmpv", ("jdec", "numcmp", "jcont", "jlist", "vitems", "jeq"), r"""
  * bytes), two numbers or bools by value, two lists by their first unequal
  * items (P_jeq), else by their lengths; else Python's error (the error
  * flag; 0): a string and a number, none, undefined, a dict.  No recursion:
- * of two lists the walk goes on with their first unequal items.  Serial
+ * of two lists the walk goes on with their first unequal items.  The
+ * scratch it takes (arrays' items, see P_jlist) freed at its end.  Serial
  * (rule 9): the bytes, the items in turn up to the first unequal (as
  * Python's, the rest unread). */
-static int P_jcmpv(struct P_out *o, struct P_v a, struct P_v b)
+static int P_jcmpv1(struct P_out *o, struct P_v a, struct P_v b)
 {
     struct P_num x, y;
     const struct P_v *u, *w;
@@ -1869,6 +1870,15 @@ static int P_jcmpv(struct P_out *o, struct P_v a, struct P_v b)
     }
     o->err = true;
     return 0;
+}
+
+static int P_jcmpv(struct P_out *o, struct P_v a, struct P_v b)
+{
+    size_t sn = o->sn, sc = o->sc;
+    int c = P_jcmpv1(o, a, b);
+    o->sn = sn;
+    o->sc = sc;
+    return c;
 }
 """)
 

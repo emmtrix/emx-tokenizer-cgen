@@ -190,7 +190,9 @@ small the render returns `(size_t)-1`.
     two numbers or bools by value, two lists by their first unequal items
     (by `==`, as above), else by their lengths (`[1] < [1, 2]`, nested);
     else Python's error, the render fails (a string and a number, none,
-    undefined, a dict, a list and a string).
+    undefined, a dict, a list and a string). The scratch a comparison
+    takes (the items of arrays) is freed after it. A split's pieces
+    (`s.split(',') < l`): not translated.
 - **`and` / `or` / `not`, `a if c else b`:** of operands of one kind, of
   strings and values: the operand, a value; of other kinds (strings, ints
   also maybe undefined, bools) the operand as a value; of ints and ints
