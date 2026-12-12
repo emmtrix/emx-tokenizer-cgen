@@ -319,14 +319,16 @@ small the render returns `(size_t)-1`.
   render fails; else not translated.
 - **`min` / `max`** (no arguments) of a list literal of ints: Python's; of
   an empty list undefined; of known items folded (Jinja's: strings by their
-  lower case); of a value of the tools, of a list literal of such values,
-  numbers, bools: Python's (see the comparisons: numbers by value, lists by
-  their items), the first of equal items, of an empty list or undefined
-  undefined; of a list literal of one undefined undefined, of more with
-  undefined its error; of items Python does not order (a string and a
-  number, none, dicts) its error, the render fails; of two strings or more
-  (Jinja's: by their lower case), of a string, a dict not translated, the
-  render fails; of a list of messages, of the tools themselves not
+  lower case); of a value of the tools, of a string, of a list literal of
+  such values, strings, numbers, bools, none: Jinja's, Python's min (max)
+  of Python's list of it (of a string its characters, of a dict its keys)
+  by the key of each item (a string's lower case, Python's `str.lower`;
+  else the item: numbers by value, lists by their items, see the
+  comparisons), the first of equal keys, the item itself; of an empty list
+  or undefined undefined; of a list literal of one undefined undefined, of
+  more with undefined its error; of none, a number, a bool, of items Python
+  does not order (a string and a number, none, dicts) its error, the render
+  fails; of a message, a list of messages, of the tools themselves not
   translated.
 - **`replace(old, new, count)`:** Python's `str.replace` of the strings of
   them (as `| string`); `count` an int (a bool as one; none or left out:

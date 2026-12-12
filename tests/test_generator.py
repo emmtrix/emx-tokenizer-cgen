@@ -1598,7 +1598,7 @@ def test_chat_min_max(chat):
     for msgs in ([("u", "")], [("user", "abcdefg"), ("a", "xy"), ("s", "\u00e9\u00e9\u00e9")]):
         assert render(msgs) == _reference(template, msgs, False)
     # Not translated: other items, arguments.
-    for t, reason in (("{{ [messages[0].content, 'b'] | min }}", "filter min of"),
+    for t, reason in (("{{ [messages, 1] | min }}", "filter min of"),
                       ("{{ [1, 2] | max(attribute='x') }}", "filter max with")):
         with pytest.raises(UnsupportedError, match=reason):
             chat(t)
@@ -1609,8 +1609,7 @@ def test_chat_min_max_values(chat):
     literal of such values, numbers, bools (also of known ones, folded):
     Python's of them (numbers by value, lists by their items), the first of
     equal ones; of an empty list undefined; of items Python does not order
-    (a string and a number, none, dicts) its error; of two strings or more
-    (Jinja's: by their lower case) not translated, the render fails."""
+    (a string and a number, none, dicts) its error."""
     from test_chat_differential import _reference
 
     raw = ('[[2.5, 1, -3.5, 7, 1e-7], [1, 1.0, true], [], [[1, 2], [1, 3], [0, 9]], ["a"],'
@@ -1630,9 +1629,6 @@ def test_chat_min_max_values(chat):
     for r in ('[[1, "a"]]', "[[{}, {}]]", "[[null, 1]]", '[[[1], 2]]'):
         assert _reference("{{ tools[0] | max }}", [], False, tools=json.loads(r)) == -2
         assert chat("{{ tools[0] | max }}")([], tools=r) == -2, r
-    # Strings (Jinja: by their lower case): not translated.
-    assert _reference("{{ tools[0] | max }}", [], False, tools=[["a", "B"]]) != -2
-    assert chat("{{ tools[0] | max }}")([], tools='[["a", "B"]]') == -2
     # Undefined items (Jinja's: one undefined, compared its error), known
     # strings (by their lower case), none and string literals beside values
     # of the tools (Python's).
@@ -1646,13 +1642,45 @@ def test_chat_min_max_values(chat):
                  ("{{ [tools[0][1], 'a'] | min }}", '[["b"]]')):
         ref = _reference(t, [], False, tools=json.loads(r))
         assert chat(t)([], tools=r) == ref, (t, r)
-    t = "{{ [tools[0][0], 'a'] | min }}"
-    assert _reference(t, [], False, tools=[["b"]]) == "a"
-    assert chat(t)([], tools='[["b"]]') == -2  # (two strings: not translated)
     # Scratch full (the items of the list): the render returns -1.
     t, r = "{{ tools[0] | max }}", "[[1, 2, 3, 4, 5, 6, 7, 8]]"
     assert chat(t)([], tools=r, text_cap=3) == -1
     assert chat(t)([], tools=r) == "8"
+
+
+def test_chat_min_max_strings(chat):
+    """min / max (docs: min / max) of strings: Jinja's, by their lower case
+    (Python's str.lower, the full case mapping), the first of equal keys,
+    the item itself; of a string its characters, of a dict its keys."""
+    from test_chat_differential import _reference
+
+    raw = json.dumps([["a", "B"], ["b", "A", "a"], ["A", "a"], ["a", "A"], "Hello",
+                      {"b": 1, "A": 2, "a": 3}, ["\u00c9", "e", "f"], ["\u0130", "i"],
+                      ["\u00df", "SS", "ss", "st"], [["a"], ["B"]], ["\u03a3", "\u03c3"],
+                      [], "", ["Zz", "zZ", "zz"]])
+    template = ("{% for t in tools %}{{ t | max }},{{ t | min }}|{% endfor %}"
+                "{{ messages[0].content | max }}{{ messages[0].content | min }}"
+                "{{ [messages[0].content, 'B'] | min }}"
+                "{{ [messages[0].content, tools[0][1]] | max }}"
+                "{{ [tools[0][1], 'a'] | min }}{{ (tools[4] | max) is string }}")
+    for msgs in ([("user", "cAbD")], [("user", "\u00c9t\u00e9")], [("user", "")]):
+        ref = _reference(template, msgs, False, tools=json.loads(raw))
+        assert ref != -2
+        assert chat(template)(msgs, tools=raw) == ref, msgs
+    # Python's error: a string and a number; not iterable.
+    for r in ('[["x", 1]]', "[null]", "[5]", "[true]"):
+        assert _reference("{{ tools[0] | max }}", [], False, tools=json.loads(r)) == -2
+        assert chat("{{ tools[0] | max }}")([], tools=r) == -2, r
+    # Scratch full (the lower cases): the render returns -1.  Items of the
+    # same bytes lower case already (no scratch for their keys) render at a
+    # cap where the lower cases do not fit.
+    t = "{{ tools[0] | max }}"
+    r = json.dumps([["\u00c9" * 8, "\u00e9" * 9]], ensure_ascii=False)
+    same = json.dumps([["aa" * 8, "bb" * 9]])
+    assert chat(t)([], tools=r) == _reference(t, [], False, tools=json.loads(r))
+    cap = next(c for c in range(0, 4096, 4) if chat(t)([], tools=same, text_cap=c) != -1)
+    assert chat(t)([], tools=same, text_cap=cap) == "bb" * 9
+    assert chat(t)([], tools=r, text_cap=cap) == -1
 
 
 def test_chat_recursive_macro_in_if(chat):
