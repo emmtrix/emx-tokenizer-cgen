@@ -3208,6 +3208,17 @@ def test_chat_float_of_value(chat):
     for r in ('["2.5"]', "[10000000000000000]", "[1234567890123456]"):
         assert _reference("{{ tools[0] | float }}", [], False, tools=json.loads(r)) != -2
         assert chat("{{ tools[0] | float }}")([], tools=r) == -2, r
+    # Of a value of the tools or a list, a dict built at render time: a value.
+    template = ("{% set x = (tools[0] if tools[0] < 5 else [1]) | float %}"
+                "{{ x | abs }}{{ x | int }}{{ x is float }}"
+                "{% set y = (tools[0] if tools[0] > 5 else {'a': 1}) | float %}{{ y | int }}")
+    ref = _reference(template, [], False, tools=[-7])
+    assert ref != -2
+    assert chat(template)([], tools="[-7]") == ref
+    # Scratch full (its text and ".0"): -1, not the error.
+    render = chat("{{ tools[0] | float }}")
+    assert render([], tools="[123456789012345]", text_cap=17) == "123456789012345.0"
+    assert render([], tools="[123456789012345]", text_cap=16) == -1
 
 
 def test_chat_list_append_containers_linear(chat):
