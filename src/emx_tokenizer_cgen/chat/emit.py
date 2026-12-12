@@ -2240,6 +2240,9 @@ class _Compiler:
         if t.kind in ("str", "cat"):  # (every part evaluated)
             c = self._literal_array(t) if t.kind == "cat" else t.c
             return _T("bool", f"((void)({c}), {'false' if op == 'eq' else 'true'})")
+        if t.kind == "msgn":  # a message or none: its index evaluated, never equal
+            self.helpers.add("cmp")
+            return _T("bool", f"({self.p}_cmp((long)({t.c}), 0L) {'==' if op == 'eq' else '!='} 2)")
         if t.kind not in ("int", "iu", "bool", "msgs", "msg", "strs", "segs"):
             raise TemplateUnsupported(f"comparison {op} of {t.kind} and a float")
         return self._known(t, op != "eq")

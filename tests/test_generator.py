@@ -1819,13 +1819,22 @@ def test_chat_eq_float_constant(chat):
                      "{{ (messages | length) == -2147483648.0 }}",
                      # (an int or a bool: by value)
                      "{{ (messages | length > 1 if messages else 3) == 1.0 }}"
-                     "{{ (messages | length > 1 if messages else 3) != 3.0 }}"):
+                     "{{ (messages | length > 1 if messages else 3) != 3.0 }}",
+                     # (-0.0 equal to 0, False; a bool never 2.0)
+                     "{{ (messages | length) - 2 == -0.0 }}{{ (messages | length > 5) == -0.0 }}"
+                     "{{ (messages | length > 1) != 2.0 }}{{ (messages | length > 1) == 2.0 }}",
+                     # (a message or none)
+                     "{% set m = messages[0] if messages | length > 5 else none %}"
+                     "{{ m == 2.5 }}{{ m != 0.0 }}{% set m = messages[1] if messages else none %}"
+                     "{{ m == 1.0 }}"):
         ref = _reference(template, msgs, False)
         assert ref != -2
         assert chat(template)(msgs) == ref, template
-    template = "{{ messages[5].content == 2.5 }}"  # (fails in jinja2: here too)
-    assert _reference(template, msgs, False) == -2
-    assert chat(template)(msgs) == -2
+    for template in ("{{ messages[5].content == 2.5 }}",  # (fails in jinja2: here too)
+                     "{{ (messages[7].content ~ 'a') != 2.5 }}",
+                     "{{ (messages | length) % ((messages | length) - 2) != 1.5 }}"):
+        assert _reference(template, msgs, False) == -2
+        assert chat(template)(msgs) == -2, template
 
 
 def test_chat_list_equality_not_translated(chat):
