@@ -332,8 +332,10 @@ small the render returns `(size_t)-1`.
   or keywords; attribute see `sort`) of a list literal of ints: Python's; of
   an empty list undefined; of known items folded (Jinja's: strings by their
   lower case); of a value of the tools, of a list built at render time
-  (of `map`, `selectattr`, `unique` of such a value: its items; of one of
-  those not translated), of a string, of a list literal of such values,
+  (of `map`, `selectattr`, `unique` of such a value: its items; of no
+  tools undefined; of one of them of a generator, of `| items` not
+  translated), of a dict view (`keys()`, `values()`: its list), of a
+  string, of a list literal of such values,
   strings, numbers, bools, none: Jinja's, Python's min (max) of Python's
   list of it (of a string its characters, of a dict its keys)
   by the key of each item (its attribute, Jinja's getitem; of a string

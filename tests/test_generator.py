@@ -1747,7 +1747,8 @@ def test_chat_min_max_generator(chat):
                 "| max(attribute='function.name') | tojson }},"
                 "{{ tools[1].function | unique | min }},"
                 "{{ (tools | selectattr('type', 'eq', 'y') | max) is defined }},"
-                "{{ (tools | map(attribute='nope') | list | first | default('u')) }}")
+                "{{ (tools | map(attribute='nope') | list | first | default('u')) }},"
+                "{{ tools[0].keys() | max }},{{ tools[1].function.values() | min }}")
     for msgs in ([("user", "Z")],):
         ref = _reference(template, msgs, False, tools=json.loads(raw))
         assert ref != -2
@@ -1757,6 +1758,14 @@ def test_chat_min_max_generator(chat):
                  ("{{ tools | map(attribute='a') | min }}", '[{"a": 1}, {"a": "b"}]')):
         assert _reference(t, [], False, tools=json.loads(r)) == -2, t
         assert chat(t)([], tools=r) == -2, (t, r)
+    # Of no tools (undefined: no items) undefined.
+    t = "{{ (tools | selectattr('type') | max) is defined }}{{ tools | map(attribute='a') | min }}"
+    assert _reference(t, [], False) != -2
+    assert chat(t)([]) == _reference(t, [], False)
+    # A generator of dict items (| items as a value) not translated.
+    for t in ("{{ tools[0] | items | max }}", "{{ tools[0] | items | min(attribute=1) }}"):
+        with pytest.raises(UnsupportedError, match="generator"):
+            chat(t)
 
 
 def test_chat_sum(chat):

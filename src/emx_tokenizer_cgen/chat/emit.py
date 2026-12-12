@@ -1895,8 +1895,10 @@ class _Compiler:
         cs, parts = options
         kinds = self.values.get(e, TOP).kinds
         if "json" in kinds and kinds <= {"json", "undefined"}:  # (of values: see P_jminmax)
-            g = self._generated(e.operand)  # (of a generator: of its items, as of its list)
-            t = g.c if g is not None else self._as_jv(self.jexpr(e.operand), f"filter {e.name}")
+            # (of a generator its list; of a dict view its list, see _viewed)
+            g = self._generated(e.operand)
+            t = g.c if g is not None \
+                else self._as_jv(self._viewed(e.operand, f"filter {e.name}"), f"filter {e.name}")
             self.helpers.add("jminmax")
             return _T("jv", f"{self.p}_jminmax(&o, {t}, {int(e.name == 'max')}, "
                             f"{'true' if cs else 'false'}, {self._mparts(parts)}, {len(parts)})")

@@ -633,8 +633,8 @@ class Analysis:
                 # its items, see P_jminmax; of a message as a value its keys)
                 self._whole(a, f"filter {e.name}")
                 return of("json", "undefined", err=True)
-            if a.kinds == {"undefined"}:
-                return UNDEFINED  # (Jinja's: iterated as empty)
+            if a.kinds == {"undefined"} or a.kinds == {"sel"} and a.value == ():
+                return UNDEFINED.failing(a.err)  # (Jinja's: iterated as empty)
             if a.kinds and a.kinds <= {"int", "bool", "float", "none"}:
                 return FAILS  # (Python's TypeError: not iterable)
             return None
