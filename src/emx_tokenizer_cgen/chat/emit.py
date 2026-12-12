@@ -2346,6 +2346,9 @@ class _Compiler:
             c = f"{self.p}_msg_eq(st, &o, {a.c}, {b.c})"
             return _T("bool", c if op == "eq" else f"!{c}")
         ops = {"eq": "==", "ne": "!=", "lt": "<", "lteq": "<=", "gt": ">", "gteq": ">="}
+        if op in ops and "bool" in (a.kind, b.kind) and {a.kind, b.kind} <= {"bool", "int", "iu"} \
+                and a.kind != b.kind:  # (Python's: a bool an int, 0 / 1)
+            a, b = (_T("int", f"((long)({x.c}))") if x.kind == "bool" else x for x in (a, b))
         if op in ops and {a.kind, b.kind} <= {"int", "iu"} and op not in ("eq", "ne"):
             a, b = self._int(a, e.left), self._int(b, right)  # (an ordering of undefined fails)
         if op in ops and {a.kind, b.kind} <= {"int", "iu"}:

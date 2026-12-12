@@ -1837,6 +1837,31 @@ def test_chat_eq_float_constant(chat):
         assert chat(template)(msgs) == -2, template
 
 
+def test_chat_eq_bool_int(chat):
+    """== / != of a bool and an int built at the render, a constant (docs:
+    Comparisons): Python's (True == 1, False == 0; another int never
+    equal); both operands evaluated (one that fails: the render fails)."""
+    from test_chat_differential import _reference
+
+    msgs = [("user", "Hi"), ("assistant", "a")]
+    for template in ("{{ (messages | length > 1) == 1 }}{{ (messages | length > 1) != 0 }}"
+                     "{{ 0 == (messages | length > 5) }}{{ (messages | length > 1) == 2 }}",
+                     "{{ (messages | length > 1) == messages | length - 1 }}"
+                     "{{ messages | length != (messages | length > 5) }}",
+                     "{% for m in messages %}{{ loop.first == loop.index0 }}"
+                     "{{ loop.last != loop.index }}{{ (m.role == 'user') == 1 }}{% endfor %}",
+                     "{{ (messages | length > 1) == x | default(1) }}",
+                     # (an ordering: of 0 / 1)
+                     "{{ (messages | length > 1) < 2 }}{{ 1 >= (messages | length > 5) }}"
+                     "{{ (messages | length > 1) > messages | length }}"):
+        ref = _reference(template, msgs, False)
+        assert ref != -2
+        assert chat(template)(msgs) == ref, template
+    template = "{{ (messages | length > 1) == 1 % ((messages | length) - 2) }}"
+    assert _reference(template, msgs, False) == -2
+    assert chat(template)(msgs) == -2
+
+
 def test_chat_list_equality_not_translated(chat):
     """== of two lists, dicts (docs: Comparisons): the same one, two of the
     same JSON text equal (jinja2's); two others: the render fails (Python's
