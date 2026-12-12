@@ -184,6 +184,15 @@ small the render returns `(size_t)-1`.
     `in` of a list of them: true at an equal item, also after one it cannot
     compare (two methods, nested too deep); no equal item and one it cannot
     compare: the render fails.
+  - `<`, `<=`, `>`, `>=` of strings (built at render time, constants, a
+    message's fields) and values of the tools, mixed: Python's; two strings
+    by code point (`messages[0].role < 'b'`, `"\ud83d\ude00" > "\uffff"`),
+    two numbers or bools by value, two lists by their first unequal items
+    (by `==`, as above), else by their lengths (`[1] < [1, 2]`, nested);
+    else Python's error, the render fails (a string and a number, none,
+    undefined, a dict, a list and a string). The scratch a comparison
+    takes (the items of arrays) is freed after it. A split's pieces
+    (`s.split(',') < l`): not translated.
 - **`and` / `or` / `not`, `a if c else b`:** of operands of one kind, of
   strings and values: the operand, a value; of other kinds (strings, ints
   also maybe undefined, bools) the operand as a value; of ints and ints

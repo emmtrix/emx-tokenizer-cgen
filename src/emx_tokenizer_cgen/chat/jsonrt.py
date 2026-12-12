@@ -1825,6 +1825,69 @@ static int P_jcmpi(struct P_out *o, struct P_v v, long x)
 }
 """)
 
+_helper("jcmpv", ("jdec", "numcmp", "jcont", "jlist", "vitems", "jeq"), r"""
+/* Python's ordering of a and b (template values of the tools, built at
+ * the render): the sign of a - b; of two strings by code point (UTF-8
+ * bytes), two numbers or bools by value, two lists by their first unequal
+ * items (P_jeq), else by their lengths; else Python's error (the error
+ * flag; 0): a string and a number, none, undefined, a dict.  No recursion:
+ * of two lists the walk goes on with their first unequal items.  The
+ * scratch it takes (arrays' items, see P_jlist) freed at its end; scratch
+ * full: the error flag as before (see P_jcmpv).  Serial
+ * (rule 9): the bytes, the items in turn up to the first unequal (as
+ * Python's, the rest unread). */
+static int P_jcmpv1(struct P_out *o, struct P_v a, struct P_v b)
+{
+    struct P_num x, y;
+    const struct P_v *u, *w;
+    size_t i;
+    for (;;) {
+        if (a.k == 2 && b.k == 2) {
+            for (i = 0; i < a.n && i < b.n && a.p[i] == b.p[i]; i++)
+                ;
+            if (i < a.n && i < b.n)
+                return (unsigned char)a.p[i] < (unsigned char)b.p[i] ? -1 : 1;
+            return a.n == b.n ? 0 : a.n < b.n ? -1 : 1;
+        }
+        if (a.k == 3 && b.k == 3 && P_jcont(a) == 0 && P_jcont(b) == 0
+                && P_jdec(a.p, a.n, &x) && P_jdec(b.p, b.n, &y))
+            return P_numcmp(&x, &y);
+        if (P_jcont(a) != 1 || P_jcont(b) != 1)
+            break;
+        a = P_jlist(o, a);
+        b = P_jlist(o, b);
+        if (o->err)
+            return 0;
+        u = P_vitems(a);
+        w = P_vitems(b);
+        for (i = 0; i < a.n && i < b.n && P_jeq(o, u[i], w[i]); i++)
+            ;
+        if (o->err)
+            return 0;
+        if (i == a.n || i == b.n)
+            return a.n == b.n ? 0 : a.n < b.n ? -1 : 1;
+        a = u[i];
+        b = w[i];
+    }
+    o->err = true;
+    return 0;
+}
+
+/* (scratch full: an operand maybe not built, the render returns
+ * (size_t)-1, not the error) */
+static int P_jcmpv(struct P_out *o, struct P_v a, struct P_v b)
+{
+    size_t sn = o->sn, sc = o->sc;
+    bool err = o->err;
+    int c = P_jcmpv1(o, a, b);
+    if (o->n == (size_t)-1)
+        o->err = err;
+    o->sn = sn;
+    o->sc = sc;
+    return c;
+}
+""")
+
 _helper("jcmpc", ("jdec", "numcmp"), r"""
 /* Python's ordering of v (a template value of the tools) and a float
  * constant (its text, n bytes: see emit's _num_text): of a number or a bool

@@ -2086,6 +2086,57 @@ def test_chat_float_items(chat):
             chat("{{ %s }}" % bad)
 
 
+def test_chat_value_order(chat):
+    """<, <=, >, >= of strings and values of the tools (docs: Comparisons):
+    Python's: strings by code point, numbers and bools by value, lists
+    item by item (the first unequal pair ordered, else by length); else
+    Python's error (the render fails)."""
+    from test_chat_differential import _reference
+
+    msgs = [("user", "abc"), ("assistant", "b\u00e9")]
+    raw = ('[{"n": "b", "v": 2}, {"n": "a\\u00e9", "v": 1.5}, 3, "x", [1, 2], [1, 2], [1, 3],'
+           ' [1], [1, "a"], [1, "b"], true, ["b\\u00e9"], "\\ud83d\\ude00", "\\uffff",'
+           ' [[1, [2, 3]], [1, [2, 4]], [1, [2]]], {"k": [true, 2.5]}]')
+    tools = json.loads(raw)
+    template = ("{{ messages[0].role < 'b' }}{{ messages[0].content < messages[1].content }}"
+                "{{ messages[1].content >= 'b' }}{{ 'c' > messages[0].content }}"
+                "{{ tools[0].n < 'c' }}{{ tools[0].n < tools[1].n }}{{ tools[0].v < tools[1].v }}"
+                "{{ tools[2] >= tools[0].v }}{{ tools[3] < 'y' }}{{ 'x' <= tools[3] }}"
+                "{{ tools[0].n > messages[1].content }}{{ tools[10] < tools[0].v }}"
+                "{{ tools[4] <= tools[5] }}{{ tools[4] < tools[5] }}{{ tools[4] < tools[6] }}"
+                "{{ tools[7] < tools[4] }}{{ tools[6] > tools[7] }}{{ tools[8] < tools[9] }}"
+                "{{ tools[11] > [messages[1].content] }}{{ tools[12] > tools[13] }}"
+                "{{ (messages[0].content ~ 'd') > messages[0].content }}"
+                "{{ tools[14][0] < tools[14][1] }}{{ tools[14][2] < tools[14][0] }}"
+                "{{ tools[15].k >= [1, 2.5] }}{{ tools[15].k > [1] }}")
+    ref = _reference(template, msgs, False, tools=tools)
+    assert ref != -2
+    assert chat(template)(msgs, tools=raw) == ref
+    # Its scratch freed after each comparison (P_jlist's copies of arrays).
+    raw2 = json.dumps([list(range(60)), list(range(59)) + [99]])
+    template = ("{% for m in messages %}{{ tools[0] < tools[1] }}{{ tools[1] <= tools[0] }}"
+                "{% endfor %}")
+    msgs4 = msgs * 2
+    ref = _reference(template, msgs4, False, tools=json.loads(raw2))
+    assert ref != -2
+    assert chat(template)(msgs4, tools=raw2) == ref
+    # Scratch full (an operand not built): -1 as of ==, not the error.
+    raw3 = json.dumps([[[i, "s%d" % i] for i in range(40)]] * 2)
+    msgs60 = [("user", "a%d" % i) for i in range(60)]
+    for op in ("<", "=="):
+        template = ("{%% for m in messages %%}{{ (tools[0] + [m.content]) %s "
+                    "(tools[1] + [m.content]) }}{%% endfor %%}" % op)
+        assert _reference(template, msgs60, False, tools=json.loads(raw3)) != -2
+        assert chat(template)(msgs60, tools=raw3) == -1, op
+    # Not ordered by Python (TypeError): the render fails.
+    for a, b in (("tools[3]", "tools[2]"), ("tools[0]", "tools[1]"), ("tools[4]", "tools[3]"),
+                 ("tools[8]", "[1, 2]"), ("messages[0].content", "tools[2]"),
+                 ("tools[14][0]", "[1, 2]"), ("tools[15]", "tools[15]")):
+        template = "{{ %s < %s }}" % (a, b)
+        assert _reference(template, msgs, False, tools=tools) == -2, template
+        assert chat(template)(msgs, tools=raw) == -2, template
+
+
 def test_chat_list_equality(chat):
     """== / != of two lists, dicts (docs: Comparisons): Python's, deep (built
     at render time, of the tools, mixed): a list item by item, a dict its

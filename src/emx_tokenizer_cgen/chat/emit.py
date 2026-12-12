@@ -2296,6 +2296,13 @@ class _Compiler:
             op, k = ("lt" if op in ("lt", "lteq") else "gteq"), -_LONG_MAX
         return self._expr_Compare(ir.Compare(other, [(op, ir.Const(k))]))
 
+    def _order_values(self, a: _T, b: _T, op: str) -> _T:
+        """Python's ordering *op* of two values (strings, of the tools):
+        see P_jcmpv."""
+        self.helpers.add("jcmpv")
+        x, y = (self._as_jv(t, f"comparison {op}") for t in (a, b))
+        return _T("bool", f"({self.p}_jcmpv(&o, {x}, {y}) {_ORDERS[op]} 0)")
+
     def _expr_Compare(self, e: ir.Compare) -> _T:
         if len(e.ops) != 1:
             raise TemplateUnsupported("chained comparison")
@@ -2372,6 +2379,8 @@ class _Compiler:
                 self.helpers.add("jhasv")
                 c = f"{self.p}_jhasv(&o, {self._as_jv(a, 'comparison in')}, {b.c})"
                 return _T("bool", c if op == "in" else f"!{c}")
+            if op in _ORDERS and {a.kind, b.kind} <= {"jv", "str", "cat"}:
+                return self._order_values(a, b, op)
             if op in _ORDERS and {a.kind, b.kind} <= {"jv", "int", "iu"} and a.kind != b.kind:
                 # (Python's: of a number, a bool by value; see P_jcmpi)
                 v, x = (a, self._int(b, right)) if a.kind == "jv" else (b, self._int(a, e.left))
@@ -2390,6 +2399,8 @@ class _Compiler:
                 c = f"{self.p}_jeq(&o, {x}, {y})"
                 return _T("bool", c if op == "eq" else f"!{c}")
             a, b = self._narrow(a), self._narrow(b)
+        if op in _ORDERS and {a.kind, b.kind} <= {"str", "cat"}:
+            return self._order_values(a, b, op)
         if op in ("eq", "ne") and a.kind == b.kind == "str":
             self.helpers.add("eq")
             c = f"{self.p}_eq({a.c}, {b.c})"
