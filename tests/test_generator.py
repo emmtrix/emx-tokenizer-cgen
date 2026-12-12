@@ -1810,6 +1810,48 @@ def test_chat_generator_operand(chat):
         chat(t)
 
 
+def test_chat_generator_first(chat):
+    """first of a generator (map, selectattr, unique of a value; docs: A
+    generator): Jinja's next(iter(...)), up to its first item (a later
+    item's error not raised); of none undefined."""
+    from test_chat_differential import _reference
+
+    template = ("{% if tools %}{{ (tools | selectattr('type', 'eq', 'function') "
+                "| first).function.name }}{% endif %},"
+                "{{ tools | map(attribute='function.name') | first }},"
+                "{{ tools | map(attribute='type') | map('upper') | list | first }},"
+                "{{ tools | map(attribute='type') | first | upper }},"
+                "{{ (tools | rejectattr('type', 'eq', 'function') | first) is defined }},"
+                "{% if tools %}{{ tools[0].function | unique | first }}{% endif %},"
+                "{{ (tools | map(attribute='x') | first) is defined }},"
+                "{% if tools %}{{ tools[0].function | map('upper') | first }}{% endif %}")
+    good = [{"type": "function", "function": {"name": "now"}},
+            {"type": "function", "function": {"name": "w"}}]
+    # (a later item fails: Jinja's first never reaches it)
+    lazy = [{"type": "function", "function": {"name": "now"}}, {"type": 1, "function": 2}]
+    for tools in (good, lazy, [], None):
+        ref = _reference(template, [("user", "Z")], False, tools=tools)
+        assert ref != -2, tools
+        assert chat(template)([("user", "Z")], tools=None if tools is None
+                              else json.dumps(tools)) == ref, tools
+    # (of a string: its first character)
+    t = ("{{ tools[0].type | unique | first }}{{ ('a' ~ tools[0].type) | map('upper') | first }}"
+         "{{ (tools[0].type | map(attribute='a') | first) is defined }}")
+    assert chat(t)([], tools=json.dumps(good)) == _reference(t, [], False, tools=good) \
+        == "fAFalse"
+    t = ("{{ tools | map(attribute='a.b') | first }},{{ tools[2] | unique | first }},"
+         "{{ tools | selectattr('a.b') | first }}")
+    r = [{"a": {"b": 1}}, {}, ["x", [1]]]
+    assert _reference(t, [], False, tools=r) == "1,x,{'a': {'b': 1}}"
+    assert chat(t)([], tools=json.dumps(r)) == "1,x,{'a': {'b': 1}}"
+    # Python's error: a first item unhashable (unique), its attribute of
+    # undefined (map).
+    for t, r in (("{{ tools | unique | first }}", "[[1], 2]"),
+                 ("{{ tools | map(attribute='a.b') | first }}", "[{}, 1]")):
+        assert _reference(t, [], False, tools=json.loads(r)) == -2, t
+        assert chat(t)([], tools=r) == -2, (t, r)
+
+
 def test_chat_sum(chat):
     """sum (docs: sum): Jinja's, Python's sum of Python's list of the value
     (of the items' attribute) from start: of ints, bools an int; of an

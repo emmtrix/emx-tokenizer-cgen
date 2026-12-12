@@ -3792,9 +3792,11 @@ _helper("jselattr", ("mpart", "jtrue", "jlist", "valloc", "jattr", "jidx", "jeq"
  * of the np parts pt, see P_jmapattr; of undefined Jinja's error) passes
  * the test (rej: fails it): 0 its truth, 1 == w, 2 != w, 3 defined, 4
  * undefined, 5 none, 6 string (w: a string, none, or an int's or a bool's
- * JSON text, kind 3), in scratch; of v false (none, 0, "", empty) none. */
+ * JSON text, kind 3), in scratch; of v false (none, 0, "", empty) none;
+ * lim items at most (Jinja's generator iterated up to the lim-th: no item
+ * after it tested). */
 static struct P_v P_jselattr(struct P_out *o, struct P_v v, const struct P_mpart *pt,
-                             size_t np, int test, struct P_v w, bool rej)
+                             size_t np, int test, struct P_v w, bool rej, size_t lim)
 {
     struct P_v l = {0, 0, 4}, *items, x;
     const struct P_v *s;
@@ -3811,7 +3813,7 @@ static struct P_v P_jselattr(struct P_out *o, struct P_v v, const struct P_mpart
         l.n = 0;
         return l;
     }
-    for (i = 0; i < l.n; i++) {
+    for (i = 0; i < l.n && n < lim; i++) {
         x = s[i];
         for (j = 0; j < np; j++)
             x = pt[j].k == NULL ? P_jidx(o, x, pt[j].i)
@@ -3832,6 +3834,22 @@ static struct P_v P_jselattr(struct P_out *o, struct P_v v, const struct P_mpart
     }
     l.p = (const char *)(const void *)items;
     l.n = n;
+    return l;
+}
+""")
+
+_helper("jhead", ("jtrue", "jlist"), r"""
+/* Python's list of v (see P_jlist) up to its first item (a generator over
+ * it iterated up to its first: no later item read); v false (none, 0, "",
+ * empty, undefined) itself (the generator's own case). */
+static struct P_v P_jhead(struct P_out *o, struct P_v v)
+{
+    struct P_v l;
+    if (!P_jtrue(v))
+        return v;
+    l = P_jlist(o, v);
+    if (l.n > 1)
+        l.n = 1;
     return l;
 }
 """)

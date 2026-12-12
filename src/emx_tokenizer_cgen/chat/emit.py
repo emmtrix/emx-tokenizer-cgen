@@ -1284,6 +1284,13 @@ class _Compiler:
             loop = self.counters[e.obj.loop]
             return _T("jv", loop["item"] if e.key.value == 0 else loop["member"])
         kinds = self.values.get(e.obj, TOP).kinds
+        if e.of_filter == "first" and kinds == {"sel"} \
+                and self.values.get(e.obj, TOP).value == ():  # (an empty selection)
+            return self._undefined()
+        g = self._generated(e.obj, head=True) if e.of_filter == "first" else None
+        if g is not None:  # (Jinja's next(iter(g)): its first item, see _generated)
+            self.helpers.add("jfl")
+            return _T("jv", f"{self.p}_jfl(&o, {g.c}, false)")
         if e.of_filter and not first_last(kinds):  # (see analyze)
             raise TemplateUnsupported(f"filter {e.of_filter} of " + " and ".join(sorted(kinds)))
         obj = self.jexpr(e.obj)
@@ -1741,33 +1748,49 @@ class _Compiler:
         return _T("sel", t.c, spec=f"{f}, {code}, {ak}, {c_string(data)}, {len(data)}, "
                                    f"{'true' if e.name == 'rejectattr' else 'false'}")
 
-    def _mapped(self, e: ir.Filter) -> _T:
+    def _gen_source(self, e: ir.Filter, head: bool) -> _T:
+        """Python's list of the operand of the generator *e* (see _viewed;
+        a string of parts one); of *head* (its first item only, see _gen_head)
+        not of a generator (all its items built: a later item's error)."""
+        if head and self._generated_kind(e.operand):
+            raise TemplateUnsupported("first of a generator of a generator")
+        t = self._viewed(e.operand)
+        if t.kind == "cat":  # (a string of parts: one)
+            t = _T("str", self._joined(t))
+        return t
+
+    def _gen_head(self, t: _T, head: bool) -> str:
+        """*t* (a generator's operand), of *head* its first item only (as
+        Jinja's first: the generator iterated up to it; see P_jhead)."""
+        if not head:
+            return t.c
+        self.helpers.add("jhead")
+        return f"{self.p}_jhead(&o, {t.c})"
+
+    def _mapped(self, e: ir.Filter, head: bool = False) -> _T:
         """``x | map(name) | list`` (*e* the map, see map_filter): the
         filter of (Python's str of) each item of Python's list of x (see
         P_jlist), in scratch (P_jmap_<name>)."""
         name = map_filter(e)
-        t = self._viewed(e.operand)
-        if t.kind == "cat":  # (a string of parts: one)
-            t = _T("str", self._joined(t))
+        t = self._gen_source(e, head)
         if name is None or t.kind not in ("jv", "str"):
             raise TemplateUnsupported(f"filter map of {t.kind}")
         self.helpers.add(f"jmap_{name}")
-        return _T("jv", f"{self.p}_jmap_{name}(&o, {t.c})")
+        return _T("jv", f"{self.p}_jmap_{name}(&o, {self._gen_head(t, head)})")
 
-    def _unique(self, e: ir.Filter) -> _T:
+    def _unique(self, e: ir.Filter, head: bool = False) -> _T:
         """``x | unique(case_sensitive=c) | list`` (*e* the unique, see
         unique_case): the items of Python's list of x (see P_jlist) whose
         key no item before had, in scratch (P_junique)."""
         cs = unique_case(e)
-        t = self._viewed(e.operand)
-        if t.kind == "cat":  # (a string of parts: one)
-            t = _T("str", self._joined(t))
+        t = self._gen_source(e, head)
         if t.kind not in ("jv", "str"):
             raise TemplateUnsupported(f"filter unique of {t.kind}")
         self.helpers.add("junique")
-        return _T("jv", f"{self.p}_junique(&o, {t.c}, {'true' if cs else 'false'})")
+        return _T("jv", f"{self.p}_junique(&o, {self._gen_head(t, head)}, "
+                        f"{'true' if cs else 'false'})")
 
-    def _mapped_attribute(self, e: ir.Filter) -> _T:
+    def _mapped_attribute(self, e: ir.Filter, head: bool = False) -> _T:
         """``x | map(attribute=..., default=d) | list`` (*e* the map, see
         map_attribute): per item of Python's list of x (see P_jlist) Jinja's
         getitem of each part (see P_jattr, P_jidx), undefined: d (where
@@ -1775,28 +1798,25 @@ class _Compiler:
         bound = map_attribute(e)
         assert bound is not None
         parts, default = bound
-        t = self._viewed(e.operand)
-        if t.kind == "cat":  # (a string of parts: one)
-            t = _T("str", self._joined(t))
+        t = self._gen_source(e, head)
         if t.kind not in ("jv", "str"):  # (a string: its characters; none: no items)
             raise TemplateUnsupported(f"filter map of {t.kind}")
         p = self.p
         d = f"(struct {p}_v){{0, 0, 0}}" if default is None \
             else self._as_jv(self.expr(default), "default")
         self.helpers.add("jmapattr")
-        return _T("jv", f"{p}_jmapattr(&o, {t.c}, {self._mparts(parts)}, {len(parts)}, {d}, "
+        return _T("jv", f"{p}_jmapattr(&o, {self._gen_head(t, head)}, {self._mparts(parts)}, "
+                        f"{len(parts)}, {d}, "
                         f"{'true' if default is not None else 'false'})")
 
-    def _selected(self, e: ir.Filter) -> _T:
+    def _selected(self, e: ir.Filter, head: bool = False) -> _T:
         """``x | selectattr(name, test, arg) | list`` (rejectattr alike; *e*
         the selectattr, see select_attribute) of a value: the items of
         Python's list of x (see P_jlist) whose attribute passes the test (as
         sel_ok's codes, see SEL_TESTS), in scratch (P_jselattr)."""
         parts = select_attribute(e)
         assert parts is not None
-        t = self._viewed(e.operand)
-        if t.kind == "cat":  # (a string of parts: one)
-            t = _T("str", self._joined(t))
+        t = self._gen_source(e, head)
         if t.kind not in ("jv", "str"):  # (a string: its characters; none: no items)
             raise TemplateUnsupported(f"filter {e.name} of {t.kind}")
         p = self.p
@@ -1815,7 +1835,8 @@ class _Compiler:
         self.helpers.add("jselattr")
         return _T("jv", f"{p}_jselattr(&o, {t.c}, {self._mparts(parts)}, {len(parts)}, "
                         f"{self.SEL_TESTS[test_name]}, {w}, "
-                        f"{'true' if e.name == 'rejectattr' else 'false'})")
+                        f"{'true' if e.name == 'rejectattr' else 'false'}, "
+                        f"{'(size_t)1' if head else '(size_t)-1'})")
 
     def _mparts(self, parts: list[str | int]) -> str:
         """The C array of an attribute path's parts (struct P_mpart; none:
@@ -1880,19 +1901,20 @@ class _Compiler:
             or unique_case(e) is not None
             or select_attribute(e) is not None and "list" in self.values.get(e, TOP).kinds)
 
-    def _generated(self, e: ir.Expr) -> _T | None:
+    def _generated(self, e: ir.Expr, head: bool = False) -> _T | None:
         """Python's list of a generator *e* (map, unique, selectattr of a
-        value: see _mapped, _mapped_attribute, _unique, _selected), else
+        value: see _mapped, _mapped_attribute, _unique, _selected; of *head*
+        of its first item at most, Jinja's iteration up to it), else
         None."""
         if not isinstance(e, ir.Filter) or not self._generated_kind(e):
             return None
         if map_filter(e) is not None:
-            return self._mapped(e)
+            return self._mapped(e, head)
         if map_attribute(e) is not None:
-            return self._mapped_attribute(e)
+            return self._mapped_attribute(e, head)
         if unique_case(e) is not None:
-            return self._unique(e)
-        return self._selected(e)
+            return self._unique(e, head)
+        return self._selected(e, head)
 
     def _min_max(self, e: ir.Filter) -> _T:
         """``[a, b, ...] | min`` (max): Python's min (max) of ints, the
