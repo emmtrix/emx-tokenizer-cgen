@@ -1683,6 +1683,51 @@ def test_chat_min_max_strings(chat):
     assert chat(t)([], tools=r, text_cap=cap) == -1
 
 
+def test_chat_sum(chat):
+    """sum (docs: sum): Jinja's, Python's sum of Python's list of the value
+    (of the items' attribute) from start: of ints, bools an int; of an
+    empty list, undefined start; of items Python does not add its error; of
+    floats, beyond 32 bits not translated, the render fails."""
+    from test_chat_differential import _reference
+
+    raw = json.dumps([[1, 2, 3], [True, 5, False], [], [-7], "", [{"n": 2}, {"n": 40}],
+                      [[1, 2], [3, 4]], [2147483647, 0], [-2147483647, 0]])
+    template = ("{{ tools[0] | sum }},{{ tools[1] | sum }},{{ tools[2] | sum }},"
+                "{{ tools[3] | sum(start=10) }},{{ tools[4] | sum }},"
+                "{{ tools[5] | sum(attribute='n') }},{{ tools[6] | sum(attribute=1) }},"
+                "{{ tools[6] | sum('0', 5) }},{{ nope | sum }},"
+                "{{ [messages | length, 2, true] | sum }},"
+                "{{ [1, 2, 3] | sum }},{{ [1, 2.5] | sum }},{{ (tools[0] | sum) + 1 }},"
+                "{{ (tools[0] | sum) is number }},"
+                "{{ [tools[0][0], messages | length] | sum(start=messages | length) }},"
+                "{{ tools[7] | sum }},{{ tools[8] | sum }},{{ [] | sum }},"
+                "{{ tools[2] | sum(start=-3) }}{{ [0.1, 0.2, 0.3] | sum }}")
+    for msgs in ([("user", "a")], [("user", "a"), ("assistant", "b"), ("user", "c")]):
+        ref = _reference(template, msgs, False, tools=json.loads(raw))
+        assert ref != -2
+        assert chat(template)(msgs, tools=raw) == ref, msgs
+    # Python's error: items it does not add (a string, none, a list, a
+    # dict's keys, an undefined attribute).
+    for t, r in (("{{ tools[0] | sum }}", '[[1, "a"]]'), ("{{ tools[0] | sum }}", "[[null]]"),
+                 ("{{ tools[0] | sum }}", "[[[1]]]"), ("{{ tools[0] | sum }}", '[{"a": 1}]'),
+                 ("{{ tools[0] | sum }}", '["ab"]'), ("{{ tools[0] | sum }}", "[5]"),
+                 ("{{ tools[0] | sum(attribute='n') }}", '[[{"m": 1}]]')):
+        assert _reference(t, [], False, tools=json.loads(r)) == -2
+        assert chat(t)([], tools=r) == -2, (t, r)
+    # Not translated (the render fails): floats, beyond 32 bits.
+    for r in ("[[1.5]]", "[[2147483647, 1]]", "[[-2147483647, -1]]"):
+        t = "{{ tools[0] | sum }}"
+        assert _reference(t, [], False, tools=json.loads(r)) != -2
+        assert chat(t)([], tools=r) == -2, r
+    # Not translated: a start of another kind.
+    with pytest.raises(UnsupportedError, match="filter sum"):
+        chat("{{ tools[0] | sum(start=[]) }}")
+    # Scratch full (the items of the list): the render returns -1.
+    t, r = "{{ tools[0] | sum }}", "[[1, 2, 3, 4, 5, 6, 7, 8]]"
+    assert chat(t)([], tools=r) == "36"
+    assert chat(t)([], tools=r, text_cap=3) == -1
+
+
 def test_chat_recursive_macro_in_if(chat):
     # A macro calling itself defined in an if (Hermes 3's tool_use:
     # json_to_python_type): its function's body as in that branch (every

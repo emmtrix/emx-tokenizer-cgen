@@ -3880,6 +3880,42 @@ static int P_jdcmp(const char *s, size_t n, const char *t, size_t m)
 }
 """)
 
+_helper("jsum", ("mpart", "jlist", "vitems", "jattr", "jidx", "jint"), r"""
+/* Jinja's sum of v (a value of the template, built at the render) from s:
+ * Python's sum of Python's list of v (see P_jlist), of each item's
+ * attribute (Jinja's getitem of the np parts pt, see P_jattr, P_jidx;
+ * none: the item), left to right: of ints, bools an int (see P_jint: of
+ * floats not translated; another item Python's error: the error flag, 0);
+ * beyond [-2147483647, 2147483647] not translated (the error flag, 0).
+ * Scratch full: the render returns (size_t)-1. */
+static long P_jsum(struct P_out *o, struct P_v v, long s, const struct P_mpart *pt,
+                   size_t np)
+{
+    struct P_v l = P_jlist(o, v), x;
+    const struct P_v *a;
+    size_t i, j;
+    long y;
+    if (o->err)  /* (Python's error: not iterated) */
+        return 0;
+    a = P_vitems(l);
+    for (i = 0; i < l.n; i++) {  /* Serial (rule 9): Python's, item by item */
+        x = a[i];
+        for (j = 0; j < np; j++)  /* Serial (rule 9): the parts in turn */
+            x = pt[j].k == NULL ? P_jidx(o, x, pt[j].i)
+                                : P_jattr(o, x, pt[j].k, pt[j].kn, true, pt[j].codes);
+        y = P_jint(o, x);
+        if (o->err)
+            return 0;
+        if (y > 0 ? s > 2147483647L - y : s < -2147483647L - y) {  /* (beyond ours) */
+            o->err = true;
+            return 0;
+        }
+        s += y;
+    }
+    return s;
+}
+""")
+
 _helper("jsort", ("mpart", "jlist", "vitems", "valloc", "jattr", "jidx", "jdec", "jdcmp",
                   "jeq", "lower"), r"""
 /* Python's order of two sort keys a, b (Python's list compare of [a] and

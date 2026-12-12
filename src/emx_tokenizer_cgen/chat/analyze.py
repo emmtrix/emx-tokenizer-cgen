@@ -636,6 +636,10 @@ class Analysis:
             return _float(a, args, kwargs)
         if e.name == "round":
             return _round(a, args, kwargs)
+        if e.name == "sum":
+            items = [self.last[x] for x in e.operand.items] \
+                if isinstance(e.operand, ir.List) else None  # (of a above)
+            return _sum(e, a, items, args, kwargs)
         if e.name in ("min", "max") and isinstance(e.operand, ir.List) and not e.args \
                 and not e.kwargs:
             # Python's min / max of a list literal: of ints (see emit) an int
@@ -1840,17 +1844,80 @@ def sort_options(e: ir.Filter) -> tuple[bool, bool, list[str | int]] | None:
         if not isinstance(c, ir.Const) or type(c.value) not in (str, int, bool, type(None)):
             return None
         values[name] = c.value
-    attr = values["attribute"]
-    parts: list[str | int] | None = None
-    if attr is None:
-        parts = []
-    elif type(attr) is int and 0 <= attr <= 2**31 - 1:
-        parts = [attr]
-    elif isinstance(attr, str) and "," not in attr:
-        parts = attribute_parts(attr)
+    parts = _attribute_option(values["attribute"])
     if parts is None:
         return None
     return bool(values["reverse"]), bool(values["case_sensitive"]), parts
+
+
+def _attribute_option(attr: object) -> list[str | int] | None:
+    """The parts of a filter's constant attribute (a path without a comma,
+    an int, none: no parts, the item itself), else None."""
+    if attr is None:
+        return []
+    if type(attr) is int and 0 <= attr <= 2**31 - 1:
+        return [attr]
+    if isinstance(attr, str) and "," not in attr:
+        return attribute_parts(attr)
+    return None
+
+
+def sum_options(e: ir.Filter) -> tuple[list[str | int], ir.Expr | None] | None:
+    """Of ``x | sum(attribute, start)`` (positional or keywords; attribute
+    a constant, see _attribute_option) its attribute parts and start (None:
+    left out, 0), else None."""
+    names = ("attribute", "start")
+    if e.name != "sum" or len(e.args) > len(names) or set(e.kwargs) - set(names) \
+            or set(e.kwargs) & set(names[:len(e.args)]):
+        return None
+    options = dict(zip(names, e.args, strict=False)) | e.kwargs
+    attr = options.get("attribute", ir.Const(None))
+    if not isinstance(attr, ir.Const):
+        return None
+    parts = _attribute_option(attr.value)
+    if parts is None:
+        return None
+    return parts, options.get("start")
+
+
+_INT_MAX = 2**31 - 1  # (ints of the translation: within ±_INT_MAX, see P_jint)
+
+
+def _sum(e: ir.Filter, a: V, items: list[V] | None, args: list[V],
+         kwargs: dict[str, V]) -> V:
+    """Jinja's sum (do_sum: Python's sum of the items, of their attribute,
+    from start): of a list literal of known items folded (its error
+    Python's); start an int: of a list literal, a value of the tools, a
+    string an int (see P_jsum: of ints, bools; within ours); else not
+    translated."""
+    options = sum_options(e)
+    if options is None:
+        return TOP
+    parts, start = options
+    st = kwargs["start"] if "start" in kwargs else args[1] if len(args) > 1 else const(0)
+    if items is not None and not parts and st.exact() and not st.err \
+            and st.kinds <= {"int", "bool", "float"} \
+            and all(v.exact() and not v.err and v.kinds != {"undefined"} for v in items):
+        values: list[Any] = [v.value for v in items]
+        first: Any = st.value
+        try:  # (folded: Python's sum, of floats as it adds them)
+            value = sum(values, first)
+        except TypeError:  # (Python's error: not added)
+            return FAILS
+        if isinstance(value, float) and not math.isfinite(value) \
+                or type(value) is int and abs(value) > _INT_MAX:
+            return TOP
+        return const(value)
+    if st.kinds != {"int"}:
+        return TOP
+    if items is None and not (a.kinds and a.kinds <= {"json", "str", "none", "undefined"}):
+        return TOP
+    if items is not None and not parts and all(v.kinds in ({"int"}, {"bool"}) for v in items):
+        lo = st.lo + sum(v.lo if v.kinds == {"int"} else 0 for v in items)
+        hi = st.hi + sum(v.hi if v.kinds == {"int"} else 1 for v in items)
+        if -_INT_MAX <= lo and hi <= _INT_MAX:
+            return interval(lo, hi, st.err or any(v.err for v in items))
+    return interval(-_INT_MAX, _INT_MAX, True)
 
 
 def _jsonish(v: V) -> bool:
