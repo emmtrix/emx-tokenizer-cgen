@@ -3886,7 +3886,8 @@ _helper("jsum", ("mpart", "jlist", "vitems", "jattr", "jidx", "jint"), r"""
  * attribute (Jinja's getitem of the np parts pt, see P_jattr, P_jidx;
  * none: the item), left to right: of ints, bools an int (see P_jint: of
  * floats not translated; another item Python's error: the error flag, 0);
- * beyond [-2147483647, 2147483647] not translated (the error flag, 0).
+ * a partial sum beyond [-2147483647, 2147483647] not translated (the
+ * error flag, 0).
  * Scratch full: the render returns (size_t)-1. */
 static long P_jsum(struct P_out *o, struct P_v v, long s, const struct P_mpart *pt,
                    size_t np)

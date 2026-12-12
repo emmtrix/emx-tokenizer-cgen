@@ -6681,7 +6681,8 @@ static int tok_jdcmp(const char *s, size_t n, const char *t, size_t m)
  * attribute (Jinja's getitem of the np parts pt, see tok_jattr, tok_jidx;
  * none: the item), left to right: of ints, bools an int (see tok_jint: of
  * floats not translated; another item Python's error: the error flag, 0);
- * beyond [-2147483647, 2147483647] not translated (the error flag, 0).
+ * a partial sum beyond [-2147483647, 2147483647] not translated (the
+ * error flag, 0).
  * Scratch full: the render returns (size_t)-1. */
 static long tok_jsum(struct tok_out *o, struct tok_v v, long s, const struct tok_mpart *pt,
                    size_t np)

@@ -323,8 +323,9 @@ small the render returns `(size_t)-1`.
   Python's sum of Python's list of it (of each item's attribute) from
   start, left to right: of ints, bools an int; of an empty list, undefined
   start; of items Python does not add (a string, none, a list, a dict's
-  keys, undefined) its error, the render fails; of floats, beyond
-  ±(2^31 − 1) not translated, the render fails; of a call `sum` does not
+  keys, undefined) its error, the render fails; of floats, of a sum or a
+  partial sum (left to right) beyond ±(2^31 − 1) not translated, the
+  render fails; of a call `sum` does not
   take (more arguments, others, one twice) Python's error, the render
   fails; of a start of another kind, other operands not translated.
 - **`min` / `max`** (no arguments) of a list literal of ints: Python's; of
