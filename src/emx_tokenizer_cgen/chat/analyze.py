@@ -617,6 +617,9 @@ class Analysis:
         kwargs = {k: self.expr(x, env) for k, x in e.kwargs.items()}
         if e.name == "int":
             return _int(a, args, kwargs)
+        if e.name == "abs" and not e.args and not e.kwargs and a.exact() \
+                and isinstance(a.value, (int, float)):  # (folded: Python's abs; a bool too)
+            return replace(const(abs(a.value)), err=a.err)
         if e.name == "abs" and not e.args and not e.kwargs and not a.exact():
             # Python's abs: of an int an int (within ours: see emit), of a
             # bool 0 or 1, of a value of the tools (maybe an int, a bool

@@ -3172,7 +3172,8 @@ def test_chat_abs(chat):
                 "{{ (messages | length - 5) | abs }}{{ (messages | length > 0) | abs }}"
                 "{{ tools[0] | abs == 2.5 }}{{ tools[0] | abs > 2 }}{{ [tools[0] | abs] }}"
                 "{{ tools[10] | abs + 1 }}{{ ([tools[0], 1][0] | abs) | tojson }}"
-                "{{ (tools[0] if tools else 1) | abs }}")
+                "{{ (tools[0] if tools else 1) | abs }}{{ (-2.5) | abs }}{% set f = -0.0 %}"
+                "{{ f | abs }}{{ (0.1 - 0.3) | abs }}{{ -(true | abs) }}")
     msgs = [("user", "a")]
     ref = _reference(template, msgs, False, tools=tools)
     assert ref != -2
