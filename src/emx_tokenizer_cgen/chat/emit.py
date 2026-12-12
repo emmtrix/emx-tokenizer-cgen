@@ -265,6 +265,19 @@ def _num_text(value: object) -> str | None:
         return str(int(value))
     return format(Decimal(repr(value)), "f")
 
+def _float_text(value: float) -> str:
+    """A float constant as an item of a value (kind 3): its JSON text
+    (json.dumps: Python's repr, `2.0`, `1e-07`), read as a value of the
+    tools is (compared by its decimal value: of a float below 2^53 its
+    repr's orders as the float against every int and every float of the
+    tools, the shortest decimal of that float).  Not finite, or from 2^53
+    one not exactly its repr's value (`1e23`): a float known only at the
+    render (TemplateUnsupported)."""
+    if not math.isfinite(value) or abs(value) >= 2.0 ** 53 \
+            and Decimal(repr(value)) != Decimal(value):
+        raise TemplateUnsupported("float known only at the render")
+    return json.dumps(value)
+
 # The C operator of an ordering (of a sign: see P_jcmpi, P_jcmpc).
 _ORDERS = {"lt": "<", "lteq": "<=", "gt": ">", "gteq": ">="}
 
@@ -1108,7 +1121,11 @@ class _Compiler:
         (*what*): a string (none, undefined), a value of the tools, a list,
         a dict as is; a + b of strings one string in scratch (a join of its
         parts); an int, a bool its JSON text (kind 3; of an int known only
-        at the render in scratch)."""
+        at the render in scratch); a float constant its JSON text (Python's
+        repr: as a value of the tools, see _float_text)."""
+        if isinstance(x, ir.Const) and type(x.value) is float:
+            data = _float_text(x.value).encode()
+            return f"(struct {self.p}_v){{{c_string(data)}, {len(data)}, 3}}"
         return self._as_jv(self._as_value(self.jexpr(x)), what)
 
     def _as_jv(self, t: _T, what: str) -> str:

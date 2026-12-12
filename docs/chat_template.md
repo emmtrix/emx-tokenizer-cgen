@@ -226,11 +226,14 @@ small the render returns `(size_t)-1`.
   `>`, `>=` of one and a value of the tools, an int, a bool built at render
   time: Python's, by value (`t.e < 0.001`, `(messages | length) > 0.5`; of
   the tools not a number, undefined: Python's error, the render fails; only
-  undefined not translated); so also `in` / `not in` of a list of constants
-  with one (`x in [2.5, 'a']`, x a value of the tools or one of these; of a
-  list built at render time not translated) and one `in` a value of the
-  tools or a list built at render time (an item equal by value; of an
-  object: its keys, never; of a string: Python's error).
+  undefined not translated); one as an item of a list or a dict built at
+  render time: a value as one of the tools (its repr, `tojson`, `==`,
+  order, `sort`, `in`, tests: `[1.5, 2.0] == tools[0].l`); so also `in` /
+  `not in` of a list of constants with one (`x in [2.5, 'a']`, x a value of
+  the tools or one of these; of a list built at render time not translated)
+  and one `in` a value of the tools or a list built at render time (an item
+  equal by value; of an object: its keys, never; of a string: Python's
+  error).
 - **`~` and `| string`:** Python's `str`: of an int a constant only; of a
   value of the tools or of operands of different kinds a number as Python
   prints it, `True`, `False`, `None`; of an array, an object, a list or
@@ -435,7 +438,8 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   in `selectattr` / `rejectattr`; a slice with an end of a slice not in a
   variable (`messages[1:][:1]`: set it first); ints beyond ±(2^31 −
   1) (the render fails); a float known only at the render (of a
-  condition of the messages, an item of a list); JSON floats of more than
+  condition of the messages; from 2^53 one not exactly its repr's value
+  as an item of a list or a dict: `[1e23]`); JSON floats of more than
   15 significant digits, beyond the normal range of a double ([1e-307,
   1e308)), from 1e16 not exactly a double (`1e23`, `1.5e300`: an exact
   one is an odd int times 5^p below 2^53 (so p ≤ 22) times a power of 2, so

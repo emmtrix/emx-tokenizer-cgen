@@ -7246,6 +7246,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         if (tok_jcmpi(&o, tok_jget(&o, tok_jidx(&o, tv, -1L), "e", 1), 1L) < 0) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
         if (tok_jcmpc(&o, tok_jget(&o, tok_jidx(&o, tv, -1L), "e", 1), "0.0000001", 9) < 0) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
         if (tok_cmp((long)(st->n - 0), 0L) > 0) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
+        tok_jdump(&o, &o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_jget(&o, tok_jidx(&o, tv, -1L), "e", 1), (struct tok_v){"2.0", 3, 3}, (struct tok_v){"1e-07", 5, 3}}), 3, 4), -1L, false, NULL, false);
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {
         v23 = (long)(st->n - 0);
