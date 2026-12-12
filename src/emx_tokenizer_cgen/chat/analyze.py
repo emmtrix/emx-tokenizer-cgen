@@ -1889,12 +1889,14 @@ def _interval_compare(op: str, a: V, b: V) -> bool | None:
 
 
 def _comparable(op: str, a: V, b: V) -> bool:
-    """``a <op> b`` cannot fail (Python: == and != never; an order of ints
-    or of strings; in of a string in a string, of anything in messages)."""
+    """``a <op> b`` cannot fail (Python: == and != never; an order of ints,
+    bools (an int 0 / 1) or of strings; in of a string in a string, of
+    anything in messages)."""
     if op in ("eq", "ne"):
         return True
     if op in ("lt", "lteq", "gt", "gteq"):
-        return a.kinds == b.kinds == {"str"} or a.kinds == b.kinds == {"int"} \
+        return a.kinds == b.kinds == {"str"} \
+            or bool(a.kinds) and bool(b.kinds) and a.kinds | b.kinds <= {"int", "bool"} \
             or bool(a.kinds) and bool(b.kinds) and "float" in a.kinds | b.kinds \
             and a.kinds | b.kinds <= {"int", "bool", "float"}
     if op in ("in", "notin"):  # (of a dict: a key hashable; of undefined: no items)

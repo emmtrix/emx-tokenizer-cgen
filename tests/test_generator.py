@@ -1838,9 +1838,10 @@ def test_chat_eq_float_constant(chat):
 
 
 def test_chat_eq_bool_int(chat):
-    """== / != of a bool and an int built at the render, a constant (docs:
-    Comparisons): Python's (True == 1, False == 0; another int never
-    equal); both operands evaluated (one that fails: the render fails)."""
+    """== / != and the orderings of a bool and an int built at the render, a
+    constant (docs: Comparisons): Python's (the bool an int 0 / 1: True ==
+    1, False < 1; another int never equal); both operands evaluated (one
+    that fails: the render fails)."""
     from test_chat_differential import _reference
 
     msgs = [("user", "Hi"), ("assistant", "a")]
@@ -1860,6 +1861,15 @@ def test_chat_eq_bool_int(chat):
     template = "{{ (messages | length > 1) == 1 % ((messages | length) - 2) }}"
     assert _reference(template, msgs, False) == -2
     assert chat(template)(msgs) == -2
+    # (of plain operands an ordering cannot fail: no failure path)
+    from emx_tokenizer_cgen.chat import _ENV
+    from emx_tokenizer_cgen.chat.analyze import analyze
+    from emx_tokenizer_cgen.chat.lower import Lowering
+    stmts = Lowering(None).lower(_ENV.parse(
+        "{% for m in messages %}{{ loop.first < loop.index }}{{ 2 >= loop.last }}{% endfor %}"))
+    values, _ = analyze(stmts, ("role",))
+    orders = [v.err for e, v in values.items() if type(e).__name__ == "Compare"]
+    assert orders == [False, False]
 
 
 def test_chat_list_equality_not_translated(chat):
