@@ -322,10 +322,12 @@ small the render returns `(size_t)-1`.
   lower case); of a value of the tools, of a list literal of such values,
   numbers, bools: Python's (see the comparisons: numbers by value, lists by
   their items), the first of equal items, of an empty list or undefined
-  undefined; of items Python does not order (a string and a number, none,
-  dicts) its error, the render fails; of two strings or more (Jinja's: by
-  their lower case), of a string, a dict, a list of messages not
-  translated, the render fails.
+  undefined; of a list literal of one undefined undefined, of more with
+  undefined its error; of items Python does not order (a string and a
+  number, none, dicts) its error, the render fails; of two strings or more
+  (Jinja's: by their lower case), of a string, a dict not translated, the
+  render fails; of a list of messages, of the tools themselves not
+  translated.
 - **`replace(old, new, count)`:** Python's `str.replace` of the strings of
   them (as `| string`); `count` an int (a bool as one; none or left out:
   all; of mixed kinds beyond ±(2^31 − 1) the render fails); in scratch, a

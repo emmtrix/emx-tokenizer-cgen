@@ -647,6 +647,8 @@ class Analysis:
             if all(v.kinds == {"int"} for v in items):
                 pick = min if e.name == "min" else max  # (known items: lo == hi, the value)
                 return interval(pick(v.lo for v in items), pick(v.hi for v in items), err)
+            if any(v.kinds == {"undefined"} for v in items):  # (Jinja's: compared, its error)
+                return UNDEFINED if len(items) == 1 else FAILS
             if all(v.exact() and not v.err for v in items):  # (folded: Jinja's)
                 pick = min if e.name == "min" else max
                 try:
@@ -655,7 +657,8 @@ class Analysis:
                 except TypeError:  # (Python's error: not ordered)
                     return FAILS
                 return const(value)
-            if all(v.kinds <= {"json", "int", "bool", "float", "undefined"} for v in items) \
+            if all(v.kinds <= {"json", "int", "bool", "float", "none", "str", "undefined"}
+                   for v in items) \
                     and any("json" in v.kinds for v in items):
                 return of("json", "undefined", err=True)  # (see P_jminmax)
             return TOP.failing(err)
