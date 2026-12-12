@@ -449,6 +449,33 @@ static bool {p}_affix(struct {p}_out *o, struct {p}_v v, const char *s, size_t n
     return true;
 }}
 """)
+    if "rmfix" in used:
+        helpers.append(f"""
+/* Python's str.removeprefix (end false), removesuffix (end true) of v and
+ * the string s[0, n): v without it if v starts (ends) with it, else v
+ * (UTF-8: bytes compare as code points); of none, undefined Jinja's error
+ * (the error flag). */
+static struct {p}_v {p}_rmfix(struct {p}_out *o, struct {p}_v v, const char *s, size_t n,
+                              bool end)
+{{
+    static const struct {p}_v empty = {{"", 0, 2}};
+    size_t i, at;
+    if (v.k != 2) {{
+        o->err = true;
+        return empty;
+    }}
+    if (n > v.n)
+        return v;
+    at = end ? v.n - n : 0;
+    for (i = 0; i < n; i++)
+        if (v.p[at + i] != s[i])
+            return v;
+    if (!end)
+        v.p += n;
+    v.n -= n;
+    return v;
+}}
+""")
     if "mstr" in used:
         helpers.append(f"""
 /* The string v, the object of a str method; of none, undefined Jinja's
