@@ -351,9 +351,10 @@ a variable set to one or to none, or not set: none, undefined, not
 
 ## Values of the tools
 
-The tools (a JSON array, at most 64 containers deep, numbers without an
-exponent; the render validates it) and the messages' JSON fields
-(`tool_calls`) are read in place:
+The tools (a JSON array, at most 64 containers deep; the render validates
+it; a number with a fraction or an exponent Python's float, `json.loads`:
+written as Python's repr, `1e+20`, `1.5e-07`, `100.0`, compared by value)
+and the messages' JSON fields (`tool_calls`) are read in place:
 
 - `tojson` with `indent` / `ensure_ascii` / `separators` (a constant tuple
   or list of two strings) / `sort_keys` as `json.dumps` (sorted: each
@@ -431,10 +432,14 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   in `selectattr` / `rejectattr`; a slice with an end of a slice not in a
   variable (`messages[1:][:1]`: set it first); ints beyond ±(2^31 −
   1) (the render fails); a float known only at the render (of a
-  condition of the messages, an item of a list); JSON numbers with an
-  exponent or more than 15 significant digits (the render fails); content parts; a message or none
-  (not narrowed) written, compared, as a value, its methods, and its tests
-  and attributes but of a variable.
+  condition of the messages, an item of a list); JSON floats of more than
+  15 significant digits, beyond the normal range of a double ([1e-307,
+  1e308)), from 1e16 not exactly a double (`1e23`, `1.5e300`: an exact
+  one is an odd int times 5^p below 2^53 (so p ≤ 22) times a power of 2, so
+  below 1e37; Python compares it with an int by the double's
+  value; the render fails); content parts; a
+  message or none (not narrowed) written, compared, as a value, its
+  methods, and its tests and attributes but of a variable.
 - **Strings:** other string methods; `split` but indexed, in a `for` or
   its `length`, of a `maxsplit` not a constant int of 32 bits; a method of
   a growing namespace string; `+` of a `| safe` string or its methods with

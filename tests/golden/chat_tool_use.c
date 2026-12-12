@@ -1384,8 +1384,11 @@ static const char *tok_jvstr(const char *s, const char *e)
  * tok_jvalid): past it, else NULL. */
 static const char *tok_jvnum(const char *s, const char *e)
 {
-    const char *i0, *f0 = NULL, *t, *first = NULL, *last = NULL;
+    const char *i0, *ie, *f0 = NULL, *fe = NULL, *t, *first = NULL, *last = NULL;
+    unsigned long long k = 0;
     size_t sig = 0;
+    long x = 0, ex = 0;
+    bool eneg = false, expo = false;
     if (s < e && *s == '-')
         s++;
     i0 = s;
@@ -1396,20 +1399,31 @@ static const char *tok_jvnum(const char *s, const char *e)
     else
         while (s < e && *s >= '0' && *s <= '9')
             s++;
+    ie = s;
     if (s < e && *s == '.') {
         f0 = ++s;
         while (s < e && *s >= '0' && *s <= '9')
             s++;
         if (s == f0)
             return NULL;
+        fe = s;
     }
-    if (s < e && (*s == 'e' || *s == 'E'))  /* an exponent: not handled */
-        return NULL;
-    if (!f0)  /* an int: Python's limit of digits */
+    if (s < e && (*s == 'e' || *s == 'E')) {
+        expo = true;
+        if (++s < e && (*s == '+' || *s == '-'))
+            eneg = *s++ == '-';
+        if (s == e || *s < '0' || *s > '9')
+            return NULL;
+        /* Serial (rule 9): the exponent's digits in turn, as the others */
+        for (; s < e && *s >= '0' && *s <= '9'; s++)
+            if (ex < 100000)  /* (saturated: beyond the range anyway) */
+                ex = ex * 10 + (*s - '0');
+    }
+    if (!f0 && !expo)  /* an int: Python's limit of digits */
         return s - i0 <= 4300 ? s : NULL;
-    if (f0 - 1 - i0 > 16)  /* 1e16 or more: Python prints an exponent */
-        return NULL;
-    for (t = i0; t < s; t++)
+    /* A float: its significant digits (Serial, rule 9: a scan of the
+     * digits, at most 4300 + the fraction's) */
+    for (t = i0; t < (fe ? fe : ie); t++)
         if (*t >= '1' && *t <= '9') {
             if (!first)
                 first = t;
@@ -1418,11 +1432,22 @@ static const char *tok_jvnum(const char *s, const char *e)
     if (!first)  /* zero */
         return s;
     for (t = first; t <= last; t++)
-        sig += *t != '.';
-    if (sig > 15)  /* more: Python's repr may differ */
+        if (*t != '.') {
+            if (++sig > 15)  /* more: Python's repr may differ */
+                return NULL;
+            k = k * 10 + (unsigned long long)(*t - '0');
+        }
+    x = (first < ie ? (long)(ie - first) : -(long)(first - f0)) + (eneg ? -ex : ex);
+    if (x > 308 || x < -306)  /* (0.D times 10^x) beyond the normal range */
         return NULL;
-    if (first > f0 + 3)  /* below 0.0001: Python prints an exponent */
-        return NULL;
+    if (x > 16) {  /* an int k times 10^(x - sig): exactly a double? */
+        while (k % 2 == 0)
+            k /= 2;
+        /* Serial (rule 9): k times 5 each, at most 22 times below 2^53 */
+        for (ex = x - (long)sig; ex > 0; ex--)
+            if ((k *= 5) > 9007199254740992ULL)
+                return NULL;
+    }
     return s;
 }
 
@@ -1695,6 +1720,86 @@ static struct tok_v tok_jget(struct tok_out *o, struct tok_v v, const char *k, s
     return u;
 }
 
+/* A JSON number or bool (n bytes; validated, see tok_jvnum) as its decimal
+ * value: *neg its sign (of -0 too), m->flt a float (a fraction, an
+ * exponent), its significant digits (the first non-zero to the last: m->n
+ * digits at m->d, a point among them skipped: digit i at d[i + (i >=
+ * dot)]) and the exponent m->x (the value 0.D times 10^x); zero no digits;
+ * a bool 1 or 0.  Else (a string, none, an array, an object) false. */
+struct tok_num {
+    const char *d;
+    size_t n, dot;
+    long x;
+    bool neg, flt;
+};
+
+static bool tok_jdec(const char *s, size_t n, struct tok_num *m)
+{
+    const char *e = s + n, *ie, *f0 = NULL, *fe, *t, *first = NULL, *last = NULL;
+    long ex = 0;
+    bool eneg = false;
+    m->d = s;
+    m->n = m->dot = 0;
+    m->x = 0;
+    m->neg = m->flt = false;
+    if (s[0] == 't' || s[0] == 'f') {
+        if (s[0] == 't') {
+            m->d = "1";
+            m->n = m->dot = 1;
+            m->x = 1;
+        }
+        return true;
+    }
+    if (s[0] != '-' && (s[0] < '0' || s[0] > '9'))
+        return false;
+    if (s[0] == '-') {
+        m->neg = true;
+        s++;
+    }
+    /* Serial (rule 9): scans of the int part, the fraction, the exponent */
+    for (t = s; t < e && *t >= '0' && *t <= '9'; t++)
+        ;
+    ie = fe = t;
+    if (t < e && *t == '.') {
+        f0 = ++t;
+        while (t < e && *t >= '0' && *t <= '9')
+            t++;
+        fe = t;
+        m->flt = true;
+    }
+    if (t < e && (*t == 'e' || *t == 'E')) {
+        m->flt = true;
+        if (++t < e && (*t == '+' || *t == '-'))
+            eneg = *t++ == '-';
+        for (; t < e; t++)
+            if (ex < 100000)
+                ex = ex * 10 + (*t - '0');
+    }
+    /* Serial (rule 9): a scan of the digits for the first, last non-zero */
+    for (t = s; t < fe; t++)
+        if (*t >= '1' && *t <= '9') {
+            if (!first)
+                first = t;
+            last = t;
+        }
+    if (!first)
+        return true;
+    m->d = first;
+    m->n = (size_t)(last - first + 1);
+    m->dot = m->n;
+    if (first < ie) {
+        m->x = (long)(ie - first);
+        if (last > ie) {  /* the point among the digits */
+            m->dot = (size_t)(ie - first);
+            m->n--;
+        }
+    } else {
+        m->x = -(long)(first - f0);
+    }
+    m->x += eneg ? -ex : ex;
+    return true;
+}
+
 /* The items of a for over v: an array's, a list's elements, an object's,
  * a dict's keys, a string's characters (code points: its lead bytes; valid UTF-8, see
  * tok_jvalid; beyond 2^31 - 1 the error flag); of undefined none, else
@@ -1744,23 +1849,59 @@ static struct tok_v tok_jitem(struct tok_out *o, struct tok_v v, const char *s)
 }
 
 /* A (valid, see tok_jvalid) JSON number as Python prints it: an int as is
- * (-0 as 0), a decimal without the trailing zeros of its fraction (one
- * digit kept). */
+ * (-0 as 0); a float its repr: its significant digits (see tok_jdec), with
+ * the point among them, or 0.000 before them, or zeros and .0 after them;
+ * of 1e16 or more, below 0.0001 one digit, the point, the others, e, the
+ * exponent's sign and at least two digits. */
 static void tok_jnum(struct tok_out *w, const char *s, size_t n)
 {
-    size_t dot, end;
-    for (dot = 0; dot < n && s[dot] != '.'; dot++)
-        ;
-    if (dot == n) {
+    struct tok_num m;
+    char buf[8];
+    size_t i, k = 0;
+    long x;
+    (void)tok_jdec(s, n, &m);
+    if (!m.flt) {
         if (n == 2 && s[0] == '-' && s[1] == '0')
             tok_put(w, "0", 1);
         else
             tok_put(w, s, n);
         return;
     }
-    for (end = n; end > dot + 2 && s[end - 1] == '0'; end--)
-        ;
-    tok_put(w, s, end);
+    if (m.neg)
+        tok_put(w, "-", 1);
+    if (m.n == 0) {
+        tok_put(w, "0.0", 3);
+        return;
+    }
+    /* Serial (rule 9): the digits in turn, at most 15 and 322 zeros */
+    if (m.x > 16 || m.x < -3) {
+        tok_put(w, m.d, 1);
+        if (m.n > 1)
+            tok_put(w, ".", 1);
+        for (i = 1; i < m.n; i++)
+            tok_put(w, m.d + i + (i >= m.dot), 1);
+        x = m.x - 1;
+        tok_put(w, x < 0 ? "e-" : "e+", 2);
+        x = x < 0 ? -x : x;
+        do {
+            buf[sizeof buf - 1 - k++] = (char)('0' + x % 10);
+            x /= 10;
+        } while (x > 0 || k < 2);
+        tok_put(w, buf + sizeof buf - k, k);
+        return;
+    }
+    if (m.x <= 0) {
+        tok_put(w, "0.", 2);
+        for (x = m.x; x < 0; x++)
+            tok_put(w, "0", 1);
+    }
+    for (i = 0; i < m.n || (long)i < m.x; i++) {
+        if ((long)i == m.x && m.x > 0)
+            tok_put(w, ".", 1);
+        tok_put(w, i < m.n ? m.d + i + (i >= m.dot) : "0", 1);
+    }
+    if ((long)m.n <= m.x)
+        tok_put(w, ".0", 2);
 }
 
 #define tok_NPR 712
@@ -2089,6 +2230,7 @@ static struct tok_v tok_jsv(struct tok_out *o, struct tok_v v)
     static const struct tok_v none = {"None", 4, 2}, yes = {"True", 4, 2}, no = {"False", 5, 2},
                             zero = {"0", 1, 2}, empty = {"", 0, 2};
     size_t dot, end;
+    struct tok_num m;
     if (v.k == 2)
         return v;
     if (v.k == 1)
@@ -2104,6 +2246,12 @@ static struct tok_v tok_jsv(struct tok_out *o, struct tok_v v)
         return v.p[0] == 't' ? yes : no;
     if (v.n == 2 && v.p[0] == '-' && v.p[1] == '0')
         return zero;
+    (void)tok_jdec(v.p, v.n, &m);
+    /* Serial (rule 9): scans of the number's text for an exponent, the point */
+    for (end = 0; end < v.n && v.p[end] != 'e' && v.p[end] != 'E'; end++)
+        ;
+    if (m.flt && (end < v.n || m.x > 16 || m.x < -3))
+        return tok_pyreprs(o, v);  /* (an exponent, Python's repr one: see tok_jnum) */
     for (dot = 0; dot < v.n && v.p[dot] != '.'; dot++)
         ;
     for (end = v.n; dot < v.n && end > dot + 2 && v.p[end - 1] == '0'; end--)

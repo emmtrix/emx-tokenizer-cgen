@@ -1494,7 +1494,7 @@ def test_chat_set_json(chat):
                 "{% endfor %}")([("a", None, {"tool_calls": b"null"})]) == "TrueTrue"
     # Not JSON the render handles: the render's error (as of the tools),
     # also where the template does not reach it.
-    for bad in (b"", b"[", b"[1,]", b"{'a': 1}", b"[1e5]", b"[" * 70 + b"]" * 70):
+    for bad in (b"", b"[", b"[1,]", b"{'a': 1}", b"[1e400]", b"[" * 70 + b"]" * 70):
         assert render([("a", None, {"tool_calls": bad})]) == -2
         assert chat("{% if messages[0].role == 'x' %}{{ messages[0].tool_calls | length }}"
                     "{% endif %}")([("a", None, {"tool_calls": bad})]) == -2
@@ -1977,6 +1977,42 @@ def test_chat_first_last_tools(chat):
                             "filter first of sel")):
         with pytest.raises(UnsupportedError, match=what):
             chat(template)
+
+
+def test_chat_json_exponent(chat):
+    """JSON numbers with an exponent, decimals beyond [0.0001, 1e16) (docs:
+    values of the tools): Python's floats (json.loads), printed as
+    Python's repr (1e+20, 1e-05), compared, tested, true by value; beyond
+    the normal range, more than 15 significant digits, from 1e16 one not
+    exactly a double (Python's int compare: not translated): the render
+    fails."""
+    from test_chat_differential import _reference
+
+    msgs = [("user", "a")]
+    raw = ("[1e20, 1.5E-7, 2e0, -3.25e2, 1e16, 1e15, 0.0001e0, 1E-5, 12345e-2, 1e+2, 0e5,"
+           " -0e0, 1.0e-4, 1234567890e10, 100000000000000000.0, 0.00000125, 1e-307,"
+           " 2.5E-100, -1.25e-300, 1e22, 4e22]")
+    tools = json.loads(raw)
+    template = ("{% for t in tools %}{{ t }}|{{ t | tojson }}|{{ t is float }}{{ t is integer }}"
+                "{{ t == 100 }}{{ t > 1 }}{{ t < 1 }}{{ t == 1e20 }}{{ t != 1.5e-7 }}"
+                "{% if t %}T{% endif %}|{{ t | string }};{% endfor %}"
+                "{{ tools | tojson }}{{ tools }}{{ tools | sort | join(',') }}"
+                "{{ tools[0] == tools[0] }}{{ tools[3] != -325 }}")
+    ref = _reference(template, msgs, False, tools=tools)
+    assert ref != -2
+    assert chat(template)(msgs, tools=raw) == ref
+    # A message's JSON field (as the tools), tojson(sort_keys=true).
+    template = ("{% for m in messages %}{% for k, v in m.tool_calls[0] | dictsort %}{{ k }}="
+                "{{ v }}|{{ v | tojson }}|{{ v < 1 }};{% endfor %}"
+                "{{ m.tool_calls | tojson(sort_keys=true) }}{% endfor %}"
+                "{{ tools | tojson(sort_keys=true) }}")
+    msgs = [("assistant", None, {"tool_calls": [{"b": 1e20, "a": -1.5e-7, "c": 1e-307}]})]
+    ref = _reference(template, msgs, False, tools=tools)
+    assert ref != -2
+    assert chat(template)(msgs, tools=raw) == ref
+    # (not a float the render handles exactly: the render fails)
+    for bad in ("[1e400]", "[1e-400]", "[1.2345678901234567e5]", "[1e23]", "[1e309]"):
+        assert chat("{{ tools | length }}")(msgs, tools=bad) == -2, bad
 
 
 def test_chat_list_equality(chat):
