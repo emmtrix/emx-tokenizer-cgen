@@ -1599,7 +1599,7 @@ def test_chat_min_max(chat):
         assert render(msgs) == _reference(template, msgs, False)
     # Not translated: other items, arguments.
     for t, reason in (("{{ [messages, 1] | min }}", "filter min of"),
-                      ("{{ [1, 2] | max(attribute='x') }}", "filter max with")):
+                      ("{{ [1, 2] | max(attribute=messages[0].role) }}", "filter max of other")):
         with pytest.raises(UnsupportedError, match=reason):
             chat(t)
 
@@ -1681,6 +1681,53 @@ def test_chat_min_max_strings(chat):
     cap = next(c for c in range(0, 4096, 4) if chat(t)([], tools=same, text_cap=c) != -1)
     assert chat(t)([], tools=same, text_cap=cap) == "bb" * 9
     assert chat(t)([], tools=r, text_cap=cap) == -1
+
+
+def test_chat_min_max_arguments(chat):
+    """min / max (docs: min / max) with case_sensitive, attribute: Jinja's,
+    the key of each item its attribute (Jinja's getitem), a string's lower
+    case unless case_sensitive; of a call min does not take Python's
+    error."""
+    from test_chat_differential import _reference
+
+    raw = json.dumps([["a", "B", "b", "A"],
+                      [{"n": 3, "s": "b"}, {"n": 7, "s": "C"}, {"n": 7, "s": "a"}],
+                      [[1, "x"], [0, "Y"], [2, "y"]], [{"a": {"b": 2}}, {"a": {"b": -1}}],
+                      [{"m": 1}], [], "aBcA"])
+    template = ("{{ tools[0] | max(true) }},{{ tools[0] | min(case_sensitive=true) }},"
+                "{{ tools[0] | max(false) }},{{ tools[0] | min(attribute=none) }},"
+                "{{ tools[1] | max(attribute='n') | tojson }},"
+                "{{ tools[1] | min(attribute='s') | tojson }},"
+                "{{ tools[1] | min(true, 's') | tojson }},"
+                "{{ tools[2] | max(attribute=1) | tojson }},"
+                "{{ tools[2] | max(attribute='1', case_sensitive=true) | tojson }},"
+                "{{ tools[3] | min(attribute='a.b') | tojson }},"
+                "{{ tools[4] | max(attribute='x') | tojson }},"
+                "{{ (tools[5] | min(attribute='n')) is defined }},{{ tools[6] | max(true) }},"
+                "{{ [messages[0].content, 'b', 'B'] | max(case_sensitive=true) }},"
+                "{{ ['a', 'B'] | max(true) }}{{ ['a', 'B'] | max(case_sensitive=0) }},"
+                "{{ [3, 1, 2] | min(true) }},{{ (nope | max(attribute='x')) is defined }},"
+                "{{ [tools[4][0]] | max(attribute='m') | tojson }},"
+                "{{ [tools[1][0], tools[1][1]] | max(attribute='n') | tojson }}")
+    for msgs in ([("user", "Z")], [("user", "a")]):
+        ref = _reference(template, msgs, False, tools=json.loads(raw))
+        assert ref != -2
+        assert chat(template)(msgs, tools=raw) == ref, msgs
+    # Python's error: keys not ordered (undefined attributes compared), a
+    # call min does not take.
+    for t, r in (("{{ tools[0] | max(attribute='x') }}", '[[{"m": 1}, {"m": 2}]]'),
+                 ("{{ tools[0] | max(attribute='m') }}", '[[{"m": 1}, {"m": "a"}]]'),
+                 ("{{ tools[0] | max(true, 'm', 1) }}", "[[1]]"),
+                 ("{{ tools[0] | max(true, case_sensitive=false) }}", "[[1]]"),
+                 ("{{ tools[0] | max(key='m') }}", "[[1]]"),
+                 ("{{ [1, 2] | max(attribute='x') }}", "[]"),
+                 ("{{ [nope] | max(attribute='x') }}", "[]"),
+                 ("{{ tools[0] | max(attribute='a.b') }}", "[[{}]]"),
+                 ("{{ tools[0] | min(attribute='a.0') }}", '[[{"b": 1}]]'),
+                 ("{{ (messages | length) | max }}", "[]"), ("{{ none | min(true) }}", "[]"),
+                 ("{{ (tools | length) | max(attribute='x') }}", "[]")):
+        assert _reference(t, [], False, tools=json.loads(r)) == -2, t
+        assert chat(t)([], tools=r) == -2, (t, r)
 
 
 def test_chat_sum(chat):

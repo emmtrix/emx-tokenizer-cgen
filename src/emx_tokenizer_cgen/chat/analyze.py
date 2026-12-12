@@ -611,6 +611,51 @@ class Analysis:
         t = a.test(e.name)
         return of("bool", value=ANY if t is None else t, err=a.err)
 
+    def _min_max(self, e: ir.Filter, a: V, args: list[V], kwargs: dict[str, V]) -> V | None:
+        """Jinja's min / max (do_min: Python's min of the items by the key,
+        see minmax_options): of a list literal of ints an int within theirs;
+        of an empty one undefined; of known items folded; of a value of the
+        tools, a string, a list literal of such values, strings, numbers,
+        bools, none a value (see P_jminmax); of a call min does not take
+        Python's error; else None (not translated)."""
+        names = ("case_sensitive", "attribute")
+        if len(args) > len(names) or not set(kwargs) <= set(names) \
+                or any(n in kwargs for n in names[:len(args)]):
+            return FAILS  # (Python's TypeError of the call)
+        options = minmax_options(e)
+        if options is None:
+            return None
+        cs, parts = options
+        if not isinstance(e.operand, ir.List):
+            if a.kinds & {"json", "str"} and a.kinds <= {"json", "str", "undefined"}:
+                return of("json", "undefined", err=True)  # (see P_jminmax)
+            if a.kinds == {"undefined"}:
+                return UNDEFINED  # (Jinja's: iterated as empty)
+            if a.kinds and a.kinds <= {"int", "bool", "float", "none"}:
+                return FAILS  # (Python's TypeError: not iterable)
+            return None
+        items = [self.last[x] for x in e.operand.items]  # (of a above)
+        err = any(v.err for v in items)
+        if not items:
+            return UNDEFINED
+        if not parts and all(v.kinds == {"int"} for v in items):
+            pick = min if e.name == "min" else max  # (known items: lo == hi, the value)
+            return interval(pick(v.lo for v in items), pick(v.hi for v in items), err)
+        if not parts and any(v.kinds == {"undefined"} for v in items):
+            return UNDEFINED if len(items) == 1 else FAILS  # (Jinja's: compared, its error)
+        if not parts and all(v.exact() and not v.err for v in items):  # (folded: Jinja's)
+            pick = min if e.name == "min" else max
+            try:
+                value = pick((v.value for v in items),
+                             key=lambda x: x.lower() if isinstance(x, str) and not cs else x)
+            except TypeError:  # (Python's error: not ordered)
+                return FAILS
+            return const(value)
+        if all(v.kinds <= {"json", "int", "bool", "float", "none", "str", "undefined"}
+               for v in items) and (parts or any(v.kinds & {"json", "str"} for v in items)):
+            return of("json", "undefined", err=True)  # (see P_jminmax)
+        return TOP.failing(err)
+
     def _expr_Filter(self, e: ir.Filter, env: Env) -> V:
         a = self.expr(e.operand, env)
         args = [self.expr(x, env) for x in e.args]
@@ -640,35 +685,10 @@ class Analysis:
             items = [self.last[x] for x in e.operand.items] \
                 if isinstance(e.operand, ir.List) else None  # (of a above)
             return _sum(e, a, items, args, kwargs)
-        if e.name in ("min", "max") and isinstance(e.operand, ir.List) and not e.args \
-                and not e.kwargs:
-            # Python's min / max of a list literal: of ints (see emit) an int
-            # within theirs; of none undefined (Jinja's).
-            items = [self.last[x] for x in e.operand.items]  # (of a above)
-            err = any(v.err for v in items)
-            if not items:
-                return UNDEFINED
-            if all(v.kinds == {"int"} for v in items):
-                pick = min if e.name == "min" else max  # (known items: lo == hi, the value)
-                return interval(pick(v.lo for v in items), pick(v.hi for v in items), err)
-            if any(v.kinds == {"undefined"} for v in items):  # (Jinja's: compared, its error)
-                return UNDEFINED if len(items) == 1 else FAILS
-            if all(v.exact() and not v.err for v in items):  # (folded: Jinja's)
-                pick = min if e.name == "min" else max
-                try:
-                    value = pick((v.value for v in items),
-                                 key=lambda x: x.lower() if isinstance(x, str) else x)
-                except TypeError:  # (Python's error: not ordered)
-                    return FAILS
-                return const(value)
-            if all(v.kinds <= {"json", "int", "bool", "float", "none", "str", "undefined"}
-                   for v in items) \
-                    and any(v.kinds & {"json", "str"} for v in items):
-                return of("json", "undefined", err=True)  # (see P_jminmax)
-            return TOP.failing(err)
-        if e.name in ("min", "max") and not e.args and not e.kwargs \
-                and a.kinds & {"json", "str"} and a.kinds <= {"json", "str", "undefined"}:
-            return of("json", "undefined", err=True)  # (see P_jminmax)
+        if e.name in ("min", "max"):
+            v = self._min_max(e, a, args, kwargs)
+            if v is not None:
+                return v
         if e.name == "length" and a.kinds and a.kinds <= {"msgs", "sel"}:
             return interval(0, MAX_MESSAGES, a.err)
         if e.name == "length" and _chars(a.kinds) and not e.args and not e.kwargs:
@@ -1860,6 +1880,26 @@ def _attribute_option(attr: object) -> list[str | int] | None:
     if isinstance(attr, str) and "," not in attr:
         return attribute_parts(attr)
     return None
+
+
+def minmax_options(e: ir.Filter) -> tuple[bool, list[str | int]] | None:
+    """Of ``x | min(case_sensitive, attribute)`` (max; constants, positional
+    or keywords; case_sensitive its truth; attribute see _attribute_option)
+    its case_sensitive and attribute parts, else None."""
+    names = ("case_sensitive", "attribute")
+    if e.name not in ("min", "max") or len(e.args) > len(names) \
+            or set(e.kwargs) - set(names) or set(e.kwargs) & set(names[:len(e.args)]):
+        return None
+    options = dict(zip(names, e.args, strict=False)) | e.kwargs
+    cs = options.get("case_sensitive", ir.Const(False))
+    attr = options.get("attribute", ir.Const(None))
+    if not isinstance(cs, ir.Const) or type(cs.value) not in (str, int, bool, type(None)) \
+            or not isinstance(attr, ir.Const):
+        return None
+    parts = _attribute_option(attr.value)
+    if parts is None:
+        return None
+    return bool(cs.value), parts
 
 
 def sum_options(e: ir.Filter) -> tuple[list[str | int], ir.Expr | None] | None:
