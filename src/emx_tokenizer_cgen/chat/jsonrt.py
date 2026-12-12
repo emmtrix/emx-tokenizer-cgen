@@ -2101,6 +2101,46 @@ static int P_jcmpv(struct P_out *o, struct P_v a, struct P_v b)
 }
 """)
 
+_helper("jminmax", ("jlist", "vitems", "jcmpv", "jcont"), r"""
+/* Jinja's min (max: max) of v (a list of the tools, built at the render):
+ * Python's, the first of equal items (see P_jcmpv), of an empty list
+ * undefined; of two strings or more not translated (Jinja's: by their
+ * lower case); of undefined undefined (Jinja's: iterated as empty); of
+ * none, a number, a bool Python's error; of a string, a dict not
+ * translated (the error flag). */
+static struct P_v P_jminmax(struct P_out *o, struct P_v v, int max)
+{
+    struct P_v u = {0, 0, 0};
+    const struct P_v *w;
+    size_t i, best = 0, strs = 0;
+    int c;
+    if (v.k == 0)
+        return u;
+    if (v.k != 4 && (v.k != 3 || P_jcont(v) != 1)) {
+        o->err = true;
+        return u;
+    }
+    v = P_jlist(o, v);
+    if (v.n == 0)  /* (empty; scratch full) */
+        return u;
+    w = P_vitems(v);
+    for (i = 0; i < v.n; i++)  /* Serial (rule 9): the strings among the items */
+        strs += w[i].k == 2 || (w[i].k == 3 && w[i].p[0] == '"');
+    if (strs > 1) {
+        o->err = true;
+        return u;
+    }
+    for (i = 1; i < v.n; i++) {  /* Serial (rule 9): Python's, item by item */
+        c = P_jcmpv(o, w[i], w[best]);
+        if (o->err || o->n == (size_t)-1)
+            return u;
+        if (max ? c > 0 : c < 0)
+            best = i;
+    }
+    return w[best];
+}
+""")
+
 _helper("jcmpc", ("jdec", "numcmp"), r"""
 /* Python's ordering of v (a template value of the tools) and a float
  * constant (its text, n bytes: see emit's _num_text): of a number or a bool
