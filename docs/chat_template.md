@@ -434,8 +434,10 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   1) (the render fails); a float known only at the render (of a
   condition of the messages, an item of a list); JSON floats of more than
   15 significant digits, beyond the normal range of a double ([1e-307,
-  1e308)), from 1e16 not exactly a double (`1e23`: Python compares it with
-  an int by the double's value; the render fails); content parts; a
+  1e308)), from 1e16 not exactly a double (`1e23`, `1.5e300`: an exact
+  one is an odd int below 2^53 times 5^p, p ≤ 22, times a power of 2, so
+  below 1e37; Python compares it with an int by the double's
+  value; the render fails); content parts; a
   message or none (not narrowed) written, compared, as a value, its
   methods, and its tests and attributes but of a variable.
 - **Strings:** other string methods; `split` but indexed, in a `for` or

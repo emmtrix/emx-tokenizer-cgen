@@ -21,7 +21,8 @@ fraction or an exponent) of at most 4300 digits (Python's limit), floats
 of at most 15 significant digits, 0 or in the normal range of a double
 ([1e-307, 1e308): their Python repr the significant digits), from 1e16
 exactly a double (Python compares a float with an int by the double's
-value: of an exact one by its decimal one).
+value: of an exact one by its decimal one; so below 1e37: an odd
+int below 2^53 times 5^p, p <= 22, times a power of 2).
 """
 
 from __future__ import annotations
