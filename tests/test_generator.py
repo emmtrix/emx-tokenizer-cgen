@@ -2041,6 +2041,22 @@ def test_chat_float_order(chat):
         assert _reference("{% for t in tools %}{{ t < 0.5 }}{% endfor %}", msgs, False,
                           tools=json.loads(bad)) == -2
         assert render(msgs, tools=bad) == -2, bad
+    # Maybe undefined (Python's error where undefined), a folded float
+    # variable, beyond every int.
+    raw = '[{"a": 1.5, "b": "x"}, {"a": -2}, {"b": null}]'
+    for template in (
+            "{% if messages | length > 5 %}{% set q = 3 %}{% endif %}{{ q < 0.5 }}",
+            "{% if messages | length > 1 %}{% set q = 3 %}{% endif %}{{ q < 0.5 }}",
+            "{% set c = 1.5 %}{{ messages | length > c }}{{ c >= messages | length }}",
+            "{% for x in tools %}{{ x.a is defined and x.a < 0.5 }}{% endfor %}",
+            "{% for x in tools %}{{ x.a < 0.5 }}{% endfor %}",
+            "{{ 2147483647.5 > messages | length }}{{ -2147483648.0 < messages | length }}"
+            "{{ messages | length <= -2147483647.5 }}{{ messages | length >= 3e9 }}"):
+        ref = _reference(template, msgs, False, tools=json.loads(raw))
+        assert chat(template)(msgs, tools=raw) == ref, template
+    # Only undefined: not translated (as against an int).
+    with pytest.raises(UnsupportedError, match="float known only at the render"):
+        chat("{{ nope < 0.5 }}")
 
 
 def test_chat_list_equality(chat):

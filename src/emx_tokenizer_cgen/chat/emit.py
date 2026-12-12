@@ -2256,7 +2256,8 @@ class _Compiler:
         """``other <op> value`` (*op* lt, lteq, gt, gteq) of a finite float
         constant: Python's ordering by value.  Of a value of the tools by its
         JSON text (see P_jcmpc; not a number: Python's error); of an int, a
-        bool (undefined: Python's error) the int comparison it equals: x < c
+        bool (maybe undefined: Python's error where undefined; only
+        undefined refused, as against an int) the int comparison it equals: x < c
         as x < ceil(c), x <= c as x <= floor(c), x > c as x > floor(c), x >= c
         as x >= ceil(c) (beyond every int: always true or false, x still
         evaluated); another operand refused before it is translated."""
@@ -2269,7 +2270,7 @@ class _Compiler:
             self.helpers.add("jcmpc")
             c = f"{self.p}_jcmpc(&o, {v.c}, {c_string(data)}, {len(data)})"
             return _T("bool", f"({c} {_ORDERS[op]} 0)")
-        if not kinds or not kinds <= {"int", "bool", "undefined"}:
+        if not kinds & {"int", "bool"} or not kinds <= {"int", "bool", "undefined"}:
             raise TemplateUnsupported("float known only at the render")
         k = math.ceil(value) if op in ("lt", "gteq") else math.floor(value)
         if k > _LONG_MAX:  # (every int below it)
