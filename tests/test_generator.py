@@ -3246,9 +3246,30 @@ def test_chat_round(chat):
         assert _reference("{{ tools[0] | round }}", [], False, tools=json.loads(r)) == -2
         assert chat("{{ tools[0] | round }}")([], tools=r) == -2, r
     assert chat("{{ tools[0].nope | round }}")([], tools="[{}]") == -2
-    # A tie of the text the double is not (2.675 is below it): not translated.
-    assert _reference("{{ tools[0] | round(2) }}", [], False, tools=[2.675]) != -2
-    assert chat("{{ tools[0] | round(2) }}")([], tools="[2.675]") == -2
+    # A tie of the text the double is not (2.675 is below it, 0.95 too):
+    # by the double's side of it (its digits D / 5^q to 53 bits).
+    ties = ("[[0.5, 1.5, 2.5, -3.5], [0.95, 0.05, 99.95, -0.15, 1.45],"
+            " [2.675, 2.345, -2.155, 0.125, 1.005, 0.005], [1.2345, 0.0005, 8.0005],"
+            " [4.00005, 0.00005], [1.5e-05, 123456789.123455, 0.000005]]")
+    template = "".join("{%% for t in tools[%d] %%}{{ t | round(%d) }},{%% endfor %%}|" % (p, p)
+                       for p in range(6))
+    ref = _reference(template, [], False, tools=json.loads(ties))
+    assert ref != -2
+    assert chat(template)([], tools=ties) == ref
+    # Ties of random digits, 2 to 15 of them, at each precision.
+    rnd = random.Random(5)
+    for p in range(7):
+        vals = []
+        for _ in range(60):
+            d = rnd.randrange(1, 10 ** rnd.randrange(1, 14)) * 10 + 5
+            vals.append(float(f"{'-' if rnd.random() < 0.3 else ''}{d}e-{p + 1}"))
+        template = "{%% for t in tools %%}{{ t | round(%d) }},{%% endfor %%}" % p
+        ref = _reference(template, [], False, tools=vals)
+        assert ref != -2
+        assert chat(template)([], tools=json.dumps(vals)) == ref, p
+    # Of 5^q beyond 63 bits (q > 27): not translated.
+    assert _reference("{{ tools[0] | round(28) }}", [], False, tools=[1.5e-28]) != -2
+    assert chat("{{ tools[0] | round(28) }}")([], tools="[1.5e-28]") == -2
     # Scratch full ("0.<digits>e<x>": k + 12 bytes): -1, not the error.
     render = chat("{{ tools[0] | round(2) }}")
     assert render([], tools="[123.456]", text_cap=17) == "123.46"
