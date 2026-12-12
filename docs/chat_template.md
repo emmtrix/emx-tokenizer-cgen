@@ -473,8 +473,8 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   to a string and to a bool or an int.
 - **`strftime_now`** of other conversions (`%H`, ...) or of a format not
   constant.
-- **Filters:** most others; `first` / `last` of a value of the tools, of a
-  selection; a `selectattr` of a JSON field but in a `for`;
+- **Filters:** most others; `first` / `last` of a selection, of a message
+  as a value (also a value holding one); a `selectattr` of a JSON field but in a `for`;
   of the tools `items()` but in a `for`; `| items` as a value iterated
   (but `for k, v in x | items`: `list`, `join`, `in`, a `for` of one
   target, also through a variable or a macro's argument) or an item of
