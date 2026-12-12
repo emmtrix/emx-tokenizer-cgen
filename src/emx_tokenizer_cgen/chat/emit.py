@@ -1627,10 +1627,15 @@ class _Compiler:
         return _T("jv", f"{self.p}_jview(&o, {obj.c}, {values})")
 
     def _viewed(self, e: ir.Expr, use: str = "list") -> _T:
-        """jexpr of *e*, a dict view (see _view) as its list.  A generator
-        (``| items`` as a value) not translated: its items iterated once."""
+        """jexpr of *e*, a dict view (see _view), a generator (map, unique,
+        selectattr of a value: see _generated; iterated once, Python's
+        list of it its items) as its list.  ``| items`` as a value not
+        translated: its items iterated once."""
         if self.values.get(e, TOP).gen:
             raise TemplateUnsupported(f"a generator (| items as a value) iterated ({use})")
+        g = self._generated(e)
+        if g is not None:
+            return g
         t = self._view(e, use)
         return self.jexpr(e) if t is None else t
 
@@ -1895,10 +1900,8 @@ class _Compiler:
         cs, parts = options
         kinds = self.values.get(e, TOP).kinds
         if "json" in kinds and kinds <= {"json", "undefined"}:  # (of values: see P_jminmax)
-            # (of a generator its list; of a dict view its list, see _viewed)
-            g = self._generated(e.operand)
-            t = g.c if g is not None \
-                else self._as_jv(self._viewed(e.operand, f"filter {e.name}"), f"filter {e.name}")
+            # (of a generator, a dict view its list: see _viewed)
+            t = self._as_jv(self._viewed(e.operand, f"filter {e.name}"), f"filter {e.name}")
             self.helpers.add("jminmax")
             return _T("jv", f"{self.p}_jminmax(&o, {t}, {int(e.name == 'max')}, "
                             f"{'true' if cs else 'false'}, {self._mparts(parts)}, {len(parts)})")

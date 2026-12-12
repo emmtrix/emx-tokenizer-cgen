@@ -256,6 +256,9 @@ def test_tools_set(chat):  # noqa: F811  (the fixture)
 def test_tools_not_translated(chat):  # noqa: F811  (the fixture)
     # A read of the tools the render does not translate: translated as if
     # none were passed, with tools the render's error.
-    render = chat("{{ tools | map(attribute='type') | join(',') if tools else 'none' }}")
+    render = chat("{{ tools | map('string') | join(',') if tools else 'none' }}")
     assert render(_MSGS) == "none"
     assert render(_MSGS, tools=_TOOLS) == -2
+    # (a generator joined: translated, see test_chat_generator_operand)
+    template = "{{ tools | map(attribute='type') | join(',') if tools else 'none' }}"
+    assert chat(template)(_MSGS, tools=_TOOLS) == _reference(template, _MSGS, False, _TOOLS)

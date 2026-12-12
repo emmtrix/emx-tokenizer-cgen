@@ -332,9 +332,9 @@ small the render returns `(size_t)-1`.
   or keywords; attribute see `sort`) of a list literal of ints: Python's; of
   an empty list undefined; of known items folded (Jinja's: strings by their
   lower case); of a value of the tools, of a list built at render time
-  (of `map`, `selectattr`, `unique` of such a value: its items; of no
-  tools undefined; of one of them of a generator, of `| items` not
-  translated), of a dict view (`keys()`, `values()`: its list), of a
+  (of `map`, `selectattr`, `unique` of such a value: its items, see a
+  generator; of no tools undefined; of `| items` not translated), of a
+  dict view (`keys()`, `values()`: its list), of a
   string, of a list literal of such values,
   strings, numbers, bools, none: Jinja's, Python's min (max) of Python's
   list of it (of a string its characters, of a dict its keys)
@@ -366,6 +366,11 @@ small the render returns `(size_t)-1`.
   `set`: `1`, `1.0`, `True` one key); without `case_sensitive` (a
   constant) a string's key is its `str.lower`; an item a list or dict: the
   render fails.
+- **A generator** (`map`, `selectattr` / `rejectattr`, `unique` of a
+  value, also of another generator) as the operand of `map`, `selectattr`
+  / `rejectattr`, `unique`, `sort`, `list`, `join`, `min` / `max`, of `in`,
+  of a `for`: as its list (Jinja iterates it once: its items); of others
+  (`length`: Jinja's error; `first`, `| items` as a value) not translated.
 - **`sort(reverse, case_sensitive, attribute)`** (constants, positional or
   as keywords): Jinja's `do_sort`, a stable sort over Python's iteration
   of it; `attribute` a path as for `map`; keys compared as Python does

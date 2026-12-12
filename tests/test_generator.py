@@ -1768,6 +1768,37 @@ def test_chat_min_max_generator(chat):
             chat(t)
 
 
+def test_chat_generator_operand(chat):
+    """A generator (map, selectattr, unique of a value) as the operand of a
+    filter taking Python's list of it (map, selectattr, unique, sort, list,
+    join, min / max), of in, of a for: Jinja's, as of its list (docs:
+    map)."""
+    from test_chat_differential import _reference
+
+    raw = json.dumps([{"type": "function", "function": {"name": "now", "d": "b"}},
+                      {"type": "function", "function": {"name": "Weather", "d": "a"}},
+                      {"type": "x", "function": {"name": "z", "d": "c"}}])
+    template = ("{{ tools | map(attribute='type') | unique | list | tojson }},"
+                "{{ tools | map(attribute='function') | map(attribute='name') | list | tojson }},"
+                "{{ tools | map(attribute='function.name') | map('upper') | list | tojson }},"
+                "{{ tools | selectattr('type', 'eq', 'function') | map(attribute='function.d') "
+                "| list | tojson }},"
+                "{{ tools | map(attribute='function') | rejectattr('d', 'eq', 'a') | list "
+                "| tojson }},"
+                "{{ tools | map(attribute='function.name') | sort | tojson }},"
+                "{{ tools | map(attribute='function.name') | join(', ') }},"
+                "{{ 'now' in tools | map(attribute='function.name') }},"
+                "{{ 'x' not in tools | map(attribute='function.name') }},"
+                "{% for n in tools | map(attribute='function.name') %}{{ n }}{{ loop.length }}"
+                "{% endfor %},{{ tools | map(attribute='type') | unique | max }},"
+                "{{ tools | map(attribute='type') | unique | sort | join }}")
+    for tools in (json.loads(raw), [], None):
+        ref = _reference(template, [("user", "Z")], False, tools=tools)
+        assert ref != -2
+        assert chat(template)([("user", "Z")], tools=None if tools is None
+                              else json.dumps(tools)) == ref, tools
+
+
 def test_chat_sum(chat):
     """sum (docs: sum): Jinja's, Python's sum of Python's list of the value
     (of the items' attribute) from start: of ints, bools an int; of an
