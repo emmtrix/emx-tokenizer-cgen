@@ -1825,6 +1825,23 @@ static int P_jcmpi(struct P_out *o, struct P_v v, long x)
 }
 """)
 
+_helper("jcmpc", ("jdec", "numcmp"), r"""
+/* Python's ordering of v (a template value of the tools) and a float
+ * constant (its text, n bytes: see emit's _num_text): of a number or a bool
+ * the sign of v - k (by value, exact: see P_jvnum), else Python's error
+ * (the error flag; 0). */
+static int P_jcmpc(struct P_out *o, struct P_v v, const char *k, size_t n)
+{
+    struct P_num a, b;
+    if (v.k != 3 || !P_jdec(v.p, v.n, &a)) {
+        o->err = true;
+        return 0;
+    }
+    (void)P_jdec(k, n, &b);
+    return P_numcmp(&a, &b);
+}
+""")
+
 _helper("jhasi", ("jcmpi", "jdec", "jval", "jnext", "jsp", "jend", "vitems"), r"""
 /* Python's x in v of an int x (Jinja's): of a list, an array an item equal
  * by value (a number, a bool; see P_jcmpi), of a dict, an object, undefined

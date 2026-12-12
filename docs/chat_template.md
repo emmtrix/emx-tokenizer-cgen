@@ -223,7 +223,10 @@ small the render returns `(size_t)-1`.
   render time by value (`(messages | length) == 2.0`, `True == 1.0`), and
   a string, a message, the messages, none, undefined: never equal (the
   operand still evaluated); against a list or dict built at render time
-  not translated; so also `in` / `not in` of a list of constants with one
+  not translated; `<`, `<=`, `>`, `>=` of one and a value of the tools, an
+  int, a bool built at render time: Python's, by value (`t.e < 0.001`,
+  `(messages | length) > 0.5`; of the tools not a number, undefined:
+  Python's error, the render fails); so also `in` / `not in` of a list of constants with one
   (`x in [2.5, 'a']`, x a value of the tools or one of these; of a list
   built at render time not translated) and one `in` a value of the tools or a list
   built at render time (an item equal by value; of an object: its keys,

@@ -2015,6 +2015,34 @@ def test_chat_json_exponent(chat):
         assert chat("{{ tools | length }}")(msgs, tools=bad) == -2, bad
 
 
+def test_chat_float_order(chat):
+    """<, <=, >, >= of a float constant (docs: Comparisons): Python's, by
+    value: of a value of the tools (a number, a bool; else Python's error:
+    the render fails), of an int, a bool known at the render."""
+    from test_chat_differential import _reference
+
+    msgs = [("user", "a"), ("assistant", "b")]
+    raw = ("[0.0001, 1e-3, 0.001, 0.0011, 1.5, 1.4999, 2, 2.0, true, false,"
+           " 99999999999999991611392, 99999999999999991611393, 1e22, -3e-7, -2.5e-7, 0,"
+           " -0.0, 0.1, 1e16, 9007199254740993, -1]")
+    tools = json.loads(raw)
+    template = ("{% for t in tools %}{{ t < 0.001 }}{{ t >= 1.5 }}{{ 0.1 > t }}"
+                "{{ t <= 1e23 }}{{ t > -2.5e-7 }}{{ t < 2.0 }}{{ 9007199254740992.0 < t }}"
+                "{{ -0.5 >= t }};{% endfor %}"
+                "{% set n = messages | length %}{{ n > 0.5 }}{{ n < 1.5 }}{{ n >= 2.0 }}"
+                "{{ 2.5 <= n }}{{ n < 1e300 }}{{ -1e300 > n }}{{ (n == 2) < 0.5 }}"
+                "{{ (n == 2) > 0.5 }}")
+    ref = _reference(template, msgs, False, tools=tools)
+    assert ref != -2
+    assert chat(template)(msgs, tools=raw) == ref
+    # Not a number (Python's TypeError): the render fails.
+    render = chat("{% for t in tools %}{{ t < 0.5 }}{% endfor %}")
+    for bad in ('["a"]', "[null]", "[[1]]", '[{"a": 1}]'):
+        assert _reference("{% for t in tools %}{{ t < 0.5 }}{% endfor %}", msgs, False,
+                          tools=json.loads(bad)) == -2
+        assert render(msgs, tools=bad) == -2, bad
+
+
 def test_chat_list_equality(chat):
     """== / != of two lists, dicts (docs: Comparisons): Python's, deep (built
     at render time, of the tools, mixed): a list item by item, a dict its

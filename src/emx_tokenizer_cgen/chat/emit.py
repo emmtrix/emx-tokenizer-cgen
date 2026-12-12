@@ -38,7 +38,7 @@ from collections.abc import Callable
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, fields
 from decimal import Decimal
-from typing import TypeGuard
+from typing import TypeGuard, cast
 
 from jinja2.sandbox import modifies_known_mutable
 
@@ -264,6 +264,9 @@ def _num_text(value: object) -> str | None:
     if value.is_integer():
         return str(int(value))
     return format(Decimal(repr(value)), "f")
+
+# The C operator of an ordering (of a sign: see P_jcmpi, P_jcmpc).
+_ORDERS = {"lt": "<", "lteq": "<=", "gt": ">", "gteq": ">="}
 
 # Kinds never equal to a float (Python's ==: a string, a dict, a list, none).
 _FLOAT_NEVER = frozenset({"str", "msg", "msgs", "none", "undefined"})
@@ -2249,6 +2252,32 @@ class _Compiler:
             raise TemplateUnsupported(f"comparison {op} of {t.kind} and a float")
         return self._known(t, op != "eq")
 
+    def _float_order(self, other: ir.Expr, value: float, op: str) -> _T:
+        """``other <op> value`` (*op* lt, lteq, gt, gteq) of a finite float
+        constant: Python's ordering by value.  Of a value of the tools by its
+        JSON text (see P_jcmpc; not a number: Python's error); of an int, a
+        bool (undefined: Python's error) the int comparison it equals: x < c
+        as x < ceil(c), x <= c as x <= floor(c), x > c as x > floor(c), x >= c
+        as x >= ceil(c) (beyond every int: always true or false, x still
+        evaluated); another operand refused before it is translated."""
+        kinds = self.values.get(other, TOP).kinds
+        if "json" in kinds:
+            v = self.jexpr(other)
+            if v.kind != "jv":
+                raise TemplateUnsupported("float known only at the render")
+            data = cast(str, _num_text(value)).encode()
+            self.helpers.add("jcmpc")
+            c = f"{self.p}_jcmpc(&o, {v.c}, {c_string(data)}, {len(data)})"
+            return _T("bool", f"({c} {_ORDERS[op]} 0)")
+        if not kinds or not kinds <= {"int", "bool", "undefined"}:
+            raise TemplateUnsupported("float known only at the render")
+        k = math.ceil(value) if op in ("lt", "gteq") else math.floor(value)
+        if k > _LONG_MAX:  # (every int below it)
+            op, k = ("lteq" if op in ("lt", "lteq") else "gt"), _LONG_MAX
+        elif k < -_LONG_MAX:  # (every int above it)
+            op, k = ("lt" if op in ("lt", "lteq") else "gteq"), -_LONG_MAX
+        return self._expr_Compare(ir.Compare(other, [(op, ir.Const(k))]))
+
     def _expr_Compare(self, e: ir.Compare) -> _T:
         if len(e.ops) != 1:
             raise TemplateUnsupported("chained comparison")
@@ -2273,6 +2302,13 @@ class _Compiler:
                     if v.kind != "jv":
                         raise TemplateUnsupported("float known only at the render")
                     return self._jeqc(v, const.value, op)
+        if op in ("lt", "lteq", "gt", "gteq"):
+            for const, other in ((right, e.left), (e.left, right)):
+                if isinstance(const, ir.Const) and type(const.value) is float \
+                        and _num_text(const.value) is not None:
+                    flip = {"lt": "gt", "lteq": "gteq", "gt": "lt", "gteq": "lteq"}
+                    return self._float_order(other, const.value,
+                                             op if const is right else flip[op])
         if op in ("in", "notin") and isinstance(e.left, ir.Const) \
                 and type(e.left.value) is float and _num_text(e.left.value) is not None:
             # A float constant in a value (of the tools, a list built at the
@@ -2318,14 +2354,13 @@ class _Compiler:
                 self.helpers.add("jhasv")
                 c = f"{self.p}_jhasv(&o, {self._as_jv(a, 'comparison in')}, {b.c})"
                 return _T("bool", c if op == "in" else f"!{c}")
-            orders = {"lt": "<", "lteq": "<=", "gt": ">", "gteq": ">="}
-            if op in orders and {a.kind, b.kind} <= {"jv", "int", "iu"} and a.kind != b.kind:
+            if op in _ORDERS and {a.kind, b.kind} <= {"jv", "int", "iu"} and a.kind != b.kind:
                 # (Python's: of a number, a bool by value; see P_jcmpi)
                 v, x = (a, self._int(b, right)) if a.kind == "jv" else (b, self._int(a, e.left))
                 self.helpers.add("jcmpi")
                 c = f"{self.p}_jcmpi(&o, {v.c}, {x.c})"
-                return _T("bool", f"({c} {orders[op]} 0)" if a.kind == "jv"
-                          else f"(0 {orders[op]} {c})")
+                return _T("bool", f"({c} {_ORDERS[op]} 0)" if a.kind == "jv"
+                          else f"(0 {_ORDERS[op]} {c})")
             const = e.left if b.kind == "jv" else right
             if op in ("eq", "ne") and isinstance(const, ir.Const) \
                     and type(const.value) in (int, bool):  # by its value
