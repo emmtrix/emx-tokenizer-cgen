@@ -60,6 +60,7 @@ from .analyze import (
     sort_options,
     split_max,
     string_method,
+    stringish,
     sum_options,
     unique_case,
     values_add,
@@ -1671,6 +1672,9 @@ class _Compiler:
             return self._replace_method(e, t)
         if string_method(e) is None or t.kind != "str":
             raise TemplateUnsupported(f"method {e.name} of {t.kind}")
+        if e.name == "count" and not stringish(self.values.get(e.obj, TOP)):
+            # (of a list Python's list.count, not str.count)
+            raise TemplateUnsupported("method count of a value of the tools")
         arg = e.args[0].value if e.args and isinstance(e.args[0], ir.Const) else None
         assert arg is None or isinstance(arg, str)  # (see string_method)
         if e.name == "split":  # its pieces: indexed (see _item), in a for (_split_for), length

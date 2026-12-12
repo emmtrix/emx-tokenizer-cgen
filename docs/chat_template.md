@@ -418,7 +418,8 @@ a variable set to one or to none, or not set: none, undefined, not
 - `startswith` / `endswith` of a constant;
 - `count` of a constant (positional, no start / end): Python's count of
   its non-overlapping occurrences, left to right; of `''` the code points
-  + 1;
+  + 1 (of a value of the tools not translated: of a list Python's
+  `list.count`);
 - `strip` / `lstrip` / `rstrip` of whitespace or constant ASCII characters;
 - `split` of a constant separator (and a constant int `maxsplit` of
   32 bits, positional or keyword: at most that many pieces split off left to

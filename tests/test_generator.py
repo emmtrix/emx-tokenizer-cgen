@@ -3290,6 +3290,15 @@ def test_chat_str_count(chat):
         ref = _reference(t, msgs, False)
         assert ref == -2, t
         assert chat(t)(msgs) == ref, t
+    # of a value of the tools not translated (of a list Python's list.count):
+    # the tools refused, rendering with them fails
+    for t in ("{% for t in tools %}{{ t.name.count('a') }}{% endfor %}",
+              "{% for t in tools %}{{ t.name.count('a') + 1 }}{% endfor %}"):
+        assert "tools not translated: method count of a value of the tools" \
+            in generate(_BYTES, chat_template=t)
+        for tl in ([{"name": ["a"]}], [{"name": "abca"}]):
+            assert _reference(t, msgs, False, tools=tl) in ("1", "2", "3"), tl
+            assert chat(t)(msgs, tools=json.dumps(tl)) == -2, tl
     # none on one path (the C helper's error flag), a string on the other
     t = "{% set s = messages[0].content if messages | length > 1 else none %}{{ s.count('a') }}"
     for msgs, want in (([("user", "a")], -2), ([("user", "aaaa"), ("user", "b")], "4")):

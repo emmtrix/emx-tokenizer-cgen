@@ -390,7 +390,7 @@ class Analysis:
                               for b in bounds)
                     return of("str", value=obj.value[lo:hi], err=err)
                 return of("str", err=err)
-        if _stringish(obj) and key is not None and key.kinds == {"int"}:
+        if stringish(obj) and key is not None and key.kinds == {"int"}:
             # Jinja's getitem of a string: its code point k (from the end if
             # negative); out of range, of none: undefined; of undefined fails.
             err = obj.err or key.err or "undefined" in obj.kinds
@@ -421,7 +421,7 @@ class Analysis:
                     return of("json", "undefined", err=err)
                 return of("str", "undefined", err=err)
             return of("undefined", err=err)  # the C API sets no other field
-        if _stringish(obj) and no_attribute(key):
+        if stringish(obj) and no_attribute(key):
             # Jinja: of a string (none) an attribute it lacks is undefined
             # (an item of a str key: the attribute); of undefined it fails.
             return of("undefined", err=obj.err or "undefined" in obj.kinds)
@@ -903,7 +903,7 @@ class Analysis:
             self._whole(a, f"method {e.name}")
             return of("json", err=True)  # an object's keys, values (else: fails)
         kind = string_method(e)
-        if kind is None or not _stringish(a):
+        if kind is None or not stringish(a):
             return TOP
         if "str" not in a.kinds:  # of none
             return FAILS
@@ -2002,7 +2002,7 @@ def first_last(kinds: frozenset[str]) -> bool:
         or kinds <= _DYNAMIC | {"none", "undefined"}
 
 
-def _stringish(v: V) -> bool:
+def stringish(v: V) -> bool:
     """*v* a string or none (or undefined), not surely undefined."""
     return bool(v.kinds & {"str", "none"}) and v.kinds <= {"str", "none", "undefined"}
 
