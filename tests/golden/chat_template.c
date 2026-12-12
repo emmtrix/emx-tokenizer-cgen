@@ -4223,7 +4223,8 @@ static struct tok_v tok_jlist(struct tok_out *o, struct tok_v v)
  * items (tok_jeq), else by their lengths; else Python's error (the error
  * flag; 0): a string and a number, none, undefined, a dict.  No recursion:
  * of two lists the walk goes on with their first unequal items.  The
- * scratch it takes (arrays' items, see tok_jlist) freed at its end.  Serial
+ * scratch it takes (arrays' items, see tok_jlist) freed at its end; scratch
+ * full: the error flag as before (see tok_jcmpv).  Serial
  * (rule 9): the bytes, the items in turn up to the first unequal (as
  * Python's, the rest unread). */
 static int tok_jcmpv1(struct tok_out *o, struct tok_v a, struct tok_v b)
@@ -4263,10 +4264,15 @@ static int tok_jcmpv1(struct tok_out *o, struct tok_v a, struct tok_v b)
     return 0;
 }
 
+/* (scratch full: an operand maybe not built, the render returns
+ * (size_t)-1, not the error) */
 static int tok_jcmpv(struct tok_out *o, struct tok_v a, struct tok_v b)
 {
     size_t sn = o->sn, sc = o->sc;
+    bool err = o->err;
     int c = tok_jcmpv1(o, a, b);
+    if (o->n == (size_t)-1)
+        o->err = err;
     o->sn = sn;
     o->sc = sc;
     return c;

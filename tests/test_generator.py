@@ -2120,6 +2120,14 @@ def test_chat_value_order(chat):
     ref = _reference(template, msgs4, False, tools=json.loads(raw2))
     assert ref != -2
     assert chat(template)(msgs4, tools=raw2) == ref
+    # Scratch full (an operand not built): -1 as of ==, not the error.
+    raw3 = json.dumps([[[i, "s%d" % i] for i in range(40)]] * 2)
+    msgs60 = [("user", "a%d" % i) for i in range(60)]
+    for op in ("<", "=="):
+        template = ("{%% for m in messages %%}{{ (tools[0] + [m.content]) %s "
+                    "(tools[1] + [m.content]) }}{%% endfor %%}" % op)
+        assert _reference(template, msgs60, False, tools=json.loads(raw3)) != -2
+        assert chat(template)(msgs60, tools=raw3) == -1, op
     # Not ordered by Python (TypeError): the render fails.
     for a, b in (("tools[3]", "tools[2]"), ("tools[0]", "tools[1]"), ("tools[4]", "tools[3]"),
                  ("tools[8]", "[1, 2]"), ("messages[0].content", "tools[2]"),
