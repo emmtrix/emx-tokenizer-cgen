@@ -292,6 +292,8 @@ class Analysis:
         key = self.expr(e.key, env) if not isinstance(e.key, ir.Slice) else None
         if e.of_filter == "first" and obj.kinds == {"sel"} and obj.value == ():
             return UNDEFINED.failing(obj.err)  # (an empty selection: of no tools)
+        if e.of_filter == "last" and generator(e.obj):
+            return FAILS  # (Python's reversed of a generator: its error)
         if e.of_filter and not first_last(obj.kinds):
             # | first, | last: as item 0, -1 only of a sequence (of a dict
             # its key; of a generator, a selection, its item): refused where
@@ -666,6 +668,9 @@ class Analysis:
         a = self.expr(e.operand, env)
         args = [self.expr(x, env) for x in e.args]
         kwargs = {k: self.expr(x, env) for k, x in e.kwargs.items()}
+        if e.name in ("length", "count") and not e.args and not e.kwargs \
+                and generator(e.operand):
+            return FAILS  # (Python's len of a generator: its error)
         if e.name == "int":
             return _int(a, args, kwargs)
         if e.name == "abs" and not e.args and not e.kwargs and a.exact() \
@@ -1973,6 +1978,16 @@ def _sum(e: ir.Filter, a: V, items: list[V] | None, args: list[V],
 def _jsonish(v: V) -> bool:
     """*v* a value of the tools, a list or dict (or none, undefined)."""
     return bool(v.kinds & _DYNAMIC) and v.kinds <= _DYNAMIC | {"none", "undefined"}
+
+
+GENERATORS = frozenset({"map", "select", "reject", "selectattr", "rejectattr", "unique"})
+
+
+def generator(e: ir.Expr) -> bool:
+    """*e* a filter Jinja's is a generator of (whatever its operand and
+    arguments: not iterated before its use), not a list; its ``length``
+    (Python's len) and ``last`` (Python's reversed) Jinja's error."""
+    return isinstance(e, ir.Filter) and e.name in GENERATORS
 
 
 def first_last(kinds: frozenset[str]) -> bool:

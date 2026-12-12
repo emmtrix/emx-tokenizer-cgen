@@ -374,9 +374,11 @@ small the render returns `(size_t)-1`.
   `for` with `break` (Jinja's stops there; also a break of a nested for),
   of `first`: Jinja's `next(iter(...))`, evaluated only up to its first
   item (a later item's error not raised; of a generator of a generator not
-  translated); of others (`length`: Jinja's error; `last`, `| items` as a
-  value) and as a `set` variable's value (Jinja's: iterated once, by its
-  first use) not translated.
+  translated); of `length` / `count`, `last` (any generator: also `select`
+  / `reject`, of the messages; Python's `len`, `reversed` of a generator)
+  the render fails where reached; of others (`| items` as a value) and as
+  a `set` variable's value (Jinja's: iterated once, by its first use) not
+  translated.
 - **`sort(reverse, case_sensitive, attribute)`** (constants, positional or
   as keywords): Jinja's `do_sort`, a stable sort over Python's iteration
   of it; `attribute` a path as for `map`; keys compared as Python does
@@ -390,13 +392,15 @@ small the render returns `(size_t)-1`.
   item (of an object, a dict its first / last key, of a string its code
   point; of an empty one, of undefined undefined; of a number, a bool,
   none, a method the render fails); of a message as a value (a dict:
-  its fields' order not kept), also of a list, a dict holding one, of a
-  selection: not translated.
+  its fields' order not kept), also of a list, a dict holding one, `first`
+  of a selection: not translated (`last` of one: see A generator).
 - **`dictsort`, `items`, `tojson`, `join`, `list`:** see the tools and the
   lists below.
 - **`selectattr` / `rejectattr`** of the messages (of a string field: a
   test of `equalto`, `ne`, `defined`, `undefined`, `none`, `string` or its
-  truth) as a list: indexed, its `length` and truth; as the iterable of a
+  truth) as a list (`| list`; of the generator itself `length` the render
+  fails, see A generator): indexed, its `length` and truth; as the
+  iterable of a
   `for` see [Statements](#statements).
   Of a list built at the render (of messages as values too), of a value
   of the tools as a `| list`: the items of Python's iteration of it
@@ -563,8 +567,8 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   to a string and to a bool or an int.
 - **`strftime_now`** of other conversions (`%H`, ...) or of a format not
   constant.
-- **Filters:** most others; `first` / `last` of a selection, of a message
-  as a value (also a value holding one); a `selectattr` of a JSON field
+- **Filters:** most others; `first` of a selection, `first` / `last` of a
+  message as a value (also a value holding one); a `selectattr` of a JSON field
   but in a `for`; of the tools `items()` but in a `for`; `| items` as a
   value iterated (but `for k, v in x | items`: `list`, `join`, `in`, a
   `for` of one target, also through a variable or a macro's argument) or
