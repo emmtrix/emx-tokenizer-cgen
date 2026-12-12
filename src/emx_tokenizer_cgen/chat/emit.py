@@ -2273,14 +2273,15 @@ class _Compiler:
                 and type(e.left.value) is float and _num_text(e.left.value) is not None:
             # A float constant in a value (of the tools, a list built at the
             # render): its JSON text an item equal by value (see P_jhasv,
-            # P_jeq); else refused before the operand is translated.
-            v = self._viewed(right, "in") \
-                if self.values.get(right, TOP).kinds & {"json", "list", "slist"} else None
-            if v is None:  # the messages, a message (its keys), strings: no item equal
+            # P_jeq); in the messages, a message (its keys), a split's
+            # pieces: never; else refused before the operand is translated.
+            kinds = self.values.get(right, TOP).kinds
+            v = self._viewed(right, "in") if kinds & {"json", "list", "slist"} else None
+            if v is None and kinds and kinds <= {"msgs", "msg", "strs", "undefined"}:
                 t = self.jexpr(right)
                 if t.kind in ("msgs", "msg", "strs"):
                     c = self._never(t, "comparison in")
-                    return _T("bool", c if e.ops[0][0] == "in" else f"!{c}")
+                    return _T("bool", c if op == "in" else f"!{c}")
             if v is None or v.kind != "jv":
                 raise TemplateUnsupported("float known only at the render")
             text = _num_text(e.left.value)

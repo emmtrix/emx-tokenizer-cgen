@@ -1893,6 +1893,11 @@ def test_chat_in_messages(chat):
     # (the left operand fails: the render fails, as Jinja)
     template = "{{ (1 % (messages | length - 2)) in messages }}"
     assert _reference(template, msgs, False) == chat(template)(msgs) == -2
+    # (a message in the messages, a float in a string: not translated)
+    for template, what in (("{{ messages[0] in messages }}", "comparison in of msg and msgs"),
+                           ("{{ 2.5 in messages[0].content }}", "float known only")):
+        with pytest.raises(UnsupportedError, match=what):
+            chat(template)
 
 
 def test_chat_eq_bool_str(chat):
