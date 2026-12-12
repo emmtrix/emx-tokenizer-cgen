@@ -2101,37 +2101,34 @@ static int P_jcmpv(struct P_out *o, struct P_v a, struct P_v b)
 }
 """)
 
-_helper("jminmax", ("jlist", "vitems", "jcmpv", "jcont"), r"""
-/* Jinja's min (max: max) of v (a list of the tools, built at the render):
- * Python's, the first of equal items (see P_jcmpv), of an empty list
- * undefined; of two strings or more not translated (Jinja's: by their
- * lower case); of undefined undefined (Jinja's: iterated as empty); of
- * none, a number, a bool Python's error; of a string, a dict not
- * translated (the error flag). */
+_helper("jminmax", ("jlist", "vitems", "jcmpv", "lower"), r"""
+/* Jinja's min (max: max) of v (a value of the template, built at the
+ * render): Python's min of Python's list of v (see P_jlist: of a string its
+ * characters, of a dict its keys) by Jinja's key (a string's lower case,
+ * P_lower; else the item), the first of equal keys (see P_jcmpv); of an
+ * empty list, of undefined undefined; of none, a number, a bool, of items
+ * Python does not order Python's error (the error flag).  The lower cases
+ * in scratch, freed after each comparison. */
 static struct P_v P_jminmax(struct P_out *o, struct P_v v, int max)
 {
-    struct P_v u = {0, 0, 0};
+    struct P_v u = {0, 0, 0}, a, b;
     const struct P_v *w;
-    size_t i, best = 0, strs = 0;
+    size_t i, best = 0, sn, sc;
     int c;
-    if (v.k == 0)
-        return u;
-    if (v.k != 4 && (v.k != 3 || P_jcont(v) != 1)) {
-        o->err = true;
-        return u;
-    }
     v = P_jlist(o, v);
-    if (v.n == 0)  /* (empty; scratch full) */
+    if (o->err || v.n == 0)  /* (Python's error; empty; scratch full) */
         return u;
     w = P_vitems(v);
-    for (i = 0; i < v.n; i++)  /* Serial (rule 9): the strings among the items */
-        strs += w[i].k == 2 || (w[i].k == 3 && w[i].p[0] == '"');
-    if (strs > 1) {
-        o->err = true;
-        return u;
-    }
+    sn = o->sn;
+    sc = o->sc;
     for (i = 1; i < v.n; i++) {  /* Serial (rule 9): Python's, item by item */
-        c = P_jcmpv(o, w[i], w[best]);
+        a = w[i].k == 2 ? P_lower(o, w[i]) : w[i];
+        b = w[best].k == 2 ? P_lower(o, w[best]) : w[best];
+        if (o->n == (size_t)-1)  /* (scratch full) */
+            return u;
+        c = P_jcmpv(o, a, b);
+        o->sn = sn;
+        o->sc = sc;
         if (o->err || o->n == (size_t)-1)
             return u;
         if (max ? c > 0 : c < 0)

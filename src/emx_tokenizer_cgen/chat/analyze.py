@@ -659,11 +659,11 @@ class Analysis:
                 return const(value)
             if all(v.kinds <= {"json", "int", "bool", "float", "none", "str", "undefined"}
                    for v in items) \
-                    and any("json" in v.kinds for v in items):
+                    and any(v.kinds & {"json", "str"} for v in items):
                 return of("json", "undefined", err=True)  # (see P_jminmax)
             return TOP.failing(err)
         if e.name in ("min", "max") and not e.args and not e.kwargs \
-                and "json" in a.kinds and a.kinds <= {"json", "undefined"}:
+                and a.kinds & {"json", "str"} and a.kinds <= {"json", "str", "undefined"}:
             return of("json", "undefined", err=True)  # (see P_jminmax)
         if e.name == "length" and a.kinds and a.kinds <= {"msgs", "sel"}:
             return interval(0, MAX_MESSAGES, a.err)

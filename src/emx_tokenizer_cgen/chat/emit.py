@@ -1845,8 +1845,9 @@ class _Compiler:
     def _min_max(self, e: ir.Filter) -> _T:
         """``[a, b, ...] | min`` (max): Python's min (max) of ints, the
         first of equal ones (P_imin, P_imax); of an empty list undefined
-        (Jinja's); of a value of the tools, of a list literal of such
-        values, numbers, bools: P_jminmax.  Of other items, other operands,
+        (Jinja's); of a value of the tools, of a string, of a list literal
+        of such values, strings, numbers, bools, none: P_jminmax (strings by
+        their lower case).  Of other items, other operands,
         with arguments (case_sensitive, attribute) not translated."""
         if e.args or e.kwargs:
             raise TemplateUnsupported(f"filter {e.name} with arguments")
