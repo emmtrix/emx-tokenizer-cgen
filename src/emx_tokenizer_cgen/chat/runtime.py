@@ -449,6 +449,19 @@ static bool {p}_affix(struct {p}_out *o, struct {p}_v v, const char *s, size_t n
     return true;
 }}
 """)
+    if "mstr" in used:
+        helpers.append(f"""
+/* The string v, the object of a str method; of none, undefined Jinja's
+ * error (the error flag), "" for the method. */
+static struct {p}_v {p}_mstr(struct {p}_out *o, struct {p}_v v)
+{{
+    static const struct {p}_v empty = {{"", 0, 2}};
+    if (v.k == 2)
+        return v;
+    o->err = true;
+    return empty;
+}}
+""")
     if "scount" in used:
         helpers.append(f"""
 /* Python's str.count of v and the string s[0, n): its non-overlapping

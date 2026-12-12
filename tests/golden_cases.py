@@ -537,6 +537,8 @@ _CHAT_TEMPLATE = """\
     {{- tools[0].function.items() | length }}
 {%- endif %}
 {%- if messages %}{{ messages[0].content.count('e') }}{{ messages[0].content.count('') }}{% endif %}
+{%- if messages %}{{ messages[0].role.capitalize() }}{{ messages[0].content.upper().lower() }}
+{%- endif %}
 {%- if messages | length > 1 %}{% set n2 = messages | length %}{% endif %}{{ n2 is defined }}
 {{- n2 is number }}{{ [n2 or 'none', n2 if n2 else false] | tojson }}{{ n2 or 0 }}
 {{- (messages | length) == 2.0 }}{{ messages[0].role != 1.5 }}

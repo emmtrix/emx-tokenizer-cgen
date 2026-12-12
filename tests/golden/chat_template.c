@@ -1501,6 +1501,17 @@ static bool tok_affix(struct tok_out *o, struct tok_v v, const char *s, size_t n
     return true;
 }
 
+/* The string v, the object of a str method; of none, undefined Jinja's
+ * error (the error flag), "" for the method. */
+static struct tok_v tok_mstr(struct tok_out *o, struct tok_v v)
+{
+    static const struct tok_v empty = {"", 0, 2};
+    if (v.k == 2)
+        return v;
+    o->err = true;
+    return empty;
+}
+
 /* Python's str.count of v and the string s[0, n): its non-overlapping
  * occurrences, left to right (UTF-8: a byte match is a code point match,
  * no character starts inside another); of an empty s the code points + 1;
@@ -7792,6 +7803,10 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_digit(v31, 100UL));
         tok_put_v(&o, tok_digit(v31, 10UL));
         tok_put_v(&o, tok_digit(v31, 1UL));
+    }
+    if (st->n > 0) {
+        tok_put_v(&o, tok_capitalize(&o, tok_mstr(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0))));
+        tok_put_v(&o, tok_lower(&o, tok_mstr(&o, tok_upper(&o, tok_mstr(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1))))));
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {
         v32 = (long)(st->n - 0);
