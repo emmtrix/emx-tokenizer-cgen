@@ -3881,21 +3881,22 @@ static int P_jdcmp(const char *s, size_t n, const char *t, size_t m)
 """)
 
 _helper("jsum", ("mpart", "jlist", "vitems", "jattr", "jidx", "jint"), r"""
-/* Jinja's sum of v (a value of the template, built at the render) from s:
- * Python's sum of Python's list of v (see P_jlist), of each item's
- * attribute (Jinja's getitem of the np parts pt, see P_jattr, P_jidx;
- * none: the item), left to right: of ints, bools an int (see P_jint: of
- * floats not translated; another item Python's error: the error flag, 0);
- * a partial sum beyond [-2147483647, 2147483647] not translated (the
- * error flag, 0).
- * Scratch full: the render returns (size_t)-1. */
+/* Jinja's sum of v (a value of the template, built at the render) from s
+ * (within [-2147483647, 2147483647]): Python's sum of Python's list of v
+ * (see P_jlist), of each item's attribute (Jinja's getitem of the np parts
+ * pt, see P_jattr, P_jidx; none: the item), left to right: of ints, bools
+ * an int (see P_jint: of floats not translated; another item Python's
+ * error: the error flag, 0); a sum beyond [-2147483647, 2147483647] not
+ * translated (the error flag, 0), partial sums beyond it as Python's (the
+ * sum s + c * 2^31, c counting the carries).  Scratch full: the render
+ * returns (size_t)-1. */
 static long P_jsum(struct P_out *o, struct P_v v, long s, const struct P_mpart *pt,
                    size_t np)
 {
     struct P_v l = P_jlist(o, v), x;
     const struct P_v *a;
     size_t i, j;
-    long y;
+    long y, c = 0;
     if (o->err)  /* (Python's error: not iterated) */
         return 0;
     a = P_vitems(l);
@@ -3907,11 +3908,23 @@ static long P_jsum(struct P_out *o, struct P_v v, long s, const struct P_mpart *
         y = P_jint(o, x);
         if (o->err)
             return 0;
-        if (y > 0 ? s > 2147483647L - y : s < -2147483647L - y) {  /* (beyond ours) */
-            o->err = true;
-            return 0;
+        if (y > 0 && s > 2147483647L - y) {  /* (s + y - 2^31, a carry up) */
+            s = (s - 2147483647L - 1) + y;
+            c++;
+        } else if (y < 0 && s < -2147483647L - y) {  /* (s + y + 2^31, down) */
+            s = (s + 2147483647L + 1) + y;
+            c--;
+        } else {
+            s += y;
         }
-        s += y;
+    }
+    if (c == 1 && s < 0)
+        return (s + 2147483647L) + 1;
+    if (c == -1 && s > 0)
+        return (s - 2147483647L) - 1;
+    if (c != 0) {  /* (beyond ours) */
+        o->err = true;
+        return 0;
     }
     return s;
 }

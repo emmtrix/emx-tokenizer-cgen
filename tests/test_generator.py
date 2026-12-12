@@ -1714,8 +1714,15 @@ def test_chat_sum(chat):
                  ("{{ tools[0] | sum(attribute='n') }}", '[[{"m": 1}]]')):
         assert _reference(t, [], False, tools=json.loads(r)) == -2
         assert chat(t)([], tools=r) == -2, (t, r)
+    # Partial sums beyond 32 bits, the sum within: Python's.
+    big = 2147483647
+    for r in (f"[[{big}, 1, -1]]", f"[[-{big}, -2, 3, {big}, {big}, -{big}]]",
+              f"[[{big}, {big}, {big}, -{big}, -{big}, -{big}]]"):
+        t = "{{ tools[0] | sum }}{{ tools[0] | sum(start=-5) }}"
+        assert chat(t)([], tools=r) == _reference(t, [], False, tools=json.loads(r)), r
     # Not translated (the render fails): floats, beyond 32 bits.
-    for r in ("[[1.5]]", "[[2147483647, 1]]", "[[-2147483647, -1]]"):
+    for r in ("[[1.5]]", "[[2147483647, 1]]", "[[-2147483647, -1]]",
+              "[[2147483647, 2147483647, -1]]", "[[-2147483647, -2147483647, 2147483647, -2]]"):
         t = "{{ tools[0] | sum }}"
         assert _reference(t, [], False, tools=json.loads(r)) != -2
         assert chat(t)([], tools=r) == -2, r

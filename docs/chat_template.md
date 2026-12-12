@@ -317,17 +317,17 @@ small the render returns `(size_t)-1`.
   it; of more than 27 digits after the point not translated, the render
   fails); of none, a string, a list, a dict, undefined Python's error, the
   render fails; else not translated.
-- **`sum(attribute, start)`** (attribute a constant, see `sort`; start an
-  int, left out 0): of a list literal of known items folded (Jinja's); of
-  a list literal, a value of the tools, a string, undefined: Jinja's,
-  Python's sum of Python's list of it (of each item's attribute) from
-  start, left to right: of ints, bools an int; of an empty list, undefined
-  start; of items Python does not add (a string, none, a list, a dict's
-  keys, undefined) its error, the render fails; of floats, of a sum or a
-  partial sum (left to right) beyond ±(2^31 − 1) not translated, the
-  render fails; of a call `sum` does not
-  take (more arguments, others, one twice) Python's error, the render
-  fails; of a start of another kind, other operands not translated.
+- **`sum(attribute, start)`** (attribute a constant, see `sort`; start
+  left out 0): of a list literal of known items, a known start folded
+  (Jinja's); start an int: of a list literal, a value of the tools, a
+  string, undefined: Jinja's, Python's sum of Python's list of it (of each
+  item's attribute) from start, left to right: of ints, bools an int; of an
+  empty list, of undefined start itself; of items Python does not add (a
+  string, none, a list, a dict's keys, undefined) its error, the render
+  fails; of floats (not known), of a sum beyond ±(2^31 − 1) not
+  translated, the render fails; of a call `sum` does not take (more
+  arguments, others, one twice) Python's error, the render fails; of a
+  start of another kind, other operands not translated.
 - **`min` / `max`** (no arguments) of a list literal of ints: Python's; of
   an empty list undefined; of known items folded (Jinja's: strings by their
   lower case); of a value of the tools, of a string, of a list literal of
