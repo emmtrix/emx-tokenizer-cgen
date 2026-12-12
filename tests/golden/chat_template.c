@@ -4160,6 +4160,21 @@ static int tok_jcmpi(struct tok_out *o, struct tok_v v, long x)
     return tok_numcmp(&a, &b);
 }
 
+/* Python's ordering of v (a template value of the tools) and a float
+ * constant (its text, n bytes: see emit's _num_text): of a number or a bool
+ * the sign of v - k (by value, exact: see tok_jvnum), else Python's error
+ * (the error flag; 0). */
+static int tok_jcmpc(struct tok_out *o, struct tok_v v, const char *k, size_t n)
+{
+    struct tok_num a, b;
+    if (v.k != 3 || !tok_jdec(v.p, v.n, &a)) {
+        o->err = true;
+        return 0;
+    }
+    (void)tok_jdec(k, n, &b);
+    return tok_numcmp(&a, &b);
+}
+
 /* Python's x in v of an int x (Jinja's): of a list, an array an item equal
  * by value (a number, a bool; see tok_jcmpi), of a dict, an object, undefined
  * false (no key); else Python's error (the error flag).  In no scratch. */
@@ -7229,6 +7244,8 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_jput(&o, tok_jget(&o, tok_jidx(&o, tv, -1L), "e", 1));
         tok_jdump(&o, &o, tok_jget(&o, tok_jidx(&o, tv, -1L), "e", 1), -1L, false, NULL, false);
         if (tok_jcmpi(&o, tok_jget(&o, tok_jidx(&o, tv, -1L), "e", 1), 1L) < 0) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
+        if (tok_jcmpc(&o, tok_jget(&o, tok_jidx(&o, tv, -1L), "e", 1), "0.0000001", 9) < 0) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
+        if (tok_cmp((long)(st->n - 0), 0L) > 0) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {
         v23 = (long)(st->n - 0);
