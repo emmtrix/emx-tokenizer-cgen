@@ -3160,6 +3160,30 @@ def test_chat_int_of_value(chat):
         assert chat("{{ tools[0] | int }}")([], tools=r) == -2, r
 
 
+def test_chat_abs(chat):
+    """Jinja's abs (docs: abs): Python's abs of an int (built at render
+    time), a bool, a number of the tools (its decimal without its sign:
+    a float stays a float); of another value Python's error."""
+    from test_chat_differential import _reference
+
+    raw = '[-2.5, 3, -0.0, -0, -1e-7, 1E3, true, false, -2147483647, 12.5e-1, -7]'
+    tools = json.loads(raw)
+    template = ("{% for t in tools %}{{ t | abs }},{% endfor %}"
+                "{{ (messages | length - 5) | abs }}{{ (messages | length > 0) | abs }}"
+                "{{ tools[0] | abs == 2.5 }}{{ tools[0] | abs > 2 }}{{ [tools[0] | abs] }}"
+                "{{ tools[10] | abs + 1 }}{{ ([tools[0], 1][0] | abs) | tojson }}"
+                "{{ (tools[0] if tools else 1) | abs }}{{ (-2.5) | abs }}{% set f = -0.0 %}"
+                "{{ f | abs }}{{ (0.1 - 0.3) | abs }}{{ -(true | abs) }}")
+    msgs = [("user", "a")]
+    ref = _reference(template, msgs, False, tools=tools)
+    assert ref != -2
+    assert chat(template)(msgs, tools=raw) == ref
+    for t in ("'x'", "none", "[tools[0]]", "tools[0].nope", "{'a': 1}"):
+        template = "{{ (%s if tools else 1) | abs }}" % t
+        assert _reference(template, msgs, False, tools=tools) == -2, t
+        assert chat(template)(msgs, tools=raw) == -2, t
+
+
 def test_chat_list_append_containers_linear(chat):
     # a list appended in a for with items built at the render (dicts, lists:
     # their items in scratch too): scratch linear in the items, not

@@ -224,26 +224,26 @@ small the render returns `(size_t)-1`.
 - **Floats:** the template's float constants where known at the translation
   (a variable of one, a macro's, an undefined variable's default): folded
   as Python's float (its `str`, written; `+ - * / // %`, unary `-`, `/` of
-  ints; `<` ... and `==` with ints; its truth; `float`, `int`, `string`,
-  `~`; `is float` / `number`); `==` / `!=` of one and a value of the tools:
-  Python's `==` of numbers (`2.0 == 2`, `True == 1.0`; an int of the tools
-  beyond 2^53 by the float's exact value), never equal to a string, none, a
-  list or a dict; of one and an int, a bool built at render time by value
-  (`(messages | length) == 2.0`, `True == 1.0`), and a string, a message,
-  the messages, none, undefined: never equal (the operand still evaluated);
-  against a list or dict built at render time not translated; `<`, `<=`,
-  `>`, `>=` of one and a value of the tools, an int, a bool built at render
-  time: Python's, by value (`t.e < 0.001`, `(messages | length) > 0.5`; of
-  the tools not a number, undefined: Python's error, the render fails; only
-  undefined not translated); one as an item of a list or a dict built at
-  render time: a value as one of the tools (its repr, `tojson`, `==`,
-  order, `sort`, `in`, tests: `[1.5, 2.0] == tools[0].l`; in `+`, `-`, `*`
-  as a decimal of the tools: the render fails); so also `in` / `not in` of
-  a list of constants with one (`x in [2.5, 'a']`, x a value of the tools
-  or one of these; x a value of the tools also in a list built at render
-  time) and one `in` a value of the tools or a list built at render time
-  (an item equal by value; of an object: its keys, never; of a string:
-  Python's error).
+  ints; `<` ... and `==` with ints; its truth; `abs`, `float`, `int`,
+  `string`, `~`; `is float` / `number`); `==` / `!=` of one and a value of
+  the tools: Python's `==` of numbers (`2.0 == 2`, `True == 1.0`; an int of
+  the tools beyond 2^53 by the float's exact value), never equal to a
+  string, none, a list or a dict; of one and an int, a bool built at render
+  time by value (`(messages | length) == 2.0`, `True == 1.0`), and a
+  string, a message, the messages, none, undefined: never equal (the
+  operand still evaluated); against a list or dict built at render time not
+  translated; `<`, `<=`, `>`, `>=` of one and a value of the tools, an int,
+  a bool built at render time: Python's, by value (`t.e < 0.001`,
+  `(messages | length) > 0.5`; of the tools not a number, undefined:
+  Python's error, the render fails; only undefined not translated); one as
+  an item of a list or a dict built at render time: a value as one of the
+  tools (its repr, `tojson`, `==`, order, `sort`, `in`, tests: `[1.5, 2.0]
+  == tools[0].l`; in `+`, `-`, `*` as a decimal of the tools: the render
+  fails); so also `in` / `not in` of a list of constants with one (`x in
+  [2.5, 'a']`, x a value of the tools or one of these; x a value of the
+  tools also in a list built at render time) and one `in` a value of the
+  tools or a list built at render time (an item equal by value; of an
+  object: its keys, never; of a string: Python's error).
 - **`~` and `| string`:** Python's `str`: of an int a constant only; of a
   value of the tools or of operands of different kinds a number as Python
   prints it, `True`, `False`, `None`; of an array, an object, a list or
@@ -289,6 +289,11 @@ small the render returns `(size_t)-1`.
   point's title case (e.g. `ǆ` to `ǅ`, `ß` to `Ss`), the rest as `lower`.
 - **`title`:** Jinja's: per word (split at whitespace, `-`, `(`, `{`, `[`,
   `<`) its first code point's `upper`, the rest's `lower` of it alone.
+- **`abs`:** Python's (of a constant folded): of an int built at render
+  time an int, of a bool 0 / 1; of a number of the tools (also maybe an int
+  or a bool built at render time) its decimal without its sign (a float
+  stays a float: `-2.5` 2.5, `-0.0` 0.0); of a string, none, a list, a
+  dict, undefined Python's error, the render fails.
 - **`int`** (no arguments): of a string (also `a ~ b`) or none Python's
   int of it, else of its float, else 0; of a value of the tools (also in a
   list built at render time, also maybe an int or a bool built at render
