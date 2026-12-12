@@ -228,11 +228,12 @@ small the render returns `(size_t)-1`.
   the tools not a number, undefined: Python's error, the render fails; only
   undefined not translated); one as an item of a list or a dict built at
   render time: a value as one of the tools (its repr, `tojson`, `==`,
-  order, `sort`, `in`, tests: `[1.5, 2.0] == tools[0].l`); so also `in` /
-  `not in` of a list of constants with one (`x in [2.5, 'a']`, x a value of
-  the tools or one of these; x a value of the tools also in a list built at
-  render time) and one `in` a value of the tools or a list built at render
-  time (an item equal by value; of an object: its keys, never; of a string:
+  order, `sort`, `in`, tests: `[1.5, 2.0] == tools[0].l`; in `+`, `-`, `*`
+  as a decimal of the tools: the render fails); so also `in` / `not in` of
+  a list of constants with one (`x in [2.5, 'a']`, x a value of the tools
+  or one of these; x a value of the tools also in a list built at render
+  time) and one `in` a value of the tools or a list built at render time
+  (an item equal by value; of an object: its keys, never; of a string:
   Python's error).
 - **`~` and `| string`:** Python's `str`: of an int a constant only; of a
   value of the tools or of operands of different kinds a number as Python
