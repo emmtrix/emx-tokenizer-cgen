@@ -3121,8 +3121,9 @@ static int tok_jcont(struct tok_v v)
  * to the other's value of that key (in any order; a key the other lacks:
  * not equal); the first unequal item decides (as Python's, the rest
  * unread).  Itself equal (Python's identity, as of its ==).  No recursion:
- * the containers compared are a stack, at most tok_JEQ_DEPTH deep (deeper:
- * not translated, the error flag; a value of the tools at most 64).
+ * the containers compared (both of items) are a stack, at most tok_JEQ_DEPTH
+ * deep (deeper: not translated, the error flag; a value of the tools at
+ * most 64).
  * Serial (rule 9): the items in turn, the first unequal ends the walk. */
 #define tok_JEQ_DEPTH 80
 static bool tok_jeq(struct tok_out *o, struct tok_v v, struct tok_v w)
@@ -3130,6 +3131,7 @@ static bool tok_jeq(struct tok_out *o, struct tok_v v, struct tok_v w)
     struct {
         struct tok_v a, b;  /* the two containers */
         const char *s;    /* of an array, an object a: its item at i */
+        const char *t;    /* of an array b (a a list): its item at i */
         size_t i, n;      /* the item, of n */
     } st[tok_JEQ_DEPTH];
     const char *t, *e;
@@ -3145,17 +3147,19 @@ static bool tok_jeq(struct tok_out *o, struct tok_v v, struct tok_v w)
         else if (c != tok_jcont(w))
             eq = false;
         else {
-            if (top == tok_JEQ_DEPTH) {
-                o->err = true;
-                return false;
-            }
-            st[top].a = v;
-            st[top].b = w;
-            st[top].i = 0;
-            st[top].n = v.k >= 4 ? v.n : tok_jcount(v);
-            st[top].s = v.k >= 4 ? 0 : tok_jsp(v.p + 1, v.p + v.n);
-            eq = st[top].n == (w.k >= 4 ? w.n : tok_jcount(w));
-            if (eq && st[top].n > 0) {
+            j = v.k >= 4 ? v.n : tok_jcount(v);
+            eq = j == (w.k >= 4 ? w.n : tok_jcount(w));
+            if (eq && j > 0) {  /* (else no frame: of other counts, empty) */
+                if (top == tok_JEQ_DEPTH) {
+                    o->err = true;
+                    return false;
+                }
+                st[top].a = v;
+                st[top].b = w;
+                st[top].i = 0;
+                st[top].n = j;
+                st[top].s = v.k >= 4 ? 0 : tok_jsp(v.p + 1, v.p + v.n);
+                st[top].t = w.k >= 4 ? 0 : tok_jsp(w.p + 1, w.p + w.n);
                 top++;
                 goto item;
             }
@@ -3166,6 +3170,8 @@ static bool tok_jeq(struct tok_out *o, struct tok_v v, struct tok_v w)
             st[top - 1].i++;
             if (st[top - 1].a.k < 4)
                 st[top - 1].s = tok_jnext(st[top - 1].a, st[top - 1].s);
+            if (st[top - 1].b.k < 4 && tok_jcont(st[top - 1].b) == 1)
+                st[top - 1].t = tok_jnext(st[top - 1].b, st[top - 1].t);
             if (st[top - 1].i < st[top - 1].n)
                 break;
             top--;  /* (all equal) */
@@ -3180,11 +3186,9 @@ static bool tok_jeq(struct tok_out *o, struct tok_v v, struct tok_v w)
             }
             if (st[top - 1].b.k == 4) {
                 w = tok_vitems(st[top - 1].b)[st[top - 1].i];
-            } else {  /* (the array b from its start: n (n - 1) / 2 steps at most) */
+            } else {
                 e = st[top - 1].b.p + st[top - 1].b.n;
-                for (t = tok_jsp(st[top - 1].b.p + 1, e), j = 0; j < st[top - 1].i; j++)
-                    t = tok_jnext(st[top - 1].b, t);
-                w = tok_jval(o, t, tok_jend(t, e));
+                w = tok_jval(o, st[top - 1].t, tok_jend(st[top - 1].t, e));
             }
             continue;
         }

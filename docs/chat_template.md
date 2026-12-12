@@ -170,10 +170,12 @@ small the render returns `(size_t)-1`.
     undefined); a list never equal to a dict, one against a string, an int,
     a float (of the tools; a float constant: one of the tools against it),
     a bool, none or undefined not equal. The first unequal item decides;
-    nested more than 80 lists or dicts deep (with those of the tools, at
-    most 64), the render fails. A value of the tools against the messages,
-    a dict of the tools against a message: not translated. As `in` of a
-    list of them: true at an equal item.
+    compared more than 80 non-empty lists or dicts deep (with those of the
+    tools, at most 64), the render fails. A value of the tools against the
+    messages, a dict of the tools against a message: not translated. As
+    `in` of a list of them: true at an equal item, also after one it cannot
+    compare (two methods, nested too deep); no equal item and one it cannot
+    compare: the render fails.
 - **`and` / `or` / `not`, `a if c else b`:** of operands of one kind, of
   strings and values: the operand, a value; of other kinds (strings, ints
   also maybe undefined, bools) the operand as a value; of ints and ints

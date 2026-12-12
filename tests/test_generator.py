@@ -15,6 +15,7 @@ import random
 import re
 import shutil
 import subprocess
+import time
 import unicodedata
 
 import pytest
@@ -1942,10 +1943,24 @@ def test_chat_list_equality(chat):
     # 62 arrays of the tools (64 containers deep), 18 lists around: 80 deep,
     # compared; 19: deeper than the comparison's stack, not translated
     deep = '[{"d": %s}, {"d": %s}]' % ("[" * 62 + "]" * 62, "[" * 62 + "]" * 62)
-    for n, out in ((18, "True"), (19, -2)):
+    # (the innermost two empty: no frame; 20: 81 compared deep, not translated)
+    for n, out in ((18, "True"), (19, "True"), (20, -2)):
         template = "{{ %stools[0].d%s == %stools[1].d%s }}" % ("[" * n, "]" * n, "[" * n, "]" * n)
         assert _reference(template, msgs, False, tools=json.loads(deep)) == "True"
         assert chat(template)(msgs, tools=deep) == out
+    # (at the stack's depth, the counts differ: not equal, no frame)
+    deep = '[{"d": %s}, {"d": %s}]' % ("[" * 62 + "]" * 62, "[" * 62 + "1" + "]" * 62)
+    template = "{{ %stools[0].d%s == %stools[1].d%s }}" % ("[" * 19, "]" * 19, "[" * 19, "]" * 19)
+    assert _reference(template, msgs, False, tools=json.loads(deep)) == "False"
+    assert chat(template)(msgs, tools=deep) == "False"
+    # Two arrays of the tools of 21000 items each: each walked once (not from
+    # its start per item: 2.2e8 steps)
+    big = '[{"a": [%s], "b": [%s]}]' % (", ".join(["1"] * 21000), ",".join(["1"] * 21000))
+    render = chat("{{ tools[0].a == tools[0].b }}{{ tools[0].b != tools[0].a }}")
+    start = time.monotonic()
+    assert render(msgs, tools=big) == "TrueFalse"
+    assert time.monotonic() - start < 0.4  # (from its start per item: 1.2 s)
+    assert time.monotonic() - start < 2
     # (a list of the tools against the messages, a dict against a message:
     # not translated)
     template = "{{ tools[0].l == messages }}"
