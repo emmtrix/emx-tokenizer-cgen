@@ -290,6 +290,8 @@ class Analysis:
     def _expr_Getitem(self, e: ir.Getitem, env: Env) -> V:
         obj = self.expr(e.obj, env)
         key = self.expr(e.key, env) if not isinstance(e.key, ir.Slice) else None
+        if e.of_filter == "first" and obj.kinds == {"sel"} and obj.value == ():
+            return UNDEFINED.failing(obj.err)  # (an empty selection: of no tools)
         if e.of_filter and not first_last(obj.kinds):
             # | first, | last: as item 0, -1 only of a sequence (of a dict
             # its key; of a generator, a selection, its item): refused where
