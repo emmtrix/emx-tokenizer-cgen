@@ -205,9 +205,13 @@ small the render returns `(size_t)-1`.
   `int`, `string`, `~`; `is float` / `number`); `==` / `!=` of one and a
   value of the tools: Python's `==` of numbers (`2.0 == 2`, `True == 1.0`;
   an int of the tools beyond 2^53 by the float's exact value), never equal
-  to a string, none, a list or a dict; so also `in` / `not in` of a list
-  of constants with one (`x in [2.5, 'a']`, x a value of the tools; of
-  another x not translated) and one `in` a value of the tools or a list
+  to a string, none, a list or a dict; of one and an int, a bool built at
+  render time by value (`(messages | length) == 2.0`, `True == 1.0`), and
+  a string, a message, the messages, none, undefined: never equal (the
+  operand still evaluated); against a list or dict built at render time
+  not translated; so also `in` / `not in` of a list of constants with one
+  (`x in [2.5, 'a']`, x a value of the tools or one of these; of a list
+  built at render time not translated) and one `in` a value of the tools or a list
   built at render time (an item equal by value; of an object: its keys,
   never; of a string: Python's error).
 - **`~` and `| string`:** Python's `str`: of an int a constant only; of a
