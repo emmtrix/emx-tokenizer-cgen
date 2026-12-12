@@ -1768,6 +1768,48 @@ def test_chat_min_max_generator(chat):
             chat(t)
 
 
+def test_chat_generator_operand(chat):
+    """A generator (map, selectattr, unique of a value) as the operand of a
+    filter taking Python's list of it (map, selectattr, unique, sort, list,
+    join, min / max), of a for: Jinja's, as of its list; of in, of a for
+    with break (Jinja's: up to the first equal item, the break) not
+    translated (docs: A generator)."""
+    from test_chat_differential import _reference
+
+    raw = json.dumps([{"type": "function", "function": {"name": "now", "d": "b"}},
+                      {"type": "function", "function": {"name": "Weather", "d": "a"}},
+                      {"type": "x", "function": {"name": "z", "d": "c"}}])
+    template = ("{{ tools | map(attribute='type') | unique | list | tojson }},"
+                "{{ tools | map(attribute='function') | map(attribute='name') | list | tojson }},"
+                "{{ tools | map(attribute='function.name') | map('upper') | list | tojson }},"
+                "{{ tools | selectattr('type', 'eq', 'function') | map(attribute='function.d') "
+                "| list | tojson }},"
+                "{{ tools | map(attribute='function') | rejectattr('d', 'eq', 'a') | list "
+                "| tojson }},"
+                "{{ tools | map(attribute='function.name') | sort | tojson }},"
+                "{{ tools | map(attribute='function.name') | join(', ') }},"
+                "{{ 'now' in tools | map(attribute='function.name') | list }},"
+                "{% for n in tools | map(attribute='function.name') %}{{ n }}{{ loop.length }}"
+                "{% endfor %},{{ tools | map(attribute='type') | unique | max }},"
+                "{{ tools | map(attribute='type') | unique | sort | join }}")
+    for tools in (json.loads(raw), [], None):
+        ref = _reference(template, [("user", "Z")], False, tools=tools)
+        assert ref != -2
+        assert chat(template)([("user", "Z")], tools=None if tools is None
+                              else json.dumps(tools)) == ref, tools
+    # in of a generator: Jinja's stops at the first equal item (a later
+    # item's error not raised), not translated.
+    for t in ("{{ 1 in tools | map(attribute='a.b') }}", "{{ 'a' not in tools | unique }}",
+              "{{ 1.5 in tools | map(attribute='a') }}"):
+        with pytest.raises(UnsupportedError, match="in of a generator"):
+            chat(t)
+    # A for with break over a generator: Jinja's stops there (a later
+    # item's error not raised), not translated.
+    t = "{% for n in tools | map(attribute='a.b') %}{{ n }}{% break %}{% endfor %}"
+    with pytest.raises(UnsupportedError, match="for with break over a generator"):
+        chat(t)
+
+
 def test_chat_sum(chat):
     """sum (docs: sum): Jinja's, Python's sum of Python's list of the value
     (of the items' attribute) from start: of ints, bools an int; of an

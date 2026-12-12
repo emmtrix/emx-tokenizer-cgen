@@ -1627,10 +1627,19 @@ class _Compiler:
         return _T("jv", f"{self.p}_jview(&o, {obj.c}, {values})")
 
     def _viewed(self, e: ir.Expr, use: str = "list") -> _T:
-        """jexpr of *e*, a dict view (see _view) as its list.  A generator
-        (``| items`` as a value) not translated: its items iterated once."""
+        """jexpr of *e*, a dict view (see _view), a generator (map, unique,
+        selectattr of a value: see _generated; iterated once, Python's
+        list of it its items) as its list.  ``| items`` as a value not
+        translated: its items iterated once.  Of *use* "in" a generator not
+        translated: Python's in stops at the first equal item (a later
+        item's error not raised; the list: all built)."""
         if self.values.get(e, TOP).gen:
             raise TemplateUnsupported(f"a generator (| items as a value) iterated ({use})")
+        g = self._generated(e)
+        if g is not None and use == "in":
+            raise TemplateUnsupported("in of a generator (Jinja's: up to the first equal item)")
+        if g is not None:
+            return g
         t = self._view(e, use)
         return self.jexpr(e) if t is None else t
 
@@ -1864,11 +1873,18 @@ class _Compiler:
         self.helpers.add("jsum")
         return _T("int", f"{self.p}_jsum(&o, {t}, {sc}, {self._mparts(parts)}, {len(parts)})")
 
+    def _generated_kind(self, e: ir.Expr) -> bool:
+        """Whether *e* is a generator _generated translates as its list."""
+        return isinstance(e, ir.Filter) and (
+            map_filter(e) is not None or map_attribute(e) is not None
+            or unique_case(e) is not None
+            or select_attribute(e) is not None and "list" in self.values.get(e, TOP).kinds)
+
     def _generated(self, e: ir.Expr) -> _T | None:
         """Python's list of a generator *e* (map, unique, selectattr of a
         value: see _mapped, _mapped_attribute, _unique, _selected), else
         None."""
-        if not isinstance(e, ir.Filter):
+        if not isinstance(e, ir.Filter) or not self._generated_kind(e):
             return None
         if map_filter(e) is not None:
             return self._mapped(e)
@@ -1876,9 +1892,7 @@ class _Compiler:
             return self._mapped_attribute(e)
         if unique_case(e) is not None:
             return self._unique(e)
-        if select_attribute(e) is not None and "list" in self.values.get(e, TOP).kinds:
-            return self._selected(e)
-        return None
+        return self._selected(e)
 
     def _min_max(self, e: ir.Filter) -> _T:
         """``[a, b, ...] | min`` (max): Python's min (max) of ints, the
@@ -1895,10 +1909,8 @@ class _Compiler:
         cs, parts = options
         kinds = self.values.get(e, TOP).kinds
         if "json" in kinds and kinds <= {"json", "undefined"}:  # (of values: see P_jminmax)
-            # (of a generator its list; of a dict view its list, see _viewed)
-            g = self._generated(e.operand)
-            t = g.c if g is not None \
-                else self._as_jv(self._viewed(e.operand, f"filter {e.name}"), f"filter {e.name}")
+            # (of a generator, a dict view its list: see _viewed)
+            t = self._as_jv(self._viewed(e.operand, f"filter {e.name}"), f"filter {e.name}")
             self.helpers.add("jminmax")
             return _T("jv", f"{self.p}_jminmax(&o, {t}, {int(e.name == 'max')}, "
                             f"{'true' if cs else 'false'}, {self._mparts(parts)}, {len(parts)})")
@@ -3616,6 +3628,10 @@ class _Compiler:
                 raise TemplateUnsupported(f"filter items of {obj.kind}")
             self._json_for(s, obj, items="filter")
             return
+        if self._generated_kind(s.iter) and any(isinstance(x, ir.Break) for x in ir.walk(s.body)):
+            # (Jinja's stops at the break: a later item's error not raised;
+            # the list: all built)
+            raise TemplateUnsupported("for with break over a generator")
         it = self.jexpr(s.iter.obj) if rev and isinstance(s.iter, ir.Getitem) \
             else self._viewed(s.iter)
         if it.kind == "jv" and rev:  # (a list, an array reversed: its slice, P_jslice)
