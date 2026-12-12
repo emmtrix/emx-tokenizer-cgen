@@ -2022,6 +2022,23 @@ class _Compiler:
             t = self.jexpr(e.operand)
             self.helpers.add("jfloat")
             return _T("jv", f"{self.p}_jfloat(&o, {self._as_jv(t, 'filter float')})")
+        if e.name == "round" and len(e.args) <= 2 and set(e.kwargs) <= {"precision", "method"}:
+            # Python's round (see analyze._round): its arguments known.
+            given = dict(zip(("precision", "method"), e.args)) | e.kwargs
+            opts = {k: self.values.get(x, TOP) for k, x in given.items()}
+            precision = opts["precision"].value if "precision" in opts else 0
+            method = opts["method"].value if "method" in opts else "common"
+            kinds = self.values.get(e.operand, TOP).kinds
+            if all(x.exact() and not x.err for x in opts.values()) and method == "common" \
+                    and isinstance(precision, int) and precision >= 0:
+                if kinds == {"int"}:
+                    return self.expr(e.operand)
+                if kinds == {"bool"}:
+                    return _T("int", f"({self.truth(e.operand)} ? 1L : 0L)")
+                if "json" in kinds:
+                    t = self._as_jv(self.jexpr(e.operand), "filter round")
+                    self.helpers.add("jround")  # (beyond 1000 digits: none to round)
+                    return _T("jv", f"{self.p}_jround(&o, {t}, {min(int(precision), 1000)}L)")
         if e.name == "abs" and not e.args and not e.kwargs:  # (Python's abs: see P_jabs)
             kinds = self.values.get(e.operand, TOP).kinds
             if kinds == {"int"}:

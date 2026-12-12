@@ -225,11 +225,11 @@ small the render returns `(size_t)-1`.
   (a variable of one, a macro's, an undefined variable's default): folded
   as Python's float (its `str`, written; `+ - * / // %`, unary `-`, `/` of
   ints; `<` ... and `==` with ints; its truth; `abs`, `float`, `int`,
-  `string`, `~`; `is float` / `number`); `==` / `!=` of one and a value of
-  the tools: Python's `==` of numbers (`2.0 == 2`, `True == 1.0`; an int of
-  the tools beyond 2^53 by the float's exact value), never equal to a
-  string, none, a list or a dict; of one and an int, a bool built at render
-  time by value (`(messages | length) == 2.0`, `True == 1.0`), and a
+  `round`, `string`, `~`; `is float` / `number`); `==` / `!=` of one and a
+  value of the tools: Python's `==` of numbers (`2.0 == 2`, `True == 1.0`;
+  an int of the tools beyond 2^53 by the float's exact value), never equal
+  to a string, none, a list or a dict; of one and an int, a bool built at
+  render time by value (`(messages | length) == 2.0`, `True == 1.0`), and a
   string, a message, the messages, none, undefined: never equal (the
   operand still evaluated); against a list or dict built at render time not
   translated; `<`, `<=`, `>`, `>=` of one and a value of the tools, an int,
@@ -307,6 +307,15 @@ small the render returns `(size_t)-1`.
   decimal and `.0`, exactly; `-0` 0.0), of a bool 1.0 / 0.0, of none, a
   list or a dict 0.0; of undefined Jinja's error; of a string or a larger
   int not translated, the render fails.
+- **`round(precision, method)`:** of a constant folded (Jinja's: also
+  `ceil` / `floor`); its arguments known, the method `common`, the
+  precision at least 0: of an int itself, of a bool 1 / 0; of a float of
+  the tools (also maybe another value built at render time) Python's: its
+  decimal (the repr's digits) rounded to the precision, a tie to the even
+  digit (`2.5` 2.0, `0.125` 0.12, `-0.4` -0.0), exactly where the double
+  is the tie, else (`2.675`: the double below it) the render fails; of
+  none, a string, a list, a dict, undefined Python's error, the render
+  fails; else not translated.
 - **`min` / `max`** of a list literal of ints: Python's; of an empty list
   undefined.
 - **`replace(old, new, count)`:** Python's `str.replace` of the strings of

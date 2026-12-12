@@ -3221,6 +3221,40 @@ def test_chat_float_of_value(chat):
     assert render([], tools="[123456789012345]", text_cap=16) == -1
 
 
+def test_chat_round(chat):
+    """Jinja's round (docs: round): of a constant folded; of an int itself,
+    of a bool 1 / 0; of a float of the tools Python's (the decimal rounded
+    to the precision, a tie to the even digit: exact where the double is the
+    tie, else not translated, the render fails); of none, a string, a list,
+    a dict, undefined Python's error."""
+    from test_chat_differential import _reference
+
+    raw = ("[2.5, 3.5, -2.5, 0.5, 1.5, 1.25, 1.2345, 9.96, 99.5, -0.4, 0.004, 1e-7, 1E3,"
+           " 123456789.987654, 1e22, 0.125, 0.375, 7, -0, true, false, 12345678901234567890]")
+    tools = json.loads(raw)
+    template = ("{% for t in tools %}{{ t | round }},{{ t | round(1) }},{{ t | round(2) }},"
+                "{{ t | round(precision=2, method='common') }},{{ (t | round) is float }}"
+                "{{ [t | round(1)] | tojson }}{{ t | round == t }}|{% endfor %}"
+                "{{ (tools[0] if tools else 2) | round }}{{ tools[6] | round(2) > 1.2 }}"
+                "{{ 2.5 | round }}{{ 7 | round(2) }}{{ 2.675 | round(2) }}{{ -0.5 | round }}"
+                "{{ 3.7 | round(0, 'floor') }}{{ true | round }}")
+    ref = _reference(template, [], False, tools=tools)
+    assert ref != -2
+    assert chat(template)([], tools=raw) == ref
+    # Python's error (none, a string, a list, a dict, undefined).
+    for r in ("[null]", '["2.5"]', "[[1]]", '[{"a": 1}]'):
+        assert _reference("{{ tools[0] | round }}", [], False, tools=json.loads(r)) == -2
+        assert chat("{{ tools[0] | round }}")([], tools=r) == -2, r
+    assert chat("{{ tools[0].nope | round }}")([], tools="[{}]") == -2
+    # A tie of the text the double is not (2.675 is below it): not translated.
+    assert _reference("{{ tools[0] | round(2) }}", [], False, tools=[2.675]) != -2
+    assert chat("{{ tools[0] | round(2) }}")([], tools="[2.675]") == -2
+    # Scratch full ("0.<digits>e<x>": k + 12 bytes): -1, not the error.
+    render = chat("{{ tools[0] | round(2) }}")
+    assert render([], tools="[123.456]", text_cap=17) == "123.46"
+    assert render([], tools="[123.456]", text_cap=16) == -1
+
+
 def test_chat_list_append_containers_linear(chat):
     # a list appended in a for with items built at the render (dicts, lists:
     # their items in scratch too): scratch linear in the items, not
