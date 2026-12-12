@@ -2017,6 +2017,11 @@ class _Compiler:
             if t.kind == "jv" and not e.args and not e.kwargs:  # (see P_jtoint)
                 self.helpers |= {"toint", "jtoint"}  # (P_toint before: see runtime)
                 return _T("int", f"{self.p}_jtoint(&o, {t.c})")
+        if e.name == "float" and not e.args and not e.kwargs \
+                and "json" in self.values.get(e.operand, TOP).kinds:  # (see P_jfloat)
+            t = self.jexpr(e.operand)
+            self.helpers.add("jfloat")
+            return _T("jv", f"{self.p}_jfloat(&o, {self._as_jv(t, 'filter float')})")
         if e.name == "abs" and not e.args and not e.kwargs:  # (Python's abs: see P_jabs)
             kinds = self.values.get(e.operand, TOP).kinds
             if kinds == {"int"}:
