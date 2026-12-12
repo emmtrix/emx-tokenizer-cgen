@@ -1961,14 +1961,22 @@ def test_chat_first_last_tools(chat):
         assert chat(template)(msgs, tools=json.dumps(tools)) == ref, (tools, template)
     # (of a number, a bool, none: the render fails, as Jinja)
     for tools, template in (([1], item), ([True], item), ([None], item), ([2.5], item),
-                            (None, both)):
+                            (None, both), ([{"a": 1}], "{{ tools[0].items | first }}")):
         ref = _reference(template, msgs, False, tools=tools)
         assert ref == -2, (tools, template)
         got = chat(template)(msgs, tools=None if tools is None else json.dumps(tools))
         assert got == -2, (tools, template)
-    # (a message as a value: its fields' order not kept)
-    with pytest.raises(UnsupportedError, match="filter last of a message as a value"):
-        chat("{{ [messages[0]] | last }}")
+    # (a message as a value, a value holding one: its fields' order not
+    # kept; a selection)
+    for template, what in (("{{ [messages[0]] | last }}", "filter last of a message as a value"),
+                           ("{{ {'a': messages[0]}.a | first }}",
+                            "filter first of a message as a value"),
+                           ("{{ dict(messages[0]) | last }}",
+                            "filter last of a message as a value"),
+                           ("{{ messages | selectattr('role', 'equalto', 'user') | first }}",
+                            "filter first of sel")):
+        with pytest.raises(UnsupportedError, match=what):
+            chat(template)
 
 
 def test_chat_list_equality(chat):
