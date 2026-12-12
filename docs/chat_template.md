@@ -375,7 +375,8 @@ small the render returns `(size_t)-1`.
   of `first`: Jinja's `next(iter(...))`, evaluated only up to its first
   item (a later item's error not raised; of a generator of a generator not
   translated); of others (`length`: Jinja's error; `last`, `| items` as a
-  value) not translated.
+  value) and as a `set` variable's value (Jinja's: iterated once, by its
+  first use) not translated.
 - **`sort(reverse, case_sensitive, attribute)`** (constants, positional or
   as keywords): Jinja's `do_sort`, a stable sort over Python's iteration
   of it; `attribute` a path as for `map`; keys compared as Python does

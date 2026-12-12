@@ -1834,6 +1834,11 @@ def test_chat_generator_first(chat):
         assert ref != -2, tools
         assert chat(template)([("user", "Z")], tools=None if tools is None
                               else json.dumps(tools)) == ref, tools
+    # (of a string: its first character)
+    t = ("{{ tools[0].type | unique | first }}{{ ('a' ~ tools[0].type) | map('upper') | first }}"
+         "{{ (tools[0].type | map(attribute='a') | first) is defined }}")
+    assert chat(t)([], tools=json.dumps(good)) == _reference(t, [], False, tools=good) \
+        == "fAFalse"
     t = ("{{ tools | map(attribute='a.b') | first }},{{ tools[2] | unique | first }},"
          "{{ tools | selectattr('a.b') | first }}")
     r = [{"a": {"b": 1}}, {}, ["x", [1]]]
