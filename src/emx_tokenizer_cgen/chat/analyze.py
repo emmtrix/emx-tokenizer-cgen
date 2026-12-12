@@ -1888,8 +1888,12 @@ def _sum(e: ir.Filter, a: V, items: list[V] | None, args: list[V],
     """Jinja's sum (do_sum: Python's sum of the items, of their attribute,
     from start): of a list literal of known items folded (its error
     Python's); start an int: of a list literal, a value of the tools, a
-    string an int (see P_jsum: of ints, bools; within ours); else not
-    translated."""
+    string an int (see P_jsum: of ints, bools; within ours); of a call sum
+    does not take Python's error; else not translated."""
+    names = ("attribute", "start")
+    if len(args) > len(names) or not set(kwargs) <= set(names) \
+            or any(n in kwargs for n in names[:len(args)]):
+        return FAILS  # (Python's TypeError of the call)
     options = sum_options(e)
     if options is None:
         return TOP

@@ -1719,6 +1719,11 @@ def test_chat_sum(chat):
         t = "{{ tools[0] | sum }}"
         assert _reference(t, [], False, tools=json.loads(r)) != -2
         assert chat(t)([], tools=r) == -2, r
+    # Python's error: a call sum does not take.
+    for t in ("{{ tools[0] | sum('n', attribute='m') }}", "{{ tools[0] | sum(none, 0, 1) }}",
+              "{{ tools[0] | sum(begin=1) }}"):
+        assert _reference(t, [], False, tools=[[]]) == -2
+        assert chat(t)([], tools="[[]]") == -2, t
     # Not translated: a start of another kind.
     with pytest.raises(UnsupportedError, match="filter sum"):
         chat("{{ tools[0] | sum(start=[]) }}")

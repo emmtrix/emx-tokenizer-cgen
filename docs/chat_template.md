@@ -324,8 +324,9 @@ small the render returns `(size_t)-1`.
   start, left to right: of ints, bools an int; of an empty list, undefined
   start; of items Python does not add (a string, none, a list, a dict's
   keys, undefined) its error, the render fails; of floats, beyond
-  ±(2^31 − 1) not translated, the render fails; of a start of another kind,
-  other operands not translated.
+  ±(2^31 − 1) not translated, the render fails; of a call `sum` does not
+  take (more arguments, others, one twice) Python's error, the render
+  fails; of a start of another kind, other operands not translated.
 - **`min` / `max`** (no arguments) of a list literal of ints: Python's; of
   an empty list undefined; of known items folded (Jinja's: strings by their
   lower case); of a value of the tools, of a string, of a list literal of
