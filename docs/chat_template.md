@@ -649,9 +649,9 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
 - **Strings:** other string methods; `split` / `rsplit` / `splitlines` /
   `partition` / `rpartition` but indexed, in a `for`, the operand of a
   filter or of `join`, an item of a list, sliced, reversed where iterated
-  (`in`, a namespace attribute), of a
-  `maxsplit` not a constant int of 32 bits (a `keepends` not a constant bool
-  or int, a separator of `partition` not a constant string); a method of a
+  (so: their `in`, a namespace attribute of them), of a `maxsplit` not a
+  constant int of 32 bits (a `keepends` not a constant bool or int, a
+  separator of `partition` not a constant string); a method of a
   growing namespace string; `+` of a `| safe` string or its methods with
   arguments (Markup escapes the other operand).
 - **Namespaces:** a growing string attribute of a `namespace()` in a `for`
