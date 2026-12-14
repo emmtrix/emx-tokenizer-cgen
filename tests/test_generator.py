@@ -3518,14 +3518,19 @@ def test_chat_split_as_list(chat):
               "{{ '-'.join(messages[0].content.split(',')) }}",
               "{{ messages[0].content.split(',') | length }}{{ messages[0].content.split(',')"
               " | first }}",
-              "{{ [messages[0].content.split(','), 1] | tojson }}"):
-        assert chat(t)([("u", "a,b")]) == _reference(t, [("u", "a,b")], False)
+              "{{ [messages[0].content.split(','), 1] | tojson }}",
+              "{{ {'p': messages[0].content.split(',')} | tojson }}"):
+        for msgs in ([("u", "a,b")], [("u", "a")]):
+            ref = _reference(t, msgs, False)
+            assert ref != -2, (t, msgs)
+            assert chat(t)(msgs) == ref, (t, msgs)
     # too many pieces for scratch: the render returns (size_t)-1
     t = "{{ messages[0].content.split(',') | join('-') }}"
     assert chat(t)([("u", "," * 60)], text_cap=200) == -1
     assert chat(t)([("u", "," * 60)]) == "-" * 60
     # of none, undefined: Jinja's error
     for t in ("{{ messages[0].content.split(',') | join }}",
+              "{{ [messages[0].content.split(',')] | tojson }}",
               "{% set n = none %}{{ n.split(',') | join }}"):
         assert chat(t)([("u", None)]) == -2
 

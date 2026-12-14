@@ -510,7 +510,7 @@ error):
   the string), as the above (indexed, in a `for`, its `length`);
 - a split's pieces (of each of the above) as the operand of a filter (but
   `length`, `count`, `first`, `last`: as above), of `join` or an item of a
-  list: a list of the pieces, built in scratch (too small: the render
+  list, a dict: a list of the pieces, built in scratch (too small: the render
   returns `(size_t)-1`), e.g. `| join(',')`, `| list`, `| tojson`, `| sort`,
   `| unique`, `| map('upper')`, `', '.join(s.split())`, `[s.split(',')]`;
   of none, undefined Jinja's error;

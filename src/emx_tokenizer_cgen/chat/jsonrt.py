@@ -2685,12 +2685,13 @@ _helper("plist", ("valloc", "nsplit", "piece", "nwsplit", "wpiece", "wsplit", "r
  * str.split(None, m), 2 of str.rsplit(s[0, n), m), 3 of str.rsplit(None,
  * m), 4 of str.splitlines(keep), 5 of str.partition(s[0, n)), 6 of
  * str.rpartition.  Of none, undefined Jinja's error (the error flag, an
- * empty list).  Serial (rule 9): a piece starts past the one before it. */
+ * empty list).  Serial (rule 9): a piece starts past the one before it (of
+ * rsplit: piece i found by its index, each a scan, as in a for over it). */
 static struct P_v P_plist(struct P_out *o, struct P_v v, int mode, const char *s, size_t n,
                           long m, bool keep)
 {
     struct P_v l = {0, 0, 4}, *t;
-    const char *c = v.p, *e = v.p + v.n;
+    const char *c, *e;
     size_t k, i;
     k = mode == 0 || mode == 2 ? P_nsplit(o, v, s, n, m)
         : mode == 1 || mode == 3 ? P_nwsplit(o, v, m)
@@ -2700,10 +2701,12 @@ static struct P_v P_plist(struct P_out *o, struct P_v v, int mode, const char *s
     t = P_valloc(o, k);
     if (t == NULL)
         return l;
+    c = v.p;  /* (a string: counted) */
+    e = v.p + v.n;
     for (i = 0; i < k; i++) {
         if (mode == 0) {
             t[i] = P_piece(c, e, s, n, i + 1 == k);
-            c += t[i].n + n;
+            c += i + 1 < k ? t[i].n + n : 0;  /* (past the last: kept) */
         } else if (mode == 1) {
             t[i] = P_wpiece(c, e, m >= 0 && i == (unsigned long)m);
             c = t[i].p + t[i].n;
