@@ -834,6 +834,28 @@ static bool P_jhas(struct P_out *o, struct P_v v, const char *k, size_t kn)
 }
 """)
 
+_helper("jcat", ("join", "jeq", "jhasv"), r"""
+/* Python's a == v (in: a in v) of a string a + b of strings (its n parts;
+ * var: of a variable, none or undefined where its first part is, see
+ * _joined in emit), joined in scratch, the scratch given back after (the
+ * result a bool; see P_jeq, P_jhasv). */
+static bool P_jcat(struct P_out *o, const struct P_v *a, size_t n, bool var, struct P_v v,
+                   bool in)
+{
+    size_t sn = o->sn, sc = o->sc;
+    struct P_v s = {"", 0, 2};
+    bool r;
+    if (var && a[0].k < 2)
+        s = a[0];
+    else
+        s = P_join(o, (struct P_v){(const char *)(const void *)a, n, 4}, s);
+    r = in ? P_jhasv(o, s, v) : P_jeq(o, s, v);
+    o->sn = sn;
+    o->sc = sc;
+    return r;
+}
+""")
+
 _helper("jhasv", ("jhas", "jeq", "jval", "jnext", "vitems"), r"""
 /* Python's a in v of a value a (Jinja's): of a string a see P_jhas; of v
  * undefined false; of a list, an array an item equal to a (see P_jeq:

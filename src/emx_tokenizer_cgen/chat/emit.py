@@ -1583,6 +1583,17 @@ class _Compiler:
             return f"({t.c}[0].k < 2 ? {t.c}[0] : {joined})"
         return joined
 
+    def _jcat(self, a: _T, v: _T, contains: bool) -> str:
+        """C bool: Python's a == v (*contains*: a in v) of a string *a* (kind
+        cat) and a value *v*: joined in scratch, given back after (see
+        P_jcat)."""
+        p = self.p
+        self.helpers.add("jcat")
+        parts = ", ".join(q.c for q in a.pieces())
+        var = "true" if a.c in self.parts else "false"
+        return (f"{p}_jcat(&o, (const struct {p}_v[]){{{parts}}}, {len(a.pieces())}, {var}, "
+                f"{v.c}, {'true' if contains else 'false'})")
+
     def _grown(self, t: _T) -> _T:
         """The string *t* (kind cat: a + b of strings) as one, in scratch:
         past its first part where that was allocated last (a string grown
@@ -2684,12 +2695,13 @@ class _Compiler:
         a = self.jexpr(e.left)
         b = self._viewed(right, "in") if op in ("in", "notin") else self.jexpr(right)
         if "jv" in (a.kind, b.kind):
-            if op in ("eq", "ne") and {a.kind, b.kind} <= {"jv", "str", "cat"}:
-                # (a + b of strings joined in scratch: a list, a dict never
-                # equal to it, not narrowed)
+            if op in ("eq", "ne") and "cat" in (a.kind, b.kind) \
+                    and {a.kind, b.kind} <= {"jv", "cat"}:
+                c = self._jcat(a if a.kind == "cat" else b, b if a.kind == "cat" else a, False)
+                return _T("bool", c if op == "eq" else f"!{c}")
+            if op in ("eq", "ne") and {a.kind, b.kind} <= {"jv", "str"}:
                 self.helpers.add("jeq")
-                x, y = (self._as_jv(t, f"comparison {op}") for t in (a, b))
-                c = f"{self.p}_jeq(&o, {x}, {y})"
+                c = f"{self.p}_jeq(&o, {a.c}, {b.c})"
                 return _T("bool", c if op == "eq" else f"!{c}")
             if op in ("in", "notin") and b.kind == "jv" and isinstance(e.left, ir.Const) \
                     and isinstance(e.left.value, str):
@@ -2697,8 +2709,11 @@ class _Compiler:
                 self.helpers.add("jhas")
                 c = f"{self.p}_jhas(&o, {b.c}, {c_string(data)}, {len(data)})"
                 return _T("bool", c if op == "in" else f"!{c}")
-            if op in ("in", "notin") and b.kind == "jv" and a.kind in ("jv", "str", "cat", "int",
-                                                                       "iu", "bool"):
+            if op in ("in", "notin") and b.kind == "jv" and a.kind == "cat":
+                c = self._jcat(a, b, True)
+                return _T("bool", c if op == "in" else f"!{c}")
+            if op in ("in", "notin") and b.kind == "jv" and a.kind in ("jv", "str", "int", "iu",
+                                                                       "bool"):
                 # (an int, a bool: its JSON value, equal by value, see P_jeq)
                 if a.kind == "int" and not re.fullmatch(r"-?\d+L", a.c):  # (in no scratch)
                     self.helpers.add("jhasi")

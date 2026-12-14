@@ -3619,6 +3619,12 @@ def test_chat_cat_in_value(chat):
                 ref = _reference(t, msgs, False, tools=tools)
                 assert ref != -2, t
                 assert chat(t)(msgs, tools=tools) == ref, t
+    # the join's scratch given back after each comparison
+    msgs = [("user", "x" * 200)] * 30
+    for op in ("==", "in"):
+        t = ("{% for m in messages %}{{ m.content ~ 'b' " + op
+             + " tools[0].function.name }}{% endfor %}")
+        assert chat(t)(msgs, tools=tools, text_cap=9000) == "False" * 30, t
 
 
 def test_chat_split_in(chat):
