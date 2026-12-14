@@ -3560,6 +3560,40 @@ def test_chat_str_rsplit(chat):
     assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == " aa0"
 
 
+def test_chat_str_splitlines(chat):
+    """splitlines() / splitlines(keepends) (docs: String methods): Python's
+    lines (at \\n, \\r, \\r\\n, \\v, \\f, \\x1c-\\x1e, \\x85, U+2028,
+    U+2029; none after the last break; of "" none), their breaks kept if
+    keepends.  Indexed, first / last, length, in a for; of none, undefined
+    Jinja's error."""
+    from test_chat_differential import _reference
+
+    c = "messages[0].content"
+    for t in ("{% for p in M.splitlines() %}<{{ p }}>{{ loop.length }}{% endfor %}|"
+              "{% for p in M.splitlines(True) %}[{{ p }}]{% endfor %}|"
+              "{% for p in M.splitlines(keepends=False) %}{{ loop.index }}{% endfor %}",
+              *("{{ M.splitlines()[K] }};{{ M.splitlines(True)[K] }};"
+                "{{ M.splitlines()[K] is defined }}".replace("K", k)
+                for k in ("0", "1", "2", "-1", "-2", "-3")),
+              "{{ M.splitlines() | length }}{{ M.splitlines(1) | length }}"
+              "{{ M.splitlines() | first }}{{ M.splitlines(True) | last }}",
+              "{% set w = M.splitlines() %}{{ w | length }}"
+              "{% for p in w %}{{ p }}.{% endfor %}"):
+        t = t.replace("M", c)
+        for content in ("", "a", "\n", "a\nb", "a\r\nb\r\n", "\r\r\n\n", "a\rb\x0bc\x0cd",
+                        "\x1c\x1d\x1ex\x1f", "\u00e4\x85\u2028b\u2029\u2027 \t\n\n"):
+            msgs = [("user", content)]
+            ref = _reference(t, msgs, False)
+            assert ref != -2, (t, content)
+            assert chat(t)(msgs) == ref, (t, content)
+    t = "{% set s = M if messages | length > 1 else none %}{{ s.splitlines()[0] }}"
+    t = t.replace("M", c)
+    assert _reference(t, [("user", "a")], False) == chat(t)([("user", "a")]) == -2
+    assert chat(t)([("user", "b\nc"), ("user", "")]) == "b"
+    t = "{{ 'a\\nb\\r\\n'.splitlines(True)[1] }}{{ ''.splitlines() | length }}"
+    assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == "b\r\n0"
+
+
 def test_chat_keys_views_without_scratch(chat):
     # in, length of x.keys() / x.values() read the object itself: in a for
     # over the messages no scratch per test (the text buffer would not hold

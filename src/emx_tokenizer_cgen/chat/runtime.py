@@ -460,6 +460,107 @@ static struct {p}_v {p}_wpiece(const char *c, const char *e, bool last)
     return u;
 }}
 """)
+    if used & {"lines", "nlines", "lpiece"}:
+        helpers.append(f"""
+/* Of Python's str.splitlines: the line break at p[0, n) (n > 0): its
+ * bytes, 0 if none (\\n, \\r, \\r\\n, \\v, \\f, \\x1c to \\x1e, U+0085,
+ * U+2028, U+2029; UTF-8: a byte of another code point never starts one). */
+static size_t {p}_lbrk(const char *p, size_t n)
+{{
+    unsigned char c = (unsigned char)p[0];
+    if (c == '\\r')
+        return n >= 2 && p[1] == '\\n' ? 2 : 1;
+    if (c == '\\n' || c == 0x0b || c == 0x0c || (c >= 0x1c && c <= 0x1e))
+        return 1;
+    if (c == 0xc2 && n >= 2 && (unsigned char)p[1] == 0x85)
+        return 2;
+    if (c == 0xe2 && n >= 3 && (unsigned char)p[1] == 0x80
+        && ((unsigned char)p[2] == 0xa8 || (unsigned char)p[2] == 0xa9))
+        return 3;
+    return 0;
+}}
+
+/* The line of p[0, n) from i (i < n) on: its end *b (past its break if
+ * keep); the next line's start returned.  Serial (rule 9): a step per byte
+ * up to the first break. */
+static size_t {p}_lline(const char *p, size_t n, size_t i, bool keep, size_t *b)
+{{
+    size_t k = 0;
+    while (i < n && (k = {p}_lbrk(p + i, n - i)) == 0)
+        i++;
+    *b = keep ? i + k : i;
+    return i + k;
+}}
+
+/* The count of the lines of Python's str.splitlines of v (none after the
+ * last break, of "" none); of none, undefined Jinja's error (the error
+ * flag, none).  Serial (rule 9): line by line. */
+static size_t {p}_nlines(struct {p}_out *o, struct {p}_v v)
+{{
+    size_t c = 0, i = 0, b;
+    if (v.k != 2) {{
+        o->err = true;
+        return 0;
+    }}
+    while (i < v.n) {{
+        i = {p}_lline(v.p, v.n, i, false, &b);
+        if (++c > 2147483647UL) {{  /* (a for's count: see the analysis) */
+            o->err = true;
+            return 0;
+        }}
+    }}
+    return c;
+}}
+""")
+    if "lines" in used:
+        helpers.append(f"""
+/* Python's str.splitlines(keep)[k] of v (see P_nlines): line k (from the
+ * end if k is negative), a view into v; out of range undefined; of none,
+ * undefined Jinja's error (the error flag).  Serial (rule 9): counts the
+ * lines, then steps to line k. */
+static struct {p}_v {p}_lines(struct {p}_out *o, struct {p}_v v, long k, bool keep)
+{{
+    struct {p}_v u = {{0, 0, 0}};
+    size_t c = {p}_nlines(o, v), at, j, i = 0, a = 0, b = 0;
+    if (k >= 0 && (unsigned long)k < c)
+        at = (size_t)k;
+    else if (k < 0 && (unsigned long)-(k + 1) < c)
+        at = c - 1 - (size_t)-(k + 1);
+    else
+        return u;
+    for (j = 0; j <= at; j++) {{
+        a = i;
+        i = {p}_lline(v.p, v.n, i, keep, &b);
+    }}
+    u.p = v.p + a;
+    u.n = b - a;
+    u.k = 2;
+    return u;
+}}
+""")
+    if "lpiece" in used:
+        helpers.append(f"""
+/* The line at c (of a string ending at e, c < e) of Python's
+ * str.splitlines(keep): a view; c the start of the string or of a line
+ * (P_lafter of the line before). */
+static struct {p}_v {p}_lpiece(const char *c, const char *e, bool keep)
+{{
+    struct {p}_v u;
+    size_t b = 0;
+    (void){p}_lline(c, (size_t)(e - c), 0, keep, &b);
+    u.p = c;
+    u.n = b;
+    u.k = 2;
+    return u;
+}}
+
+/* The start of the line after the one ending at c (of a string ending at
+ * e): past its break unless kept (keep: c itself). */
+static const char *{p}_lafter(const char *c, const char *e, bool keep)
+{{
+    return keep || c == e ? c : c + {p}_lbrk(c, (size_t)(e - c));
+}}
+""")
     if "rwsplit" in used:
         helpers.append(f"""
 /* Python's str.rsplit(None, m)[k] of v (see P_wsplit): split off from the
