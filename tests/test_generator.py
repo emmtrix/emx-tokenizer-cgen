@@ -3953,6 +3953,15 @@ def test_chat_for_reverse_filter(chat):
     # of none: Python's error (list(None))
     t = "{% set n = none %}{% for x in n | reverse %}{{ x }}{% endfor %}"
     assert _reference(t, [("user", "a")], False) == chat(t)([("user", "a")]) == -2
+    # of an undefined whose evaluation fails (an attribute of undefined, of
+    # none): Jinja's error, not no items
+    for t in ("{% for x in messages[0].foo.bar | reverse %}{{ x }}{% endfor %}Z",
+              "{% for x in messages[0].content.foo | reverse %}{{ x }}{% endfor %}Z",
+              "{% for m in messages | reverse %}{% for y in m.foo.z | reverse %}{{ y }}"
+              "{% endfor %}{% endfor %}Z"):
+        for msgs in ([("user", None), ("assistant", "b")], [("user", "x")]):
+            assert _reference(t, msgs, False) == chat(t)(msgs), (t, msgs)
+        assert _reference(t, [("user", None)], False) == -2
     t = "{% for t in tools | reverse %}{{ t.type }}{% endfor %}"
     assert "tools not translated" in generate(_BYTES, chat_template=t)
     assert _reference(t, [("user", "a")], False) == chat(t)([("user", "a")]) == -2

@@ -3759,6 +3759,8 @@ class _Compiler:
             # x | reverse: as x[::-1] (see analyze); of undefined no items
             kinds = self.values.get(s.iter.obj, TOP).kinds
             if kinds == {"undefined"} and not s.else_:
+                if self.values.get(s.iter.obj, TOP).err:  # (its evaluation's error)
+                    self.emit(f"(void)({self.jexpr(s.iter.obj).c});")
                 return
             if kinds == {"none"}:  # (Python's list(None): Jinja's error)
                 self.emit(self._fail())
