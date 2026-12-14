@@ -28,7 +28,6 @@ it leave such an expression to the C translation (which may refuse it).
 
 from __future__ import annotations
 
-import bisect
 import json
 import math
 import operator
@@ -64,14 +63,15 @@ _STR_FILTERS: dict[str, Callable[[str], str]] = {"trim": str.strip, "upper": cas
                                                  "capitalize": case.capitalize,
                                                  "title": case.title}
 
-# The str methods of case of a string (of none, undefined: Jinja's error,
-# not the filters' string of it): upper, lower, capitalize as those filters;
-# title Python's (not Jinja's filter: see case.ptitle).
 # Python's str.ljust, rjust, center (width, a fillchar), zfill (width).
 _PAD_METHODS = ("ljust", "rjust", "center", "zfill")
+# The str methods of case of a string (of none, undefined: Jinja's error,
+# not the filters' string of it): upper, lower, capitalize as those filters;
+# title Python's (not Jinja's filter: see case.ptitle); swapcase Python's.
 _CASE_METHODS: dict[str, Callable[[str], str]] = {"upper": case.upper, "lower": case.lower,
                                                   "capitalize": case.capitalize,
-                                                  "title": case.ptitle}
+                                                  "title": case.ptitle,
+                                                  "swapcase": case.swapcase}
 
 # find, rfind (-1 if none), index, rindex (Python's ValueError if none) of a
 # string: the index of a string in it, in code points.
@@ -83,18 +83,13 @@ _FIND_METHODS = frozenset({"find", "rfind", "index", "rindex"})
 _CLASS_METHODS = frozenset(class_data.CLASSES) | {"isascii", "islower", "isupper", "istitle"}
 
 
-def _in_ranges(ranges: tuple[tuple[int, int], ...], cp: int) -> bool:
-    i = bisect.bisect_right(ranges, (cp, 0x110000)) - 1
-    return i >= 0 and cp <= ranges[i][1]
-
-
 def _str_case(name: str, s: str) -> bool:
     """Python's str.islower / isupper / istitle of *s* (CPython's), of the
     C's case classes (class_data.CASES; see P_scase)."""
     cased = prev = False
     for ch in s:
         k = next((i + 1 for i, c in enumerate(("lower", "upper", "title"))
-                  if _in_ranges(class_data.CASES[c], ord(ch))), 0)
+                  if case.in_ranges(class_data.CASES[c], ord(ch))), 0)
         if name != "istitle":
             if k and k != (1 if name == "islower" else 2):
                 return False
@@ -120,7 +115,7 @@ def str_class(name: str, s: str) -> bool:
     if name in ("islower", "isupper", "istitle"):
         return _str_case(name, s)
     ranges = class_data.CLASSES[name]
-    return s != "" and all(_in_ranges(ranges, ord(ch)) for ch in s)
+    return s != "" and all(case.in_ranges(ranges, ord(ch)) for ch in s)
 
 # The state: per symbol its value; per (namespace symbol, attribute) the
 # attribute's.  None: not reached.
@@ -946,7 +941,7 @@ class Analysis:
         """Python's str methods the translation knows (string_method):
         startswith, endswith (a bool), count, find, rfind, index, rindex
         (an int; index, rindex of none Python's ValueError), removeprefix,
-        removesuffix, upper, lower, capitalize, title, strip, lstrip,
+        removesuffix, upper, lower, capitalize, title, swapcase, strip, lstrip,
         isspace, isalpha, isdecimal, isdigit, isnumeric, isalnum, isascii,
         islower, isupper, istitle (a bool, see str_class),
         rstrip, replace (a string), split
@@ -1795,7 +1790,7 @@ def string_method(e: ir.Method) -> str | None:
     isdigit / isnumeric / isalnum / isascii / islower / isupper / istitle
     (bool, see str_class); upper /
     lower / capitalize (as the
-    filters), title (Python's); strip / lstrip / rstrip of none or of constant ASCII
+    filters), title, swapcase (Python's); strip / lstrip / rstrip of none or of constant ASCII
     characters (UTF-8: never a part of another character); split of a
     constant non-empty separator or of none, or none given (whitespace:
     str.isspace's runs; strs: its pieces, indexed, in a for, its length);
@@ -1830,7 +1825,7 @@ def string_method(e: ir.Method) -> str | None:
         return kind if ok else None
     if e.name in _CLASS_METHODS:
         return "bool" if arg is None else None
-    if e.name in ("upper", "lower", "capitalize", "title"):
+    if e.name in _CASE_METHODS:
         return "str" if arg is None else None
     if e.name in ("strip", "lstrip", "rstrip"):
         ok = arg is None or isinstance(arg, ir.Const) and (

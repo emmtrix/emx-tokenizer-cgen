@@ -38,6 +38,7 @@ from .case_data import (
     UPPER_RUNS,
     UPPER_SPECIAL,
 )
+from .class_data import CASES
 
 # Per helper: the C text (P_ the prefix) and the helpers it calls.
 _C: dict[str, tuple[str, tuple[str, ...]]] = {}
@@ -3549,6 +3550,62 @@ static size_t P_caone(const char *p, size_t n, size_t i, char *b, size_t *k)
             return t;
     }
     return P_upone(p, n, b, k);
+}
+""")
+
+_helper("swapcase", ("alloc", "uptab", "lotab"), r"""
+/* Python's str.swapcase of Unicode """ + UNICODE_VERSION + r""" (CPython's do_swapcase): the
+ * Uppercase code points (P_swup_*) and the Lowercase ones (P_swlo_*), ranges
+ * (first, last), as str.isupper, str.islower read them. */
+""" + _range_table("swup", CASES["upper"]) + _range_table("swlo", CASES["lower"]) + r"""
+/* The swapcase of the code point at p[i] (of p[0..n), i < n) in b (at most
+ * 12 bytes), its length; *k the bytes it takes: an Uppercase one its lower
+ * (P_loone: a capital sigma's context too), a Lowercase one its upper, any
+ * other (a titlecase one, a byte not starting a code point) itself. */
+static size_t P_swone(const char *p, size_t n, size_t i, char *b, size_t *k)
+{
+    unsigned long c;
+    size_t j;
+    if (P_cpdec(p + i, n - i, &c, k)) {
+        if (P_inranges(P_swup_first, P_swup_last, sizeof P_swup_first / sizeof P_swup_first[0],
+                       c))
+            return P_loone(p, n, i, b, k);
+        if (P_inranges(P_swlo_first, P_swlo_last, sizeof P_swlo_first / sizeof P_swlo_first[0],
+                       c))
+            return P_upone(p + i, n - i, b, k);
+    }
+    for (j = 0; j < *k; j++)
+        b[j] = p[i + j];
+    return *k;
+}
+
+/* Python's str.swapcase of the string v (valid UTF-8), in scratch (no code
+ * point changed: v itself).  Serial (rule 9): a step per code point, of
+ * varying length in UTF-8 and in its swapcase. */
+static struct P_v P_swapcase(struct P_out *o, struct P_v v)
+{
+    char b[12], *s;
+    size_t i, j, k, w, n = 0;
+    bool same = true;
+    for (i = 0; i < v.n; i += k) {  /* its length */
+        w = P_swone(v.p, v.n, i, b, &k);
+        for (j = 0; same && j < w; j++)
+            same = w == k && b[j] == v.p[i + j];
+        n += w;
+    }
+    if (same)
+        return v;
+    s = P_alloc(o, n);
+    if (s == NULL)
+        return v;
+    for (i = 0; i < v.n; i += k) {
+        w = P_swone(v.p, v.n, i, b, &k);
+        for (j = 0; j < w; j++)
+            *s++ = b[j];
+    }
+    v.p = s - n;
+    v.n = n;
+    return v;
 }
 """)
 

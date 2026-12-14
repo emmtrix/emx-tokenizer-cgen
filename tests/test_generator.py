@@ -3455,6 +3455,42 @@ def test_chat_str_class_methods(chat):
         == "TrueTrueFalseTrue"
 
 
+def test_chat_swapcase(chat):
+    """swapcase() of a string (docs: String methods): Python's
+    str.swapcase (an Uppercase code point its lower, a capital sigma's
+    context too; a Lowercase one its upper; others, titlecase ones too,
+    themselves); of none, undefined Jinja's error; of a value of the tools
+    not translated."""
+    from test_chat_differential import _reference
+
+    t = ("{{ messages[0].content.swapcase() }}|{{ (messages[0].content ~ 'X').swapcase() }}|"
+         "{{ messages[0].content.swapcase().swapcase() == messages[0].content }}")
+    for content in ("aBc 1_d", "", "\u00df\ufb01 \u0130x", "\u01c5 \u01c4\u01c6",
+                    "\u24b6\u24d0 \u02b0A", "\u0391\u03a3 \u03a3 a\u03a3\u02b0 \u03c3\u03c2",
+                    "\u1f80\u1f88 \u0149"):
+        msgs = [("user", content)]
+        ref = _reference(t, msgs, False)
+        assert ref != -2, content
+        assert chat(t)(msgs) == ref, content
+    t = "{{ 'aB\u00df'.swapcase() }}"
+    assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == "AbSS"
+    t = "{% set s = messages[0].content if messages | length > 1 else none %}{{ s.swapcase() }}"
+    assert _reference(t, [("user", "a")], False) == chat(t)([("user", "a")]) == -2
+    assert chat(t)([("user", "aB"), ("user", "")]) == "Ab"
+    assert _reference("{{ messages[0].nope.swapcase() }}", [("user", "a")], False) == -2
+    assert chat("{{ messages[0].nope.swapcase() }}")([("user", "a")]) == -2
+    t2 = "{% for t in tools %}{{ t.name.swapcase() }}{% endfor %}"
+    assert "tools not translated: method swapcase of a value of the tools" \
+        in generate(_BYTES, chat_template=t2)
+    # invalid UTF-8: its bytes kept as they are (a lead byte its end cuts
+    # off, a continuation byte)
+    render = chat("{% for m in messages %}{{ m.content.swapcase() == m.content }}"
+                  "{{ m.content.swapcase() | length }}{% endfor %}")
+    for content in (b"\xf0", b"1\xe2\x82", b"\xc3", b"\xf0\x9f\x98", b"\x80"):
+        assert render([("u", content)]).startswith("True"), content
+        assert render([("u", content), ("v", b"aB")]).endswith("False2"), content
+
+
 def test_chat_str_case_predicates(chat):
     """islower / isupper / istitle (docs: String methods): Python's (cased
     code points: Lowercase, Uppercase, titlecase Lt; Unicode of the oracle's
