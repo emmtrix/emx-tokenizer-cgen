@@ -28,7 +28,7 @@ src/emx_tokenizer_cgen/        # the package
     runtime.py                 #   the C API around it (state, helpers)
     num_data.py                #   Unicode 15.1 spaces / digits of Python's int
     case_data.py               #   Unicode 15.1 str.upper / lower / capitalize / title
-    class_data.py              #   Unicode 15.1 str.isspace / isalpha / isdigit / ...
+    class_data.py              #   Unicode 15.1 str.isspace / isalpha / islower / ...
     case.py                    #   those in Python (constant folding)
   nfc.py                       # NFC: Python reference and the C stage
   nfc_data.py                  # Unicode 9.0 tables (unicode_nfc.py), as tokenizers

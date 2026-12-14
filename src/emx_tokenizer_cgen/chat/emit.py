@@ -1674,7 +1674,8 @@ class _Compiler:
             raise TemplateUnsupported(f"method {e.name} of {t.kind}")
         if e.name in ("count", "upper", "lower", "capitalize", "title", "removeprefix",
                       "removesuffix", "find", "rfind", "index", "rindex", "isspace", "isalpha",
-                      "isdecimal", "isdigit", "isnumeric", "isalnum", "isascii") \
+                      "isdecimal", "isdigit", "isnumeric", "isalnum", "isascii", "islower",
+                      "isupper", "istitle") \
                 and not stringish(self.values.get(e.obj, TOP)):
             # (count: of a list Python's list.count, not str.count)
             raise TemplateUnsupported(f"method {e.name} of a value of the tools")
@@ -1716,6 +1717,10 @@ class _Compiler:
             # (each code point in the class: P_cls_<name>, P_sall over its ranges)
             self.helpers |= {"sall", f"cls_{e.name}"}
             return _T("bool", f"{self.p}_cls_{e.name}(&o, {t.c})")
+        if e.name in ("islower", "isupper", "istitle"):  # (P_scase: CPython's)
+            self.helpers.add("scase")
+            mode = {"islower": 1, "isupper": 2, "istitle": 0}[e.name]
+            return _T("bool", f"{self.p}_scase(&o, {t.c}, {mode})")
         if e.name == "count":
             self.helpers.add("scount")
             assert arg is not None
