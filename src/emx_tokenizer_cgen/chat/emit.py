@@ -1182,6 +1182,13 @@ class _Compiler:
         if t.part and not untupled:
             raise TemplateUnsupported("a partition's pieces (a tuple) as a value")
         self.helpers.add("plist")
+        return f"{self.p}_plist(&o, {self._split_args(t)})"
+
+    @staticmethod
+    def _split_args(t: _T) -> str:
+        """The arguments of P_plist, P_pin of a split's pieces *t* (the
+        string, its mode, separator, maxsplit, keepends: see P_pcount)."""
+        assert t.sep is not None
         if t.part:
             mode = 4 + t.part
         elif t.keep is not None:
@@ -1189,8 +1196,7 @@ class _Compiler:
         else:
             mode = (2 if t.rev else 0) + (t.sep == b"")
         keep = "true" if t.keep else "false"
-        return (f"{self.p}_plist(&o, {t.c}, {mode}, {c_string(t.sep)}, {len(t.sep)}, "
-                f"{t.msplit}L, {keep})")
+        return f"{t.c}, {mode}, {c_string(t.sep)}, {len(t.sep)}, {t.msplit}L, {keep}"
 
     def _expr_MacroCall(self, e: ir.MacroCall) -> _T:
         """The output of a macro's body (folded in the context of the
@@ -2815,6 +2821,12 @@ class _Compiler:
 
         if b.kind == "str" and b.known == 0:
             return false()
+        if b.kind == "strs" and a.kind in ("str", "cat", "jv", "int", "iu", "bool"):
+            # a piece equal to a (of a number, a bool, none never), in no
+            # scratch (see P_pin; of undefined, none Jinja's error)
+            self.helpers.add("pin")
+            return (f"{self.p}_pin(&o, {self._split_args(b)}, "
+                    f"{self._as_jv(a, 'comparison in')})")
         if b.kind == "msgs" and a.kind in ("int", "bool", "str", "cat"):
             return false()  # (a message a dict: never equal to a number, a string)
         if b.kind == "msg":
@@ -4303,9 +4315,14 @@ class _Compiler:
                 or isinstance(a, ir.Method) and a.name == "join" and a.args]
         self.listed = {id(a.operand) if isinstance(a, ir.Filter) else id(a.args[0])
                        for a in uses}
+        # The right operand of in, not in (of a tuple as of a list): see
+        # _contains.
+        inside = {id(r) for s in deep for x in ir.stmt_exprs(s) for a in ir.exprs(x)
+                  if isinstance(a, ir.Compare) for op, r in a.ops if op in ("in", "notin")}
         self.untupled = {id(a.operand) if isinstance(a, ir.Filter) else id(a.args[0])
                          for a in uses if not isinstance(a, ir.Filter) or a.name in _UNTUPLED}
         self.untupled |= {id(s.iter) for s in deep if isinstance(s, ir.For)}  # (iterated)
+        self.untupled |= inside
         self.untupled |= {id(a.obj) for s in deep for x in ir.stmt_exprs(s)  # (an item of it)
                           for a in ir.exprs(x) if isinstance(a, ir.Getitem)
                           and (a.of_filter in ("first", "last")

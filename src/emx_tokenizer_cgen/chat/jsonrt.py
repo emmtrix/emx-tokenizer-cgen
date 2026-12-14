@@ -2678,52 +2678,93 @@ static struct P_v P_list(struct P_out *o, const struct P_v *s, size_t n, int k)
 }
 """)
 
-_helper("plist", ("valloc", "nsplit", "piece", "nwsplit", "wpiece", "wsplit", "rsplit", "rwsplit",
+_helper("pnext", ("nsplit", "piece", "nwsplit", "wpiece", "wsplit", "rsplit", "rwsplit",
                   "nlines", "lpiece", "npart", "part"), r"""
-/* A split's pieces (kind strs) as a list (k 4) of strings (into v), its
- * items in scratch: mode 0 of Python's str.split(s[0, n), m), 1 of
- * str.split(None, m), 2 of str.rsplit(s[0, n), m), 3 of str.rsplit(None,
- * m), 4 of str.splitlines(keep), 5 of str.partition(s[0, n)), 6 of
- * str.rpartition.  Of none, undefined Jinja's error (the error flag, an
- * empty list).  Serial (rule 9): a piece starts past the one before it (of
- * rsplit: piece i found by its index, each a scan, as in a for over it). */
+/* The count of a split's pieces (kind strs) of v: mode 0 of Python's
+ * str.split(s[0, n), m), 1 of str.split(None, m), 2 of str.rsplit(s[0, n),
+ * m), 3 of str.rsplit(None, m), 4 of str.splitlines(keep), 5 of
+ * str.partition(s[0, n)), 6 of str.rpartition; of none, undefined Jinja's
+ * error (the error flag, none). */
+static size_t P_pcount(struct P_out *o, struct P_v v, int mode, const char *s, size_t n, long m)
+{
+    return mode == 0 || mode == 2 ? P_nsplit(o, v, s, n, m)
+           : mode == 1 || mode == 3 ? P_nwsplit(o, v, m)
+           : mode == 4 ? P_nlines(o, v) : P_npart(o, v);
+}
+
+/* Piece i of the k pieces of the string v (mode, s, n, m as P_pcount;
+ * keep: of splitlines), *c past the piece before it (v.p before piece 0;
+ * of rsplit, partition not used): *c past it.  Serial (rule 9): a piece
+ * starts past the one before it (of rsplit: piece i found by its index,
+ * each a scan, as in a for over it). */
+static struct P_v P_pnext(struct P_out *o, struct P_v v, int mode, const char *s, size_t n,
+                          long m, bool keep, size_t i, size_t k, const char **c)
+{
+    struct P_v t;
+    const char *e = v.p + v.n;
+    if (mode == 0) {
+        t = P_piece(*c, e, s, n, i + 1 == k);
+        *c += i + 1 < k ? t.n + n : 0;  /* (past the last: kept) */
+    } else if (mode == 1) {
+        t = P_wpiece(*c, e, m >= 0 && i == (unsigned long)m);
+        *c = t.p + t.n;
+    } else if (mode == 2) {
+        t = P_rsplit(o, v, s, n, (long)i, m);
+    } else if (mode == 3) {
+        t = P_rwsplit(o, v, (long)i, m);
+    } else if (mode == 4) {
+        t = P_lpiece(*c, e, keep);
+        *c = P_lafter(t.p + t.n, e, keep);
+    } else {
+        t = P_part(o, v, s, n, (long)i, mode == 6);
+    }
+    return t;
+}
+""")
+
+_helper("plist", ("valloc", "pnext"), r"""
+/* A split's pieces (kind strs; mode, s, n, m, keep: see P_pcount, P_pnext)
+ * as a list (k 4) of strings (into v), its items in scratch; of none,
+ * undefined Jinja's error (the error flag, an empty list).  Serial (rule
+ * 9): see P_pnext. */
 static struct P_v P_plist(struct P_out *o, struct P_v v, int mode, const char *s, size_t n,
                           long m, bool keep)
 {
     struct P_v l = {0, 0, 4}, *t;
-    const char *c, *e;
-    size_t k, i;
-    k = mode == 0 || mode == 2 ? P_nsplit(o, v, s, n, m)
-        : mode == 1 || mode == 3 ? P_nwsplit(o, v, m)
-        : mode == 4 ? P_nlines(o, v) : P_npart(o, v);
+    const char *c;
+    size_t k = P_pcount(o, v, mode, s, n, m), i;
     if (o->err || k == 0)
         return l;
     t = P_valloc(o, k);
     if (t == NULL)
         return l;
     c = v.p;  /* (a string: counted) */
-    e = v.p + v.n;
-    for (i = 0; i < k; i++) {
-        if (mode == 0) {
-            t[i] = P_piece(c, e, s, n, i + 1 == k);
-            c += i + 1 < k ? t[i].n + n : 0;  /* (past the last: kept) */
-        } else if (mode == 1) {
-            t[i] = P_wpiece(c, e, m >= 0 && i == (unsigned long)m);
-            c = t[i].p + t[i].n;
-        } else if (mode == 2) {
-            t[i] = P_rsplit(o, v, s, n, (long)i, m);
-        } else if (mode == 3) {
-            t[i] = P_rwsplit(o, v, (long)i, m);
-        } else if (mode == 4) {
-            t[i] = P_lpiece(c, e, keep);
-            c = P_lafter(t[i].p + t[i].n, e, keep);
-        } else {
-            t[i] = P_part(o, v, s, n, (long)i, mode == 6);
-        }
-    }
+    for (i = 0; i < k; i++)
+        t[i] = P_pnext(o, v, mode, s, n, m, keep, i, k, &c);
     l.p = (const char *)(const void *)t;
     l.n = k;
     return l;
+}
+""")
+
+_helper("pin", ("pnext", "jeq"), r"""
+/* Python's a in a split's pieces (mode, s, n, m, keep: see P_pcount,
+ * P_pnext): a piece equal to a (P_jeq: of a number, a bool, none, a list
+ * never), up to the first; in no scratch.  Of none, undefined Jinja's error
+ * (the error flag).  Serial (rule 9): Python's in stops at the first equal
+ * piece; see P_pnext. */
+static bool P_pin(struct P_out *o, struct P_v v, int mode, const char *s, size_t n, long m,
+                  bool keep, struct P_v a)
+{
+    const char *c;
+    size_t k = P_pcount(o, v, mode, s, n, m), i;
+    if (o->err)
+        return false;
+    c = v.p;
+    for (i = 0; i < k; i++)
+        if (P_jeq(o, a, P_pnext(o, v, mode, s, n, m, keep, i, k, &c)))
+            return true;
+    return false;
 }
 """)
 
