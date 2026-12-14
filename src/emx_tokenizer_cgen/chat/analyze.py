@@ -346,7 +346,9 @@ class Analysis:
     def _expr_Getitem(self, e: ir.Getitem, env: Env) -> V:
         obj = self.expr(e.obj, env)
         key = self.expr(e.key, env) if not isinstance(e.key, ir.Slice) else None
-        if e.of_filter == "reverse_str":  # (x | reverse elsewhere, see ir.Getitem)
+        reverse_str = e.of_filter == "reverse_str" or e.of_filter == "reverse" \
+            and "str" in obj.kinds and reversible_str(obj.kinds)  # (iterated: its code points)
+        if reverse_str:  # (x | reverse elsewhere, see ir.Getitem)
             if not reversible_str(obj.kinds):
                 return TOP  # refused (see emit)
             if "str" not in obj.kinds:  # (Python's reversed, list of None: its error)

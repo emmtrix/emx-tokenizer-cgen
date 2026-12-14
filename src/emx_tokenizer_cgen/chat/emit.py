@@ -1298,7 +1298,9 @@ class _Compiler:
             loop = self.counters[e.obj.loop]
             return _T("jv", loop["item"] if e.key.value == 0 else loop["member"])
         kinds = self.values.get(e.obj, TOP).kinds
-        if e.of_filter == "reverse_str":  # of a string its code points last to first
+        if e.of_filter == "reverse_str" or e.of_filter == "reverse" and "str" in kinds \
+                and reversible_str(kinds):  # of a string its code points last to first
+            # (also iterated: of a filter that iterates it, see lower._operand)
             if not reversible_str(kinds):  # (see analyze)
                 raise TemplateUnsupported("filter reverse of " + " and ".join(sorted(kinds)))
             obj = self.jexpr(e.obj)

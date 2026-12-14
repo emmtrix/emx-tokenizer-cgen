@@ -88,6 +88,13 @@ def _sets(body: list[nodes.Node]) -> list[str]:
     return names
 
 
+# Filters that only iterate their operand (Jinja: iter of it, its items in
+# order): of ``x | reverse`` the same as of x[::-1] iterated; not length,
+# last (Python's reversed of an iterator), tojson, string (its repr).
+_ITERATING = frozenset({"list", "join", "first", "map", "select", "reject", "selectattr",
+                        "rejectattr", "sort", "unique", "min", "max", "sum"})
+
+
 class _Scope:
     def __init__(self, syms: dict[str, ir.Sym], loop: ir.For | None = None,
                  target: str | None = None, targets: tuple[str, ...] = (),
@@ -613,7 +620,7 @@ class Lowering:
             # Jinja's first / last item (undefined of none): of a sequence
             # its item 0 / -1 (see analyze, Getitem.of_filter)
             key = ir.Const(0) if node.name == "first" else ir.Neg(ir.Const(1))
-            return ir.Getitem(self.expr(node.node), key, node.name)
+            return ir.Getitem(self._operand(node), key, node.name)
         if node.name == "reverse" and not node.args and not node.kwargs:
             # Jinja's reverse outside a for's iterable: of a string
             # value[::-1] (see analyze, Getitem.of_filter)
@@ -623,7 +630,21 @@ class Lowering:
         assert args is not None
         # count: Jinja's length (the same filter function)
         name = "length" if node.name == "count" else node.name
-        return ir.Filter(name, self.expr(node.node), *args)
+        return ir.Filter(name, self._operand(node), *args)
+
+    def _operand(self, node: nodes.Filter) -> ir.Expr:
+        """The operand of filter *node*: of a filter that only iterates it
+        (_ITERATING) an operand ``x | reverse`` as a for's iterable (Jinja's
+        reversed iterator: x[::-1] iterated, see Getitem.of_filter)."""
+        inner = node.node
+        if node.name in _ITERATING and isinstance(inner, nodes.Filter) \
+                and inner.name == "reverse" and not inner.args and not inner.kwargs \
+                and inner.node is not None and inner.dyn_args is None \
+                and inner.dyn_kwargs is None:
+            return ir.Getitem(self.expr(inner.node), ir.Slice(None, None, ir.Const(-1)),
+                              "reverse")
+        assert node.node is not None
+        return self.expr(node.node)
 
     def _default(self, node: nodes.Filter) -> ir.Expr:
         """``x | default(d, boolean)`` (Jinja's do_default): ``x if x is

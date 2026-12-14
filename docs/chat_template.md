@@ -398,9 +398,17 @@ small the render returns `(size_t)-1`.
   undefined, undefined at the render (Jinja's reversed iterator, as a
   string its address; also `| reverse | reverse`) the render fails; of
   undefined alone and of anything else (the messages, a list, a value of
-  the tools: Jinja's iterator) not translated.  Invalid UTF-8: its bytes
-  kept, a code point a lead byte with the continuation bytes after it
-  (continuation bytes first: one of their own; `length` counts lead bytes).
+  the tools: Jinja's iterator) not translated, but see below.  Invalid
+  UTF-8: its bytes kept, a code point a lead byte with the continuation
+  bytes after it (continuation bytes first: one of their own; `length`
+  counts lead bytes).
+- **`reverse`** as the operand of a filter that iterates it (`list`,
+  `join`, `first`, `map`, `select` / `reject`, `selectattr` /
+  `rejectattr`, `sort`, `unique`, `min` / `max`, `sum`: `l | reverse |
+  join(',')`): as of `[::-1]` (Jinja iterates its reversed iterator), of a
+  list, of a string as above; of the messages as their slice with a step
+  (not translated); of `length`, `last`, `tojson`, an item, `==` (where
+  an iterator differs from a list) not translated.
 - **`first` / `last`:** of the messages (also a slice of them) the first /
   the last message, of a split's pieces the first / the last piece, of a
   string its first / last code point (also of `a ~ b`); of an empty one,
@@ -688,6 +696,7 @@ with a case per feature:
 - messages[0] / [-1] / [1:] / [loop.index0 - 1]
 - for over messages[::-1], over messages | reverse
 - a string reversed (`| reverse`)
+- a list reversed, joined (`| reverse | join`)
 - messages | length
 - namespace (a flag set after namespace(), a counter + 1 per message, a sum
   of loop.index (checked: beyond 32 bits the render fails), a string growing
