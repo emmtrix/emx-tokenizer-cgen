@@ -167,8 +167,9 @@ small the render returns `(size_t)-1`.
     b`, a split's piece, none, undefined, a message or the messages: never
     equal (Python's), both operands evaluated; so also `x in ['a', 1,
     none]` of a string `x` (an item `==` each). A number maybe undefined
-    (`set` in a branch) against these: equal only undefined to undefined
-    (Jinja's).
+    (`set` in a branch) against these but a message: equal only undefined
+    to undefined (Jinja's); against a message (maybe beyond the end:
+    undefined) not translated.
   - `==` / `!=` of two messages: the same one is equal, two differing in a
     string field the template reads (or in one set or not) are not equal;
     else the render fails (a field the C API drops, a JSON field's value).

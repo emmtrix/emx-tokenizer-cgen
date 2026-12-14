@@ -2799,10 +2799,11 @@ class _Compiler:
         if op in ("eq", "ne") and a.kind == b.kind == "bool":
             return _T("bool", f"({a.c} {ops[op]} {b.c})")
         if op in ("eq", "ne") and "iu" in (a.kind, b.kind) \
-                and ({a.kind, b.kind} - {"iu"}) <= {"str", "cat", "strs", "msg", "msgs"}:
+                and ({a.kind, b.kind} - {"iu"}) <= {"str", "cat", "strs", "msgs"}:
             # A number maybe undefined (-2147483647 - 1, see P_iu) and a
-            # string, none, undefined, a message, the messages: equal only
-            # undefined to undefined (Jinja's), both evaluated.
+            # string, none, undefined, the messages: equal only undefined to
+            # undefined (Jinja's), both evaluated. (A message maybe beyond
+            # the end, undefined: not translated.)
             t, other = (a, b) if a.kind == "iu" else (b, a)
             undef = f"(({t.c}) == -2147483647L - 1)"
             if other.kind == "str":

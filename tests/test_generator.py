@@ -3668,12 +3668,19 @@ def test_chat_number_vs_string(chat):
     # fails the render; a message beyond the end
     many = msgs * 3
     for x in others:
+        if x == "messages[0]":
+            continue  # (below)
         for op in ("==", "!="):
             t = ("{% if messages | length > 2 %}{% set n = 1 %}{% endif %}{{ n " + op + " "
                  + x + " }}{{ " + x + " " + op + " n }}")
             for m in (msgs, many):
                 ref = _reference(t, m, False)
                 assert ref != -2 and chat(t)(m) == ref, t
+    # (a message maybe beyond the end, undefined: not translated)
+    t = "{% if messages | length > 1 %}{% set n = 1 %}{% endif %}[{{ messages[-1] == n }}]"
+    for m in ([], msgs):
+        with pytest.raises(UnsupportedError, match="msg and iu"):
+            chat(t)(m)
     for t in ("{{ 1 == messages[0].nokey.x }}", "{{ messages[0].nokey.x != 1 }}",
               "{{ 2 == messages[5] }}{{ messages[1] != messages | length }}"):
         assert chat(t)(msgs) == _reference(t, msgs, False), t
