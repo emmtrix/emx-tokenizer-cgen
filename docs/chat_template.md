@@ -448,6 +448,10 @@ a variable set to one or to none, or not set: none, undefined, not
   `ʰ`) its lower (a capital sigma's context too), else its title case
   (`they're` to `They'Re`); of none, undefined Jinja's error (of a value of
   the tools not translated);
+- `swapcase()`: Python's `str.swapcase`: an Uppercase code point its lower
+  (a capital sigma's context too), a Lowercase one its upper (`ß` to `SS`),
+  any other (a titlecase one, `ǅ`) itself; of none, undefined Jinja's
+  error (of a value of the tools not translated);
 - `strip` / `lstrip` / `rstrip` of whitespace or constant ASCII characters;
 - `split` of a constant separator (and a constant int `maxsplit` of
   32 bits, positional or keyword: at most that many pieces split off left to
@@ -684,7 +688,8 @@ with a case per feature:
 - a string's startswith / endswith / count / find / rfind / index /
   rindex / removeprefix / removesuffix / isspace / isalpha / isdecimal /
   isdigit / isnumeric / isalnum / isascii / islower / isupper / istitle /
-  upper / lower / capitalize / title / strip / lstrip / rstrip (of whitespace, of ASCII characters)
+  upper / lower / capitalize / title / swapcase / strip / lstrip / rstrip (of whitespace, of
+  ASCII characters)
 - split(sep)[k] (a piece, out of range undefined), split()[k] (of whitespace),
   rsplit(sep, m)[k], rsplit(None, m) | last, splitlines() | length,
   splitlines(True)[-1], partition(sep)[2], rpartition(sep) | first,

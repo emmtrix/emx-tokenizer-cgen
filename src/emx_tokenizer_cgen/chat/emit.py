@@ -1699,7 +1699,7 @@ class _Compiler:
         if e.name in ("count", "upper", "lower", "capitalize", "title", "removeprefix",
                       "removesuffix", "find", "rfind", "index", "rindex", "isspace", "isalpha",
                       "isdecimal", "isdigit", "isnumeric", "isalnum", "isascii", "islower",
-                      "isupper", "istitle") \
+                      "isupper", "istitle", "swapcase") \
                 and not stringish(self.values.get(e.obj, TOP)):
             # (count: of a list Python's list.count, not str.count)
             raise TemplateUnsupported(f"method {e.name} of a value of the tools")
@@ -1729,7 +1729,7 @@ class _Compiler:
             data = arg.encode("utf-8")
             end = "true" if e.name == "endswith" else "false"
             return _T("bool", f"{self.p}_affix(&o, {t.c}, {c_string(data)}, {len(data)}, {end})")
-        if e.name in ("upper", "lower", "capitalize", "title"):
+        if e.name in ("upper", "lower", "capitalize", "title", "swapcase"):
             # (as the filters, of a string; title Python's, P_ptitle)
             name = "ptitle" if e.name == "title" else e.name
             self.helpers |= {"mstr", name}
