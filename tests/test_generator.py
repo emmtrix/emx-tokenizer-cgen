@@ -3644,6 +3644,34 @@ def test_chat_tools_value_vs_messages(chat):
     assert chat(t)(msgs, tools=d) == -2
 
 
+def test_chat_number_vs_string(chat):
+    """A number ==, != a string, a + b of strings, none, undefined, a
+    message, the messages, a split's piece (also x in a list of constants
+    with numbers): never equal (Python's), both evaluated (docs:
+    Comparisons)."""
+    from test_chat_differential import _reference
+
+    msgs = [("user", "a"), ("assistant", "1")]
+    numbers = ("1", "0", "messages | length", "loop.index")
+    others = ("messages[1].content", "messages[0].role", "messages[1].content | trim",
+              "messages[0].content ~ 'x'", "'x' ~ messages[1].content", "messages[1].nokey",
+              "messages[1].content.split(',')[0]", "messages[0]", "messages", "absent",
+              "none", "messages[1].content.split(',')")
+    for n in numbers:
+        for x in others:
+            for op in ("==", "!="):
+                for a, b in ((n, x), (x, n)):
+                    t = "{% for m in messages %}{{ " + a + " " + op + " " + b + " }}{% endfor %}"
+                    ref = _reference(t, msgs, False)
+                    assert ref != -2 and chat(t)(msgs) == ref, t
+    for x in others[:7]:
+        for c in ("['a', 1, none]", "['xa', 1]", "[1, 2]", "('1', 0)"):
+            for op in ("in", "not in"):
+                t = "{{ " + x + " " + op + " " + c + " }}"
+                ref = _reference(t, msgs, False)
+                assert ref != -2 and chat(t)(msgs) == ref, t
+
+
 def test_chat_cat_in_value(chat):
     """A + b of strings in / not in, == / != a value (a list, a dict, a
     string of the tools, a split's pieces as a list): joined in scratch,

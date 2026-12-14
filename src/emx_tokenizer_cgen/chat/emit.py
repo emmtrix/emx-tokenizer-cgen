@@ -2798,11 +2798,12 @@ class _Compiler:
             return _T("bool", f"({self.p}_cmp({a.c}, {b.c}) {ops[op]} 0)")
         if op in ("eq", "ne") and a.kind == b.kind == "bool":
             return _T("bool", f"({a.c} {ops[op]} {b.c})")
-        if op in ("eq", "ne") and "bool" in (a.kind, b.kind) and ({a.kind, b.kind} - {"bool"}) \
+        if op in ("eq", "ne") and {a.kind, b.kind} & {"bool", "int"} and a.kind != b.kind \
+                and ({a.kind, b.kind} - {"bool", "int"}) \
                 <= {"str", "cat", "strs", "msg", "msgs", "msgn"}:
-            # A bool and a string, none, undefined, a message, the messages:
-            # never equal (Python's), both evaluated (either may fail).
-            t, other = (a, b) if a.kind == "bool" else (b, a)
+            # A bool, a number and a string, none, undefined, a message, the
+            # messages: never equal (Python's), both evaluated (either may fail).
+            t, other = (a, b) if a.kind in ("bool", "int") else (b, a)
             if other.kind == "msgn":  # (its index evaluated)
                 self.helpers.add("cmp")
                 never = f"({self.p}_cmp((long)({other.c}), 0L) == 2)"
