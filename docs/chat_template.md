@@ -184,6 +184,12 @@ small the render returns `(size_t)-1`.
     `in` of a list of them: true at an equal item, also after one it cannot
     compare (two methods, nested too deep); no equal item and one it cannot
     compare: the render fails.
+  - A string built of parts (`a + b`, `a ~ b`) `==` / `!=`, `in` / `not
+    in` a list, a dict, a value of the tools (also a split's pieces as a
+    list): Python's (a substring of a string, an equal item of a list, a
+    key of a dict; a list, a dict never equal to it); against a string,
+    none, undefined by its parts, else joined in scratch (given back after
+    the comparison).
   - `<`, `<=`, `>`, `>=` of strings (built at render time, constants, a
     message's fields) and values of the tools, mixed: Python's; two strings
     by code point (`messages[0].role < 'b'`, `"\ud83d\ude00" > "\uffff"`),
@@ -756,7 +762,7 @@ with a case per feature:
   rsplit(sep, m)[k], rsplit(None, m) | last, splitlines() | length,
   splitlines(True)[-1], partition(sep)[2], rpartition(sep) | first,
   split(sep) | join(sep2), split(sep)[1:] | join, split(sep) | reverse | join,
-  'a' in split(sep),
+  'a' in split(sep), a ~ b in split(sep) | list,
   center(10, '*'), zfill(12)
 - split(sep, 1)[-1], | length, in a for of split(sep, maxsplit=1) (the last
   piece the rest)

@@ -3598,6 +3598,44 @@ def test_chat_split_slice_reverse(chat):
         assert chat(t)([("u", None)]) == -2
 
 
+def test_chat_cat_in_value(chat):
+    """A + b of strings in / not in, == / != a value (a list, a dict, a
+    string of the tools, a split's pieces as a list): joined in scratch,
+    Python's in, == of it (a list, a dict never equal; docs:
+    Comparisons)."""
+    from test_chat_differential import _reference
+
+    msgs = [("user", "a,b,,c"), ("assistant", "x")]
+    pre = ("{% set l = ['x'] + ['a,b,,cb', 'ax'] %}{% set d = {'ax': 1} %}"
+           "{% set s = ['a,b,,cbz'][0] %}")
+    lefts = ("messages[0].content ~ 'b'", "messages[0].content + 'b'", "'a' ~ messages[1].content")
+    rights = ("(messages[0].content.split(',') | list)", "messages[0].content.split(',')[:1]",
+              "l", "d", "s", "tools", "tools[0].function.name")
+    tools = [{"type": "function", "function": {"name": "ax"}}]
+    for x in lefts:
+        for r in rights:
+            for op in ("in", "not in", "==", "!="):
+                t = pre + "{{ " + x + " " + op + " " + r + " }}"
+                ref = _reference(t, msgs, False, tools=tools)
+                assert ref != -2, t
+                assert chat(t)(msgs, tools=tools) == ref, t
+    # the join's scratch given back after each comparison
+    msgs = [("user", "x" * 200)] * 30
+    for op in ("==", "in"):
+        t = ("{% for m in messages %}{{ m.content ~ 'b' " + op
+             + " tools[0].function.name }}{% endfor %}")
+        assert chat(t)(msgs, tools=tools, text_cap=9000) == "False" * 30, t
+    # against a string (none, undefined) by the parts: no join, no scratch
+    msgs = [("user", "x" * 1200 + ",b"), ("assistant", "y" * 1200)]
+    tools = [{"type": "function", "function": {"name": "ab", "l": ["x"]}}]
+    for r in ("tools[0].function.name", "tools[0].function.nokey", "none"):
+        for op in ("==", "!=", "in", "not in"):
+            t = "{{ 'a' + messages[1].content " + op + " " + r + " }}"
+            ref = _reference(t, msgs, False, tools=tools)
+            if ref != -2:
+                assert chat(t)(msgs, tools=tools, text_cap=2800) == ref, t
+
+
 def test_chat_split_in(chat):
     """``x in`` a split's pieces (``not in`` too): Python's in of their list
     (an item equal: of a string the same string, of a number, a bool,

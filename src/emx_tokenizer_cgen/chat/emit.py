@@ -1583,6 +1583,14 @@ class _Compiler:
             return f"({t.c}[0].k < 2 ? {t.c}[0] : {joined})"
         return joined
 
+    def _jcat(self, a: _T, v: _T, contains: bool) -> str:
+        """C bool: Python's a == v (*contains*: a in v) of a string *a* (kind
+        cat) and a value *v*: by its parts, joined only against a container
+        (in scratch, given back after; see P_jcat)."""
+        self.helpers.add("jcat")
+        return (f"{self.p}_jcat(&o, {self._array(a)}, {v.c}, "
+                f"{'true' if contains else 'false'})")
+
     def _grown(self, t: _T) -> _T:
         """The string *t* (kind cat: a + b of strings) as one, in scratch:
         past its first part where that was allocated last (a string grown
@@ -2684,6 +2692,10 @@ class _Compiler:
         a = self.jexpr(e.left)
         b = self._viewed(right, "in") if op in ("in", "notin") else self.jexpr(right)
         if "jv" in (a.kind, b.kind):
+            if op in ("eq", "ne") and "cat" in (a.kind, b.kind) \
+                    and {a.kind, b.kind} <= {"jv", "cat"}:
+                c = self._jcat(a if a.kind == "cat" else b, b if a.kind == "cat" else a, False)
+                return _T("bool", c if op == "eq" else f"!{c}")
             if op in ("eq", "ne") and {a.kind, b.kind} <= {"jv", "str"}:
                 self.helpers.add("jeq")
                 c = f"{self.p}_jeq(&o, {a.c}, {b.c})"
@@ -2693,6 +2705,9 @@ class _Compiler:
                 data = e.left.value.encode("utf-8")
                 self.helpers.add("jhas")
                 c = f"{self.p}_jhas(&o, {b.c}, {c_string(data)}, {len(data)})"
+                return _T("bool", c if op == "in" else f"!{c}")
+            if op in ("in", "notin") and b.kind == "jv" and a.kind == "cat":
+                c = self._jcat(a, b, True)
                 return _T("bool", c if op == "in" else f"!{c}")
             if op in ("in", "notin") and b.kind == "jv" and a.kind in ("jv", "str", "int", "iu",
                                                                        "bool"):

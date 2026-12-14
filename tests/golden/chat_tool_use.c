@@ -1720,6 +1720,54 @@ static struct tok_v tok_jget(struct tok_out *o, struct tok_v v, const char *k, s
     return u;
 }
 
+/* The items of a for over v: an array's, a list's elements, an object's,
+ * a dict's keys, a string's characters (code points: its lead bytes; valid UTF-8, see
+ * tok_jvalid; beyond 2^31 - 1 the error flag); of undefined none, else
+ * Python's error (the error flag). */
+static size_t tok_jfor(struct tok_out *o, struct tok_v v)
+{
+    size_t i, n = 0;
+    if (v.k >= 4)  /* a list's items, a dict's keys */
+        return v.n;
+    if (v.k == 3 && (v.p[0] == '[' || v.p[0] == '{'))
+        return tok_jcount(v);
+    if (v.k == 2) {
+        for (i = 0; i < v.n; i++)
+            n += ((unsigned char)v.p[i] & 0xC0) != 0x80;
+        if (n <= 2147483647UL)
+            return n;
+        o->err = true;  /* (beyond loop's ints) */
+        return 0;
+    }
+    if (v.k != 0)
+        o->err = true;
+    return 0;
+}
+
+/* The first item of a for over v (see tok_jfor; it has one). */
+static const char *tok_jfirst(struct tok_v v)
+{
+    return v.k == 2 || v.k >= 4 ? v.p : tok_jsp(v.p + 1, v.p + v.n);
+}
+
+/* The item at s of a for over v: an array's element, an object's key, a
+ * string's character. */
+static struct tok_v tok_jitem(struct tok_out *o, struct tok_v v, const char *s)
+{
+    struct tok_v u;
+    if (v.k >= 4)  /* a list's item, a dict's key */
+        return *(const struct tok_v *)(const void *)s;
+    if (v.k == 2) {
+        u.p = s;
+        u.n = (size_t)(tok_jnext(v, s) - s);
+        u.k = 2;
+        return u;
+    }
+    if (v.p[0] == '{')
+        return tok_jstr(o, s);
+    return tok_jval(o, s, tok_jend(s, v.p + v.n));
+}
+
 /* A JSON number or bool (n bytes; validated, see tok_jvnum) as its decimal
  * value: *neg its sign (of -0 too), m->flt a float (a fraction, an
  * exponent), its significant digits (the first non-zero to the last: m->n
@@ -1798,54 +1846,6 @@ static bool tok_jdec(const char *s, size_t n, struct tok_num *m)
     }
     m->x += eneg ? -ex : ex;
     return true;
-}
-
-/* The items of a for over v: an array's, a list's elements, an object's,
- * a dict's keys, a string's characters (code points: its lead bytes; valid UTF-8, see
- * tok_jvalid; beyond 2^31 - 1 the error flag); of undefined none, else
- * Python's error (the error flag). */
-static size_t tok_jfor(struct tok_out *o, struct tok_v v)
-{
-    size_t i, n = 0;
-    if (v.k >= 4)  /* a list's items, a dict's keys */
-        return v.n;
-    if (v.k == 3 && (v.p[0] == '[' || v.p[0] == '{'))
-        return tok_jcount(v);
-    if (v.k == 2) {
-        for (i = 0; i < v.n; i++)
-            n += ((unsigned char)v.p[i] & 0xC0) != 0x80;
-        if (n <= 2147483647UL)
-            return n;
-        o->err = true;  /* (beyond loop's ints) */
-        return 0;
-    }
-    if (v.k != 0)
-        o->err = true;
-    return 0;
-}
-
-/* The first item of a for over v (see tok_jfor; it has one). */
-static const char *tok_jfirst(struct tok_v v)
-{
-    return v.k == 2 || v.k >= 4 ? v.p : tok_jsp(v.p + 1, v.p + v.n);
-}
-
-/* The item at s of a for over v: an array's element, an object's key, a
- * string's character. */
-static struct tok_v tok_jitem(struct tok_out *o, struct tok_v v, const char *s)
-{
-    struct tok_v u;
-    if (v.k >= 4)  /* a list's item, a dict's key */
-        return *(const struct tok_v *)(const void *)s;
-    if (v.k == 2) {
-        u.p = s;
-        u.n = (size_t)(tok_jnext(v, s) - s);
-        u.k = 2;
-        return u;
-    }
-    if (v.p[0] == '{')
-        return tok_jstr(o, s);
-    return tok_jval(o, s, tok_jend(s, v.p + v.n));
 }
 
 /* A (valid, see tok_jvalid) JSON number as Python prints it: an int as is
