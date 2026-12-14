@@ -458,8 +458,10 @@ a variable set to one or to none, or not set: none, undefined, not
 - `join(iterable)`: Python's `str.join`: the iterable's items (a list's,
   a string's characters, a dict's keys; of undefined none) with the
   separator between them; an item not a string (a number, none, a list),
-  an iterable none or a number, a separator none or undefined: Jinja's
-  error (a separator of a value of the tools not translated);
+  an iterable none or a number of the input, a separator none or
+  undefined: Jinja's error (not translated: a separator of a value of the
+  tools, an iterable a constant number or a split's pieces, a keyword or
+  other than one argument);
 - `strip` / `lstrip` / `rstrip` of whitespace or constant ASCII characters;
 - `split` of a constant separator (and a constant int `maxsplit` of
   32 bits, positional or keyword: at most that many pieces split off left to
