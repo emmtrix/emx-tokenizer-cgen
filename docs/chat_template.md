@@ -407,9 +407,9 @@ small the render returns `(size_t)-1`.
   `join`, `first`, `map`, `select` / `reject`, `selectattr` /
   `rejectattr`, `sort`, `unique`, `min` / `max`, `sum`: `l | reverse |
   join(',')`): as of `[::-1]` (Jinja iterates its reversed iterator), of a
-  list, a split's pieces, of a string as above; of the messages as their slice with a step
-  (not translated); of `length`, `last`, `tojson`, an item, `==` (where
-  an iterator differs from a list) not translated.
+  list, a split's pieces, of a string as above; of the messages as their
+  slice with a step (not translated); of `length`, `last`, `tojson`, an
+  item, `==` (where an iterator differs from a list) not translated.
 - **`first` / `last`:** of the messages (also a slice of them) the first /
   the last message, of a split's pieces the first / the last piece, of a
   string its first / last code point (also of `a ~ b`); of an empty one,
@@ -518,10 +518,11 @@ error):
   only of `join`, `list`, `tojson`, `sort`, `unique`, `map`; `| items` of
   them: the render fails (Jinja renders a generator's address); sliced
   (`s.split(',')[1:]`, a step too: Python's subscript of their list, a
-  bound not an int nor none, a step 0 its error) and reversed where
-  iterated (see `reverse`): a list too (of a partition a tuple: where its
-  repr is not taken, as above, or iterated); of none, undefined Jinja's
-  error;
+  bound not an int nor none, a step 0 its error; a constant string bound
+  not translated) and reversed where iterated (see `reverse`): a list too
+  (of a partition a tuple: where its repr is not taken, as above,
+  iterated, indexed, its first / last; a `for` over them with `else` not
+  translated); of none, undefined Jinja's error;
 - `ljust` / `rjust` / `center(width[, fillchar])`, `zfill(width)`
   (positional; `width` an int or a bool, `fillchar` a constant code
   point): Python's padding to `width` code points (as wide or wider: the

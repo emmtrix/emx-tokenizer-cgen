@@ -4306,6 +4306,10 @@ class _Compiler:
         self.untupled = {id(a.operand) if isinstance(a, ir.Filter) else id(a.args[0])
                          for a in uses if not isinstance(a, ir.Filter) or a.name in _UNTUPLED}
         self.untupled |= {id(s.iter) for s in deep if isinstance(s, ir.For)}  # (iterated)
+        self.untupled |= {id(a.obj) for s in deep for x in ir.stmt_exprs(s)  # (an item of it)
+                          for a in ir.exprs(x) if isinstance(a, ir.Getitem)
+                          and (a.of_filter in ("first", "last")
+                               or not a.of_filter and not isinstance(a.key, ir.Slice))}
         self.jv_attrs = {(s.sym.name, key) for s in deep
                          if isinstance(s, ir.Set) and isinstance(s.expr, ir.Namespace)
                          for key, value in s.expr.attrs if self._dynamic(value)}

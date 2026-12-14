@@ -3569,8 +3569,26 @@ def test_chat_split_slice_reverse(chat):
                 ref = _reference(t, msgs, False)
                 assert ref != -2, (t, msgs)
                 assert chat(t)(msgs) == ref, (t, msgs)
-    t = "{{ messages[0].content.split(',')[1:] | string }}"
-    assert chat(t)([("u", "a,b,c")]) == _reference(t, [("u", "a,b,c")], False)
+    for t in ("{{ messages[0].content.split(',')[1:] | string }}",
+              "{{ messages[0].content.partition(',')[1:] | first }}"
+              "{{ messages[0].content.partition(',')[::-1][0] }}"
+              "{{ messages[0].content.rpartition(',')[1:] | last }}"):
+        for msgs in ([("u", "a,b,c")], [("u", "")]):
+            ref = _reference(t, msgs, False)
+            assert ref != -2, (t, msgs)
+            assert chat(t)(msgs) == ref, (t, msgs)
+    # a for over them with else (as of a list built at the render)
+    with pytest.raises(UnsupportedError, match="with else"):
+        generate(_BYTES, chat_template="{% for y in messages[0].content.split(',')"
+                                       " | reverse %}{{ y }}{% else %}e{% endfor %}")
+    # a bound not an int nor none, a step 0: Python's error
+    with pytest.raises(UnsupportedError, match="by str"):  # (a constant string)
+        generate(_BYTES, chat_template="{{ messages[0].content.split(',')['a':] | join }}")
+    for t in ("{{ messages[0].content.split(',')[::0] | join }}",
+              "{{ messages[0].content.split(',')[::messages[0].role | length - 1] | join }}",
+              "{% for y in messages[0].content.split(',')[::0] %}{{ y }}{% endfor %}"):
+        assert _reference(t, [("u", "a,b")], False) == -2
+        assert chat(t)([("u", "a,b")]) == -2
     # a partition's slice a tuple: its repr not translated
     with pytest.raises(UnsupportedError, match="a partition's pieces"):
         generate(_BYTES, chat_template="{{ messages[0].content.partition(',')[1:] | string }}")
