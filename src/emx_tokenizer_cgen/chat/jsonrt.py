@@ -31,6 +31,8 @@ from .case_data import (
     CASE_IGNORABLE,
     CASED,
     CASED_IGNORABLE,
+    FOLD_RUNS,
+    FOLD_SPECIAL,
     LOWER_RUNS,
     LOWER_SPECIAL,
     TITLE_SPECIAL,
@@ -3550,6 +3552,55 @@ static size_t P_caone(const char *p, size_t n, size_t i, char *b, size_t *k)
             return t;
     }
     return P_upone(p, n, b, k);
+}
+""")
+
+_helper("casefold", ("alloc", "casemap"), r"""
+/* Python's str.casefold of Unicode """ + UNICODE_VERSION + r""" (the full case folding of
+ * each code point, no context; tables as upper's: P_fo_*). */
+""" + _case_tables("fo", FOLD_RUNS, FOLD_SPECIAL) + r"""
+/* The casefold of the code point at p (n > 0 bytes left) in b (at most 12
+ * bytes), its length; *k the bytes it takes.  A byte not starting a code
+ * point (see P_cpdec): itself. */
+static size_t P_foone(const char *p, size_t n, char *b, size_t *k)
+{
+    unsigned long c;
+    if (!P_cpdec(p, n, &c, k)) {
+        b[0] = p[0];
+        return 1;
+    }
+    return P_casechar(c, b, P_fo_first, P_fo_last, P_fo_step, P_fo_delta,
+                      sizeof P_fo_first / sizeof P_fo_first[0], P_fo_sc, P_fo_so, P_fo_ss,
+                      sizeof P_fo_sc / sizeof P_fo_sc[0]);
+}
+
+/* Python's str.casefold of the string v (valid UTF-8), in scratch (no code
+ * point changed: v itself).  Serial (rule 9): a step per code point, of
+ * varying length in UTF-8 and in its casefold. */
+static struct P_v P_casefold(struct P_out *o, struct P_v v)
+{
+    char b[12], *s;
+    size_t i, j, k, w, n = 0;
+    bool same = true;
+    for (i = 0; i < v.n; i += k) {  /* its length */
+        w = P_foone(v.p + i, v.n - i, b, &k);
+        for (j = 0; same && j < w; j++)
+            same = w == k && b[j] == v.p[i + j];
+        n += w;
+    }
+    if (same)
+        return v;
+    s = P_alloc(o, n);
+    if (s == NULL)
+        return v;
+    for (i = 0; i < v.n; i += k) {
+        w = P_foone(v.p + i, v.n - i, b, &k);
+        for (j = 0; j < w; j++)
+            *s++ = b[j];
+    }
+    v.p = s - n;
+    v.n = n;
+    return v;
 }
 """)
 

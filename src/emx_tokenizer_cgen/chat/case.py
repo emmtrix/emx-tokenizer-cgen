@@ -1,8 +1,8 @@
-"""Python's str.upper, str.lower, str.capitalize, str.title and
-str.swapcase of the Unicode of case_data, whatever the Unicode of the
-running Python, and Jinja's title of them: what the C of the upper, lower,
-capitalize and title filters and of the title and swapcase methods
-computes, so the constant folding agrees with it."""
+"""Python's str.upper, str.lower, str.capitalize, str.title,
+str.swapcase and str.casefold of the Unicode of case_data, whatever the
+Unicode of the running Python, and Jinja's title of them: what the C of the
+upper, lower, capitalize and title filters and of the title, swapcase and
+casefold methods computes, so the constant folding agrees with it."""
 
 from __future__ import annotations
 
@@ -15,6 +15,8 @@ from .case_data import (
     CASE_IGNORABLE,
     CASED,
     CASED_IGNORABLE,
+    FOLD_RUNS,
+    FOLD_SPECIAL,
     LOWER_RUNS,
     LOWER_SPECIAL,
     TITLE_SPECIAL,
@@ -46,6 +48,12 @@ def _lower_table() -> dict[int, str]:
 
 
 @cache
+def _fold_table() -> dict[int, str]:
+    """Code point to its casefold, of every code point casefold changes."""
+    return _build(FOLD_RUNS, FOLD_SPECIAL)
+
+
+@cache
 def _title() -> dict[int, str]:
     """Code point to its title case, of those whose title case is not their
     upper."""
@@ -62,6 +70,12 @@ def _sets() -> tuple[frozenset[int], frozenset[int]]:
 def upper(s: str) -> str:
     """Python's ``s.upper()`` of Unicode ``case_data.UNICODE_VERSION``."""
     table = _table()
+    return "".join(table.get(ord(ch), ch) for ch in s)
+
+
+def casefold(s: str) -> str:
+    """Python's ``s.casefold()`` of Unicode ``case_data.UNICODE_VERSION``."""
+    table = _fold_table()
     return "".join(table.get(ord(ch), ch) for ch in s)
 
 

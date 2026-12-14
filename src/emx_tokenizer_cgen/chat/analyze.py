@@ -67,11 +67,13 @@ _STR_FILTERS: dict[str, Callable[[str], str]] = {"trim": str.strip, "upper": cas
 _PAD_METHODS = ("ljust", "rjust", "center", "zfill")
 # The str methods of case of a string (of none, undefined: Jinja's error,
 # not the filters' string of it): upper, lower, capitalize as those filters;
-# title Python's (not Jinja's filter: see case.ptitle); swapcase Python's.
+# title Python's (not Jinja's filter: see case.ptitle); swapcase, casefold
+# Python's.
 _CASE_METHODS: dict[str, Callable[[str], str]] = {"upper": case.upper, "lower": case.lower,
                                                   "capitalize": case.capitalize,
                                                   "title": case.ptitle,
-                                                  "swapcase": case.swapcase}
+                                                  "swapcase": case.swapcase,
+                                                  "casefold": case.casefold}
 
 # find, rfind (-1 if none), index, rindex (Python's ValueError if none) of a
 # string: the index of a string in it, in code points.
@@ -941,7 +943,8 @@ class Analysis:
         """Python's str methods the translation knows (string_method):
         startswith, endswith (a bool), count, find, rfind, index, rindex
         (an int; index, rindex of none Python's ValueError), removeprefix,
-        removesuffix, upper, lower, capitalize, title, swapcase, strip, lstrip,
+        removesuffix, upper, lower, capitalize, title, swapcase, casefold,
+        strip, lstrip,
         isspace, isalpha, isdecimal, isdigit, isnumeric, isalnum, isascii,
         islower, isupper, istitle (a bool, see str_class),
         rstrip, replace (a string), split
@@ -1788,10 +1791,9 @@ def string_method(e: ir.Method) -> str | None:
     constant string; find / rfind / index / rindex of a constant string
     (int: its index in code points); isspace / isalpha / isdecimal /
     isdigit / isnumeric / isalnum / isascii / islower / isupper / istitle
-    (bool, see str_class); upper /
-    lower / capitalize (as the
-    filters), title, swapcase (Python's); strip / lstrip / rstrip of none or of constant ASCII
-    characters (UTF-8: never a part of another character); split of a
+    (bool, see str_class); upper / lower / capitalize (as the filters),
+    title, swapcase, casefold (Python's); strip / lstrip / rstrip of none
+    or of constant ASCII characters (UTF-8: never a part of another character); split of a
     constant non-empty separator or of none, or none given (whitespace:
     str.isspace's runs; strs: its pieces, indexed, in a for, its length);
     replace of old, new and maybe a count, positional (see
