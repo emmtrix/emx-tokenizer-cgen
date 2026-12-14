@@ -3932,7 +3932,7 @@ class _Compiler:
                 self.helpers |= {"nsplit", "rsplit"}
                 self.emit(f"s{d} = {p}_nsplit(&o, f{d}, {sep}, {it.msplit}L);")
                 pre = f"t{d} = {p}_rsplit(&o, f{d}, {sep}, (long)i{d}, {it.msplit}L);"
-            step = f"(void)c{d}"  # (c{d} not used)
+            step = f"(void)c{d}, (void)t{d}"  # (c{d} not used; t{d} maybe not by the body)
         elif it.sep == b"":  # of whitespace: piece i{d} from c{d} on (P_wpiece)
             self.helpers |= {"nwsplit", "wpiece"}
             self.emit(f"s{d} = {p}_nwsplit(&o, f{d}, {it.msplit}L);")

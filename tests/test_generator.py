@@ -3548,6 +3548,11 @@ def test_chat_str_rsplit(chat):
             ref = _reference(t, msgs, False)
             assert ref != -2, (t, content)
             assert chat(t)(msgs) == ref, (t, content)
+    for t in ("{% for p in M.rsplit('aa') %}{{ loop.length }}{% endfor %}",  # (p not read)
+              "{% for p in M.rsplit(None, 1) %}x{% endfor %}"):
+        t = t.replace("M", c)
+        for content in ("", "aaa", " a b c"):
+            assert chat(t)([("user", content)]) == _reference(t, [("user", content)], False)
     t = "{% set s = M if messages | length > 1 else none %}{{ s.rsplit(',')[0] }}".replace("M", c)
     assert _reference(t, [("user", "a")], False) == chat(t)([("user", "a")]) == -2
     assert chat(t)([("user", "b,c"), ("user", "")]) == "b"
