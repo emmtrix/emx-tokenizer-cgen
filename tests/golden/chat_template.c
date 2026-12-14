@@ -6877,6 +6877,297 @@ static size_t tok_caone(const char *p, size_t n, size_t i, char *b, size_t *k)
     return tok_upone(p, n, b, k);
 }
 
+/* Python's str.casefold of Unicode 15.1.0 (the full case folding of
+ * each code point, no context; tables as upper's: tok_fo_*). */
+static const uint32_t tok_fo_first[195] = {
+    0x0041, 0x00B5, 0x00C0, 0x00D8, 0x0100, 0x0132, 0x0139, 0x014A,
+    0x0178, 0x0179, 0x017F, 0x0181, 0x0182, 0x0186, 0x0187, 0x0189,
+    0x018B, 0x018E, 0x018F, 0x0190, 0x0191, 0x0193, 0x0194, 0x0196,
+    0x0197, 0x0198, 0x019C, 0x019D, 0x019F, 0x01A0, 0x01A6, 0x01A7,
+    0x01A9, 0x01AC, 0x01AE, 0x01AF, 0x01B1, 0x01B3, 0x01B7, 0x01B8,
+    0x01BC, 0x01C4, 0x01C5, 0x01C7, 0x01C8, 0x01CA, 0x01CB, 0x01DE,
+    0x01F1, 0x01F2, 0x01F6, 0x01F7, 0x01F8, 0x0220, 0x0222, 0x023A,
+    0x023B, 0x023D, 0x023E, 0x0241, 0x0243, 0x0244, 0x0245, 0x0246,
+    0x0345, 0x0370, 0x0376, 0x037F, 0x0386, 0x0388, 0x038C, 0x038E,
+    0x0391, 0x03A3, 0x03C2, 0x03CF, 0x03D0, 0x03D1, 0x03D5, 0x03D6,
+    0x03D8, 0x03F0, 0x03F1, 0x03F4, 0x03F5, 0x03F7, 0x03F9, 0x03FA,
+    0x03FD, 0x0400, 0x0410, 0x0460, 0x048A, 0x04C0, 0x04C1, 0x04D0,
+    0x0531, 0x10A0, 0x10C7, 0x10CD, 0x13F8, 0x1C80, 0x1C81, 0x1C82,
+    0x1C83, 0x1C85, 0x1C86, 0x1C87, 0x1C88, 0x1C90, 0x1CBD, 0x1E00,
+    0x1E9B, 0x1EA0, 0x1F08, 0x1F18, 0x1F28, 0x1F38, 0x1F48, 0x1F59,
+    0x1F68, 0x1FB8, 0x1FBA, 0x1FBE, 0x1FC8, 0x1FD8, 0x1FDA, 0x1FE8,
+    0x1FEA, 0x1FEC, 0x1FF8, 0x1FFA, 0x2126, 0x212A, 0x212B, 0x2132,
+    0x2160, 0x2183, 0x24B6, 0x2C00, 0x2C60, 0x2C62, 0x2C63, 0x2C64,
+    0x2C67, 0x2C6D, 0x2C6E, 0x2C6F, 0x2C70, 0x2C72, 0x2C75, 0x2C7E,
+    0x2C80, 0x2CEB, 0x2CF2, 0xA640, 0xA680, 0xA722, 0xA732, 0xA779,
+    0xA77D, 0xA77E, 0xA78B, 0xA78D, 0xA790, 0xA796, 0xA7AA, 0xA7AB,
+    0xA7AC, 0xA7AD, 0xA7AE, 0xA7B0, 0xA7B1, 0xA7B2, 0xA7B3, 0xA7B4,
+    0xA7C4, 0xA7C5, 0xA7C6, 0xA7C7, 0xA7D0, 0xA7D6, 0xA7F5, 0xAB70,
+    0xFF21, 0x10400, 0x104B0, 0x10570, 0x1057C, 0x1058C, 0x10594, 0x10C80,
+    0x118A0, 0x16E40, 0x1E900
+};
+static const uint32_t tok_fo_last[195] = {
+    0x005A, 0x00B5, 0x00D6, 0x00DE, 0x012E, 0x0136, 0x0147, 0x0176,
+    0x0178, 0x017D, 0x017F, 0x0181, 0x0184, 0x0186, 0x0187, 0x018A,
+    0x018B, 0x018E, 0x018F, 0x0190, 0x0191, 0x0193, 0x0194, 0x0196,
+    0x0197, 0x0198, 0x019C, 0x019D, 0x019F, 0x01A4, 0x01A6, 0x01A7,
+    0x01A9, 0x01AC, 0x01AE, 0x01AF, 0x01B2, 0x01B5, 0x01B7, 0x01B8,
+    0x01BC, 0x01C4, 0x01C5, 0x01C7, 0x01C8, 0x01CA, 0x01DB, 0x01EE,
+    0x01F1, 0x01F4, 0x01F6, 0x01F7, 0x021E, 0x0220, 0x0232, 0x023A,
+    0x023B, 0x023D, 0x023E, 0x0241, 0x0243, 0x0244, 0x0245, 0x024E,
+    0x0345, 0x0372, 0x0376, 0x037F, 0x0386, 0x038A, 0x038C, 0x038F,
+    0x03A1, 0x03AB, 0x03C2, 0x03CF, 0x03D0, 0x03D1, 0x03D5, 0x03D6,
+    0x03EE, 0x03F0, 0x03F1, 0x03F4, 0x03F5, 0x03F7, 0x03F9, 0x03FA,
+    0x03FF, 0x040F, 0x042F, 0x0480, 0x04BE, 0x04C0, 0x04CD, 0x052E,
+    0x0556, 0x10C5, 0x10C7, 0x10CD, 0x13FD, 0x1C80, 0x1C81, 0x1C82,
+    0x1C84, 0x1C85, 0x1C86, 0x1C87, 0x1C88, 0x1CBA, 0x1CBF, 0x1E94,
+    0x1E9B, 0x1EFE, 0x1F0F, 0x1F1D, 0x1F2F, 0x1F3F, 0x1F4D, 0x1F5F,
+    0x1F6F, 0x1FB9, 0x1FBB, 0x1FBE, 0x1FCB, 0x1FD9, 0x1FDB, 0x1FE9,
+    0x1FEB, 0x1FEC, 0x1FF9, 0x1FFB, 0x2126, 0x212A, 0x212B, 0x2132,
+    0x216F, 0x2183, 0x24CF, 0x2C2F, 0x2C60, 0x2C62, 0x2C63, 0x2C64,
+    0x2C6B, 0x2C6D, 0x2C6E, 0x2C6F, 0x2C70, 0x2C72, 0x2C75, 0x2C7F,
+    0x2CE2, 0x2CED, 0x2CF2, 0xA66C, 0xA69A, 0xA72E, 0xA76E, 0xA77B,
+    0xA77D, 0xA786, 0xA78B, 0xA78D, 0xA792, 0xA7A8, 0xA7AA, 0xA7AB,
+    0xA7AC, 0xA7AD, 0xA7AE, 0xA7B0, 0xA7B1, 0xA7B2, 0xA7B3, 0xA7C2,
+    0xA7C4, 0xA7C5, 0xA7C6, 0xA7C9, 0xA7D0, 0xA7D8, 0xA7F5, 0xABBF,
+    0xFF3A, 0x10427, 0x104D3, 0x1057A, 0x1058A, 0x10592, 0x10595, 0x10CB2,
+    0x118BF, 0x16E5F, 0x1E921
+};
+static const uint8_t tok_fo_step[195] = {
+    1, 1, 1, 1, 2, 2, 2, 2,
+    1, 2, 1, 1, 2, 1, 1, 1,
+    1, 1, 1, 1, 1, 1, 1, 1,
+    1, 1, 1, 1, 1, 2, 1, 1,
+    1, 1, 1, 1, 1, 2, 1, 1,
+    1, 1, 1, 1, 1, 1, 2, 2,
+    1, 2, 1, 1, 2, 1, 2, 1,
+    1, 1, 1, 1, 1, 1, 1, 2,
+    1, 2, 1, 1, 1, 1, 1, 1,
+    1, 1, 1, 1, 1, 1, 1, 1,
+    2, 1, 1, 1, 1, 1, 1, 1,
+    1, 1, 1, 2, 2, 1, 2, 2,
+    1, 1, 1, 1, 1, 1, 1, 1,
+    1, 1, 1, 1, 1, 1, 1, 2,
+    1, 2, 1, 1, 1, 1, 1, 2,
+    1, 1, 1, 1, 1, 1, 1, 1,
+    1, 1, 1, 1, 1, 1, 1, 1,
+    1, 1, 1, 1, 1, 1, 1, 1,
+    2, 1, 1, 1, 1, 1, 1, 1,
+    2, 2, 1, 2, 2, 2, 2, 2,
+    1, 2, 1, 1, 2, 2, 1, 1,
+    1, 1, 1, 1, 1, 1, 1, 2,
+    1, 1, 1, 2, 1, 2, 1, 1,
+    1, 1, 1, 1, 1, 1, 1, 1,
+    1, 1, 1
+};
+static const int32_t tok_fo_delta[195] = {
+    32, 775, 32, 32, 1, 1, 1, 1,
+    -121, 1, -268, 210, 1, 206, 1, 205,
+    1, 79, 202, 203, 1, 205, 207, 211,
+    209, 1, 211, 213, 214, 1, 218, 1,
+    218, 1, 218, 1, 217, 1, 219, 1,
+    1, 2, 1, 2, 1, 2, 1, 1,
+    2, 1, -97, -56, 1, -130, 1, 10795,
+    1, -163, 10792, 1, -195, 69, 71, 1,
+    116, 1, 1, 116, 38, 37, 64, 63,
+    32, 32, 1, 8, -30, -25, -15, -22,
+    1, -54, -48, -60, -64, 1, -7, 1,
+    -130, 80, 32, 1, 1, 15, 1, 1,
+    48, 7264, 7264, 7264, -8, -6222, -6221, -6212,
+    -6210, -6211, -6204, -6180, 35267, -3008, -3008, 1,
+    -58, 1, -8, -8, -8, -8, -8, -8,
+    -8, -8, -74, -7173, -86, -8, -100, -8,
+    -112, -7, -128, -126, -7517, -8383, -8262, 28,
+    16, 1, 26, 48, 1, -10743, -3814, -10727,
+    1, -10780, -10749, -10783, -10782, 1, 1, -10815,
+    1, 1, 1, 1, 1, 1, 1, 1,
+    -35332, 1, 1, -42280, 1, 1, -42308, -42319,
+    -42315, -42305, -42308, -42258, -42282, -42261, 928, 1,
+    -48, -42307, -35384, 1, 1, 1, 1, -38864,
+    32, 40, 40, 39, 39, 39, 39, 64,
+    32, 32, 34
+};
+static const uint32_t tok_fo_sc[104] = {
+    0x00DF, 0x0130, 0x0149, 0x01F0, 0x0390, 0x03B0, 0x0587, 0x1E96,
+    0x1E97, 0x1E98, 0x1E99, 0x1E9A, 0x1E9E, 0x1F50, 0x1F52, 0x1F54,
+    0x1F56, 0x1F80, 0x1F81, 0x1F82, 0x1F83, 0x1F84, 0x1F85, 0x1F86,
+    0x1F87, 0x1F88, 0x1F89, 0x1F8A, 0x1F8B, 0x1F8C, 0x1F8D, 0x1F8E,
+    0x1F8F, 0x1F90, 0x1F91, 0x1F92, 0x1F93, 0x1F94, 0x1F95, 0x1F96,
+    0x1F97, 0x1F98, 0x1F99, 0x1F9A, 0x1F9B, 0x1F9C, 0x1F9D, 0x1F9E,
+    0x1F9F, 0x1FA0, 0x1FA1, 0x1FA2, 0x1FA3, 0x1FA4, 0x1FA5, 0x1FA6,
+    0x1FA7, 0x1FA8, 0x1FA9, 0x1FAA, 0x1FAB, 0x1FAC, 0x1FAD, 0x1FAE,
+    0x1FAF, 0x1FB2, 0x1FB3, 0x1FB4, 0x1FB6, 0x1FB7, 0x1FBC, 0x1FC2,
+    0x1FC3, 0x1FC4, 0x1FC6, 0x1FC7, 0x1FCC, 0x1FD2, 0x1FD3, 0x1FD6,
+    0x1FD7, 0x1FE2, 0x1FE3, 0x1FE4, 0x1FE6, 0x1FE7, 0x1FF2, 0x1FF3,
+    0x1FF4, 0x1FF6, 0x1FF7, 0x1FFC, 0xFB00, 0xFB01, 0xFB02, 0xFB03,
+    0xFB04, 0xFB05, 0xFB06, 0xFB13, 0xFB14, 0xFB15, 0xFB16, 0xFB17
+};
+static const uint16_t tok_fo_so[105] = {
+    0, 2, 5, 8, 11, 17, 23, 27,
+    30, 33, 36, 39, 42, 44, 48, 54,
+    60, 66, 71, 76, 81, 86, 91, 96,
+    101, 106, 111, 116, 121, 126, 131, 136,
+    141, 146, 151, 156, 161, 166, 171, 176,
+    181, 186, 191, 196, 201, 206, 211, 216,
+    221, 226, 231, 236, 241, 246, 251, 256,
+    261, 266, 271, 276, 281, 286, 291, 296,
+    301, 306, 311, 315, 319, 323, 329, 333,
+    338, 342, 346, 350, 356, 360, 366, 372,
+    376, 382, 388, 394, 398, 402, 408, 413,
+    417, 421, 425, 431, 435, 437, 439, 441,
+    444, 447, 449, 451, 455, 459, 463, 467,
+    471
+};
+static const char tok_fo_ss[472] =
+    "\x73\x73"
+    "\x69\xCC\x87"
+    "\xCA\xBC\x6E"
+    "\x6A\xCC\x8C"
+    "\xCE\xB9\xCC\x88\xCC\x81"
+    "\xCF\x85\xCC\x88\xCC\x81"
+    "\xD5\xA5\xD6\x82"
+    "\x68\xCC\xB1"
+    "\x74\xCC\x88"
+    "\x77\xCC\x8A"
+    "\x79\xCC\x8A"
+    "\x61\xCA\xBE"
+    "\x73\x73"
+    "\xCF\x85\xCC\x93"
+    "\xCF\x85\xCC\x93\xCC\x80"
+    "\xCF\x85\xCC\x93\xCC\x81"
+    "\xCF\x85\xCC\x93\xCD\x82"
+    "\xE1\xBC\x80\xCE\xB9"
+    "\xE1\xBC\x81\xCE\xB9"
+    "\xE1\xBC\x82\xCE\xB9"
+    "\xE1\xBC\x83\xCE\xB9"
+    "\xE1\xBC\x84\xCE\xB9"
+    "\xE1\xBC\x85\xCE\xB9"
+    "\xE1\xBC\x86\xCE\xB9"
+    "\xE1\xBC\x87\xCE\xB9"
+    "\xE1\xBC\x80\xCE\xB9"
+    "\xE1\xBC\x81\xCE\xB9"
+    "\xE1\xBC\x82\xCE\xB9"
+    "\xE1\xBC\x83\xCE\xB9"
+    "\xE1\xBC\x84\xCE\xB9"
+    "\xE1\xBC\x85\xCE\xB9"
+    "\xE1\xBC\x86\xCE\xB9"
+    "\xE1\xBC\x87\xCE\xB9"
+    "\xE1\xBC\xA0\xCE\xB9"
+    "\xE1\xBC\xA1\xCE\xB9"
+    "\xE1\xBC\xA2\xCE\xB9"
+    "\xE1\xBC\xA3\xCE\xB9"
+    "\xE1\xBC\xA4\xCE\xB9"
+    "\xE1\xBC\xA5\xCE\xB9"
+    "\xE1\xBC\xA6\xCE\xB9"
+    "\xE1\xBC\xA7\xCE\xB9"
+    "\xE1\xBC\xA0\xCE\xB9"
+    "\xE1\xBC\xA1\xCE\xB9"
+    "\xE1\xBC\xA2\xCE\xB9"
+    "\xE1\xBC\xA3\xCE\xB9"
+    "\xE1\xBC\xA4\xCE\xB9"
+    "\xE1\xBC\xA5\xCE\xB9"
+    "\xE1\xBC\xA6\xCE\xB9"
+    "\xE1\xBC\xA7\xCE\xB9"
+    "\xE1\xBD\xA0\xCE\xB9"
+    "\xE1\xBD\xA1\xCE\xB9"
+    "\xE1\xBD\xA2\xCE\xB9"
+    "\xE1\xBD\xA3\xCE\xB9"
+    "\xE1\xBD\xA4\xCE\xB9"
+    "\xE1\xBD\xA5\xCE\xB9"
+    "\xE1\xBD\xA6\xCE\xB9"
+    "\xE1\xBD\xA7\xCE\xB9"
+    "\xE1\xBD\xA0\xCE\xB9"
+    "\xE1\xBD\xA1\xCE\xB9"
+    "\xE1\xBD\xA2\xCE\xB9"
+    "\xE1\xBD\xA3\xCE\xB9"
+    "\xE1\xBD\xA4\xCE\xB9"
+    "\xE1\xBD\xA5\xCE\xB9"
+    "\xE1\xBD\xA6\xCE\xB9"
+    "\xE1\xBD\xA7\xCE\xB9"
+    "\xE1\xBD\xB0\xCE\xB9"
+    "\xCE\xB1\xCE\xB9"
+    "\xCE\xAC\xCE\xB9"
+    "\xCE\xB1\xCD\x82"
+    "\xCE\xB1\xCD\x82\xCE\xB9"
+    "\xCE\xB1\xCE\xB9"
+    "\xE1\xBD\xB4\xCE\xB9"
+    "\xCE\xB7\xCE\xB9"
+    "\xCE\xAE\xCE\xB9"
+    "\xCE\xB7\xCD\x82"
+    "\xCE\xB7\xCD\x82\xCE\xB9"
+    "\xCE\xB7\xCE\xB9"
+    "\xCE\xB9\xCC\x88\xCC\x80"
+    "\xCE\xB9\xCC\x88\xCC\x81"
+    "\xCE\xB9\xCD\x82"
+    "\xCE\xB9\xCC\x88\xCD\x82"
+    "\xCF\x85\xCC\x88\xCC\x80"
+    "\xCF\x85\xCC\x88\xCC\x81"
+    "\xCF\x81\xCC\x93"
+    "\xCF\x85\xCD\x82"
+    "\xCF\x85\xCC\x88\xCD\x82"
+    "\xE1\xBD\xBC\xCE\xB9"
+    "\xCF\x89\xCE\xB9"
+    "\xCF\x8E\xCE\xB9"
+    "\xCF\x89\xCD\x82"
+    "\xCF\x89\xCD\x82\xCE\xB9"
+    "\xCF\x89\xCE\xB9"
+    "\x66\x66"
+    "\x66\x69"
+    "\x66\x6C"
+    "\x66\x66\x69"
+    "\x66\x66\x6C"
+    "\x73\x74"
+    "\x73\x74"
+    "\xD5\xB4\xD5\xB6"
+    "\xD5\xB4\xD5\xA5"
+    "\xD5\xB4\xD5\xAB"
+    "\xD5\xBE\xD5\xB6"
+    "\xD5\xB4\xD5\xAD";
+
+/* The casefold of the code point at p (n > 0 bytes left) in b (at most 12
+ * bytes), its length; *k the bytes it takes.  A byte not starting a code
+ * point (see tok_cpdec): itself. */
+static size_t tok_foone(const char *p, size_t n, char *b, size_t *k)
+{
+    unsigned long c;
+    if (!tok_cpdec(p, n, &c, k)) {
+        b[0] = p[0];
+        return 1;
+    }
+    return tok_casechar(c, b, tok_fo_first, tok_fo_last, tok_fo_step, tok_fo_delta,
+                      sizeof tok_fo_first / sizeof tok_fo_first[0], tok_fo_sc, tok_fo_so, tok_fo_ss,
+                      sizeof tok_fo_sc / sizeof tok_fo_sc[0]);
+}
+
+/* Python's str.casefold of the string v (valid UTF-8), in scratch (no code
+ * point changed: v itself).  Serial (rule 9): a step per code point, of
+ * varying length in UTF-8 and in its casefold. */
+static struct tok_v tok_casefold(struct tok_out *o, struct tok_v v)
+{
+    char b[12], *s;
+    size_t i, j, k, w, n = 0;
+    bool same = true;
+    for (i = 0; i < v.n; i += k) {  /* its length */
+        w = tok_foone(v.p + i, v.n - i, b, &k);
+        for (j = 0; same && j < w; j++)
+            same = w == k && b[j] == v.p[i + j];
+        n += w;
+    }
+    if (same)
+        return v;
+    s = tok_alloc(o, n);
+    if (s == NULL)
+        return v;
+    for (i = 0; i < v.n; i += k) {
+        w = tok_foone(v.p + i, v.n - i, b, &k);
+        for (j = 0; j < w; j++)
+            *s++ = b[j];
+    }
+    v.p = s - n;
+    v.n = n;
+    return v;
+}
+
 /* Python's str.swapcase of Unicode 15.1.0 (CPython's do_swapcase): the
  * Uppercase code points (tok_swup_*) and the Lowercase ones (tok_swlo_*), ranges
  * (first, last), as str.isupper, str.islower read them. */
@@ -8824,6 +9115,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_pad(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0), 10L, "*", 1, 2));
         tok_put_v(&o, tok_pad(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1), 12L, "0", 1, 3));
         tok_put_v(&o, tok_swapcase(&o, tok_mstr(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1))));
+        tok_put_v(&o, tok_casefold(&o, tok_mstr(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0))));
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {
         v36 = (long)(st->n - 0);

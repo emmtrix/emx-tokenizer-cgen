@@ -3,7 +3,8 @@
 and ``str.lower`` of every code point (the full case mapping, e.g. U+00DF to
 "SS"; Jinja's ``upper`` / ``lower`` filters), its title case where not its
 upper (``capitalize``'s first code point), the code points lower's
-final sigma reads (Cased, Case_Ignorable) and str.title's cased ones, of the Unicode of the oracle's
+final sigma reads (Cased, Case_Ignorable), str.title's cased ones and
+``str.casefold`` of every code point, of the Unicode of the oracle's
 Python (``transformers`` renders the chat templates with it).
 
 Usage (with a Python of that Unicode, ``unicodedata.unidata_version``):
@@ -91,6 +92,7 @@ def main() -> None:
         sys.exit(f"needs a Python of Unicode {VERSION}, not {unicodedata.unidata_version}")
     up_runs, up_special = _mapping(str.upper)
     low_runs, low_special = _mapping(str.lower, frozenset({ord(SIGMA)}))
+    fold_runs, fold_special = _mapping(str.casefold)
     ignorable, cased = _sigma_sets()
     cased_ignorable = _title_cased(ignorable, cased)
     title = [(cp, chr(cp).capitalize()) for cp in _every()
@@ -119,13 +121,15 @@ def main() -> None:
              "the code points whose title case (str.capitalize of it) is not its upper",
              "(code point, its title case).  CASED_IGNORABLE the case-ignorable code",
              "points cased too (str.title's cased: CASED and these), ranges (first,",
-             'last)."""', "",
+             "last).  FOLD_RUNS, FOLD_SPECIAL: str.casefold's, as UPPER_RUNS,",
+             'UPPER_SPECIAL (no context: each code point alone)."""', "",
              "from __future__ import annotations", "",
              f'UNICODE_VERSION = "{VERSION}"', ""]
     lines += runs("UPPER_RUNS", up_runs) + special("UPPER_SPECIAL", up_special)
     lines += runs("LOWER_RUNS", low_runs) + special("LOWER_SPECIAL", low_special)
     lines += ranges("CASED", cased) + ranges("CASE_IGNORABLE", ignorable)
     lines += special("TITLE_SPECIAL", title) + ranges("CASED_IGNORABLE", cased_ignorable)
+    lines += runs("FOLD_RUNS", fold_runs) + special("FOLD_SPECIAL", fold_special)
     OUT.write_text("\n".join(lines), encoding="utf-8")
 
 
