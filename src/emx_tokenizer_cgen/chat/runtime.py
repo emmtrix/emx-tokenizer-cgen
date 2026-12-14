@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import re
 
-from . import jsonrt, num_data
+from . import class_data, jsonrt, num_data
 from .domain import MAX_MESSAGES
 
 # The message fields chat_add sets, in order (the base set; translate
@@ -483,6 +483,62 @@ static long {p}_sfind(struct {p}_out *o, struct {p}_v v, const char *s, size_t n
     for (i = 0; i < at; i++)
         c += ((unsigned char)v.p[i] & 0xC0) != 0x80;
     return c;
+}}
+""")
+    if "sall" in used:
+        helpers.append(f"""
+/* Python's str.isspace, isalpha, isdecimal, isdigit, isnumeric, isalnum,
+ * isascii of v: each code point in the ranges f[i]..l[i] (n > 0 of them,
+ * sorted), a byte not of a code point in none; of an empty string empty
+ * (isascii's true, the others' false).  Of none, undefined Jinja's error
+ * (the error flag).  Serial (rule 9): a step per code point (its UTF-8
+ * decoded), a branchless binary search each (the last f[i] <= it). */
+static bool {p}_sall(struct {p}_out *o, struct {p}_v v, const uint32_t *f, const uint32_t *l,
+                     size_t n, bool empty)
+{{
+    const unsigned char *s = (const unsigned char *)v.p, *e = s + v.n;
+    const uint32_t *a;
+    uint32_t cp;
+    size_t k, m, i;
+    if (v.k != 2) {{
+        o->err = true;
+        return false;
+    }}
+    if (s == e)
+        return empty;
+    while (s < e) {{
+        m = *s < 0x80 ? 1 : *s >= 0xF8 ? 0 : *s >= 0xF0 ? 4 : *s >= 0xE0 ? 3 : *s >= 0xC0 ? 2 : 0;
+        if (m == 0 || m > (size_t)(e - s))
+            return false;
+        cp = m == 1 ? *s : *s & (0x7Fu >> m);
+        for (i = 1; i < m; i++) {{
+            if ((s[i] & 0xC0) != 0x80)
+                return false;
+            cp = cp << 6 | (s[i] & 0x3Fu);
+        }}
+        s += m;
+        a = f;
+        for (k = n; k > 1; k -= k / 2)
+            a = a[k / 2] <= cp ? a + k / 2 : a;
+        if (cp < *a || cp > l[a - f])
+            return false;
+    }}
+    return true;
+}}
+""")
+        for name in sorted(u[4:] for u in used if u.startswith("cls_")):
+            ranges = ((0, 0x7F),) if name == "isascii" else class_data.CLASSES[name]
+            firsts = ", ".join(f"0x{f:X}" for f, _ in ranges)
+            lasts = ", ".join(f"0x{la:X}" for _, la in ranges)
+            empty = "true" if name == "isascii" else "false"
+            helpers.append(f"""
+/* Python's str.{name} of v (P_sall; Unicode {class_data.UNICODE_VERSION}): its code
+ * points, ranges f[i]..l[i]. */
+static bool {p}_cls_{name}(struct {p}_out *o, struct {p}_v v)
+{{
+    static const uint32_t f[{len(ranges)}] = {{{firsts}}};
+    static const uint32_t l[{len(ranges)}] = {{{lasts}}};
+    return {p}_sall(o, v, f, l, {len(ranges)}, {empty});
 }}
 """)
     if "rmfix" in used:

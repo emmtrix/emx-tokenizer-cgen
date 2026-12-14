@@ -28,6 +28,7 @@ it leave such an expression to the C translation (which may refuse it).
 
 from __future__ import annotations
 
+import bisect
 import json
 import math
 import operator
@@ -37,7 +38,7 @@ from typing import Any
 
 from jinja2.filters import do_float, do_int, do_round
 
-from . import case, ir, jsonrt
+from . import case, class_data, ir, jsonrt
 from .domain import (
     ANY,
     FAILS,
@@ -73,6 +74,25 @@ _CASE_METHODS: dict[str, Callable[[str], str]] = {"upper": case.upper, "lower": 
 # find, rfind (-1 if none), index, rindex (Python's ValueError if none) of a
 # string: the index of a string in it, in code points.
 _FIND_METHODS = frozenset({"find", "rfind", "index", "rindex"})
+
+# isspace, isalpha, isdecimal, isdigit, isnumeric, isalnum (each code point
+# of a non-empty string in the class, Unicode of the C's class_data), isascii.
+_CLASS_METHODS = frozenset(class_data.CLASSES) | {"isascii"}
+
+
+def str_class(name: str, s: str) -> bool:
+    """Python's str.<name> (one of _CLASS_METHODS) of *s*, of the C's
+    Unicode (class_data)."""
+    if name == "isascii":
+        return s.isascii()
+    ranges = class_data.CLASSES[name]
+    firsts = [f for f, _ in ranges]
+
+    def has(cp: int) -> bool:
+        i = bisect.bisect_right(firsts, cp) - 1
+        return i >= 0 and cp <= ranges[i][1]
+
+    return s != "" and all(has(ord(ch)) for ch in s)
 
 # The state: per symbol its value; per (namespace symbol, attribute) the
 # attribute's.  None: not reached.
@@ -897,6 +917,8 @@ class Analysis:
         startswith, endswith (a bool), count, find, rfind, index, rindex
         (an int; index, rindex of none Python's ValueError), removeprefix,
         removesuffix, upper, lower, capitalize, title, strip, lstrip,
+        isspace, isalpha, isdecimal, isdigit, isnumeric, isalnum, isascii
+        (a bool, see str_class),
         rstrip, replace (a string), split
         (strs: its pieces, exact as a tuple). Of none, undefined: Jinja's
         error (calling an undefined attribute)."""
@@ -948,6 +970,8 @@ class Analysis:
                     and sub not in a.value:
                 return FAILS
             err = err or not (a.exact() and isinstance(a.value, str))
+        if a.exact() and e.name in _CLASS_METHODS:  # (the C's class data)
+            return of(kind, value=str_class(e.name, str(a.value)), err=err)
         if a.exact() and all(x.exact() for x in args):
             # (upper, lower, capitalize, title: the C's case data, see case)
             if e.name in _CASE_METHODS:
@@ -1716,7 +1740,9 @@ def string_method(e: ir.Method) -> str | None:
     constant string; count of a constant string (int: Python's count of
     non-overlapping occurrences); removeprefix / removesuffix of a
     constant string; find / rfind / index / rindex of a constant string
-    (int: its index in code points); upper / lower / capitalize (as the
+    (int: its index in code points); isspace / isalpha / isdecimal /
+    isdigit / isnumeric / isalnum / isascii (bool, see str_class); upper /
+    lower / capitalize (as the
     filters), title (Python's); strip / lstrip / rstrip of none or of constant ASCII
     characters (UTF-8: never a part of another character); split of a
     constant non-empty separator (strs: its pieces, indexed, in a for, its
@@ -1738,6 +1764,8 @@ def string_method(e: ir.Method) -> str | None:
         kind = {"removeprefix": "str", "removesuffix": "str", "startswith": "bool",
                 "endswith": "bool"}.get(e.name, "int")
         return kind if ok else None
+    if e.name in _CLASS_METHODS:
+        return "bool" if arg is None else None
     if e.name in ("upper", "lower", "capitalize", "title"):
         return "str" if arg is None else None
     if e.name in ("strip", "lstrip", "rstrip"):

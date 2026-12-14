@@ -3426,6 +3426,35 @@ def test_chat_str_find_index(chat):
     assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == -2
 
 
+def test_chat_str_class_methods(chat):
+    """isspace / isalpha / isdecimal / isdigit / isnumeric / isalnum /
+    isascii (docs: String methods): Python's, each code point in the class
+    (Unicode of the oracle's Python), of an empty string false (isascii
+    true); of none, undefined Jinja's error."""
+    from test_chat_differential import _reference
+
+    names = ("isspace", "isalpha", "isdecimal", "isdigit", "isnumeric", "isalnum", "isascii")
+    t = ",".join("{{ messages[0].content.%s() }}" % m for m in names)
+    for content in ("", " \t\n\x1c\x85\u3000", "ab\u00e4\u01c5\u02b0\U00020000",
+                    "0123\u0663\U0001d7ce", "\u00b2\u2460", "\u00bd\u2155\u4e00\u216b",
+                    "a1\u00bd", "a b", "abc", "\U0001f600", "\u0345", "\u00aa\u00ba"):
+        msgs = [("user", content)]
+        ref = _reference(t, msgs, False)
+        assert ref != -2
+        assert chat(t)(msgs) == ref, content
+    for m in names:
+        t = ("{% set s = messages[0].content if messages | length > 1 else none %}{{ s.M() }}"
+             .replace("M", m))
+        assert _reference(t, [("user", "a")], False) == chat(t)([("user", "a")]) == -2
+        assert chat(t)([("user", "a"), ("user", "")]) == str(getattr("a", m)())
+        t = "{% for t in tools %}{{ t.name.M() }}{% endfor %}".replace("M", m)
+        assert f"tools not translated: method {m} of a value of the tools" \
+            in generate(_BYTES, chat_template=t)
+    t = "{{ '\u0663'.isdecimal() }}{{ ' '.isspace() }}{{ ''.isalpha() }}{{ ''.isascii() }}"
+    assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) \
+        == "TrueTrueFalseTrue"
+
+
 def test_chat_keys_views_without_scratch(chat):
     # in, length of x.keys() / x.values() read the object itself: in a for
     # over the messages no scratch per test (the text buffer would not hold
