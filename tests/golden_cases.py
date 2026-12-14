@@ -654,6 +654,7 @@ _CHAT_TEMPLATE = """\
     {{- loop.nextitem.role if loop.nextitem is defined else '^' }}
 {%- endfor %}{{ rv.s }}
 {%- for m in messages | reverse %}{{ m.role[0] }}{{ loop.revindex }}{% endfor %}
+{{- messages[0].role | reverse }}
 {%- for m in messages if m.role != 'system' %}
     {{- loop.previtem.role if loop.previtem is defined else '<' }}
 {%- endfor %}{{ ['', 'one', 'two'][messages | length] }}

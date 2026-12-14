@@ -144,7 +144,9 @@ class Getitem(Expr):
     # "first" / "last": of ``| first`` (key 0), ``| last`` (key -1); Jinja's
     # the same only of a sequence (see analyze); "reverse": of a for's
     # iterable ``x | reverse`` (key ``[::-1]``), the same iterated only of
-    # the messages, a list (of undefined: no items)
+    # the messages, a list (of undefined: no items); "reverse_str": ``x |
+    # reverse`` elsewhere, the same only of a string (of anything else
+    # Jinja's reversed iterator: its repr)
     of_filter: str = ""
 
 

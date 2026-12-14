@@ -614,6 +614,11 @@ class Lowering:
             # its item 0 / -1 (see analyze, Getitem.of_filter)
             key = ir.Const(0) if node.name == "first" else ir.Neg(ir.Const(1))
             return ir.Getitem(self.expr(node.node), key, node.name)
+        if node.name == "reverse" and not node.args and not node.kwargs:
+            # Jinja's reverse outside a for's iterable: of a string
+            # value[::-1] (see analyze, Getitem.of_filter)
+            return ir.Getitem(self.expr(node.node), ir.Slice(None, None, ir.Const(-1)),
+                              "reverse_str")
         args = self._call_args(node)
         assert args is not None
         # count: Jinja's length (the same filter function)

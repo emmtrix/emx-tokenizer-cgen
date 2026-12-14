@@ -2897,10 +2897,12 @@ static struct P_v P_jslice(struct P_out *o, struct P_v v, long a, int ha, long b
         o->err = true;
         return r;
     }
-    if (v.k == 2)
+    if (v.k == 2) {
         for (p = v.p; p < e; p++)
             n += ((unsigned char)*p & 0xC0) != 0x80;
-    else
+        if (v.n > 0 && ((unsigned char)v.p[0] & 0xC0) == 0x80)
+            n++;  /* (invalid UTF-8: continuation bytes first, one code point as below) */
+    } else
         n = (long)(v.k == 4 ? v.n : P_jcount(v));  /* (at most 65536) */
     if (!ha)
         s = c < 0 ? n - 1 : 0;

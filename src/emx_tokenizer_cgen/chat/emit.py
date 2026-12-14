@@ -57,6 +57,7 @@ from .analyze import (
     no_attribute,
     replace_args,
     reversible,
+    reversible_str,
     select_attribute,
     sort_options,
     split_max,
@@ -1297,6 +1298,16 @@ class _Compiler:
             loop = self.counters[e.obj.loop]
             return _T("jv", loop["item"] if e.key.value == 0 else loop["member"])
         kinds = self.values.get(e.obj, TOP).kinds
+        if e.of_filter == "reverse_str":  # of a string its code points last to first
+            if not reversible_str(kinds):  # (see analyze)
+                raise TemplateUnsupported("filter reverse of " + " and ".join(sorted(kinds)))
+            obj = self.jexpr(e.obj)
+            if obj.kind == "cat":  # (a + b of strings: one, in scratch)
+                obj = _T("str", self._joined(obj))
+            if obj.kind != "str":
+                raise TemplateUnsupported(f"filter reverse of {obj.kind}")
+            self.helpers.add("jslice")  # (of none, undefined the error flag)
+            return _T("str", f"{self.p}_jslice(&o, {obj.c}, 0L, 0, 0L, 0, -1L, 1)")
         if e.of_filter == "reverse" and not reversible(kinds):  # (see analyze)
             raise TemplateUnsupported("filter reverse of " + " and ".join(sorted(kinds)))
         filt = "" if e.of_filter == "reverse" else e.of_filter  # (else as x[::-1])

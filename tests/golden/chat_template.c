@@ -6053,10 +6053,12 @@ static struct tok_v tok_jslice(struct tok_out *o, struct tok_v v, long a, int ha
         o->err = true;
         return r;
     }
-    if (v.k == 2)
+    if (v.k == 2) {
         for (p = v.p; p < e; p++)
             n += ((unsigned char)*p & 0xC0) != 0x80;
-    else
+        if (v.n > 0 && ((unsigned char)v.p[0] & 0xC0) == 0x80)
+            n++;  /* (invalid UTF-8: continuation bytes first, one code point as below) */
+    } else
         n = (long)(v.k == 4 ? v.n : tok_jcount(v));  /* (at most 65536) */
     if (!ha)
         s = c < 0 ? n - 1 : 0;
@@ -9589,6 +9591,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_digit(v67, 10UL));
         tok_put_v(&o, tok_digit(v67, 1UL));
     }
+    tok_put_v(&o, tok_jslice(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0), 0L, 0, 0L, 0, -1L, 1));
     s0 = 0;
     p0 = 0;
     q0 = st->n;

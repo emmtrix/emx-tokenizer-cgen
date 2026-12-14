@@ -391,8 +391,16 @@ small the render returns `(size_t)-1`.
   as `[::-1]` (Jinja's reversed iterator; loop variables, a test, a break
   as of any for); of undefined no items; of none the render fails
   (Python's `list(None)`); of a string, a value of the tools (maybe a
-  dict: Jinja's its keys) and `| reverse` outside a `for`'s iterable (a
-  string reversed, an iterator: its `length`, `[k]` fail) not translated.
+  dict: Jinja's its keys) not translated.
+- **`reverse`** elsewhere (`{{ m.content | reverse }}`): of a string its
+  code points last to first (`value[::-1]`, also of `a + b`, then a string
+  as any); of none the render fails (Python's error); of a value maybe
+  undefined, undefined at the render (Jinja's reversed iterator, as a
+  string its address; also `| reverse | reverse`) the render fails; of
+  undefined alone and of anything else (the messages, a list, a value of
+  the tools: Jinja's iterator) not translated.  Invalid UTF-8: its bytes
+  kept, a code point a lead byte with the continuation bytes after it
+  (continuation bytes first: one of their own; `length` counts lead bytes).
 - **`first` / `last`:** of the messages (also a slice of them) the first /
   the last message, of a split's pieces the first / the last piece, of a
   string its first / last code point (also of `a ~ b`); of an empty one,
@@ -679,6 +687,7 @@ with a case per feature:
 - set (in if / else, in the for body; of a + b)
 - messages[0] / [-1] / [1:] / [loop.index0 - 1]
 - for over messages[::-1], over messages | reverse
+- a string reversed (`| reverse`)
 - messages | length
 - namespace (a flag set after namespace(), a counter + 1 per message, a sum
   of loop.index (checked: beyond 32 bits the render fails), a string growing

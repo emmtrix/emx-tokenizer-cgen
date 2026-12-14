@@ -3967,6 +3967,59 @@ def test_chat_for_reverse_filter(chat):
     assert _reference(t, [("user", "a")], False) == chat(t)([("user", "a")]) == -2
 
 
+def test_chat_reverse_filter_of_str(chat):
+    from test_chat_differential import _reference
+    # x | reverse outside a for's iterable: of a string its code points last
+    # to first (Jinja's value[::-1]); of none Jinja's error; of anything else
+    # (a list, undefined: Jinja's reversed iterator, its repr) not translated.
+    msgs_sets = ([("user", "aé€😀"), ("assistant", "xy")], [("user", "")],
+                 [("system", "abc"), ("user", None)], [("user", None)])
+    for template in ("{{ messages[0].content | reverse }}|",
+                     "{{ (messages[0].role + messages[-1].role) | reverse }}",
+                     "{{ messages[0].role | reverse | upper }}{{ messages[0].role | reverse"
+                     " | length }}{{ messages[0].role | reverse | first }}",
+                     "{% set s = 'abc' %}{{ s | reverse }}{{ 'xé' | reverse }}",
+                     "{{ (messages[0].role | reverse) == messages[0].role }}",
+                     "{% for m in messages %}{{ m.role | reverse }}{% endfor %}",
+                     "{% for m in messages %}{% if m.content is string %}{{ m.content"
+                     " | reverse }}{% endif %}{% endfor %}"):
+        for msgs in msgs_sets:  # (content None: not set, undefined)
+            ref = _reference(template, msgs, False)
+            if isinstance(ref, str) and "reversed object" in ref:  # (see below)
+                ref = -2
+            assert chat(template)(msgs) == ref, (template, msgs)
+        assert _reference(template, msgs_sets[0], False) != -2, template
+    t = "{% set x = messages[0].content if messages[0].content else none %}{{ x | reverse }}"
+    assert _reference(t, [("user", "")], False) == chat(t)([("user", "")]) == -2
+    assert _reference(t, [("user", "ab")], False) == chat(t)([("user", "ab")]) == "ba"
+    t = "{{ messages[0].content | reverse | reverse }}"
+    assert _reference(t, [("user", "aé😀")], False) == chat(t)([("user", "aé😀")]) == "aé😀"
+    assert _reference(t, [("user", None)], False) == "[]"  # (of undefined: see below)
+    assert chat(t)([("user", None)]) == -2
+    # invalid UTF-8: its bytes kept, as code points a lead byte with the
+    # continuation bytes after it (continuation bytes first: one of their own)
+    render = chat("{{ messages[0].content | reverse == messages[1].content }}")
+    for content, expected in ((b"\x80a", b"a\x80"), (b"\x80\x80", b"\x80\x80"),
+                              (b"1\xe2\x82", b"\xe2\x821"), (b"\xc3", b"\xc3"),
+                              (b"a\xf0\x9f\x98b", b"b\xf0\x9f\x98a"), (b"a\x80b", b"ba\x80"),
+                              (b"\x80", b"\x80"), (b"\x80\x80a\xc3", b"\xc3a\x80\x80")):
+        assert render([("u", content), ("v", expected)]) == "True", content
+    t = "{% set n = none %}{{ n | reverse }}"
+    assert _reference(t, [("user", "")], False) == chat(t)([("user", "")]) == -2
+    # of undefined (maybe): Jinja's reversed iterator, its address: the render fails
+    t = "{% set x = messages[0].content if messages[0].content else foo %}{{ x | reverse }}"
+    assert chat(t)([("user", "ab")]) == _reference(t, [("user", "ab")], False) == "ba"
+    assert "reversed object" in _reference(t, [("user", "")], False)
+    assert chat(t)([("user", "")]) == -2
+    # (of a value of the tools: a list's reversed iterator, a string's
+    # reversal not known before the render)
+    for template in ("{{ messages | reverse }}", "{{ foo | reverse }}",
+                     "{{ messages[0].role | reverse(1) }}",
+                     "{% for t in tools or [] %}{{ t.type | reverse }}{% endfor %}"):
+        with pytest.raises(UnsupportedError, match="reverse"):
+            chat(template)
+
+
 def test_chat_loop_previtem_json(chat):
     # loop.previtem / loop.nextitem of a for over a value of the tools (an
     # array's elements, a string's characters; LFM3: a tool response's
