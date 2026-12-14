@@ -3620,6 +3620,20 @@ def test_chat_tools_value_vs_messages(chat):
                     ref = _reference(t, msgs, False, tools=tools)
                     if ref != -2:
                         assert chat(t)(msgs, tools=tools) == ref, t
+    # the messages' list (dict) in scratch given back after each comparison
+    many = [("user", "u")] * 60
+    t = ("{% for m in messages %}{{ tools[0].function.l == messages }}"
+         "{{ messages[0] in tools[0].function.l }}{{ tools[0].function.l in messages }}"
+         "{% endfor %}")
+    assert chat(t)(many, tools=tools, text_cap=4096) == "FalseFalseFalse" * 60
+    # (a list of the messages' length: each compared, the first unequal decides)
+    two = [("user", "a"), ("assistant", "b")]
+    for x in ('[{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}]',
+              '[{"role": "user", "content": "a"}, 1]', '[1, 2]'):
+        tl = [{"type": "function", "function": {"l": json.loads(x)}}]
+        for t in ("{{ tools[0].function.l == messages }}",
+                  "{{ tools[0].function.l[0] in messages }}"):
+            assert chat(t)(two, tools=tl) in (_reference(t, two, False, tools=tl), -2), t
     t = "{{ tools[0].function.d == messages[0] }}"
     d = [{"type": "function", "function": {"d": {"role": "user"}}}]
     assert chat(t)(msgs, tools=d) == -2

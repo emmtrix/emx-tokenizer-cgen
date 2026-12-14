@@ -6205,19 +6205,38 @@ static struct tok_v tok_msgsv(const struct tok_chat *st, struct tok_out *o, size
 
 /* Python's v == message m (how 0; 1: the messages from m on, a list), v in
  * it (2, 3: a key of it, an item of them), it in v (4, 5) of a value v (see
- * tok_msgv: names, nf): a scalar v never equal to a message, an item of the
- * messages (no scratch); else the dict (the list) in scratch, given back
- * after (the result a bool; see tok_jeq, tok_jhasv). */
+ * tok_msgv: names, nf): a scalar v never equal to a message, a list of
+ * another length never equal to the messages (no scratch); else the dict
+ * (the list) in scratch, given back after (the result a bool; see tok_jeq,
+ * tok_jhasv).  Serial (rule 9): v in the messages compares them in turn, each
+ * dict given back before the next (Python's in stops at the first equal;
+ * one it cannot compare: the error flag, kept only where none is equal). */
 static bool tok_jmcmp(const struct tok_chat *st, struct tok_out *o, struct tok_v v, size_t m,
                     const struct tok_v *names, int nf, int how)
 {
-    size_t sn = o->sn, sc = o->sc;
+    size_t sn = o->sn, sc = o->sc, i;
     struct tok_v w;
-    bool r;
+    bool r, err = o->err, bad = false;
     if ((how == 0 || how == 3) && m < st->n && tok_jcont(v) == 0)
         return false;  /* (a dict, not a scalar; undefined only out of range) */
-    if (how == 1 && tok_jcont(v) == 0)
-        return false;  /* (a list) */
+    if (how == 1 && (tok_jcont(v) != 1
+                     || (v.k == 4 ? v.n : tok_jcount(v)) != (m < st->n ? st->n - m : 0)))
+        return false;  /* (a list of as many items) */
+    if (how == 3) {
+        for (i = m; i < st->n; i++) {
+            o->err = false;
+            r = tok_jeq(o, v, tok_msgv(st, o, i, names, nf));
+            bad = bad || o->err;
+            o->sn = sn;
+            o->sc = sc;
+            if (r) {
+                o->err = err;
+                return true;
+            }
+        }
+        o->err = err || bad;
+        return false;
+    }
     w = how & 1 ? tok_msgsv(st, o, m, names, nf) : tok_msgv(st, o, m, names, nf);
     r = how < 2 ? tok_jeq(o, v, w) : how < 4 ? tok_jhasv(o, v, w) : tok_jhasv(o, w, v);
     o->sn = sn;
