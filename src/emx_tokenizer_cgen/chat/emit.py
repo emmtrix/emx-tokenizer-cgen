@@ -1599,8 +1599,8 @@ class _Compiler:
         """C condition: Python's a == b of a split's pieces (kind strs) and
         a list (a value, another split's pieces: piece by piece, see P_peq,
         P_peqp); a string, a number (maybe undefined), a bool, none,
-        undefined, a message, the messages never equal, a partition's (a tuple) never a list; both
-        evaluated (either may fail)."""
+        undefined, a message, the messages never equal, a partition's (a
+        tuple) never a list; both evaluated (either may fail)."""
         t, other = (a, b) if a.kind == "strs" else (b, a)
         if other.kind == "strs" and bool(t.part) == bool(other.part):
             if t.part:

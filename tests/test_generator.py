@@ -3762,8 +3762,18 @@ def test_chat_split_eq(chat):
     with pytest.raises(UnsupportedError):
         chat(t)
     # of none Jinja's error; the pieces' list given back after each comparison
-    t = "{{ messages[0].content.split(',') == ['a'] }}"
-    assert chat(t)([("user", None)]) == _reference(t, [("user", None)], False) == -2
+    for t in ("{{ messages[0].content.split(',') == ['a'] }}",
+              "{{ messages[0].content.split(',') == 1 }}",
+              "{{ 'x' != messages[0].content.split(',') }}",
+              "{{ messages[0].content.partition(',') == ['a'] }}"):
+        assert chat(t)([("user", None)]) == _reference(t, [("user", None)], False) == -2, t
+    for t in ("{{ messages[0].content.split(',') | reverse | list == ['c', '', 'b', 'a'] }}",
+              "{{ messages[0].content.split(',')[1:] == ['b', '', 'c'] }}",
+              "{% set p = messages[0].content.split(',') %}{{ p == tools[0].function.l }}",
+              "{% for m in messages %}{{ m.content.split(',') == ['a', 'b', '', 'c'] }}"
+              "{% endfor %}"):
+        ref = _reference(t, msgs, False, tools=tools)
+        assert ref != -2 and chat(t)(msgs, tools=tools) == ref, t
     many = [("user", "a,b,,c")] * 60
     t = ("{% for m in messages %}{{ m.content.split(',') == tools[0].function.l }}"
          "{{ m.content.split(',') != m.content.split(',') }}{% endfor %}")
