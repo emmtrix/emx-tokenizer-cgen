@@ -518,7 +518,8 @@ error):
   given): Python's, a tab spaces up to the next column a multiple of
   `tabsize` (`tabsize` <= 0: the tab removed), the column in code points
   since the last `\n` or `\r`; in scratch (too small: the render returns
-  `(size_t)-1`); of none, undefined, a `tabsize` not an int Jinja's error;
+  `(size_t)-1`); of none, undefined Jinja's error; a `tabsize` not an
+  int (Python's error), by keyword: not translated;
 - `replace(old, new[, count])` (positional): Python's `str.replace` of
   strings, as `| replace`; `count` an int or a bool; arguments also values
   of the tools, by their kind at the render; of none, undefined, an

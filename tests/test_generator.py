@@ -3516,16 +3516,16 @@ def test_chat_expandtabs(chat):
             ref = _reference(template, msgs, False)
             assert ref != -2, (template, msgs)
             assert chat(template)(msgs) == ref, (template, msgs)
-    # of none, undefined (content None: not set), a tabsize not an int:
-    # Jinja's error
+    # of none, undefined (content None: not set): Jinja's error
     for template, msgs in (("{{ messages[0].content.expandtabs() }}", [("u", None)]),
-                           ("{{ messages[0].foo.expandtabs() }}", [("u", "a")]),
-                           ("{{ messages[0].content.expandtabs('2') }}", [("u", "a\tb")])):
-        ref = _reference(template, msgs, False)
-        got = chat(template)(msgs) if "'2'" not in template else -2
-        assert ref == got == -2, template
-    with pytest.raises(UnsupportedError, match="expandtabs"):
-        chat("{{ messages[0].content.expandtabs(tabsize=2) }}")
+                           ("{{ messages[0].foo.expandtabs() }}", [("u", "a")])):
+        assert _reference(template, msgs, False) == chat(template)(msgs) == -2, template
+    # not translated: a tabsize not an int (Python's TypeError), by keyword
+    assert _reference("{{ messages[0].content.expandtabs('2') }}", [("u", "a")], False) == -2
+    for template in ("{{ messages[0].content.expandtabs('2') }}",
+                     "{{ messages[0].content.expandtabs(tabsize=2) }}"):
+        with pytest.raises(UnsupportedError, match="expandtabs"):
+            chat(template)
     # (a tabsize too wide for scratch: (size_t)-1, see docs)
     t = "{% for t in tools or [] %}{{ t.type.expandtabs(2) }}{% endfor %}"
     assert "tools not translated" not in generate(_BYTES, chat_template=t)
