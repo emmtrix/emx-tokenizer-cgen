@@ -481,8 +481,8 @@ error):
   a string's characters, a dict's keys; of undefined none) with the
   separator between them; an item not a string (a number, none, a list),
   an iterable none or a number of the input, a separator none or
-  undefined: Jinja's error (not translated: an iterable a constant number
-  or a split's pieces, a keyword or other than one argument);
+  undefined: Jinja's error (not translated: an iterable a constant number,
+  a keyword or other than one argument);
 - `strip` / `lstrip` / `rstrip` of whitespace or constant ASCII characters;
 - `split` of a constant separator (and a constant int `maxsplit` of
   32 bits, positional or keyword: at most that many pieces split off left to
@@ -508,6 +508,15 @@ error):
   three pieces, before the first (last) `sep`, `sep`, after it (none
   found: the string and two empty ones; `rpartition`: two empty ones and
   the string), as the above (indexed, in a `for`, its `length`);
+- a split's pieces (of each of the above) as the operand of a filter (but
+  `length`, `count`, `first`, `last`: as above), of `join` or an item of a
+  list, a dict: a list of the pieces, built in scratch (too small: the render
+  returns `(size_t)-1`), e.g. `| join(',')`, `| list`, `| tojson`, `| sort`,
+  `| unique`, `| map('upper')`, `', '.join(s.split())`, `[s.split(',')]`;
+  of `partition` / `rpartition` (Python's tuple, its repr not a list's)
+  only of `join`, `list`, `tojson`, `sort`, `unique`, `map`; `| items` of
+  them: the render fails (Jinja renders a generator's address); of none,
+  undefined Jinja's error;
 - `ljust` / `rjust` / `center(width[, fillchar])`, `zfill(width)`
   (positional; `width` an int or a bool, `fillchar` a constant code
   point): Python's padding to `width` code points (as wide or wider: the
@@ -632,7 +641,9 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   message or none (not narrowed) written, compared, as a value, its
   methods, and its tests and attributes but of a variable.
 - **Strings:** other string methods; `split` / `rsplit` / `splitlines` /
-  `partition` / `rpartition` but indexed, in a `for` or its `length`, of a
+  `partition` / `rpartition` but indexed, in a `for`, the operand of a
+  filter or of `join`, an item of a list (`| reverse`, a slice, `in`, a
+  namespace attribute), of a
   `maxsplit` not a constant int of 32 bits (a `keepends` not a constant bool
   or int, a separator of `partition` not a constant string); a method of a
   growing namespace string; `+` of a `| safe` string or its methods with
@@ -733,6 +744,7 @@ with a case per feature:
 - split(sep)[k] (a piece, out of range undefined), split()[k] (of whitespace),
   rsplit(sep, m)[k], rsplit(None, m) | last, splitlines() | length,
   splitlines(True)[-1], partition(sep)[2], rpartition(sep) | first,
+  split(sep) | join(sep2),
   center(10, '*'), zfill(12)
 - split(sep, 1)[-1], | length, in a for of split(sep, maxsplit=1) (the last
   piece the rest)
