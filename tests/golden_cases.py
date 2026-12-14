@@ -536,6 +536,7 @@ _CHAT_TEMPLATE = """\
     {%- if tools | length > 99 %}{{ tools | map(attribute='type') | last }}{% endif %}
     {{- tools | count }}
     {{- tools[0].function.items() | length }}
+    {{- tools[0].function.name in messages[0] }}{{ tools[0].type == messages }}
 {%- endif %}
 {%- if messages %}{{ messages[0].content.count('e') }}{{ messages[0].content.count('') }}{% endif %}
 {%- if messages %}{{ messages[0].role.capitalize() }}{{ messages[0].content.upper().lower() }}

@@ -2570,15 +2570,16 @@ def test_chat_list_equality(chat):
         ref = _reference(template, two, False)
         assert ref != -2
         assert chat(template)(two) == ref, template
-    # (a list of the tools against the messages, a dict against a message:
-    # not translated)
+    # (a list of the tools against the messages: Python's, see
+    # test_chat_tools_value_vs_messages)
     template = "{{ tools[0].l == messages }}"
-    assert _reference(template, msgs, False, tools=json.loads(tools)) != -2
-    assert chat(template)(msgs, tools=tools) == -2
+    ref = _reference(template, msgs, False, tools=json.loads(tools))
+    assert ref != -2
+    assert chat(template)(msgs, tools=tools) == ref
+    # (a dict of the tools against a message's dict: the render fails)
     template = "{{ tools[0] == messages[0] }}"
     assert _reference(template, msgs, False, tools=json.loads(tools)) != -2
-    with pytest.raises(UnsupportedError, match="comparison eq of str and msg"):
-        chat(template)
+    assert chat(template)(msgs, tools=tools) == -2
 
 
 def test_chat_macro_name_before_definition(chat):
@@ -3596,6 +3597,51 @@ def test_chat_split_slice_reverse(chat):
     for t in ("{{ messages[0].content.split(',')[1:] | join }}",
               "{% for y in messages[0].content.split(',') | reverse %}{{ y }}{% endfor %}"):
         assert chat(t)([("u", None)]) == -2
+
+
+def test_chat_tools_value_vs_messages(chat):
+    """A value of the tools ==, in a message, the messages (also from an
+    index on) and they in it: Python's (a scalar never equal to a dict, a
+    key of a message its field set; docs: Comparisons); in undefined
+    false; a dict of the tools against a message's dict: the render
+    fails."""
+    from test_chat_differential import _reference
+
+    msgs = [("user", "a,b,,c"), ("assistant", "x")]
+    tools = [{"type": "function", "function": {"name": "user", "role": "role", "l": ["a", 1],
+                                               "e": [], "n": 3, "z": None}}]
+    lefts = ("name", "role", "l", "e", "n", "z", "nokey", "l[0]", "l[1]")
+    rights = ("messages", "messages[0]", "messages[1:]", "messages[5]", "absent",
+              "messages[:1]")
+    for x in lefts:
+        for r in rights:
+            for op in ("==", "!=", "in", "not in"):
+                for a, b in (("tools[0].function." + x, r), (r, "tools[0].function." + x)):
+                    t = "{{ " + a + " " + op + " " + b + " }}"
+                    ref = _reference(t, msgs, False, tools=tools)
+                    got = chat(t)(msgs, tools=tools)
+                    if r != "messages[:1]" or ("in" in op and a.startswith("tools")
+                                               and x in ("name", "role", "z", "nokey", "l[0]")):
+                        assert got == ref or ref == -2, t
+                    else:  # (a slice with an end as a value: docs, not translated)
+                        assert got in (ref, -2), t
+    # the messages' list (dict) in scratch given back after each comparison
+    many = [("user", "u")] * 60
+    t = ("{% for m in messages %}{{ tools[0].function.l == messages }}"
+         "{{ messages[0] in tools[0].function.l }}{{ tools[0].function.l in messages }}"
+         "{% endfor %}")
+    assert chat(t)(many, tools=tools, text_cap=4096) == "FalseFalseFalse" * 60
+    # (a list of the messages' length: each compared, the first unequal decides)
+    two = [("user", "a"), ("assistant", "b")]
+    for x in ('[{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}]',
+              '[{"role": "user", "content": "a"}, 1]', '[1, 2]'):
+        tl = [{"type": "function", "function": {"l": json.loads(x)}}]
+        for t in ("{{ tools[0].function.l == messages }}",
+                  "{{ tools[0].function.l[0] in messages }}"):
+            assert chat(t)(two, tools=tl) in (_reference(t, two, False, tools=tl), -2), t
+    t = "{{ tools[0].function.d == messages[0] }}"
+    d = [{"type": "function", "function": {"d": {"role": "user"}}}]
+    assert chat(t)(msgs, tools=d) == -2
 
 
 def test_chat_cat_in_value(chat):

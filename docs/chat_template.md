@@ -179,8 +179,13 @@ small the render returns `(size_t)-1`.
     tools, at most 64), the render fails. A message as a value (in a list
     or a dict) is a dict of the fields the template reads (the C API drops
     the others): against another dict, not itself, the render fails. A
-    value of the tools against the messages, a dict of the tools against a
-    message: not translated. As
+    value of the tools `==` / `!=`, `in` / `not in` a message, the messages
+    (also from an index on; and they in it): Python's (a scalar never equal
+    to a message, a list of another length never equal to the messages: no
+    scratch; a key of a message a field it sets of those the C API carries;
+    `in` the messages each message's dict in turn; else the message's
+    dict, the messages' list in scratch, given back after the comparison);
+    `in` undefined: false. As
     `in` of a list of them: true at an equal item, also after one it cannot
     compare (two methods, nested too deep); no equal item and one it cannot
     compare: the render fails.
