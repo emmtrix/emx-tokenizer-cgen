@@ -1,9 +1,8 @@
 """Python's str.upper, str.lower, str.capitalize, str.title and
-str.swapcase of the
-Unicode of case_data, whatever the Unicode of the running Python, and
-Jinja's title of them: what the C of the upper, lower, capitalize and title
-filters and of the title method computes, so the constant folding agrees
-with it."""
+str.swapcase of the Unicode of case_data, whatever the Unicode of the
+running Python, and Jinja's title of them: what the C of the upper, lower,
+capitalize and title filters and of the title and swapcase methods
+computes, so the constant folding agrees with it."""
 
 from __future__ import annotations
 
@@ -118,7 +117,8 @@ def ptitle(s: str) -> str:
     return "".join(out)
 
 
-def _in(ranges: tuple[tuple[int, int], ...], cp: int) -> bool:
+def in_ranges(ranges: tuple[tuple[int, int], ...], cp: int) -> bool:
+    """Code point cp in the sorted ranges (first, last)."""
     i = bisect.bisect_right(ranges, (cp, 0x110000)) - 1
     return i >= 0 and cp <= ranges[i][1]
 
@@ -129,8 +129,8 @@ def swapcase(s: str) -> str:
     lower (as lower: of the whole string), a Lowercase one its upper, any
     other (a titlecase one too) itself."""
     up, lo = class_data.CASES["upper"], class_data.CASES["lower"]
-    return "".join(_lower_at(s, i) if _in(up, ord(ch)) else upper(ch) if _in(lo, ord(ch))
-                   else ch for i, ch in enumerate(s))
+    return "".join(_lower_at(s, i) if in_ranges(up, ord(ch))
+                   else upper(ch) if in_ranges(lo, ord(ch)) else ch for i, ch in enumerate(s))
 
 
 # Jinja's do_title's word split (\s: str.isspace, the same in every Unicode).

@@ -28,7 +28,6 @@ it leave such an expression to the C translation (which may refuse it).
 
 from __future__ import annotations
 
-import bisect
 import json
 import math
 import operator
@@ -84,18 +83,13 @@ _FIND_METHODS = frozenset({"find", "rfind", "index", "rindex"})
 _CLASS_METHODS = frozenset(class_data.CLASSES) | {"isascii", "islower", "isupper", "istitle"}
 
 
-def _in_ranges(ranges: tuple[tuple[int, int], ...], cp: int) -> bool:
-    i = bisect.bisect_right(ranges, (cp, 0x110000)) - 1
-    return i >= 0 and cp <= ranges[i][1]
-
-
 def _str_case(name: str, s: str) -> bool:
     """Python's str.islower / isupper / istitle of *s* (CPython's), of the
     C's case classes (class_data.CASES; see P_scase)."""
     cased = prev = False
     for ch in s:
         k = next((i + 1 for i, c in enumerate(("lower", "upper", "title"))
-                  if _in_ranges(class_data.CASES[c], ord(ch))), 0)
+                  if case.in_ranges(class_data.CASES[c], ord(ch))), 0)
         if name != "istitle":
             if k and k != (1 if name == "islower" else 2):
                 return False
@@ -121,7 +115,7 @@ def str_class(name: str, s: str) -> bool:
     if name in ("islower", "isupper", "istitle"):
         return _str_case(name, s)
     ranges = class_data.CLASSES[name]
-    return s != "" and all(_in_ranges(ranges, ord(ch)) for ch in s)
+    return s != "" and all(case.in_ranges(ranges, ord(ch)) for ch in s)
 
 # The state: per symbol its value; per (namespace symbol, attribute) the
 # attribute's.  None: not reached.
