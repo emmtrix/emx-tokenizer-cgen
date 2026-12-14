@@ -3626,6 +3626,36 @@ def test_chat_str_partition(chat):
     assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == "a,babc"
 
 
+def test_chat_str_pad(chat):
+    """ljust / rjust / center(width[, fillchar]) and zfill(width) (docs:
+    String methods): Python's padding to width code points (none if the
+    string is as long; center's extra one left if both the margin and the
+    width are odd; zfill's zeros after a leading sign).  Width an int (a
+    bool, loop.index, a length), fillchar a constant code point; of none,
+    undefined Jinja's error."""
+    from test_chat_differential import _reference
+
+    c = "messages[0].content"
+    for t in ("<{{ M.ljust(6) }}|{{ M.rjust(6, '*') }}|{{ M.center(7, '\u00e4') }}|"
+              "{{ M.center(6) }}|{{ M.zfill(5) }}|{{ M.ljust(0) }}|{{ M.rjust(-3) }}|"
+              "{{ M.center(True) }}|{{ M.zfill(M | length + 2) }}>",
+              "{% for m in messages %}[{{ m.content.center(loop.index * 3, '-') }}]"
+              "[{{ m.role.rjust(loop.index + 7) }}]{% endfor %}"):
+        t = t.replace("M", c)
+        for content in ("", "a", "ab", "abc", "-1", "+12", "1-", "\u00e4\U0001f600", "-",
+                        "abcdefgh"):
+            msgs = [("user", content), ("assistant", "xy")]
+            ref = _reference(t, msgs, False)
+            assert ref != -2, (t, content)
+            assert chat(t)(msgs) == ref, (t, content)
+    t = "{% set s = M if messages | length > 1 else none %}{{ s.zfill(3) }}".replace("M", c)
+    assert _reference(t, [("user", "a")], False) == chat(t)([("user", "a")]) == -2
+    assert chat(t)([("user", "7"), ("user", "")]) == "007"
+    t = "{{ '-5'.zfill(4) }}{{ 'ab'.center(5, '.') }}{{ 'x'.ljust(3, '\u00e4') }}"
+    want = "-005..ab.x\u00e4\u00e4"
+    assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == want
+
+
 def test_chat_keys_views_without_scratch(chat):
     # in, length of x.keys() / x.values() read the object itself: in a for
     # over the messages no scratch per test (the text buffer would not hold

@@ -53,7 +53,7 @@ from .domain import (
     passing,
 )
 from .ir import TemplateUnsupported
-from .runtime import FIELDS, JSON_FIELDS
+from .runtime import FIELDS, JSON_FIELDS, LITERAL_MAX
 
 _ROUNDS = 3  # rounds of a for's fixpoint before its ints widen
 
@@ -67,6 +67,8 @@ _STR_FILTERS: dict[str, Callable[[str], str]] = {"trim": str.strip, "upper": cas
 # The str methods of case of a string (of none, undefined: Jinja's error,
 # not the filters' string of it): upper, lower, capitalize as those filters;
 # title Python's (not Jinja's filter: see case.ptitle).
+# Python's str.ljust, rjust, center (width, a fillchar), zfill (width).
+_PAD_METHODS = ("ljust", "rjust", "center", "zfill")
 _CASE_METHODS: dict[str, Callable[[str], str]] = {"upper": case.upper, "lower": case.lower,
                                                   "capitalize": case.capitalize,
                                                   "title": case.ptitle}
@@ -1014,6 +1016,11 @@ class Analysis:
                     and sub not in a.value:
                 return FAILS
             err = err or not (a.exact() and isinstance(a.value, str))
+        if e.name in _PAD_METHODS:  # (a width not an int, a bool: Python's TypeError)
+            err = err or bool(args[0].kinds - {"int", "bool"})
+            if not (args[0].exact() and isinstance(args[0].value, int)
+                    and args[0].value <= LITERAL_MAX):
+                return of(kind, err=err)  # (a wide one not folded)
         if a.exact() and e.name in _CLASS_METHODS:  # (the C's class data)
             return of(kind, value=str_class(e.name, str(a.value)), err=err)
         if a.exact() and all(x.exact() for x in args):
@@ -1798,6 +1805,11 @@ def string_method(e: ir.Method) -> str | None:
         return "str" if not e.kwargs and len(e.args) in (2, 3) else None
     if e.name == "splitlines":
         return "strs" if splitlines_keep(e) is not None else None
+    if e.name in _PAD_METHODS:  # (positional only: width, a constant fillchar)
+        ok = not e.kwargs and 1 <= len(e.args) <= (1 if e.name == "zfill" else 2) and (
+            len(e.args) == 1 or isinstance(e.args[1], ir.Const)
+            and type(e.args[1].value) is str and len(e.args[1].value) == 1)
+        return "str" if ok else None
     if e.name in ("partition", "rpartition"):  # (an empty separator: Python's ValueError)
         ok = not e.kwargs and len(e.args) == 1 and isinstance(e.args[0], ir.Const) \
             and type(e.args[0].value) is str and e.args[0].value != ""

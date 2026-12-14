@@ -3773,6 +3773,48 @@ static struct P_v P_replace(struct P_out *o, struct P_v s, struct P_v a, struct 
 }
 """)
 
+_helper("pad", ("alloc",), r"""
+/* Python's str.ljust (mode 0), rjust (1), center (2) of v to width code
+ * points, filled with the code point f[0, fn); zfill (3, f "0"): its zeros
+ * after a leading sign.  As wide or wider: v itself; else in scratch.  Of
+ * none, undefined Jinja's error (the error flag). */
+static struct P_v P_pad(struct P_out *o, struct P_v v, long width, const char *f, size_t fn,
+                        int mode)
+{
+    size_t i, j, n = 0, pad, left;
+    char *s;
+    if (v.k != 2) {
+        o->err = true;
+        return v;
+    }
+    for (i = 0; i < v.n; i++)  /* its code points */
+        n += ((unsigned char)v.p[i] & 0xc0) != 0x80;
+    if (width <= 0 || (unsigned long)width <= n)
+        return v;
+    pad = (size_t)width - n;
+    if (pad > o->sc - o->sn) {  /* (scratch too small; fn * pad then fits) */
+        o->n = (size_t)-1;
+        return v;
+    }
+    left = mode == 0 ? 0 : mode == 2 ? pad / 2 + (pad & (size_t)width & 1) : pad;
+    s = P_alloc(o, v.n + pad * fn);
+    if (s == NULL)
+        return v;
+    for (i = 0; i < pad; i++)  /* (pad i: left of v, or right of it) */
+        for (j = 0; j < fn; j++)
+            s[i * fn + (i < left ? 0 : v.n) + j] = f[j];
+    for (i = 0; i < v.n; i++)
+        s[left * fn + i] = v.p[i];
+    if (mode == 3 && v.n != 0 && (v.p[0] == '+' || v.p[0] == '-')) {
+        s[0] = v.p[0];
+        s[left] = '0';
+    }
+    v.p = s;
+    v.n += pad * fn;
+    return v;
+}
+""")
+
 _helper("mreplace", ("replace",), r"""
 /* Python's str.replace of the string s (old a, new b, count; see
  * P_replace); of none, undefined (any of them) Jinja's, Python's error:
