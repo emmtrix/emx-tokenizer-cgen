@@ -206,7 +206,7 @@ static long {p}_mod(struct {p}_out *o, long a, long b)
     return r;
 }}
 """)
-    if used & {"trim", "trimpart", "strip", "title"}:
+    if used & {"trim", "trimpart", "strip", "title", "wsplit", "nwsplit", "wpiece"}:
         helpers.append(f"""
 /* The length of the whitespace character (Python's str.isspace: ASCII's,
  * U+001C..U+001F, U+0085, U+00A0, U+1680, U+2000..U+200A, U+2028, U+2029,
@@ -372,6 +372,92 @@ static struct {p}_v {p}_strip(struct {p}_out *o, struct {p}_v v, const char *c, 
         v.n -= k;
     }}
     return v;
+}}
+""")
+    if used & {"wsplit", "nwsplit", "wpiece"}:
+        helpers.append(f"""
+/* Of Python's str.split() (of whitespace: str.isspace's, see P_space) of
+ * p[0, n): the piece from i on, the whitespace before it skipped, its
+ * bytes [*a, *b) (if last, the maxsplit-th piece: the rest, *b = n); false
+ * if only whitespace is left (CPython's split_whitespace).  Serial (rule
+ * 9): a step per byte (a space's bytes one step; a byte of another code
+ * point never starts one). */
+static bool {p}_wnext(const char *p, size_t n, size_t i, bool last, size_t *a, size_t *b)
+{{
+    size_t k;
+    while (i < n && (k = {p}_space(p + i, n - i)) != 0)
+        i += k;
+    if (i == n)
+        return false;
+    *a = i;
+    while (!last && i < n && {p}_space(p + i, n - i) == 0)
+        i++;
+    *b = last ? n : i;
+    return true;
+}}
+
+/* The count of the pieces of Python's str.split(None, m) of v (at most m
+ * split off if m is not negative; a string of whitespace none); of none,
+ * undefined Jinja's error (the error flag, none).  Serial (rule 9): piece
+ * by piece. */
+static size_t {p}_nwsplit(struct {p}_out *o, struct {p}_v v, long m)
+{{
+    size_t c = 0, i = 0, a = 0, b = 0;
+    if (v.k != 2) {{
+        o->err = true;
+        return 0;
+    }}
+    while ({p}_wnext(v.p, v.n, i, m >= 0 && c == (unsigned long)m, &a, &b)) {{
+        if (++c > 2147483647UL) {{  /* (a for's count: see the analysis) */
+            o->err = true;
+            return 0;
+        }}
+        i = b;
+    }}
+    return c;
+}}
+""")
+    if "wsplit" in used:
+        helpers.append(f"""
+/* Python's str.split(None, m)[k] of v (see P_nwsplit): piece k (from the
+ * end if k is negative), a view into v; out of range undefined; of none,
+ * undefined Jinja's error (the error flag).  Serial (rule 9): counts the
+ * pieces, then steps to piece k. */
+static struct {p}_v {p}_wsplit(struct {p}_out *o, struct {p}_v v, long k, long m)
+{{
+    struct {p}_v u = {{0, 0, 0}};
+    size_t c, at, j, i = 0, a = 0, b = 0;
+    c = {p}_nwsplit(o, v, m);
+    if (k >= 0 && (unsigned long)k < c)
+        at = (size_t)k;
+    else if (k < 0 && (unsigned long)-(k + 1) < c)
+        at = c - 1 - (size_t)-(k + 1);
+    else
+        return u;
+    for (j = 0; j <= at; j++) {{
+        (void){p}_wnext(v.p, v.n, i, m >= 0 && j == (unsigned long)m, &a, &b);
+        i = b;
+    }}
+    u.p = v.p + a;
+    u.n = b - a;
+    u.k = 2;
+    return u;
+}}
+""")
+    if "wpiece" in used:
+        helpers.append(f"""
+/* The piece at or after c (of a string ending at e) of Python's
+ * str.split() (see P_wnext; the rest if last): a view; c the start of the
+ * string or the end of the piece before (P_nwsplit counts them). */
+static struct {p}_v {p}_wpiece(const char *c, const char *e, bool last)
+{{
+    struct {p}_v u;
+    size_t a = 0, b = 0;
+    (void){p}_wnext(c, (size_t)(e - c), 0, last, &a, &b);
+    u.p = c + a;
+    u.n = b - a;
+    u.k = 2;
+    return u;
 }}
 """)
     if "split" in used:

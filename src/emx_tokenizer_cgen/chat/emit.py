@@ -1405,9 +1405,12 @@ class _Compiler:
         if obj.kind == "strs" and arg is not None and key is None:
             k = self.expr(arg)
             if k.kind == "int":  # piece k of a split (from the end if negative)
-                self.helpers.add("split")
                 sep = obj.sep
                 assert sep is not None
+                if sep == b"":  # (of whitespace)
+                    self.helpers.add("wsplit")
+                    return _T("str", f"{self.p}_wsplit(&o, {obj.c}, {k.c}, {obj.msplit}L)")
+                self.helpers.add("split")
                 return _T("str", f"{self.p}_split(&o, {obj.c}, {c_string(sep)}, {len(sep)}, "
                                  f"{k.c}, {obj.msplit}L)")
         if obj.kind == "str" and isinstance(arg, ir.Slice):  # code points a to b
@@ -1682,10 +1685,11 @@ class _Compiler:
         arg = e.args[0].value if e.args and isinstance(e.args[0], ir.Const) else None
         assert arg is None or isinstance(arg, str)  # (see string_method)
         if e.name == "split":  # its pieces: indexed (see _item), in a for (_split_for), length
-            assert arg is not None  # (its separator: see string_method)
             msplit = split_max(e)
             assert msplit is not None  # (see string_method)
-            return _T("strs", t.c, sep=arg.encode("utf-8"), msplit=msplit)
+            # (sep b"": of whitespace, see P_wnext; a separator is never empty)
+            sep = b"" if arg is None else arg.encode("utf-8")
+            return _T("strs", t.c, sep=sep, msplit=msplit)
         if e.name in ("startswith", "endswith"):
             self.helpers.add("affix")
             assert arg is not None
@@ -2043,6 +2047,9 @@ class _Compiler:
             if t.kind == "sel":
                 self.helpers |= {"sel_ok", "sel_len"}
                 return _T("int", f"(long){self.p}_sel_len(st, {t.c}, {t.spec})")
+            if t.kind == "strs" and t.sep == b"":  # the count of a split's pieces (whitespace)
+                self.helpers.add("nwsplit")
+                return _T("int", f"(long){self.p}_nwsplit(&o, {t.c}, {t.msplit}L)")
             if t.kind == "strs":  # the count of a split's pieces
                 self.helpers.add("nsplit")
                 assert t.sep is not None
@@ -2630,7 +2637,11 @@ class _Compiler:
 
     def _piece(self, t: _T) -> _T:
         """A split's (kind strs) first piece: its string evaluated (none,
-        undefined: the error flag), a string (kind 2) where it is one."""
+        undefined: the error flag), a string (kind 2) where it is one (of
+        whitespace, maybe without a piece: the string itself)."""
+        if t.sep == b"":
+            self.helpers.add("mstr")
+            return _T("str", f"{self.p}_mstr(&o, {t.c})")
         self.helpers.add("split")
         assert t.sep is not None
         return _T("str", f"{self.p}_split(&o, {t.c}, {c_string(t.sep)}, {len(t.sep)}, 0, "
@@ -3889,14 +3900,22 @@ class _Compiler:
         self.depth += 1
         self.loops = max(self.loops, self.depth)
         self.jloops.add(d)  # (its C variables those of a for over the tools)
-        self.helpers |= {"nsplit", "piece"}
         self.emit(f"f{d} = {it.c};")
-        self.emit(f"s{d} = {p}_nsplit(&o, f{d}, {sep}, {it.msplit}L);")
+        if it.sep == b"":  # of whitespace: piece i{d} from c{d} on (P_wpiece)
+            self.helpers |= {"nwsplit", "wpiece"}
+            self.emit(f"s{d} = {p}_nwsplit(&o, f{d}, {it.msplit}L);")
+            last = "false" if it.msplit < 0 else f"i{d} == {it.msplit}"
+            step = f"c{d} = t{d}.p + t{d}.n"
+            pre = f"t{d} = {p}_wpiece(c{d}, f{d}.p + f{d}.n, {last});"
+        else:
+            self.helpers |= {"nsplit", "piece"}
+            self.emit(f"s{d} = {p}_nsplit(&o, f{d}, {sep}, {it.msplit}L);")
+            # (past the last: c{d} kept)
+            step = f"c{d} += i{d} < s{d} ? t{d}.n + {len(it.sep)} : 0"
+            pre = f"t{d} = {p}_piece(c{d}, f{d}.p + f{d}.n, {sep}, i{d} + 1 == s{d});"
         self.counters[s] = {"i": f"i{d}", "start": "0", "n": f"s{d}", "rev": False,
                             "char": f"t{d}"}
-        self._head(s, f"i{d} = 0, c{d} = f{d}.p; i{d} < s{d}; "  # (past the last: c{d} kept)
-                      f"i{d}++, c{d} += i{d} < s{d} ? t{d}.n + {len(it.sep)} : 0",
-                   [f"t{d} = {p}_piece(c{d}, f{d}.p + f{d}.n, {sep}, i{d} + 1 == s{d});"])
+        self._head(s, f"i{d} = 0, c{d} = f{d}.p; i{d} < s{d}; i{d}++, {step}", [pre])
         self.frames.append(_Frame(len(self.lines), indent=self.indent + 1))
         self.block(s.body)
         self.frames.pop()

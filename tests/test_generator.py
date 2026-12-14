@@ -3485,6 +3485,38 @@ def test_chat_str_case_predicates(chat):
         == "TrueTrueFalse"
 
 
+def test_chat_str_split_whitespace(chat):
+    """split() / split(None) / split(maxsplit=m) (docs: String methods):
+    Python's split of whitespace (str.isspace), runs of it one separator,
+    none at the ends, no pieces of a string of whitespace; at most m split
+    off, the last the rest (its whitespace before skipped).  Indexed (out
+    of range undefined), first / last, length, in a for; of none,
+    undefined Jinja's error."""
+    from test_chat_differential import _reference
+
+    c = "messages[0].content"
+    for t in ("{% for p in M.split() %}<{{ p }}>{{ loop.length }}{% endfor %}|"
+              "{{ M.split() | length }}|{{ M.split()[0] is defined }}|{{ M.split()[-1] }}",
+              *("{{ M.split()[K] }};{{ M.split(None, 1)[K] }};{{ M.split(maxsplit=0)[K] }};"
+                "{{ M.split(None, -1)[K] }};{{ M.split()[K] is defined }}".replace("K", k)
+                for k in ("0", "1", "2", "-1", "-2", "-3")),
+              "{% for p in M.split(None, 1) %}[{{ p }}]{% endfor %}{{ M.split(None, 2) | length }}"
+              "{{ M.split(maxsplit=0) | length }}{{ M.split() | first }}{{ M.split() | last }}",
+              "{% set w = M.split() %}{{ w | length }}{% for p in w %}{{ p }}.{% endfor %}"):
+        t = t.replace("M", c)
+        for content in ("", "   ", "a", " a b  c ", "a\tb\nc\u3000d\u0085e", "x  y",
+                        "\u00e4 \U0001f600\u2003z ", "\x1cA\x1fB"):
+            msgs = [("user", content)]
+            ref = _reference(t, msgs, False)
+            assert ref != -2, (t, content)
+            assert chat(t)(msgs) == ref, (t, content)
+    t = "{% set s = M if messages | length > 1 else none %}{{ s.split()[0] }}".replace("M", c)
+    assert _reference(t, [("user", "a")], False) == chat(t)([("user", "a")]) == -2
+    assert chat(t)([("user", " b c"), ("user", "")]) == "b"
+    t = "{{ ' a  b '.split()[1] }}{{ ' a  b '.split(None, 0)[0] }}{{ ''.split() | length }}"
+    assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == "ba  b 0"
+
+
 def test_chat_keys_views_without_scratch(chat):
     # in, length of x.keys() / x.values() read the object itself: in a for
     # over the messages no scratch per test (the text buffer would not hold
