@@ -2684,9 +2684,12 @@ class _Compiler:
         a = self.jexpr(e.left)
         b = self._viewed(right, "in") if op in ("in", "notin") else self.jexpr(right)
         if "jv" in (a.kind, b.kind):
-            if op in ("eq", "ne") and {a.kind, b.kind} <= {"jv", "str"}:
+            if op in ("eq", "ne") and {a.kind, b.kind} <= {"jv", "str", "cat"}:
+                # (a + b of strings joined in scratch: a list, a dict never
+                # equal to it, not narrowed)
                 self.helpers.add("jeq")
-                c = f"{self.p}_jeq(&o, {a.c}, {b.c})"
+                x, y = (self._as_jv(t, f"comparison {op}") for t in (a, b))
+                c = f"{self.p}_jeq(&o, {x}, {y})"
                 return _T("bool", c if op == "eq" else f"!{c}")
             if op in ("in", "notin") and b.kind == "jv" and isinstance(e.left, ir.Const) \
                     and isinstance(e.left.value, str):
@@ -2694,8 +2697,8 @@ class _Compiler:
                 self.helpers.add("jhas")
                 c = f"{self.p}_jhas(&o, {b.c}, {c_string(data)}, {len(data)})"
                 return _T("bool", c if op == "in" else f"!{c}")
-            if op in ("in", "notin") and b.kind == "jv" and a.kind in ("jv", "str", "int", "iu",
-                                                                       "bool"):
+            if op in ("in", "notin") and b.kind == "jv" and a.kind in ("jv", "str", "cat", "int",
+                                                                       "iu", "bool"):
                 # (an int, a bool: its JSON value, equal by value, see P_jeq)
                 if a.kind == "int" and not re.fullmatch(r"-?\d+L", a.c):  # (in no scratch)
                     self.helpers.add("jhasi")

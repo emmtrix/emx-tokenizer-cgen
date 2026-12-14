@@ -9336,6 +9336,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_join(&o, tok_jslice(&o, tok_plist(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1), 0, " ", 1, -1L, false), 1L, 1, 0L, 0, 0L, 0), (struct tok_v){"_", 1, 2}));
         tok_put_v(&o, tok_join(&o, tok_jslice(&o, tok_plist(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1), 1, "", 0, -1L, false), 0L, 0, 0L, 0, -1L, 1), (struct tok_v){"", 0, 2}));
         if (tok_pin(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1), 0, " ", 1, -1L, false, (struct tok_v){"a", 1, 2})) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
+        if (tok_jhasv(&o, tok_join(&o, (struct tok_v){(const char *)(const void *)(const struct tok_v[]){tok_s(&o, tok_string(tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0))), (struct tok_v){"x", 1, 2}}, 2, 4}, (struct tok_v){"", 0, 2}), tok_jlist(&o, tok_plist(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1), 0, " ", 1, -1L, false)))) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {
         v36 = (long)(st->n - 0);
