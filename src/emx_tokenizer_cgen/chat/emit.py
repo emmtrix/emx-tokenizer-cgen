@@ -2723,6 +2723,9 @@ class _Compiler:
                 x, y = (self._as_jv(t, f"comparison {op}") for t in (a, b))
                 c = f"{self.p}_jeq(&o, {x}, {y})"
                 return _T("bool", c if op == "eq" else f"!{c}")
+            if op in ("in", "notin") and b.kind == "strs":  # (a list, a dict: not narrowed)
+                c = self._contains(a, b, e.left)
+                return _T("bool", c if op == "in" else f"!{c}")
             a, b = self._narrow(a), self._narrow(b)
         if op in _ORDERS and {a.kind, b.kind} <= {"str", "cat"}:
             return self._order_values(a, b, op)

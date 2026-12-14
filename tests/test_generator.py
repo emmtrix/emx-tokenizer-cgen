@@ -3612,7 +3612,7 @@ def test_chat_split_in(chat):
               "m.content.splitlines()", "m.content.partition(':')",
               "m.content.split(',')[1:]")
     lefts = ("'b'", "''", "'x'", "m.role", "'l2'", "':'", "1", "none", "true", "1.5",
-             "messages[0].content")
+             "messages[0].content", "[1]", "{'a': 1}", "['b']")
     for x in pieces:
         t = "{% for m in messages %}["
         for left in lefts:
@@ -3621,7 +3621,7 @@ def test_chat_split_in(chat):
         for msgs in msgs_sets:
             ref = _reference(t, msgs, False)
             assert ref != -2, (t, msgs)
-            # (a slice's list in scratch per in: 22 of them per message)
+            # (a slice's list in scratch per in: 28 of them per message)
             cap = 65536 if x.endswith("]") else 4096
             assert chat(t)(msgs, text_cap=cap) == ref, (t, msgs)
     t = "{% if 'b' in messages[0].content.split(',') %}y{% else %}n{% endif %}"

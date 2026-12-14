@@ -525,9 +525,9 @@ error):
   translated); of none, undefined Jinja's error;
 - `x in` / `not in` a split's pieces (of each of the above, of a partition
   too): Python's membership, a string equal to a piece (each compared as
-  the pieces are found, no scratch; of a slice of them its list in
-  scratch); a number, a bool, none never equal to one; of none, undefined
-  Jinja's error;
+  the pieces are found, the pieces in no scratch; of a slice of them its
+  list in scratch); a number, a bool, none, a list, a dict never equal to
+  one; of none, undefined Jinja's error;
 - `ljust` / `rjust` / `center(width[, fillchar])`, `zfill(width)`
   (positional; `width` an int or a bool, `fillchar` a constant code
   point): Python's padding to `width` code points (as wide or wider: the
@@ -653,7 +653,7 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   methods, and its tests and attributes but of a variable.
 - **Strings:** other string methods; `split` / `rsplit` / `splitlines` /
   `partition` / `rpartition` but indexed, in a `for`, the operand of a
-  filter or of `join`, an item of a list, sliced, reversed where iterated
+  filter or of `join`, an item of a list, sliced, reversed where iterated,
   `x in` them (e.g. a namespace attribute set to them), of a
   `maxsplit` not a constant int of 32 bits (a `keepends` not a constant
   bool or int, a separator of `partition` not a constant string); a
