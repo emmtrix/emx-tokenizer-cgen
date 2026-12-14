@@ -1699,10 +1699,18 @@ class _Compiler:
         if e.name in ("count", "upper", "lower", "capitalize", "title", "removeprefix",
                       "removesuffix", "find", "rfind", "index", "rindex", "isspace", "isalpha",
                       "isdecimal", "isdigit", "isnumeric", "isalnum", "isascii", "islower",
-                      "isupper", "istitle", "swapcase", "casefold") \
+                      "isupper", "istitle", "swapcase", "casefold", "join") \
                 and not stringish(self.values.get(e.obj, TOP)):
             # (count: of a list Python's list.count, not str.count)
             raise TemplateUnsupported(f"method {e.name} of a value of the tools")
+        if e.name == "join":  # (P_sjoin: each item a string)
+            items = self._viewed(e.args[0])  # (of a string its characters)
+            if items.kind == "cat":  # (a string of parts: one)
+                items = _T("str", self._joined(items))
+            if items.kind not in ("jv", "str"):
+                raise TemplateUnsupported(f"method join of {_kind(items)}")
+            self.helpers.add("sjoin")
+            return _T("str", f"{self.p}_sjoin(&o, {t.c}, {items.c})", string=True)
         if e.name in ("ljust", "rjust", "center", "zfill"):  # (P_pad, in scratch)
             return self._pad_method(e, t)
         if e.name in ("partition", "rpartition"):  # its three pieces, as a split's

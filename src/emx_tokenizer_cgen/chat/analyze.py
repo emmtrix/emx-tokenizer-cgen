@@ -986,6 +986,14 @@ class Analysis:
                 return of("str", value=value, err=err)
             return of("str", err=err)
         err = a.err or any(x.err for x in args) or a.kinds != {"str"}
+        if e.name == "join":  # (an item not a string: Python's TypeError)
+            x = args[0]
+            err = err or not x.kinds <= {"str", "slist"}
+            if a.exact() and x.exact() and isinstance(a.value, str) and (
+                    isinstance(x.value, str) or isinstance(x.value, tuple)
+                    and all(isinstance(i, str) for i in x.value)):
+                return of("str", value=a.value.join(x.value), err=err)
+            return of("str", err=err)
         if e.name in ("partition", "rpartition"):  # (three pieces)
             sep = args[0].value  # (a constant: see string_method)
             assert isinstance(sep, str)
@@ -1800,6 +1808,8 @@ def string_method(e: ir.Method) -> str | None:
     Analysis._expr_Method)."""
     if e.name == "replace":
         return "str" if not e.kwargs and len(e.args) in (2, 3) else None
+    if e.name == "join":  # (positional: the iterable)
+        return "str" if not e.kwargs and len(e.args) == 1 else None
     if e.name == "splitlines":
         return "strs" if splitlines_keep(e) is not None else None
     if e.name in _PAD_METHODS:  # (positional only: width, a constant fillchar)

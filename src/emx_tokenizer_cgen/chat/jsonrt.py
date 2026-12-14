@@ -3132,6 +3132,34 @@ static struct P_v P_join(struct P_out *o, struct P_v v, struct P_v sep)
 }
 """)
 
+_helper("sjoin", ("join", "jlist", "vitems"), r"""
+/* Python's str.join of the separator sep and v: the items of Python's list
+ * of v (see P_jlist: a string's characters, a dict's, an object's keys; of
+ * undefined none), each a string (else Python's TypeError: the error
+ * flag), sep between them (P_join).  Of v none, a number Python's error;
+ * of sep none, undefined Jinja's error (the error flag). */
+static struct P_v P_sjoin(struct P_out *o, struct P_v sep, struct P_v v)
+{
+    struct P_v r = {"", 0, 2}, l;
+    size_t i;
+    bool str = true;
+    if (sep.k != 2) {
+        o->err = true;
+        return r;
+    }
+    l = P_jlist(o, v);
+    if (o->err)  /* (none, a number) */
+        return r;
+    for (i = 0; i < l.n; i++)  /* (each a string: a reduction) */
+        str = str && P_vitems(l)[i].k == 2;
+    if (!str) {
+        o->err = true;
+        return r;
+    }
+    return P_join(o, l, sep);
+}
+""")
+
 _helper("jsnext", ("jitem", "jfirst", "jnext"), r"""
 /* Jinja's dictsort of the object (dict) v of n members: the member after
  * the one at prev (NULL: the first) in the order of its key (unless cs
