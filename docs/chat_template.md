@@ -574,8 +574,8 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   value; the render fails); content parts; a
   message or none (not narrowed) written, compared, as a value, its
   methods, and its tests and attributes but of a variable.
-- **Strings:** other string methods; `split` but indexed, in a `for` or
-  its `length`, of a `maxsplit` not a constant int of 32 bits; a method of
+- **Strings:** other string methods; `split` / `rsplit` but indexed, in a
+  `for` or its `length`, of a `maxsplit` not a constant int of 32 bits; a method of
   a growing namespace string; `+` of a `| safe` string or its methods with
   arguments (Markup escapes the other operand).
 - **Namespaces:** a growing string attribute of a `namespace()` in a `for`
