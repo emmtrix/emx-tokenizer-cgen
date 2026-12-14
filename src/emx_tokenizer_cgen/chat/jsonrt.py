@@ -2791,6 +2791,38 @@ static bool P_pin(struct P_out *o, struct P_v v, int mode, const char *s, size_t
 }
 """)
 
+_helper("peq", ("plist", "jeq"), r"""
+/* Python's == of a split's pieces (mode, s, n, m, keep: see P_pcount,
+ * P_pnext) and w (a list of strings equal piece by piece, see P_jeq): the
+ * pieces' list in scratch, given back after.  Of none, undefined Jinja's
+ * error (the error flag). */
+static bool P_peq(struct P_out *o, struct P_v v, int mode, const char *s, size_t n, long m,
+                  bool keep, struct P_v w)
+{
+    size_t sn = o->sn, sc = o->sc;
+    bool r = P_jeq(o, P_plist(o, v, mode, s, n, m, keep), w);
+    o->sn = sn;
+    o->sc = sc;
+    return r;
+}
+""")
+
+_helper("peqp", ("plist", "jeq"), r"""
+/* Python's == of two splits' pieces (each: v, mode, s, n, m, keep, see
+ * P_pcount): both lists in scratch (the left first), given back after. */
+static bool P_peqp(struct P_out *o, struct P_v v, int mode, const char *s, size_t n, long m,
+                   bool keep, struct P_v v2, int mode2, const char *s2, size_t n2, long m2,
+                   bool keep2)
+{
+    size_t sn = o->sn, sc = o->sc;
+    struct P_v a = P_plist(o, v, mode, s, n, m, keep);
+    bool r = P_jeq(o, a, P_plist(o, v2, mode2, s2, n2, m2, keep2));
+    o->sn = sn;
+    o->sc = sc;
+    return r;
+}
+""")
+
 _helper("msgv", ("valloc", "jval"), r"""
 /* Message m as a value: the dict of its fields set (names[f], nf fields:
  * P_mnames, see P_jeq; a JSON one read as the tools), in scratch (of none

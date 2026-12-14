@@ -1595,6 +1595,28 @@ class _Compiler:
         c = f"{p}_jmcmp(st, &o, {v.c}, {m.c}, {p}_mnames, {len(self.fields)}, {how})"
         return _T("bool", c if op in ("eq", "in") else f"!{c}")
 
+    def _split_eq(self, a: _T, b: _T) -> str:
+        """C condition: Python's a == b of a split's pieces (kind strs) and
+        a list (a value, another split's pieces: piece by piece, see P_peq,
+        P_peqp); a string, a number (maybe undefined), a bool, none,
+        undefined, a message, the messages never equal, a partition's (a
+        tuple) never a list; both evaluated (either may fail)."""
+        t, other = (a, b) if a.kind == "strs" else (b, a)
+        if other.kind == "strs" and bool(t.part) == bool(other.part):
+            if t.part:
+                raise TemplateUnsupported("comparison eq of two partitions")
+            self.helpers.add("peqp")
+            x, y = (self._split_args(u) for u in (a, b))
+            return f"{self.p}_peqp(&o, {x}, {y})"
+        if other.kind in ("jv", "str") and not t.part:
+            self.helpers.add("peq")
+            return f"{self.p}_peq(&o, {self._split_args(t)}, {other.c})"
+        if other.kind in ("strs", "jv", "str", "cat", "int", "iu", "bool", "msg", "msgs"):
+            x, y = (f"((void)({u.c}), false)" if u.kind in ("jv", "str", "iu")
+                    else self._never(u, "comparison eq") for u in (a, b))
+            return f"((void){x}, {y})"
+        raise TemplateUnsupported(f"comparison eq of {a.kind} and {b.kind}")
+
     def _jcat(self, a: _T, v: _T, contains: bool) -> str:
         """C bool: Python's a == v (*contains*: a in v) of a string *a* (kind
         cat) and a value *v*: by its parts, joined only against a container
@@ -2706,6 +2728,9 @@ class _Compiler:
         if "jv" in (a.kind, b.kind) and {a.kind, b.kind} & {"msg", "msgs"} \
                 and (b if a.kind == "jv" else a).end is None:
             return self._jmcmp(a, b, op)  # (a slice with an end: the path below)
+        if op in ("eq", "ne") and "strs" in (a.kind, b.kind):
+            c = self._split_eq(a, b)
+            return _T("bool", c if op == "eq" else f"!{c}")
         if op in ("in", "notin") and a.kind == "jv" and b.kind == "str" and b.known == 0:
             c = f"((void)({a.c}), false)"  # (undefined: no items)
             return _T("bool", c if op == "in" else f"!{c}")
