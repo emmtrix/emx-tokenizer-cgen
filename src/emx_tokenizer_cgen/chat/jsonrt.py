@@ -2678,6 +2678,52 @@ static struct P_v P_list(struct P_out *o, const struct P_v *s, size_t n, int k)
 }
 """)
 
+_helper("plist", ("valloc", "nsplit", "piece", "nwsplit", "wpiece", "wsplit", "rsplit", "rwsplit",
+                  "nlines", "lpiece", "npart", "part"), r"""
+/* A split's pieces (kind strs) as a list (k 4) of strings (into v), its
+ * items in scratch: mode 0 of Python's str.split(s[0, n), m), 1 of
+ * str.split(None, m), 2 of str.rsplit(s[0, n), m), 3 of str.rsplit(None,
+ * m), 4 of str.splitlines(keep), 5 of str.partition(s[0, n)), 6 of
+ * str.rpartition.  Of none, undefined Jinja's error (the error flag, an
+ * empty list).  Serial (rule 9): a piece starts past the one before it. */
+static struct P_v P_plist(struct P_out *o, struct P_v v, int mode, const char *s, size_t n,
+                          long m, bool keep)
+{
+    struct P_v l = {0, 0, 4}, *t;
+    const char *c = v.p, *e = v.p + v.n;
+    size_t k, i;
+    k = mode == 0 || mode == 2 ? P_nsplit(o, v, s, n, m)
+        : mode == 1 || mode == 3 ? P_nwsplit(o, v, m)
+        : mode == 4 ? P_nlines(o, v) : P_npart(o, v);
+    if (o->err || k == 0)
+        return l;
+    t = P_valloc(o, k);
+    if (t == NULL)
+        return l;
+    for (i = 0; i < k; i++) {
+        if (mode == 0) {
+            t[i] = P_piece(c, e, s, n, i + 1 == k);
+            c += t[i].n + n;
+        } else if (mode == 1) {
+            t[i] = P_wpiece(c, e, m >= 0 && i == (unsigned long)m);
+            c = t[i].p + t[i].n;
+        } else if (mode == 2) {
+            t[i] = P_rsplit(o, v, s, n, (long)i, m);
+        } else if (mode == 3) {
+            t[i] = P_rwsplit(o, v, (long)i, m);
+        } else if (mode == 4) {
+            t[i] = P_lpiece(c, e, keep);
+            c = P_lafter(t[i].p + t[i].n, e, keep);
+        } else {
+            t[i] = P_part(o, v, s, n, (long)i, mode == 6);
+        }
+    }
+    l.p = (const char *)(const void *)t;
+    l.n = k;
+    return l;
+}
+""")
+
 _helper("msgv", ("valloc", "jval"), r"""
 /* Message m as a value: the dict of its fields set (names[f], nf fields:
  * P_mnames, see P_jeq; a JSON one read as the tools), in scratch (of none

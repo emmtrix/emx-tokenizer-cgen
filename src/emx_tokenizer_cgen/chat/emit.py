@@ -91,6 +91,9 @@ _METHODS = (
 # The attributes of an int, a float, a bool (Python 3.10 to 3.13: is_integer
 # of an int from 3.12).
 # Kinds without items() (dictsort of them: Jinja's error)
+# The filters of a split's pieces (kind strs) not of a list of them: their
+# count, first, last.
+_OF_PIECES = frozenset({"length", "count", "first", "last"})
 _NOT_MAPPING = SCALARS | {"msgs", "strs", "slist", "list", "range"}
 _NUMBER_ATTRS = frozenset({"as_integer_ratio", "bit_count", "bit_length", "conjugate",
                            "denominator", "from_bytes", "fromhex", "hex", "imag",
@@ -555,6 +558,7 @@ class _Compiler:
         self.ocs = 0  # the captured outputs (set blocks: see _capture)
         # the calls captured before their expression (see _hoist): by id
         self.hoisted: dict[int, _T] = {}
+        self.listed: set[int] = set()  # (a split's pieces a list: see translate)
         self.bodies = 0  # the macro bodies (set blocks) translated in place open here
         # Their starts (each call's): a symbol of the body starting from
         # its outer symbol's value copies it there (see _init).
@@ -680,6 +684,8 @@ class _Compiler:
         t = method(e)
         if t.kind == "msgn" and "none" not in self.values.get(e, TOP).kinds:
             return _T("msg", t.c)  # (narrowed: x and x.a, x is not none and ...)
+        if t.kind == "strs" and id(e) in self.listed:  # (see translate)
+            return _T("jv", self._plist(t))
         return t
 
     def _expr_Unsupported(self, e: ir.Unsupported) -> _T:
@@ -1161,7 +1167,23 @@ class _Compiler:
         if t.kind in ("int", "iu"):  # (iu: undefined, see _UNDEF_INT)
             self.helpers.add("jlong")
             return f"{p}_jlong(&o, {t.c})"
+        if t.kind == "strs":  # a split's pieces: a list of strings (see P_plist)
+            return self._plist(t)
         raise TemplateUnsupported(f"{what} of {_kind(t)}")
+
+    def _plist(self, t: _T) -> str:
+        """A split's pieces (kind strs) as a list of strings (P_plist)."""
+        assert t.sep is not None
+        self.helpers.add("plist")
+        if t.part:
+            mode = 4 + t.part
+        elif t.keep is not None:
+            mode = 4
+        else:
+            mode = (2 if t.rev else 0) + (t.sep == b"")
+        keep = "true" if t.keep else "false"
+        return (f"{self.p}_plist(&o, {t.c}, {mode}, {c_string(t.sep)}, {len(t.sep)}, "
+                f"{t.msplit}L, {keep})")
 
     def _expr_MacroCall(self, e: ir.MacroCall) -> _T:
         """The output of a macro's body (folded in the context of the
@@ -4257,6 +4279,12 @@ class _Compiler:
         # A namespace attribute set to a list, a dict, a value of the tools
         # somewhere (in a macro's body too): kind jv (its every value).
         deep = list(ir.walk_deep(stmts))
+        # The operand of a filter (but its count, first, last: see _piece),
+        # of str.join: of a split (kind strs) a list of its pieces.
+        self.listed = {id(a.operand) if isinstance(a, ir.Filter) else id(a.args[0])
+                       for s in deep for x in ir.stmt_exprs(s) for a in ir.exprs(x)
+                       if isinstance(a, ir.Filter) and a.name not in _OF_PIECES
+                       or isinstance(a, ir.Method) and a.name == "join" and a.args}
         self.jv_attrs = {(s.sym.name, key) for s in deep
                          if isinstance(s, ir.Set) and isinstance(s.expr, ir.Namespace)
                          for key, value in s.expr.attrs if self._dynamic(value)}

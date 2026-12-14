@@ -3491,6 +3491,45 @@ def test_chat_str_class_methods(chat):
         == "TrueTrueFalseTrue"
 
 
+def test_chat_split_as_list(chat):
+    """A split's pieces (split, rsplit, of white space, splitlines,
+    partition, rpartition) as a value: a list of strings (docs: String
+    methods), e.g. joined, listed, as JSON, reversed, sorted, mapped; of
+    none, undefined Jinja's error."""
+    from test_chat_differential import _reference
+
+    msgs_sets = ([("user", "a,b,,c"), ("assistant", " x  y\tz ")],
+                 [("user", ""), ("assistant", "l1\nl2\r\n\nl3\n")],
+                 [("user", "k: v: w"), ("assistant", "é,😀")])
+    pieces = ("m.content.split(',')", "m.content.split(',', 1)", "m.content.rsplit(',', 1)",
+              "m.content.split()", "m.content.split(None, 1)", "m.content.rsplit(None, 1)",
+              "m.content.splitlines()", "m.content.splitlines(True)",
+              "m.content.partition(':')", "m.content.rpartition(':')")
+    filters = ("| join('|')", "| list | length", "| tojson", "| unique | join('/')",
+               "| sort | join('+')", "| map('upper') | join(',')", "| list | string")
+    for x in pieces:
+        for f in filters:
+            t = "{% for m in messages %}[{{ " + x + " " + f + " }}]{% endfor %}"
+            for msgs in msgs_sets:
+                ref = _reference(t, msgs, False)
+                assert ref != -2, (t, msgs)
+                assert chat(t)(msgs) == ref, (t, msgs)
+    for t in ("{% set p = messages[0].content.split(',') %}{{ p | join('-') }}{{ p | tojson }}",
+              "{{ '-'.join(messages[0].content.split(',')) }}",
+              "{{ messages[0].content.split(',') | length }}{{ messages[0].content.split(',')"
+              " | first }}",
+              "{{ [messages[0].content.split(','), 1] | tojson }}"):
+        assert chat(t)([("u", "a,b")]) == _reference(t, [("u", "a,b")], False)
+    # too many pieces for scratch: the render returns (size_t)-1
+    t = "{{ messages[0].content.split(',') | join('-') }}"
+    assert chat(t)([("u", "," * 60)], text_cap=200) == -1
+    assert chat(t)([("u", "," * 60)]) == "-" * 60
+    # of none, undefined: Jinja's error
+    for t in ("{{ messages[0].content.split(',') | join }}",
+              "{% set n = none %}{{ n.split(',') | join }}"):
+        assert chat(t)([("u", None)]) == -2
+
+
 def test_chat_expandtabs(chat):
     """expandtabs([tabsize]) of a string (docs: String methods): Python's
     str.expandtabs (a tab: spaces to the next column a multiple of tabsize,

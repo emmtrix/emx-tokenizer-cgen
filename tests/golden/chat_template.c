@@ -1496,6 +1496,31 @@ static struct tok_v tok_wsplit(struct tok_out *o, struct tok_v v, long k, long m
     return u;
 }
 
+/* The piece at or after c (of a string ending at e) of Python's
+ * str.split() (see P_wnext; the rest if last): a view; c the start of the
+ * string or the end of the piece before (P_nwsplit counts them). */
+static struct tok_v tok_wpiece(const char *c, const char *e, bool last)
+{
+    struct tok_v u;
+    size_t a = 0, b = 0;
+    (void)tok_wnext(c, (size_t)(e - c), 0, last, &a, &b);
+    u.p = c + a;
+    u.n = b - a;
+    u.k = 2;
+    return u;
+}
+
+/* The count of the pieces of Python's str.partition, rpartition of v:
+ * three; of none, undefined Jinja's error (the error flag, none). */
+static size_t tok_npart(struct tok_out *o, struct tok_v v)
+{
+    if (v.k != 2) {
+        o->err = true;
+        return 0;
+    }
+    return 3;
+}
+
 /* Python's str.partition(s)[k] (last false), rpartition(s)[k] (last true)
  * of v (s[0, n), n > 0): before the first (last) occurrence of s, s, after
  * it; none found: v, "", "" (rpartition: "", "", v).  k from the end if
@@ -1615,6 +1640,27 @@ static struct tok_v tok_lines(struct tok_out *o, struct tok_v v, long k, bool ke
     u.n = b - a;
     u.k = 2;
     return u;
+}
+
+/* The line at c (of a string ending at e, c < e) of Python's
+ * str.splitlines(keep): a view; c the start of the string or of a line
+ * (P_lafter of the line before). */
+static struct tok_v tok_lpiece(const char *c, const char *e, bool keep)
+{
+    struct tok_v u;
+    size_t b = 0;
+    (void)tok_lline(c, (size_t)(e - c), 0, keep, &b);
+    u.p = c;
+    u.n = b;
+    u.k = 2;
+    return u;
+}
+
+/* The start of the line after the one ending at c (of a string ending at
+ * e): past its break unless kept (keep: c itself). */
+static const char *tok_lafter(const char *c, const char *e, bool keep)
+{
+    return keep || c == e ? c : c + tok_lbrk(c, (size_t)(e - c));
 }
 
 /* Python's str.rsplit(None, m)[k] of v (see P_wsplit): split off from the
@@ -5873,6 +5919,49 @@ static struct tok_v tok_list(struct tok_out *o, const struct tok_v *s, size_t n,
     return l;
 }
 
+/* A split's pieces (kind strs) as a list (k 4) of strings (into v), its
+ * items in scratch: mode 0 of Python's str.split(s[0, n), m), 1 of
+ * str.split(None, m), 2 of str.rsplit(s[0, n), m), 3 of str.rsplit(None,
+ * m), 4 of str.splitlines(keep), 5 of str.partition(s[0, n)), 6 of
+ * str.rpartition.  Of none, undefined Jinja's error (the error flag, an
+ * empty list).  Serial (rule 9): a piece starts past the one before it. */
+static struct tok_v tok_plist(struct tok_out *o, struct tok_v v, int mode, const char *s, size_t n,
+                          long m, bool keep)
+{
+    struct tok_v l = {0, 0, 4}, *t;
+    const char *c = v.p, *e = v.p + v.n;
+    size_t k, i;
+    k = mode == 0 || mode == 2 ? tok_nsplit(o, v, s, n, m)
+        : mode == 1 || mode == 3 ? tok_nwsplit(o, v, m)
+        : mode == 4 ? tok_nlines(o, v) : tok_npart(o, v);
+    if (o->err || k == 0)
+        return l;
+    t = tok_valloc(o, k);
+    if (t == NULL)
+        return l;
+    for (i = 0; i < k; i++) {
+        if (mode == 0) {
+            t[i] = tok_piece(c, e, s, n, i + 1 == k);
+            c += t[i].n + n;
+        } else if (mode == 1) {
+            t[i] = tok_wpiece(c, e, m >= 0 && i == (unsigned long)m);
+            c = t[i].p + t[i].n;
+        } else if (mode == 2) {
+            t[i] = tok_rsplit(o, v, s, n, (long)i, m);
+        } else if (mode == 3) {
+            t[i] = tok_rwsplit(o, v, (long)i, m);
+        } else if (mode == 4) {
+            t[i] = tok_lpiece(c, e, keep);
+            c = tok_lafter(t[i].p + t[i].n, e, keep);
+        } else {
+            t[i] = tok_part(o, v, s, n, (long)i, mode == 6);
+        }
+    }
+    l.p = (const char *)(const void *)t;
+    l.n = k;
+    return l;
+}
+
 /* Message m as a value: the dict of its fields set (names[f], nf fields:
  * tok_mnames, see tok_jeq; a JSON one read as the tools), in scratch (of none
  * set: p names); out of range undefined. */
@@ -9203,6 +9292,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_casefold(&o, tok_mstr(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0))));
         tok_put_v(&o, tok_etabs(&o, tok_join(&o, (struct tok_v){(const char *)(const void *)(const struct tok_v[]){tok_s(&o, tok_string(tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0))), (struct tok_v){"\011.", 2, 2}}, 2, 4}, (struct tok_v){"", 0, 2}), 6L));
         tok_put_v(&o, tok_sjoin(&o, (struct tok_v){"-", 1, 2}, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0)));
+        tok_put_v(&o, tok_join(&o, tok_plist(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1), 0, " ", 1, -1L, false), (struct tok_v){"_", 1, 2}));
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {
         v36 = (long)(st->n - 0);
