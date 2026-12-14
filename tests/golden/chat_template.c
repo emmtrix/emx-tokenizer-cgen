@@ -1496,6 +1496,53 @@ static struct tok_v tok_wsplit(struct tok_out *o, struct tok_v v, long k, long m
     return u;
 }
 
+/* Python's str.partition(s)[k] (last false), rpartition(s)[k] (last true)
+ * of v (s[0, n), n > 0): before the first (last) occurrence of s, s, after
+ * it; none found: v, "", "" (rpartition: "", "", v).  k from the end if
+ * negative; out of range undefined; a view into v; of none, undefined
+ * Jinja's error (the error flag).  Serial (rule 9): a scan for the first
+ * (last) match, as str.find (rfind). */
+static struct tok_v tok_part(struct tok_out *o, struct tok_v v, const char *s, size_t n, long k,
+                             bool last)
+{
+    struct tok_v u = {0, 0, 0};
+    size_t i, j, at = (size_t)-1, a, b;
+    if (v.k != 2) {
+        o->err = true;
+        return u;
+    }
+    if (k < -3 || k > 2)
+        return u;
+    if (k < 0)
+        k += 3;
+    for (i = 0; i + n <= v.n; i++) {
+        for (j = 0; j < n && v.p[i + j] == s[j]; j++)
+            ;
+        if (j == n) {
+            at = i;
+            if (!last)
+                break;
+        }
+    }
+    if (at == (size_t)-1) {
+        a = 0;
+        b = k == (last ? 2 : 0) ? v.n : 0;
+    } else if (k == 0) {
+        a = 0;
+        b = at;
+    } else if (k == 1) {
+        a = at;
+        b = at + n;
+    } else {
+        a = at + n;
+        b = v.n;
+    }
+    u.p = v.p + a;
+    u.n = b - a;
+    u.k = 2;
+    return u;
+}
+
 /* Of Python's str.splitlines: the line break at p[0, n) (n > 0): its
  * bytes, 0 if none (\n, \r, \r\n, \v, \f, \x1c to \x1e, U+0085,
  * U+2028, U+2029; UTF-8: a byte of another code point never starts one). */
@@ -8338,6 +8385,8 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_digit(v35, 10UL));
         tok_put_v(&o, tok_digit(v35, 1UL));
         tok_put_v(&o, tok_lines(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1), -1L, true));
+        tok_put_v(&o, tok_part(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1), " ", 1, 2L, false));
+        tok_put_v(&o, tok_part(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0), "s", 1, 0L, true));
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {
         v36 = (long)(st->n - 0);

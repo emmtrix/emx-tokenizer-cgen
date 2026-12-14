@@ -3594,6 +3594,38 @@ def test_chat_str_splitlines(chat):
     assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == "b\r\n0"
 
 
+def test_chat_str_partition(chat):
+    """partition(sep) / rpartition(sep) (docs: String methods): Python's
+    (head, sep, tail) at the first (last) separator; none found: (s, '', '')
+    / ('', '', s).  Indexed, first / last, length, in a for; of none,
+    undefined Jinja's error."""
+    from test_chat_differential import _reference
+
+    c = "messages[0].content"
+    for t in ("{% for p in M.partition('aa') %}<{{ p }}>{{ loop.length }}{% endfor %}|"
+              "{% for p in M.rpartition('aa') %}[{{ p }}]{% endfor %}|"
+              "{% for p in M.rpartition(',') %}{{ loop.index }}{% endfor %}",
+              *("{{ M.partition('aa')[K] }};{{ M.rpartition('aa')[K] }};"
+                "{{ M.partition(',')[K] }};{{ M.rpartition(',')[K] is defined }}".replace("K", k)
+                for k in ("0", "1", "2", "3", "-1", "-2", "-3", "-4")),
+              "{{ M.partition(',') | length }}{{ M.rpartition(',') | first }}"
+              "{{ M.partition(',') | last }}",
+              "{% set w = M.rpartition(',') %}{{ w | length }}"
+              "{% for p in w %}{{ p }}.{% endfor %}"):
+        t = t.replace("M", c)
+        for content in ("", "a", "aa", "aaa", "xaaay aa", "a,b,,c", ",", "\u00e4,\U0001f600,"):
+            msgs = [("user", content)]
+            ref = _reference(t, msgs, False)
+            assert ref != -2, (t, content)
+            assert chat(t)(msgs) == ref, (t, content)
+    t = "{% set s = M if messages | length > 1 else none %}{{ s.partition(',')[0] }}"
+    t = t.replace("M", c)
+    assert _reference(t, [("user", "a")], False) == chat(t)([("user", "a")]) == -2
+    assert chat(t)([("user", "b,c"), ("user", "")]) == "b"
+    t = "{{ 'a,b,c'.rpartition(',')[0] }}{{ 'abc'.partition(',')[0] }}"
+    assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == "a,babc"
+
+
 def test_chat_keys_views_without_scratch(chat):
     # in, length of x.keys() / x.values() read the object itself: in a for
     # over the messages no scratch per test (the text buffer would not hold
