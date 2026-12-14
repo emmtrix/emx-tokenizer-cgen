@@ -6277,6 +6277,32 @@ static struct tok_v tok_join(struct tok_out *o, struct tok_v v, struct tok_v sep
     return r;
 }
 
+/* Python's str.join of the separator sep and v: the items of Python's list
+ * of v (see tok_jlist: a string's characters, a dict's, an object's keys; of
+ * undefined none), each a string (else Python's TypeError: the error
+ * flag), sep between them (tok_join).  Of v none, a number Python's error;
+ * of sep none, undefined Jinja's error (the error flag). */
+static struct tok_v tok_sjoin(struct tok_out *o, struct tok_v sep, struct tok_v v)
+{
+    struct tok_v r = {"", 0, 2}, l;
+    size_t i;
+    bool str = true;
+    if (sep.k != 2) {
+        o->err = true;
+        return r;
+    }
+    l = tok_jlist(o, v);
+    if (o->err)  /* (none, a number) */
+        return r;
+    for (i = 0; i < l.n; i++)  /* (each a string: a reduction) */
+        str = str && tok_vitems(l)[i].k == 2;
+    if (!str) {
+        o->err = true;
+        return r;
+    }
+    return tok_join(o, l, sep);
+}
+
 /* Jinja's dictsort of the object (dict) v of n members: the member after
  * the one at prev (NULL: the first) in the order of its key (unless cs
  * lowered: Python's str.lower of ASCII; keys first differing in another
@@ -9116,6 +9142,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_pad(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1), 12L, "0", 1, 3));
         tok_put_v(&o, tok_swapcase(&o, tok_mstr(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1))));
         tok_put_v(&o, tok_casefold(&o, tok_mstr(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0))));
+        tok_put_v(&o, tok_sjoin(&o, (struct tok_v){"-", 1, 2}, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0)));
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {
         v36 = (long)(st->n - 0);

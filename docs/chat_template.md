@@ -455,6 +455,13 @@ a variable set to one or to none, or not set: none, undefined, not
 - `casefold()`: Python's `str.casefold`: Unicode's full case folding of
   each code point, no context (`ß` to `ss`, a final sigma to `σ`); of none,
   undefined Jinja's error (of a value of the tools not translated);
+- `join(iterable)`: Python's `str.join`: the iterable's items (a list's,
+  a string's characters, a dict's keys; of undefined none) with the
+  separator between them; an item not a string (a number, none, a list),
+  an iterable none or a number of the input, a separator none or
+  undefined: Jinja's error (not translated: a separator of a value of the
+  tools, an iterable a constant number or a split's pieces, a keyword or
+  other than one argument);
 - `strip` / `lstrip` / `rstrip` of whitespace or constant ASCII characters;
 - `split` of a constant separator (and a constant int `maxsplit` of
   32 bits, positional or keyword: at most that many pieces split off left to
@@ -692,7 +699,7 @@ with a case per feature:
   rindex / removeprefix / removesuffix / isspace / isalpha / isdecimal /
   isdigit / isnumeric / isalnum / isascii / islower / isupper / istitle /
   upper / lower / capitalize / title / swapcase / casefold / strip / lstrip / rstrip (of
-  whitespace, of ASCII characters)
+  whitespace, of ASCII characters), join
 - split(sep)[k] (a piece, out of range undefined), split()[k] (of whitespace),
   rsplit(sep, m)[k], rsplit(None, m) | last, splitlines() | length,
   splitlines(True)[-1], partition(sep)[2], rpartition(sep) | first,

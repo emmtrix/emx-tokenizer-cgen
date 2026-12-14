@@ -2923,6 +2923,40 @@ def test_chat_join_of_string_and_object(chat):
                 template, msgs, False, tools=tools), (template, msgs)
 
 
+def test_chat_str_join(chat):
+    """sep.join(iterable) (docs: String methods): Python's str.join, the
+    items of Python's list of the iterable (a list, an array of the tools, a
+    string's characters, a dict's or an object's keys), each a string (any
+    other item: Python's TypeError), sep between them; of none, a number
+    Python's error, of undefined (an empty iteration) ""; of a separator
+    none, undefined Jinja's error."""
+    from test_chat_differential import _reference
+
+    tools = [{"req": ["city", "unit\u00e9"], "one": ["x"], "none": [], "mix": ["a", 1],
+              "nul": ["a", None], "o": {"k": 1, "l": [2]}, "s": "ab\U0001f600", "n": None,
+              "num": 3, "nest": [["a"]], "b": [True]}]
+    for template in ("<{{ ', '.join(tools[0].req) }}|{{ '-'.join(tools[0].one) }}|"
+                     "{{ '-'.join(tools[0].none) }}|{{ '.'.join(tools[0].o) }}|"
+                     "{{ '.'.join(tools[0].s) }}|{{ ''.join(tools[0].req) }}|"
+                     "{{ '+'.join(tools[0].zz) }}>",
+                     "{{ messages[0].content.join(tools[0].req) }}",
+                     "{{ (messages[0].role ~ '|').join(['a', messages[0].content]) }}",
+                     "{% for m in messages %}{{ m.role.join(m.content) }};{% endfor %}",
+                     "{{ ','.join(tools[0].mix) }}", "{{ ','.join(tools[0].nul) }}",
+                     "{{ ','.join(tools[0].n) }}", "{{ ','.join(tools[0].num) }}",
+                     "{{ ','.join(tools[0].nest) }}", "{{ ','.join(tools[0].b) }}",
+                     "{{ ','.join([1, 2]) }}",
+                     "{% set s = messages[0].content if messages | length > 1 else none %}"
+                     "{{ s.join(['a', 'b']) }}"):
+        for msgs in ([("user", "hi\u00e9")], [("user", ""), ("assistant", "ab")]):
+            ref = _reference(template, msgs, False, tools=tools)
+            assert chat(template)(msgs, tools=tools) == ref, (template, msgs)
+    t = "{{ '-'.join(['a', 'b\u00e9']) }}{{ ''.join('xy') }}"
+    assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == "a-b\u00e9xy"
+    assert _reference("{{ ', '.join(tools[0].req) }}", [("user", "a")], False,
+                      tools=tools) == "city, unit\u00e9"
+
+
 def test_chat_join_separator_of_value(chat):
     # join with a separator of any value: Python's str of it between the
     # items (a number, a bool, none; an array or object its repr).
@@ -6583,8 +6617,8 @@ def test_chat_str_methods(chat):
     # Not translated: non-ASCII characters to strip, other methods.
     with pytest.raises(UnsupportedError, match="method strip of str"):
         chat("{% for m in messages %}{{ m.content.strip('\u00e9') }}{% endfor %}")
-    with pytest.raises(UnsupportedError, match="method join of str"):
-        chat("{% for m in messages %}{{ m.content.join('a') }}{% endfor %}")
+    with pytest.raises(UnsupportedError, match="method expandtabs of str"):
+        chat("{% for m in messages %}{{ m.content.expandtabs() }}{% endfor %}")
 
 
 def test_chat_set_split(chat):
