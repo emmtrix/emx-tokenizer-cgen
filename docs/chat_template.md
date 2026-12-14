@@ -473,6 +473,12 @@ a variable set to one or to none, or not set: none, undefined, not
   three pieces, before the first (last) `sep`, `sep`, after it (none
   found: the string and two empty ones; `rpartition`: two empty ones and
   the string), as the above (indexed, in a `for`, its `length`);
+- `ljust` / `rjust` / `center(width[, fillchar])`, `zfill(width)`
+  (positional; `width` an int or a bool, `fillchar` a constant code
+  point): Python's padding to `width` code points (as wide or wider: the
+  string itself; `center`'s extra one left where the margin and `width`
+  are odd; `zfill`'s zeros after a leading `+` / `-`), in scratch (too
+  small: the render returns `(size_t)-1`); of none, undefined Jinja's error;
 - `replace(old, new[, count])` (positional): Python's `str.replace` of
   strings, as `| replace`; `count` an int or a bool; arguments also values
   of the tools, by their kind at the render; of none, undefined, an
@@ -681,7 +687,8 @@ with a case per feature:
   upper / lower / capitalize / title / strip / lstrip / rstrip (of whitespace, of ASCII characters)
 - split(sep)[k] (a piece, out of range undefined), split()[k] (of whitespace),
   rsplit(sep, m)[k], rsplit(None, m) | last, splitlines() | length,
-  splitlines(True)[-1], partition(sep)[2], rpartition(sep) | first
+  splitlines(True)[-1], partition(sep)[2], rpartition(sep) | first,
+  center(10, '*'), zfill(12)
 - split(sep, 1)[-1], | length, in a for of split(sep, maxsplit=1) (the last
   piece the rest)
 - a macro (a default, a keyword argument, a set in it, a set of its output

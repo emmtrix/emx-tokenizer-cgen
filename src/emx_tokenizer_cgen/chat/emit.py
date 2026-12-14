@@ -1703,6 +1703,8 @@ class _Compiler:
                 and not stringish(self.values.get(e.obj, TOP)):
             # (count: of a list Python's list.count, not str.count)
             raise TemplateUnsupported(f"method {e.name} of a value of the tools")
+        if e.name in ("ljust", "rjust", "center", "zfill"):  # (P_pad, in scratch)
+            return self._pad_method(e, t)
         if e.name in ("partition", "rpartition"):  # its three pieces, as a split's
             sep = cast(str, cast(ir.Const, e.args[0]).value).encode("utf-8")
             return _T("strs", t.c, sep=sep, part=1 if e.name == "partition" else 2)
@@ -1765,6 +1767,25 @@ class _Compiler:
         mode = {"lstrip": 1, "rstrip": 2, "strip": 3}[e.name]
         chars = "0, 0" if arg is None else f"{c_string(arg.encode())}, {len(arg)}"
         return _T("str", f"{self.p}_strip(&o, {t.c}, {chars}, {mode})")
+
+    def _pad_method(self, e: ir.Method, t: _T) -> _T:
+        """``s.ljust(width[, fillchar])`` (rjust, center; zfill(width)):
+        Python's padding (P_pad), a width an int or a bool, a fillchar a
+        constant code point (see string_method)."""
+        kinds = self.values.get(e.args[0], TOP).kinds
+        if kinds == {"bool"}:
+            width = f"({self.truth(e.args[0])} ? 1L : 0L)"
+        elif kinds == {"int"} and (n := self.expr(e.args[0])).kind == "int":
+            width = n.c
+        else:
+            raise TemplateUnsupported(f"method {e.name} with a width not an int")
+        fill = cast(str, cast(ir.Const, e.args[1]).value) if len(e.args) == 2 else (
+            "0" if e.name == "zfill" else " ")
+        data = fill.encode("utf-8")
+        mode = {"ljust": 0, "rjust": 1, "center": 2, "zfill": 3}[e.name]
+        self.helpers.add("pad")
+        return _T("str", f"{self.p}_pad(&o, {t.c}, {width}, {c_string(data)}, {len(data)}, "
+                         f"{mode})", string=True)
 
     def _replace_method(self, e: ir.Method, t: _T) -> _T:
         """``s.replace(old, new[, count])`` (see analyze): of strings (also

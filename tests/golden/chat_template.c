@@ -7091,6 +7091,46 @@ static struct tok_v tok_replace(struct tok_out *o, struct tok_v s, struct tok_v 
     return s;
 }
 
+/* Python's str.ljust (mode 0), rjust (1), center (2) of v to width code
+ * points, filled with the code point f[0, fn); zfill (3, f "0"): its zeros
+ * after a leading sign.  As wide or wider: v itself; else in scratch.  Of
+ * none, undefined Jinja's error (the error flag). */
+static struct tok_v tok_pad(struct tok_out *o, struct tok_v v, long width, const char *f, size_t fn,
+                        int mode)
+{
+    size_t i, j, n = 0, pad, left;
+    char *s;
+    if (v.k != 2) {
+        o->err = true;
+        return v;
+    }
+    for (i = 0; i < v.n; i++)  /* its code points */
+        n += ((unsigned char)v.p[i] & 0xc0) != 0x80;
+    if (width <= 0 || (unsigned long)width <= n)
+        return v;
+    pad = (size_t)width - n;
+    if (pad > o->sc - o->sn) {  /* (scratch too small; fn * pad then fits) */
+        o->n = (size_t)-1;
+        return v;
+    }
+    left = mode == 0 ? 0 : mode == 2 ? pad / 2 + (pad & (size_t)width & 1) : pad;
+    s = tok_alloc(o, v.n + pad * fn);
+    if (s == NULL)
+        return v;
+    for (i = 0; i < pad; i++)  /* (pad i: left of v, or right of it) */
+        for (j = 0; j < fn; j++)
+            s[i * fn + (i < left ? 0 : v.n) + j] = f[j];
+    for (i = 0; i < v.n; i++)
+        s[left * fn + i] = v.p[i];
+    if (mode == 3 && v.n != 0 && (v.p[0] == '+' || v.p[0] == '-')) {
+        s[0] = v.p[0];
+        s[left] = '0';
+    }
+    v.p = s;
+    v.n += pad * fn;
+    return v;
+}
+
 /* Python's str.replace of the string s (old a, new b, count; see
  * tok_replace); of none, undefined (any of them) Jinja's, Python's error:
  * the error flag. */
@@ -8387,6 +8427,8 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_lines(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1), -1L, true));
         tok_put_v(&o, tok_part(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1), " ", 1, 2L, false));
         tok_put_v(&o, tok_part(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0), "s", 1, 0L, true));
+        tok_put_v(&o, tok_pad(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0), 10L, "*", 1, 2));
+        tok_put_v(&o, tok_pad(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1), 12L, "0", 1, 3));
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {
         v36 = (long)(st->n - 0);
