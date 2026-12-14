@@ -649,11 +649,11 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
 - **Strings:** other string methods; `split` / `rsplit` / `splitlines` /
   `partition` / `rpartition` but indexed, in a `for`, the operand of a
   filter or of `join`, an item of a list, sliced, reversed where iterated
-  (so: their `in`, a namespace attribute of them), of a `maxsplit` not a
-  constant int of 32 bits (a `keepends` not a constant bool or int, a
-  separator of `partition` not a constant string); a method of a
-  growing namespace string; `+` of a `| safe` string or its methods with
-  arguments (Markup escapes the other operand).
+  (e.g. `x in s.split()`, a namespace attribute set to them), of a
+  `maxsplit` not a constant int of 32 bits (a `keepends` not a constant
+  bool or int, a separator of `partition` not a constant string); a
+  method of a growing namespace string; `+` of a `| safe` string or its
+  methods with arguments (Markup escapes the other operand).
 - **Namespaces:** a growing string attribute of a `namespace()` in a `for`
   or `if`; a `namespace()` set in more than one place of one scope (an
   `if`'s branches); a growing string attribute of a name more than one
