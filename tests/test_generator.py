@@ -3482,8 +3482,8 @@ def test_chat_swapcase(chat):
     t2 = "{% for t in tools %}{{ t.name.swapcase() }}{% endfor %}"
     assert "tools not translated: method swapcase of a value of the tools" \
         in generate(_BYTES, chat_template=t2)
-    # invalid UTF-8: no read past the string (a lead byte its end cuts off, a
-    # continuation byte: itself)
+    # invalid UTF-8: its bytes kept as they are (a lead byte its end cuts
+    # off, a continuation byte)
     render = chat("{% for m in messages %}{{ m.content.swapcase() == m.content }}"
                   "{{ m.content.swapcase() | length }}{% endfor %}")
     for content in (b"\xf0", b"1\xe2\x82", b"\xc3", b"\xf0\x9f\x98", b"\x80"):
