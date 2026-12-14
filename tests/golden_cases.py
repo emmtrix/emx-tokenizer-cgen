@@ -551,6 +551,7 @@ _CHAT_TEMPLATE = """\
 {{- messages[0].content.partition(' ')[2] }}{{ messages[0].role.rpartition('s') | first }}
 {{- messages[0].role.center(10, '*') }}{{ messages[0].content.zfill(12) }}
 {{- messages[0].content.swapcase() }}{{ messages[0].role.casefold() }}
+{{- (messages[0].role ~ '\t.').expandtabs(6) }}
 {{- '-'.join(messages[0].role) }}
 {%- endif %}
 {%- if messages | length > 1 %}{% set n2 = messages | length %}{% endif %}{{ n2 is defined }}

@@ -7844,6 +7844,59 @@ static struct tok_v tok_pad(struct tok_out *o, struct tok_v v, long width, const
     return v;
 }
 
+/* Python's str.expandtabs(ts) of v: a tab spaces up to the next column a
+ * multiple of ts (ts <= 0: none), the column in code points since the
+ * last \n or \r; in scratch (no tab: v itself; too wide for scratch: the
+ * render returns (size_t)-1).  Of none, undefined Jinja's error (the
+ * error flag).  Serial (rule 9): a column depends on every code point
+ * before it; two passes, the length, then the bytes. */
+static struct tok_v tok_etabs(struct tok_out *o, struct tok_v v, long ts)
+{
+    size_t i, col, n = 0, room = o->sc - o->sn;
+    unsigned long k;
+    char *s = NULL;
+    int pass;
+    if (v.k != 2) {
+        o->err = true;
+        return v;
+    }
+    for (i = 0; i < v.n && v.p[i] != '\t'; i++)
+        ;
+    if (i == v.n)
+        return v;
+    for (pass = 0; pass < 2; pass++) {
+        for (i = 0, col = 0, n = 0; i < v.n; i++) {
+            if (v.p[i] == '\t') {
+                k = ts > 0 ? (unsigned long)ts - (unsigned long)col % (unsigned long)ts : 0;
+                if (n > room || k > (unsigned long)(room - n)) {  /* (n + k: no overflow) */
+                    o->n = (size_t)-1;
+                    return v;
+                }
+                col += (size_t)k;
+                for (; k > 0; k--, n++)  /* (at most room: see above) */
+                    if (pass == 1)
+                        s[n] = ' ';
+                continue;
+            }
+            if (pass == 1)
+                s[n] = v.p[i];
+            n++;
+            if (v.p[i] == '\n' || v.p[i] == '\r')
+                col = 0;
+            else if (((unsigned char)v.p[i] & 0xc0) != 0x80)
+                col++;
+        }
+        if (pass == 0) {
+            s = tok_alloc(o, n);
+            if (s == NULL)
+                return v;
+        }
+    }
+    v.p = s;
+    v.n = n;
+    return v;
+}
+
 /* Python's str.replace of the string s (old a, new b, count; see
  * tok_replace); of none, undefined (any of them) Jinja's, Python's error:
  * the error flag. */
@@ -9148,6 +9201,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_pad(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1), 12L, "0", 1, 3));
         tok_put_v(&o, tok_swapcase(&o, tok_mstr(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1))));
         tok_put_v(&o, tok_casefold(&o, tok_mstr(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0))));
+        tok_put_v(&o, tok_etabs(&o, tok_join(&o, (struct tok_v){(const char *)(const void *)(const struct tok_v[]){tok_s(&o, tok_string(tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0))), (struct tok_v){"\011.", 2, 2}}, 2, 4}, (struct tok_v){"", 0, 2}), 6L));
         tok_put_v(&o, tok_sjoin(&o, (struct tok_v){"-", 1, 2}, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0)));
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {

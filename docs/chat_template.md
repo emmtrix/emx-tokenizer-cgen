@@ -514,6 +514,13 @@ error):
   string itself; `center`'s extra one left where the margin and `width`
   are odd; `zfill`'s zeros after a leading `+` / `-`), in scratch (too
   small: the render returns `(size_t)-1`); of none, undefined Jinja's error;
+- `expandtabs([tabsize])` (positional; an int or a bool, 8 if none
+  given): Python's, a tab spaces up to the next column a multiple of
+  `tabsize` (`tabsize` <= 0: the tab removed), the column in code points
+  since the last `\n` or `\r`; in scratch (too small: the render returns
+  `(size_t)-1`); of none, undefined Jinja's error; a `tabsize` known
+  only as another kind (Python's error at the render), by keyword: not
+  translated;
 - `replace(old, new[, count])` (positional): Python's `str.replace` of
   strings, as `| replace`; `count` an int or a bool; arguments also values
   of the tools, by their kind at the render; of none, undefined, an
@@ -722,7 +729,7 @@ with a case per feature:
   rindex / removeprefix / removesuffix / isspace / isalpha / isdecimal /
   isdigit / isnumeric / isalnum / isascii / islower / isupper / istitle /
   upper / lower / capitalize / title / swapcase / casefold / strip / lstrip / rstrip (of
-  whitespace, of ASCII characters), join
+  whitespace, of ASCII characters), join, expandtabs
 - split(sep)[k] (a piece, out of range undefined), split()[k] (of whitespace),
   rsplit(sep, m)[k], rsplit(None, m) | last, splitlines() | length,
   splitlines(True)[-1], partition(sep)[2], rpartition(sep) | first,

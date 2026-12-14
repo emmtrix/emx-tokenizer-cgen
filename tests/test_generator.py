@@ -3491,6 +3491,54 @@ def test_chat_str_class_methods(chat):
         == "TrueTrueFalseTrue"
 
 
+def test_chat_expandtabs(chat):
+    """expandtabs([tabsize]) of a string (docs: String methods): Python's
+    str.expandtabs (a tab: spaces to the next column a multiple of tabsize,
+    tabsize <= 0 none; the column in code points from the last \\n, \\r);
+    tabsize an int or a bool; of none, undefined Jinja's error."""
+    from test_chat_differential import _reference
+
+    msgs_sets = ([("user", "a\tb\t\tc"), ("assistant", "\t")],
+                 [("user", "é😀\tx\ny\tz\r\tw"), ("assistant", "")],
+                 [("user", "no tab"), ("assistant", "1234567\t8\t")],
+                 [("user", "\t\t"), ("assistant", "　\t|")])
+    for template in ("{% for m in messages %}[{{ m.content.expandtabs() }}]{% endfor %}",
+                     "{% for m in messages %}[{{ m.content.expandtabs(4) }}|"
+                     "{{ m.content.expandtabs(1) }}|{{ m.content.expandtabs(0) }}|"
+                     "{{ m.content.expandtabs(-3) }}|{{ m.content.expandtabs(true) }}]"
+                     "{% endfor %}",
+                     "{% for m in messages %}{{ m.content.expandtabs(loop.index * 3) }}"
+                     "{{ m.content.expandtabs() | length }}{% endfor %}",
+                     "{{ (messages[0].content ~ '\t!').expandtabs(2) }}"
+                     "{{ 'ab\tc'.expandtabs() }}{{ 'ab\tc'.expandtabs(3) }}",
+                     "{% for m in messages %}{{ m.role.expandtabs().upper() }}{% endfor %}"):
+        for msgs in msgs_sets:
+            ref = _reference(template, msgs, False)
+            assert ref != -2, (template, msgs)
+            assert chat(template)(msgs) == ref, (template, msgs)
+    # of none, undefined (content None: not set): Jinja's error
+    for template, msgs in (("{{ messages[0].content.expandtabs() }}", [("u", None)]),
+                           ("{{ messages[0].foo.expandtabs() }}", [("u", "a")])):
+        assert _reference(template, msgs, False) == chat(template)(msgs) == -2, template
+    # not translated: a tabsize not an int (Python's TypeError), by keyword
+    assert _reference("{{ messages[0].content.expandtabs('2') }}", [("u", "a")], False) == -2
+    for template in ("{{ messages[0].content.expandtabs('2') }}",
+                     "{{ messages[0].content.expandtabs(tabsize=2) }}"):
+        with pytest.raises(UnsupportedError, match="expandtabs"):
+            chat(template)
+    # too wide for scratch: the render returns (size_t)-1
+    t = "{{ messages[0].content.expandtabs(3000) }}"
+    assert chat(t)([("u", "\t")], text_cap=100) == -1
+    assert chat(t)([("u", "\t")]) == " " * 3000
+    # of a value of the tools (a string's kind at the render)
+    t = "{% for t in tools or [] %}{{ t.type.expandtabs(2) }}|{% endfor %}"
+    assert "tools not translated" not in generate(_BYTES, chat_template=t)
+    tools = [{"type": "fun\tction"}, {"type": "\tx"}, {"type": "a"}]
+    ref = _reference(t, [("u", "a")], False, tools=tools)
+    assert ref == "fun ction|  x|a|"
+    assert chat(t)([("u", "a")], tools=tools) == ref
+
+
 def test_chat_swapcase(chat):
     """swapcase() of a string (docs: String methods): Python's
     str.swapcase (an Uppercase code point its lower, a capital sigma's
@@ -6784,8 +6832,8 @@ def test_chat_str_methods(chat):
     # Not translated: non-ASCII characters to strip, other methods.
     with pytest.raises(UnsupportedError, match="method strip of str"):
         chat("{% for m in messages %}{{ m.content.strip('\u00e9') }}{% endfor %}")
-    with pytest.raises(UnsupportedError, match="method expandtabs of str"):
-        chat("{% for m in messages %}{{ m.content.expandtabs() }}{% endfor %}")
+    with pytest.raises(UnsupportedError, match="method translate of str"):
+        chat("{% for m in messages %}{{ m.content.translate({}) }}{% endfor %}")
 
 
 def test_chat_set_split(chat):

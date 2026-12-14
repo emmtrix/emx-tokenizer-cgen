@@ -1728,6 +1728,8 @@ class _Compiler:
             return _T("str", f"{self.p}_sjoin(&o, {t.c}, {items.c})", string=True)
         if e.name in ("ljust", "rjust", "center", "zfill"):  # (P_pad, in scratch)
             return self._pad_method(e, t)
+        if e.name == "expandtabs":  # (P_etabs, in scratch)
+            return self._etabs_method(e, t)
         if e.name in ("partition", "rpartition"):  # its three pieces, as a split's
             sep = cast(str, cast(ir.Const, e.args[0]).value).encode("utf-8")
             return _T("strs", t.c, sep=sep, part=1 if e.name == "partition" else 2)
@@ -1809,6 +1811,21 @@ class _Compiler:
         self.helpers.add("pad")
         return _T("str", f"{self.p}_pad(&o, {t.c}, {width}, {c_string(data)}, {len(data)}, "
                          f"{mode})", string=True)
+
+    def _etabs_method(self, e: ir.Method, t: _T) -> _T:
+        """``s.expandtabs([tabsize])``: Python's (P_etabs), a tabsize an int
+        or a bool (else Python's TypeError: see analyze), 8 if none given."""
+        size = "8L"
+        if e.args:
+            kinds = self.values.get(e.args[0], TOP).kinds
+            if kinds == {"bool"}:
+                size = f"({self.truth(e.args[0])} ? 1L : 0L)"
+            elif kinds == {"int"} and (n := self.expr(e.args[0])).kind == "int":
+                size = n.c
+            else:
+                raise TemplateUnsupported("method expandtabs with a tabsize not an int")
+        self.helpers.add("etabs")
+        return _T("str", f"{self.p}_etabs(&o, {t.c}, {size})", string=True)
 
     def _replace_method(self, e: ir.Method, t: _T) -> _T:
         """``s.replace(old, new[, count])`` (see analyze): of strings (also

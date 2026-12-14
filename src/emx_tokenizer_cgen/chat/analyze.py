@@ -1048,6 +1048,15 @@ class Analysis:
             if not (args[0].exact() and isinstance(args[0].value, int)
                     and args[0].value <= LITERAL_MAX):
                 return of(kind, err=err)  # (a wide one not folded)
+        if e.name == "expandtabs" and args:  # (a tabsize not an int, a bool: TypeError)
+            err = err or bool(args[0].kinds - {"int", "bool"})
+            if not (args[0].exact() and isinstance(args[0].value, int)
+                    and args[0].value <= LITERAL_MAX):
+                return of(kind, err=err)  # (a wide one not folded)
+        if e.name == "expandtabs" and a.exact() and isinstance(a.value, str):
+            size = args[0].value if args else 8  # (exact: see above)
+            if isinstance(size, int) and len(a.value.expandtabs(size).encode()) > LITERAL_MAX:
+                return of(kind, err=err)  # (a long one not folded)
         if a.exact() and e.name in _CLASS_METHODS:  # (the C's class data)
             return of(kind, value=str_class(e.name, str(a.value)), err=err)
         if a.exact() and all(x.exact() for x in args):
@@ -1838,6 +1847,8 @@ def string_method(e: ir.Method) -> str | None:
             len(e.args) == 1 or isinstance(e.args[1], ir.Const)
             and type(e.args[1].value) is str and len(e.args[1].value) == 1)
         return "str" if ok else None
+    if e.name == "expandtabs":  # (positional only: tabsize)
+        return "str" if not e.kwargs and len(e.args) <= 1 else None
     if e.name in ("partition", "rpartition"):  # (an empty separator: Python's ValueError)
         ok = not e.kwargs and len(e.args) == 1 and isinstance(e.args[0], ir.Const) \
             and type(e.args[0].value) is str and e.args[0].value != ""
