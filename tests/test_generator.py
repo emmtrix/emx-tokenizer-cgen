@@ -3598,6 +3598,40 @@ def test_chat_split_slice_reverse(chat):
         assert chat(t)([("u", None)]) == -2
 
 
+def test_chat_split_in(chat):
+    """``x in`` a split's pieces (``not in`` too): Python's in of their list
+    (an item equal: of a string the same string, of a number, a bool,
+    none never; docs: String methods); of a partition (a tuple) the same;
+    of none, undefined Jinja's error."""
+    from test_chat_differential import _reference
+
+    msgs_sets = ([("user", "a,b,,c"), ("assistant", " x  y\tz ")],
+                 [("user", ""), ("assistant", "l1\nl2\r\n\nl3\n")],
+                 [("user", "k: v: w"), ("assistant", "é,😀")])
+    pieces = ("m.content.split(',')", "m.content.rsplit(',', 1)", "m.content.split()",
+              "m.content.splitlines()", "m.content.partition(':')",
+              "m.content.split(',')[1:]")
+    lefts = ("'b'", "''", "'x'", "m.role", "'l2'", "':'", "1", "none", "true", "1.5",
+             "messages[0].content", "[1]", "{'a': 1}", "['b']")
+    for x in pieces:
+        t = "{% for m in messages %}["
+        for left in lefts:
+            t += "{{ " + left + " in " + x + " }}{{ " + left + " not in " + x + " }}"
+        t += "]{% endfor %}"
+        for msgs in msgs_sets:
+            ref = _reference(t, msgs, False)
+            assert ref != -2, (t, msgs)
+            # (a slice's list in scratch per in: 28 of them per message)
+            cap = 65536 if x.endswith("]") else 4096
+            assert chat(t)(msgs, text_cap=cap) == ref, (t, msgs)
+    t = "{% if 'b' in messages[0].content.split(',') %}y{% else %}n{% endif %}"
+    assert chat(t)([("u", "a,b")]) == "y"
+    assert chat(t)([("u", "a,c")]) == "n"
+    for t in ("{{ 'a' in messages[0].content.split(',') }}",
+              "{% set n = none %}{{ 'a' in n.split(',') }}"):
+        assert chat(t)([("u", None)]) == -2
+
+
 def test_chat_expandtabs(chat):
     """expandtabs([tabsize]) of a string (docs: String methods): Python's
     str.expandtabs (a tab: spaces to the next column a multiple of tabsize,

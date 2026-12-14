@@ -523,6 +523,11 @@ error):
   (of a partition a tuple: where its repr is not taken, as above,
   iterated, indexed, its first / last; a `for` over them with `else` not
   translated); of none, undefined Jinja's error;
+- `x in` / `not in` a split's pieces (of each of the above, of a partition
+  too): Python's membership, a string equal to a piece (each compared as
+  the pieces are found, the pieces in no scratch; of a slice of them its
+  list in scratch); a number, a bool, none, a list, a dict never equal to
+  one; of none, undefined Jinja's error;
 - `ljust` / `rjust` / `center(width[, fillchar])`, `zfill(width)`
   (positional; `width` an int or a bool, `fillchar` a constant code
   point): Python's padding to `width` code points (as wide or wider: the
@@ -648,8 +653,8 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   methods, and its tests and attributes but of a variable.
 - **Strings:** other string methods; `split` / `rsplit` / `splitlines` /
   `partition` / `rpartition` but indexed, in a `for`, the operand of a
-  filter or of `join`, an item of a list, sliced, reversed where iterated
-  (e.g. `x in s.split()`, a namespace attribute set to them), of a
+  filter or of `join`, an item of a list, sliced, reversed where iterated,
+  `x in` them (e.g. a namespace attribute set to them), of a
   `maxsplit` not a constant int of 32 bits (a `keepends` not a constant
   bool or int, a separator of `partition` not a constant string); a
   method of a growing namespace string; `+` of a `| safe` string or its
@@ -751,6 +756,7 @@ with a case per feature:
   rsplit(sep, m)[k], rsplit(None, m) | last, splitlines() | length,
   splitlines(True)[-1], partition(sep)[2], rpartition(sep) | first,
   split(sep) | join(sep2), split(sep)[1:] | join, split(sep) | reverse | join,
+  'a' in split(sep),
   center(10, '*'), zfill(12)
 - split(sep, 1)[-1], | length, in a for of split(sep, maxsplit=1) (the last
   piece the rest)
