@@ -413,7 +413,9 @@ small the render returns `(size_t)-1`.
 
 Of a string (also of `a ~ b` / `a + b` of strings: joined, in scratch; of
 a variable set to one or to none, or not set: none, undefined, not
-`"None"` or `""`, as also for `| first` / `| last` / `| length`):
+`"None"` or `""`, as also for `| first` / `| last` / `| length`; of a
+value of the tools: of a string its string, of any other value Jinja's
+error):
 
 - `startswith` / `endswith` of a constant;
 - `count` of a constant (positional, no start / end): Python's count of
@@ -424,44 +426,40 @@ a variable set to one or to none, or not set: none, undefined, not
   start / end): Python's index in code points of its first (last)
   occurrence (of `''`: 0, the length); none: `find` / `rfind` -1, `index`
   / `rindex` Python's ValueError (the render fails); of none, undefined
-  Jinja's error (of a value of the tools not translated);
+  Jinja's error (`index` of a value of the tools not translated: of a list
+  Python's `list.index`);
 - `isspace()` / `isalpha()` / `isdecimal()` / `isdigit()` / `isnumeric()` /
   `isalnum()` / `isascii()`: Python's, each code point in the class
   (Unicode 15.1, Python 3.12 / 3.13; `class_data`), of `''` false
-  (`isascii` true); of none, undefined Jinja's error (of a value of the
-  tools not translated);
+  (`isascii` true); of none, undefined Jinja's error;
 - `islower()` / `isupper()` / `istitle()`: Python's (CPython's, of the
   case classes Lowercase, Uppercase, titlecase Lt; Unicode 15.1,
   `class_data`): a cased code point and none of another case (`istitle`:
   upper / title case only after one not cased, lower case only after a
-  cased one); of none, undefined Jinja's error (of a value of the tools
-  not translated);
+  cased one); of none, undefined Jinja's error;
 - `removeprefix` / `removesuffix` of a constant (positional): Python's,
   the string without it if it starts (ends) with it, else the string;
-  of none, undefined Jinja's error (of a value of the tools not
-  translated);
+  of none, undefined Jinja's error;
 - `upper()` / `lower()` / `capitalize()`: as the filters (Python's, see
   Filters), but of none, undefined Jinja's error (a method of them), not
-  the string of it (of a value of the tools not translated);
+  the string of it;
 - `title()`: Python's `str.title`, not Jinja's `title` filter: a code
   point after a cased one (Unicode's Cased, case-ignorable ones too, e.g.
   `ʰ`) its lower (a capital sigma's context too), else its title case
-  (`they're` to `They'Re`); of none, undefined Jinja's error (of a value of
-  the tools not translated);
+  (`they're` to `They'Re`); of none, undefined Jinja's error;
 - `swapcase()`: Python's `str.swapcase`: an Uppercase code point its lower
   (a capital sigma's context too), a Lowercase one its upper (`ß` to `SS`),
   any other (a titlecase one, `ǅ`) itself; of none, undefined Jinja's
-  error (of a value of the tools not translated);
+  error;
 - `casefold()`: Python's `str.casefold`: Unicode's full case folding of
   each code point, no context (`ß` to `ss`, a final sigma to `σ`); of none,
-  undefined Jinja's error (of a value of the tools not translated);
+  undefined Jinja's error;
 - `join(iterable)`: Python's `str.join`: the iterable's items (a list's,
   a string's characters, a dict's keys; of undefined none) with the
   separator between them; an item not a string (a number, none, a list),
   an iterable none or a number of the input, a separator none or
-  undefined: Jinja's error (not translated: a separator of a value of the
-  tools, an iterable a constant number or a split's pieces, a keyword or
-  other than one argument);
+  undefined: Jinja's error (not translated: an iterable a constant number
+  or a split's pieces, a keyword or other than one argument);
 - `strip` / `lstrip` / `rstrip` of whitespace or constant ASCII characters;
 - `split` of a constant separator (and a constant int `maxsplit` of
   32 bits, positional or keyword: at most that many pieces split off left to

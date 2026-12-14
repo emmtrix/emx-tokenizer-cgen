@@ -461,6 +461,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " unique (case_sensitive) | list;"
         " sort (reverse, case_sensitive, attribute);"
         " messages[k], a string's [k] of a value of the tools (Jinja's getitem);"
+        " a str method of a value of the tools (upper, isalpha);"
         " a call of a macro defined in an if where it maybe did not run (Jinja's binding);"
         " a macro of a message argument that may fail (messages[k] of a value);"
         " a call of a macro of statements as an argument never read (made, its text unread);"
@@ -618,6 +619,7 @@ _CHAT_TEMPLATE = """\
     {%- for t in tools or [] %}{% set gd.l = gd.l + [gp(t.type)] %}{% endfor %}
     {{- gd.l | join(',') }}
 {%- for t in tools or [] %}{% for k, v in t.function | dictsort %}{{ k }}{% endfor %}
+{%- for t in tools or [] %}{{ t.type.upper() }}{{ t.type.isalpha() }}{% endfor %}
     {%- if t.strict is boolean %}(b){% elif t.strict is integer %}(i){% endif %}
     {%- if t.strict is false %}(f){% endif %}{{ add_generation_prompt is true }}
     {{- keys(t.function) }}{{ ['a', 'b'] | join(t.function.n) }}

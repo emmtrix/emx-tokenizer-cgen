@@ -1696,12 +1696,10 @@ class _Compiler:
             return self._replace_method(e, t)
         if string_method(e) is None or t.kind != "str":
             raise TemplateUnsupported(f"method {e.name} of {t.kind}")
-        if e.name in ("count", "upper", "lower", "capitalize", "title", "removeprefix",
-                      "removesuffix", "find", "rfind", "index", "rindex", "isspace", "isalpha",
-                      "isdecimal", "isdigit", "isnumeric", "isalnum", "isascii", "islower",
-                      "isupper", "istitle", "swapcase", "casefold", "join") \
-                and not stringish(self.values.get(e.obj, TOP)):
-            # (count: of a list Python's list.count, not str.count)
+        if e.name in ("count", "index") and not stringish(self.values.get(e.obj, TOP)):
+            # (of a list Python's list.count / list.index, not str's; any
+            # other str method of a value of the tools: of a string its
+            # string, else Jinja's error, see P_mstr)
             raise TemplateUnsupported(f"method {e.name} of a value of the tools")
         if e.name == "join":  # (P_sjoin: each item a string)
             items = self._viewed(e.args[0])  # (of a string its characters)

@@ -3344,7 +3344,8 @@ def test_chat_str_count(chat):
 def test_chat_case_methods(chat):
     """upper() / lower() / capitalize() of a string (docs: String methods):
     as the filters (Python's, of the C's case data); of none, undefined
-    Jinja's error (not "NONE"); of a value of the tools not translated."""
+    Jinja's error (not "NONE"); of a value of the tools translated (see
+    test_chat_str_methods_of_tools_values)."""
     from test_chat_differential import _reference
 
     c = "messages[0].content"
@@ -3365,8 +3366,8 @@ def test_chat_case_methods(chat):
         assert _reference("{{ messages[0].nope.%s }}" % m, [("user", "a")], False) == -2
         assert chat("{{ messages[0].nope.%s }}" % m)([("user", "a")]) == -2
         t2 = "{% for t in tools %}{{ t.name.M }}{% endfor %}".replace("M", m)
-        assert f"tools not translated: method {m[:-2]} of a value of the tools" \
-            in generate(_BYTES, chat_template=t2)
+        assert "tools not translated" not in \
+            generate(_BYTES, chat_template=t2)
 
 
 def test_chat_title_method(chat):
@@ -3392,8 +3393,8 @@ def test_chat_title_method(chat):
     assert _reference(t, [("user", "a")], False) == chat(t)([("user", "a")]) == -2
     assert chat(t)([("user", "ab cD"), ("user", "")]) == "Ab Cd"
     t = "{% for t in tools %}{{ t.name.title() }}{% endfor %}"
-    assert "tools not translated: method title of a value of the tools" \
-        in generate(_BYTES, chat_template=t)
+    assert "tools not translated" not in \
+        generate(_BYTES, chat_template=t)
 
 
 def test_chat_removeprefix_removesuffix(chat):
@@ -3420,8 +3421,8 @@ def test_chat_removeprefix_removesuffix(chat):
     t = "{{ 'abc'.removeprefix('ab') ~ 'abc'.removesuffix('bc') }}"
     assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == "ca"
     t = "{% for t in tools %}{{ t.name.removeprefix('a') }}{% endfor %}"
-    assert "tools not translated: method removeprefix of a value of the tools" \
-        in generate(_BYTES, chat_template=t)
+    assert "tools not translated" not in \
+        generate(_BYTES, chat_template=t)
 
 
 def test_chat_str_find_index(chat):
@@ -3452,8 +3453,9 @@ def test_chat_str_find_index(chat):
         assert _reference(t, [("user", "a")], False) == chat(t)([("user", "a")]) == -2
         assert chat(t)([("user", "ba"), ("user", "")]) == "1"
         t = "{% for t in tools %}{{ t.name.M }}{% endfor %}".replace("M", m)
-        assert f"tools not translated: method {m[:-5]} of a value of the tools" \
-            in generate(_BYTES, chat_template=t)
+        # (index: of a list Python's list.index, not translated)
+        assert ("tools not translated: method index of a value of the tools"
+                in generate(_BYTES, chat_template=t)) == (m == "index('a')")
     t = "{{ 'abcb'.find('b') }}{{ 'abcb'.rindex('b') }}"
     assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == "13"
     t = "{{ 'abc'.index('z') }}"  # (folded: Python's ValueError, the render fails)
@@ -3482,8 +3484,8 @@ def test_chat_str_class_methods(chat):
         assert _reference(t, [("user", "a")], False) == chat(t)([("user", "a")]) == -2
         assert chat(t)([("user", "a"), ("user", "")]) == str(getattr("a", m)())
         t = "{% for t in tools %}{{ t.name.M() }}{% endfor %}".replace("M", m)
-        assert f"tools not translated: method {m} of a value of the tools" \
-            in generate(_BYTES, chat_template=t)
+        assert "tools not translated" not in \
+            generate(_BYTES, chat_template=t)
     t = "{{ '\u0663'.isdecimal() }}{{ ' '.isspace() }}{{ ''.isalpha() }}{{ ''.isascii() }}"
     assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) \
         == "TrueTrueFalseTrue"
@@ -3493,8 +3495,7 @@ def test_chat_swapcase(chat):
     """swapcase() of a string (docs: String methods): Python's
     str.swapcase (an Uppercase code point its lower, a capital sigma's
     context too; a Lowercase one its upper; others, titlecase ones too,
-    themselves); of none, undefined Jinja's error; of a value of the tools
-    not translated."""
+    themselves); of none, undefined Jinja's error."""
     from test_chat_differential import _reference
 
     t = ("{{ messages[0].content.swapcase() }}|{{ (messages[0].content ~ 'X').swapcase() }}|"
@@ -3514,8 +3515,8 @@ def test_chat_swapcase(chat):
     assert _reference("{{ messages[0].nope.swapcase() }}", [("user", "a")], False) == -2
     assert chat("{{ messages[0].nope.swapcase() }}")([("user", "a")]) == -2
     t2 = "{% for t in tools %}{{ t.name.swapcase() }}{% endfor %}"
-    assert "tools not translated: method swapcase of a value of the tools" \
-        in generate(_BYTES, chat_template=t2)
+    assert "tools not translated" not in \
+        generate(_BYTES, chat_template=t2)
     # invalid UTF-8: its bytes kept as they are (a lead byte its end cuts
     # off, a continuation byte)
     render = chat("{% for m in messages %}{{ m.content.swapcase() == m.content }}"
@@ -3528,8 +3529,7 @@ def test_chat_swapcase(chat):
 def test_chat_casefold(chat):
     """casefold() of a string (docs: String methods): Python's str.casefold
     (Unicode's full case folding of each code point, no context: a final
-    sigma too to a small one); of none, undefined Jinja's error; of a value
-    of the tools not translated."""
+    sigma too to a small one); of none, undefined Jinja's error."""
     from test_chat_differential import _reference
 
     t = ("{{ messages[0].content.casefold() }}|{{ (messages[0].content ~ 'X').casefold() }}|"
@@ -3549,8 +3549,8 @@ def test_chat_casefold(chat):
     assert _reference("{{ messages[0].nope.casefold() }}", [("user", "a")], False) == -2
     assert chat("{{ messages[0].nope.casefold() }}")([("user", "a")]) == -2
     t2 = "{% for t in tools %}{{ t.name.casefold() }}{% endfor %}"
-    assert "tools not translated: method casefold of a value of the tools" \
-        in generate(_BYTES, chat_template=t2)
+    assert "tools not translated" not in \
+        generate(_BYTES, chat_template=t2)
     # invalid UTF-8: its bytes kept as they are (a lead byte its end cuts
     # off, a continuation byte)
     render = chat("{% for m in messages %}{{ m.content.casefold() == m.content }}"
@@ -3558,6 +3558,41 @@ def test_chat_casefold(chat):
     for content in (b"\xf0", b"1\xe2\x82", b"\xc3", b"\xf0\x9f\x98", b"\x80"):
         assert render([("u", content)]).startswith("True"), content
         assert render([("u", content), ("v", b"aB")]).endswith("False2"), content
+
+
+def test_chat_str_methods_of_tools_values(chat):
+    """A str method of a value of the tools (docs: String methods): of a
+    string Python's, of any other value (a list, a dict, a number, a bool,
+    none, undefined) Jinja's error; count / index not translated (of a list
+    Python's list.count / list.index)."""
+    from test_chat_differential import _reference
+
+    tools = [{"s": " a\u00dfB-\u01c5 x\"\u0130 ", "e": "", "w": " \t", "d9": "\u0663",
+              "v": ["a", "b"], "o": {"upper": "x", "k": 1}, "i": 3, "b": True, "n": None}]
+    methods = ("upper()", "lower()", "capitalize()", "title()", "swapcase()", "casefold()",
+               "removeprefix(' a')", "removesuffix(' ')", "find('B')", "rfind('-')",
+               "rindex('')", "isspace()", "isalpha()", "isdecimal()", "isdigit()",
+               "isnumeric()", "isalnum()", "isascii()", "islower()", "isupper()",
+               "istitle()", "join(['1', '2'])")
+    fields = ("s", "e", "w", "d9", "v", "o", "i", "b", "n", "zz")
+    for m in methods:
+        t = "".join("<{{ tools[0].%s.%s }}>" % (f, m) for f in ("s", "e", "w", "d9"))
+        ref = _reference(t, [("user", "a")], False, tools=tools)
+        assert ref != -2, m
+        assert chat(t)([("user", "a")], tools=tools) == ref, m
+        for f in fields[4:]:
+            t = "{{ tools[0].%s.%s }}" % (f, m)
+            assert _reference(t, [("user", "a")], False, tools=tools) == -2, (f, m)
+            assert chat(t)([("user", "a")], tools=tools) == -2, (f, m)
+    t = ("{% for t in tools %}{{ t.s.upper() }}|{{ t.s.join(t.v) }}|"
+         "{{ t.s.lower().strip() }}|{{ t.s.title() == t.s }}{% endfor %}")
+    ref = _reference(t, [("user", "a")], False, tools=tools)
+    assert ref != -2
+    assert chat(t)([("user", "a")], tools=tools) == ref
+    for m in ("count('a')", "index('a')"):
+        t2 = "{%% for t in tools %%}{{ t.name.%s }}{%% endfor %%}" % m
+        assert f"tools not translated: method {m[:5]} of a value of the tools" \
+            in generate(_BYTES, chat_template=t2)
 
 
 def test_chat_str_case_predicates(chat):
@@ -3583,8 +3618,8 @@ def test_chat_str_case_predicates(chat):
         assert _reference(t, [("user", "a")], False) == chat(t)([("user", "a")]) == -2
         assert chat(t)([("user", "Ab"), ("user", "")]) == str(getattr("Ab", m)())
         t = "{% for t in tools %}{{ t.name.M() }}{% endfor %}".replace("M", m)
-        assert f"tools not translated: method {m} of a value of the tools" \
-            in generate(_BYTES, chat_template=t)
+        assert "tools not translated" not in \
+            generate(_BYTES, chat_template=t)
     t = "{{ 'Ab Cd'.istitle() }}{{ 'ab'.islower() }}{{ '1'.isupper() }}"
     assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) \
         == "TrueTrueFalse"
