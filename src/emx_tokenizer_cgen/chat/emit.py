@@ -2798,6 +2798,18 @@ class _Compiler:
             return _T("bool", f"({self.p}_cmp({a.c}, {b.c}) {ops[op]} 0)")
         if op in ("eq", "ne") and a.kind == b.kind == "bool":
             return _T("bool", f"({a.c} {ops[op]} {b.c})")
+        if op in ("eq", "ne") and "iu" in (a.kind, b.kind) \
+                and ({a.kind, b.kind} - {"iu"}) <= {"str", "cat", "strs", "msg", "msgs"}:
+            # A number maybe undefined (-2147483647 - 1, see P_iu) and a
+            # string, none, undefined, a message, the messages: equal only
+            # undefined to undefined (Jinja's), both evaluated.
+            t, other = (a, b) if a.kind == "iu" else (b, a)
+            undef = f"(({t.c}) == -2147483647L - 1)"
+            if other.kind == "str":
+                c = f"({undef} & ({other.c}.k == 0))"
+            else:
+                c = f"((void){undef}, {self._never(other, f'comparison {op}')})"
+            return _T("bool", c if op == "eq" else f"!{c}")
         if op in ("eq", "ne") and {a.kind, b.kind} & {"bool", "int"} and a.kind != b.kind \
                 and ({a.kind, b.kind} - {"bool", "int"}) \
                 <= {"str", "cat", "strs", "msg", "msgs", "msgn"}:

@@ -3664,6 +3664,19 @@ def test_chat_number_vs_string(chat):
                     t = "{% for m in messages %}{{ " + a + " " + op + " " + b + " }}{% endfor %}"
                     ref = _reference(t, msgs, False)
                     assert ref != -2 and chat(t)(msgs) == ref, t
+    # a number maybe undefined: equal to undefined only; a failing operand
+    # fails the render; a message beyond the end
+    many = msgs * 3
+    for x in others:
+        for op in ("==", "!="):
+            t = ("{% if messages | length > 2 %}{% set n = 1 %}{% endif %}{{ n " + op + " "
+                 + x + " }}{{ " + x + " " + op + " n }}")
+            for m in (msgs, many):
+                ref = _reference(t, m, False)
+                assert ref != -2 and chat(t)(m) == ref, t
+    for t in ("{{ 1 == messages[0].nokey.x }}", "{{ messages[0].nokey.x != 1 }}",
+              "{{ 2 == messages[5] }}{{ messages[1] != messages | length }}"):
+        assert chat(t)(msgs) == _reference(t, msgs, False), t
     for x in others[:7]:
         for c in ("['a', 1, none]", "['xa', 1]", "[1, 2]", "('1', 0)"):
             for op in ("in", "not in"):
