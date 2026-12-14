@@ -4020,6 +4020,38 @@ def test_chat_reverse_filter_of_str(chat):
             chat(template)
 
 
+def test_chat_reverse_filter_consumed(chat):
+    # x | reverse consumed by a filter that iterates it (list, join, first,
+    # map, select, sort, ...): Jinja's reversed iterator, as x[::-1] of a
+    # list; where an iterator differs from a list (length, last, [k], its
+    # repr, ==) not translated.
+    from test_chat_differential import _reference
+
+    build = ("{% set ns = namespace(l=[]) %}{% for m in messages %}"
+             "{% set ns.l = ns.l + [m.role] %}{% endfor %}")
+    msgs_sets = ([("system", "s"), ("user", "a"), ("assistant", "b")], [("user", "a")], [])
+    for template in ("{% set l = ['a', 'b', 'c'] %}{{ l | reverse | join(',') }}"
+                     "{{ l | reverse | list }}{{ l | reverse | first }}",
+                     "{% set l = ['a', 'b', 'c'] %}{{ l | reverse | map('upper') | join }}"
+                     "{{ l | reverse | map('lower') | list }}{{ l | reverse | sort | list }}",
+                     "{% set l = ['b', 'a', 'b'] %}{{ l | reverse | unique | list }}"
+                     "{{ l | reverse | min }}{{ l | reverse | max }}",
+                     build + "{{ ns.l | reverse | join('|') }}{{ ns.l | reverse | first }}",
+                     build + "{% for r in ns.l | reverse | list %}{{ r }}{{ loop.index }}"
+                     "{% endfor %}",
+                     "{% set l = [] %}{{ l | reverse | join(',') }}{{ l | reverse | list }}"):
+        for msgs in msgs_sets:
+            ref = _reference(template, msgs, False)
+            assert chat(template)(msgs) == ref, (template, msgs)
+        assert _reference(template, msgs_sets[0], False) != -2, template
+    for template in ("{% set l = ['a'] %}{{ l | reverse | length }}",
+                     "{% set l = ['a'] %}{{ l | reverse | last }}",
+                     "{% set l = ['a'] %}{{ l | reverse | tojson }}",
+                     "{% set l = ['a'] %}{{ (l | reverse)[0] }}"):
+        with pytest.raises(UnsupportedError, match="reverse|last"):
+            chat(template)
+
+
 def test_chat_loop_previtem_json(chat):
     # loop.previtem / loop.nextitem of a for over a value of the tools (an
     # array's elements, a string's characters; LFM3: a tool response's
