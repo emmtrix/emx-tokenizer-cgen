@@ -1585,14 +1585,11 @@ class _Compiler:
 
     def _jcat(self, a: _T, v: _T, contains: bool) -> str:
         """C bool: Python's a == v (*contains*: a in v) of a string *a* (kind
-        cat) and a value *v*: joined in scratch, given back after (see
-        P_jcat)."""
-        p = self.p
+        cat) and a value *v*: by its parts, joined only against a container
+        (in scratch, given back after; see P_jcat)."""
         self.helpers.add("jcat")
-        parts = ", ".join(q.c for q in a.pieces())
-        var = "true" if a.c in self.parts else "false"
-        return (f"{p}_jcat(&o, (const struct {p}_v[]){{{parts}}}, {len(a.pieces())}, {var}, "
-                f"{v.c}, {'true' if contains else 'false'})")
+        return (f"{self.p}_jcat(&o, {self._array(a)}, {v.c}, "
+                f"{'true' if contains else 'false'})")
 
     def _grown(self, t: _T) -> _T:
         """The string *t* (kind cat: a + b of strings) as one, in scratch:

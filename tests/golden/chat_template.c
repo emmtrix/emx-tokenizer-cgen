@@ -2450,6 +2450,53 @@ static bool tok_has(const struct tok_chat *st, size_t m, int f)
     return m < st->n && st->msgs[m].kind[f] != 0;
 }
 
+/* Python's a in b of strings of parts (a[0, na), b[0, nb)): a substring
+ * of b.  Of b undefined (no items) false; of a or b none, of a undefined
+ * Jinja's error (the error flag).  Serial (rule 9): from each start (part
+ * i, byte x) of b, cursors walk a's and b's parts at their own pace. */
+static bool tok_in(struct tok_out *o, const struct tok_v *a, size_t na,
+                   const struct tok_v *b, size_t nb)
+{
+    size_t i = 0, x = 0, j, y, k, z;
+    if (b[0].k == 0)
+        return false;
+    if (a[0].k != 2 || b[0].k != 2) {
+        o->err = true;
+        return false;
+    }
+    for (;;) {
+        j = i;
+        y = x;
+        k = 0;
+        z = 0;
+        for (;;) {
+            while (k < na && z == a[k].n) {
+                k++;
+                z = 0;
+            }
+            while (j < nb && y == b[j].n) {
+                j++;
+                y = 0;
+            }
+            if (k == na)
+                return true;
+            if (j == nb)  /* b ends first: no later start has room */
+                return false;
+            if (a[k].p[z] != b[j].p[y])
+                break;
+            z++;
+            y++;
+        }
+        x++;
+        while (i < nb && x >= b[i].n) {
+            i++;
+            x = 0;
+        }
+        if (i == nb)
+            return false;
+    }
+}
+
 /* v, a string operand of +: else Jinja's error (the error flag) and "". */
 static struct tok_v tok_s(struct tok_out *o, struct tok_v v)
 {
@@ -2469,6 +2516,32 @@ static void tok_cat(struct tok_v *dst, size_t n, const struct tok_v *src, size_t
     size_t i;
     for (i = 0; i < n; i++)
         dst[i] = i < k ? src[i] : empty;
+}
+
+/* Python's == of two strings of parts (a[0, na), b[0, nb)): the kinds of
+ * their first parts unless both are strings, else their bytes.  Serial
+ * (rule 9): two cursors walk both part lists at their own pace. */
+static bool tok_eq_cat(const struct tok_v *a, size_t na, const struct tok_v *b, size_t nb)
+{
+    size_t i = 0, j = 0, x = 0, y = 0;
+    if (a[0].k != 2 || b[0].k != 2)
+        return a[0].k == b[0].k;
+    for (;;) {
+        while (i < na && x == a[i].n) {
+            i++;
+            x = 0;
+        }
+        while (j < nb && y == b[j].n) {
+            j++;
+            y = 0;
+        }
+        if (i == na || j == nb)
+            return i == na && j == nb;
+        if (a[i].p[x] != b[j].p[y])
+            return false;
+        x++;
+        y++;
+    }
 }
 
 /* A segment of a growing string: parts a[0, n); or (a NULL) the columns
@@ -4475,17 +4548,18 @@ static bool tok_jhasv(struct tok_out *o, struct tok_v a, struct tok_v v)
     return false;
 }
 
-/* Python's a == v (in: a in v) of a string a + b of strings (its n parts;
- * var: of a variable, none or undefined where its first part is, see
- * _joined in emit), joined in scratch, the scratch given back after (the
- * result a bool; see tok_jeq, tok_jhasv). */
-static bool tok_jcat(struct tok_out *o, const struct tok_v *a, size_t n, bool var, struct tok_v v,
-                   bool in)
+/* Python's a == v (in: a in v) of a string of parts a[0, n) (see tok_eq_cat,
+ * tok_in; its first part none or undefined: that) and a value v: of v a
+ * string, none, undefined by the parts (no scratch), else joined in scratch
+ * and given back after (the result a bool; see tok_jeq, tok_jhasv). */
+static bool tok_jcat(struct tok_out *o, const struct tok_v *a, size_t n, struct tok_v v, bool in)
 {
     size_t sn = o->sn, sc = o->sc;
     struct tok_v s = {"", 0, 2};
     bool r;
-    if (var && a[0].k < 2)
+    if (v.k >= 0 && v.k <= 2)
+        return in ? tok_in(o, a, n, &v, 1) : tok_eq_cat(a, n, &v, 1);
+    if (a[0].k != 2)
         s = a[0];
     else
         s = tok_join(o, (struct tok_v){(const char *)(const void *)a, n, 4}, s);
@@ -9356,7 +9430,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_join(&o, tok_jslice(&o, tok_plist(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1), 0, " ", 1, -1L, false), 1L, 1, 0L, 0, 0L, 0), (struct tok_v){"_", 1, 2}));
         tok_put_v(&o, tok_join(&o, tok_jslice(&o, tok_plist(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1), 1, "", 0, -1L, false), 0L, 0, 0L, 0, -1L, 1), (struct tok_v){"", 0, 2}));
         if (tok_pin(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1), 0, " ", 1, -1L, false, (struct tok_v){"a", 1, 2})) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
-        if (tok_jcat(&o, (const struct tok_v[]){tok_s(&o, tok_string(tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0))), (struct tok_v){"x", 1, 2}}, 2, false, tok_jlist(&o, tok_plist(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1), 0, " ", 1, -1L, false)), true)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
+        if (tok_jcat(&o, (const struct tok_v[]){tok_s(&o, tok_string(tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0))), (struct tok_v){"x", 1, 2}}, 2, tok_jlist(&o, tok_plist(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1), 0, " ", 1, -1L, false)), true)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {
         v36 = (long)(st->n - 0);

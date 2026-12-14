@@ -186,9 +186,10 @@ small the render returns `(size_t)-1`.
     compare: the render fails.
   - A string built of parts (`a + b`, `a ~ b`) `==` / `!=`, `in` / `not
     in` a list, a dict, a value of the tools (also a split's pieces as a
-    list): joined in scratch (given back after the comparison), Python's
-    (a substring of a string, an equal item of a list, a key of a dict; a
-    list, a dict never equal to it).
+    list): Python's (a substring of a string, an equal item of a list, a
+    key of a dict; a list, a dict never equal to it); against a string,
+    none, undefined by its parts, else joined in scratch (given back after
+    the comparison).
   - `<`, `<=`, `>`, `>=` of strings (built at render time, constants, a
     message's fields) and values of the tools, mixed: Python's; two strings
     by code point (`messages[0].role < 'b'`, `"\ud83d\ude00" > "\uffff"`),
