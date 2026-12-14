@@ -986,6 +986,13 @@ class Analysis:
                 return of("str", value=value, err=err)
             return of("str", err=err)
         err = a.err or any(x.err for x in args) or a.kinds != {"str"}
+        if e.name == "splitlines":  # (maybe no pieces, see V.empty)
+            keep = splitlines_keep(e)
+            assert keep is not None
+            if a.exact() and isinstance(a.value, str):
+                return replace(of(kind, value=tuple(a.value.splitlines(keep)), err=err),
+                               empty=True)
+            return replace(of(kind, err=err), empty=True)
         if e.name in ("split", "rsplit"):  # (of whitespace: maybe no pieces, see V.empty)
             sep = args[0].value if args else None  # (a constant: see string_method)
             m = split_max(e)
@@ -1783,6 +1790,8 @@ def string_method(e: ir.Method) -> str | None:
     Analysis._expr_Method)."""
     if e.name == "replace":
         return "str" if not e.kwargs and len(e.args) in (2, 3) else None
+    if e.name == "splitlines":
+        return "strs" if splitlines_keep(e) is not None else None
     if e.name in ("split", "rsplit"):
         arg = e.args[0] if e.args else None
         ok = arg is None or isinstance(arg, ir.Const) and (
@@ -1806,6 +1815,21 @@ def string_method(e: ir.Method) -> str | None:
             arg.value is None or type(arg.value) is str and arg.value.isascii())
         return "str" if ok else None
     return None
+
+
+def splitlines_keep(e: ir.Method) -> bool | None:
+    """Of ``splitlines([keepends])`` (positional or keyword): its keepends
+    (a constant bool or int, by its truth; absent false), None if it is not
+    one (or the arguments are others)."""
+    given = e.args + [e.kwargs[k] for k in e.kwargs if k == "keepends"]
+    if set(e.kwargs) - {"keepends"} or len(given) > 1:
+        return None
+    if not given:
+        return False
+    k = given[0]
+    if not isinstance(k, ir.Const) or not isinstance(k.value, int):  # (a bool an int)
+        return None
+    return bool(k.value)
 
 
 def split_max(e: ir.Method) -> int | None:

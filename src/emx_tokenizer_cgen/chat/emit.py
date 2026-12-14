@@ -59,6 +59,7 @@ from .analyze import (
     select_attribute,
     sort_options,
     split_max,
+    splitlines_keep,
     string_method,
     stringish,
     sum_options,
@@ -310,6 +311,7 @@ class _T:
     sep: bytes | None = None  # kind "strs" (a split's pieces of string c): the separator
     msplit: int = -1  # kind "strs": its maxsplit (-1: every separator)
     rev: bool = False  # kind "strs": of rsplit (the separators found right to left)
+    keep: bool | None = None  # kind "strs" of splitlines: its keepends (else None)
     segs: list[str] | None = None  # kind "segs": its segments (see _seg_list)
     opts: tuple[int, bool, str, bool] | None = None  # kind "json" of a jv: tojson's
     # indent, ensure_ascii, separators (C), sort_keys
@@ -1414,6 +1416,10 @@ class _Compiler:
             if k.kind == "int":  # piece k of a split (from the end if negative)
                 sep = obj.sep
                 assert sep is not None
+                if obj.keep is not None:  # (of splitlines)
+                    self.helpers.add("lines")
+                    keep = "true" if obj.keep else "false"
+                    return _T("str", f"{self.p}_lines(&o, {obj.c}, {k.c}, {keep})")
                 if sep == b"":  # (of whitespace)
                     name = "rwsplit" if obj.rev else "wsplit"
                     self.helpers |= {"wsplit", name}
@@ -1691,6 +1697,8 @@ class _Compiler:
                 and not stringish(self.values.get(e.obj, TOP)):
             # (count: of a list Python's list.count, not str.count)
             raise TemplateUnsupported(f"method {e.name} of a value of the tools")
+        if e.name == "splitlines":  # its lines, as a split's pieces (sep unused)
+            return _T("strs", t.c, sep=b"\n", keep=splitlines_keep(e))
         arg = e.args[0].value if e.args and isinstance(e.args[0], ir.Const) else None
         assert arg is None or isinstance(arg, str)  # (see string_method)
         if e.name in ("split", "rsplit"):  # its pieces: indexed (_item), in a for, length
@@ -2064,6 +2072,9 @@ class _Compiler:
             # The count of a split's pieces (of rsplit too: as many
             # separators found right to left as left to right, the most
             # not overlapping).
+            if t.kind == "strs" and t.keep is not None:  # (of splitlines)
+                self.helpers.add("nlines")
+                return _T("int", f"(long){self.p}_nlines(&o, {t.c})")
             if t.kind == "strs" and t.sep == b"":  # (of whitespace)
                 self.helpers.add("nwsplit")
                 return _T("int", f"(long){self.p}_nwsplit(&o, {t.c}, {t.msplit}L)")
@@ -2656,7 +2667,7 @@ class _Compiler:
         """A split's (kind strs) first piece: its string evaluated (none,
         undefined: the error flag), a string (kind 2) where it is one (of
         whitespace, maybe without a piece: the string itself)."""
-        if t.sep == b"":
+        if t.sep == b"" or t.keep is not None:
             self.helpers.add("mstr")
             return _T("str", f"{self.p}_mstr(&o, {t.c})")
         name = "rsplit" if t.rev else "split"
@@ -3271,13 +3282,13 @@ class _Compiler:
                 end = f"v{len(self.decls)}"  # (its end: st->n where set to none)
                 self.decls.append(f"size_t {end} = 0;")
             var = self.vars[sym] = _T(t.kind, c, spec=t.spec, listed=t.listed,  # (sel: its test)
-                                      sep=t.sep, msplit=t.msplit, rev=t.rev,  # (strs: its split)
+                                      sep=t.sep, msplit=t.msplit, rev=t.rev, keep=t.keep,
                                       end=end)
             if outer is not None and t.kind == "iu" and _undefined_or_int(outer):
                 init = f"{c} = {self._as_iu(outer).c};"
             elif outer is not None and (outer.kind == t.kind and (
-                    outer.spec, outer.listed, outer.sep, outer.msplit, outer.rev)
-                    == (t.spec, t.listed, t.sep, t.msplit, t.rev)
+                    outer.spec, outer.listed, outer.sep, outer.msplit, outer.rev, outer.keep)
+                    == (t.spec, t.listed, t.sep, t.msplit, t.rev, t.keep)
                     or (outer.kind, t.kind) in (("str", "jv"), ("msg", "msgn"))):
                 # (a string a value too; a message one or none)
                 init = f"{c} = {outer.c};"  # (a split, a selection: read as the new one's)
@@ -3315,8 +3326,9 @@ class _Compiler:
             # for scope), a value from here (the same C variable: a string a
             # value too).
             var = self.vars[sym] = _T("jv", var.c)
-        elif var.kind != t.kind or (var.spec, var.listed, var.sep, var.msplit, var.rev) \
-                != (t.spec, t.listed, t.sep, t.msplit, t.rev):
+        elif var.kind != t.kind or (var.spec, var.listed, var.sep, var.msplit, var.rev,
+                                    var.keep) != (t.spec, t.listed, t.sep, t.msplit, t.rev,
+                                                  t.keep):
             raise TemplateUnsupported(f"variable {sym.name} set to {var.kind} and {t.kind}")
         if var.kind == "msgs" and var.end is None and t.end is not None:
             raise TemplateUnsupported(f"variable {sym.name} set to a slice of the messages "
@@ -3920,7 +3932,13 @@ class _Compiler:
         self.loops = max(self.loops, self.depth)
         self.jloops.add(d)  # (its C variables those of a for over the tools)
         self.emit(f"f{d} = {it.c};")
-        if it.rev:  # of rsplit: piece i{d} found from the right (see P_rsplit)
+        if it.keep is not None:  # of splitlines: line i{d} from c{d} on (P_lpiece)
+            self.helpers |= {"nlines", "lpiece"}
+            self.emit(f"s{d} = {p}_nlines(&o, f{d});")
+            keep = "true" if it.keep else "false"
+            step = f"c{d} = {p}_lafter(t{d}.p + t{d}.n, f{d}.p + f{d}.n, {keep})"
+            pre = f"t{d} = {p}_lpiece(c{d}, f{d}.p + f{d}.n, {keep});"
+        elif it.rev:  # of rsplit: piece i{d} found from the right (see P_rsplit)
             # Serial (rule 9): the separators found right to left depend on
             # those right of them; piece i{d} by its index, not from the
             # piece before.
