@@ -366,6 +366,14 @@ class Analysis:
                 return FAILS
             if not reversible(obj.kinds):  # refused (see emit)
                 return TOP
+        if obj.kinds == {"strs"} and isinstance(e.key, ir.Slice):
+            # A split's pieces sliced (also reversed where iterated): Python's
+            # subscript of their list (a bound not an int nor none, a step 0:
+            # its error; see P_jslice); of none, undefined Jinja's error.
+            for x in (e.key.start, e.key.stop, e.key.step):
+                if x is not None:
+                    self.expr(x, env)
+            return of("list", err=True)
         filt = "" if e.of_filter == "reverse" else e.of_filter  # (else as x[::-1])
         if filt == "first" and obj.kinds == {"sel"} and obj.value == ():
             return UNDEFINED.failing(obj.err)  # (an empty selection: of no tools)
@@ -2177,9 +2185,10 @@ def reversible_str(kinds: frozenset[str]) -> bool:
 
 def reversible(kinds: frozenset[str]) -> bool:
     """A for over ``x | reverse`` of *kinds* translated: as over x[::-1] (of
-    the messages, a list: the same items; of a string, a value of the tools
+    the messages, a list, a split's pieces: the same items; of a string, a
+    value of the tools
     (maybe a dict: its keys), none not)."""
-    return kinds == {"msgs"} or bool(kinds) and kinds <= {"list", "slist"}
+    return kinds in ({"msgs"}, {"strs"}) or bool(kinds) and kinds <= {"list", "slist"}
 
 
 def first_last(kinds: frozenset[str]) -> bool:

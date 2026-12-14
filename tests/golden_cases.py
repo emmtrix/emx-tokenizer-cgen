@@ -554,6 +554,8 @@ _CHAT_TEMPLATE = """\
 {{- (messages[0].role ~ '\t.').expandtabs(6) }}
 {{- '-'.join(messages[0].role) }}
 {{- messages[0].content.split(' ') | join('_') }}
+{{- messages[0].content.split(' ')[1:] | join('_') }}
+{{- messages[0].content.split() | reverse | join }}
 {%- endif %}
 {%- if messages | length > 1 %}{% set n2 = messages | length %}{% endif %}{{ n2 is defined }}
 {{- n2 is number }}{{ [n2 or 'none', n2 if n2 else false] | tojson }}{{ n2 or 0 }}

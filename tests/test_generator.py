@@ -3544,6 +3544,42 @@ def test_chat_split_as_list(chat):
         assert chat(t)([("u", None)]) == -2
 
 
+def test_chat_split_slice_reverse(chat):
+    """A split's pieces sliced (Python's subscript of their list, a step
+    too) or reversed where iterated (a for's iterable, the operand of a
+    filter iterating it): a list of strings (docs: String methods); of a
+    partition (a tuple) where its repr is not taken."""
+    from test_chat_differential import _reference
+
+    msgs_sets = ([("user", "a,b,,c"), ("assistant", " x  y\tz ")],
+                 [("user", ""), ("assistant", "l1\nl2\r\n\nl3\n")],
+                 [("user", "k: v: w"), ("assistant", "é,😀")])
+    pieces = ("m.content.split(',')", "m.content.rsplit(',', 1)", "m.content.split()",
+              "m.content.splitlines()", "m.content.partition(':')")
+    uses = ("X[1:] | join('|')", "X[:-1] | join('|')", "X[::2] | join('|')",
+            "X[-2:] | tojson", "X[::-1] | join('/')", "X | reverse | join('/')",
+            "X | reverse | list | tojson", "X | reverse | first")
+    for x in pieces:
+        for u in uses:
+            t = ("{% for m in messages %}[{{ " + u.replace("X", x) + " }}]"
+                 "{% for y in " + x + " | reverse %}<{{ y }}>{% endfor %}"
+                 "{% for y in " + x + "[1:] %}({{ loop.index }}{{ y }}){% endfor %}"
+                 "{% endfor %}")
+            for msgs in msgs_sets:
+                ref = _reference(t, msgs, False)
+                assert ref != -2, (t, msgs)
+                assert chat(t)(msgs) == ref, (t, msgs)
+    t = "{{ messages[0].content.split(',')[1:] | string }}"
+    assert chat(t)([("u", "a,b,c")]) == _reference(t, [("u", "a,b,c")], False)
+    # a partition's slice a tuple: its repr not translated
+    with pytest.raises(UnsupportedError, match="a partition's pieces"):
+        generate(_BYTES, chat_template="{{ messages[0].content.partition(',')[1:] | string }}")
+    # of none, undefined: Jinja's error
+    for t in ("{{ messages[0].content.split(',')[1:] | join }}",
+              "{% for y in messages[0].content.split(',') | reverse %}{{ y }}{% endfor %}"):
+        assert chat(t)([("u", None)]) == -2
+
+
 def test_chat_expandtabs(chat):
     """expandtabs([tabsize]) of a string (docs: String methods): Python's
     str.expandtabs (a tab: spaces to the next column a multiple of tabsize,
