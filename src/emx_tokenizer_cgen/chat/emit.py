@@ -1673,7 +1673,8 @@ class _Compiler:
         if string_method(e) is None or t.kind != "str":
             raise TemplateUnsupported(f"method {e.name} of {t.kind}")
         if e.name in ("count", "upper", "lower", "capitalize", "title", "removeprefix",
-                      "removesuffix", "find", "rfind", "index", "rindex") \
+                      "removesuffix", "find", "rfind", "index", "rindex", "isspace", "isalpha",
+                      "isdecimal", "isdigit", "isnumeric", "isalnum", "isascii") \
                 and not stringish(self.values.get(e.obj, TOP)):
             # (count: of a list Python's list.count, not str.count)
             raise TemplateUnsupported(f"method {e.name} of a value of the tools")
@@ -1710,6 +1711,14 @@ class _Compiler:
             must = "true" if e.name.endswith("index") else "false"
             return _T("int", f"{self.p}_sfind(&o, {t.c}, {c_string(data)}, {len(data)}, {last}, "
                              f"{must})")
+        if e.name in ("isspace", "isalpha", "isdecimal", "isdigit", "isnumeric", "isalnum",
+                      "isascii"):
+            # (each code point in the class: P_sall over its ranges)
+            self.helpers |= {"sall", f"cls_{e.name}"}
+            tab = f"{self.p}_cls_{e.name}"
+            empty = "true" if e.name == "isascii" else "false"
+            return _T("bool", f"{self.p}_sall(&o, {t.c}, {tab}_f, {tab}_l, "
+                              f"sizeof {tab}_f / sizeof {tab}_f[0], {empty})")
         if e.name == "count":
             self.helpers.add("scount")
             assert arg is not None
