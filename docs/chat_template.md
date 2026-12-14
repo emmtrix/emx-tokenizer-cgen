@@ -546,6 +546,12 @@ error):
   the pieces are found, the pieces in no scratch; of a slice of them its
   list in scratch); a number, a bool, none, a list, a dict never equal to
   one; of none, undefined Jinja's error;
+- a split's pieces `==` / `!=` a list (a constant, a value of the tools,
+  another split's pieces): Python's, piece by piece (the pieces as a list
+  in scratch, given back after the comparison); a string, a number, a
+  bool, none, undefined, a message, the messages never equal; of a
+  partition (a tuple) never equal to a list (two partitions: not
+  translated); of none, undefined Jinja's error;
 - `ljust` / `rjust` / `center(width[, fillchar])`, `zfill(width)`
   (positional; `width` an int or a bool, `fillchar` a constant code
   point): Python's padding to `width` code points (as wide or wider: the

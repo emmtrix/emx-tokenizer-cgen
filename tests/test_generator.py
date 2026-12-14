@@ -3730,6 +3730,46 @@ def test_chat_cat_in_value(chat):
                 assert chat(t)(msgs, tools=tools, text_cap=2800) == ref, t
 
 
+def test_chat_split_eq(chat):
+    """A split's pieces ==, != a list (a constant, of the tools, another
+    split's pieces): Python's, piece by piece (the pieces in scratch, given
+    back after); a string, a number, a bool, none, undefined, a message,
+    the messages never equal; a partition's (a tuple) never equal to a list
+    (docs: Comparisons)."""
+    from test_chat_differential import _reference
+
+    msgs = [("user", "a,b,,c"), ("assistant", "a b  c")]
+    tools = [{"type": "function", "function": {"l": ["a", "b", "", "c"], "w": ["a", "b", "c"],
+                                               "s": "a,b,,c", "n": 1}}]
+    lefts = ("messages[0].content.split(',')", "messages[1].content.split()",
+             "messages[0].content.rsplit(',', 1)", "messages[0].content.splitlines()",
+             "messages[0].content.split(',', 1)", "messages[0].content.partition(',')")
+    rights = ("['a', 'b', '', 'c']", "['a', 'b', 'c']", "['a,b,,c']", "[]", "['a', 1]",
+              "tools[0].function.l", "tools[0].function.w", "tools[0].function.s",
+              "tools[0].function.n", "tools[0].function.nokey", "messages[1].content.split()",
+              "messages[0].content.split(',')", "'a,b,,c'", "none", "absent", "1", "true",
+              "messages", "messages[0]", "messages[0].content ~ ''", "messages | length")
+    for x in lefts:
+        for r in rights:
+            for op in ("==", "!="):
+                for a, b in ((x, r), (r, x)):
+                    t = "{{ " + a + " " + op + " " + b + " }}"
+                    if "partition" in t and r.endswith(")"):
+                        continue  # (a tuple against a split's pieces: below)
+                    ref = _reference(t, msgs, False, tools=tools)
+                    assert ref != -2 and chat(t)(msgs, tools=tools) == ref, t
+    t = "{{ messages[0].content.partition(',') == messages[1].content.partition(' ') }}"
+    with pytest.raises(UnsupportedError):
+        chat(t)
+    # of none Jinja's error; the pieces' list given back after each comparison
+    t = "{{ messages[0].content.split(',') == ['a'] }}"
+    assert chat(t)([("user", None)]) == _reference(t, [("user", None)], False) == -2
+    many = [("user", "a,b,,c")] * 60
+    t = ("{% for m in messages %}{{ m.content.split(',') == tools[0].function.l }}"
+         "{{ m.content.split(',') != m.content.split(',') }}{% endfor %}")
+    assert chat(t)(many, tools=tools, text_cap=4096) == "TrueFalse" * 60
+
+
 def test_chat_split_in(chat):
     """``x in`` a split's pieces (``not in`` too): Python's in of their list
     (an item equal: of a string the same string, of a number, a bool,
