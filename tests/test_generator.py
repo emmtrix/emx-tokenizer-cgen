@@ -3996,6 +3996,14 @@ def test_chat_reverse_filter_of_str(chat):
     assert _reference(t, [("user", "aé😀")], False) == chat(t)([("user", "aé😀")]) == "aé😀"
     assert _reference(t, [("user", None)], False) == "[]"  # (of undefined: see below)
     assert chat(t)([("user", None)]) == -2
+    # invalid UTF-8: its bytes kept, as code points a lead byte with the
+    # continuation bytes after it (continuation bytes first: one of their own)
+    render = chat("{{ messages[0].content | reverse == messages[1].content }}")
+    for content, expected in ((b"\x80a", b"a\x80"), (b"\x80\x80", b"\x80\x80"),
+                              (b"1\xe2\x82", b"\xe2\x821"), (b"\xc3", b"\xc3"),
+                              (b"a\xf0\x9f\x98b", b"b\xf0\x9f\x98a"), (b"a\x80b", b"ba\x80"),
+                              (b"\x80", b"\x80"), (b"\x80\x80a\xc3", b"\xc3a\x80\x80")):
+        assert render([("u", content), ("v", expected)]) == "True", content
     t = "{% set n = none %}{{ n | reverse }}"
     assert _reference(t, [("user", "")], False) == chat(t)([("user", "")]) == -2
     # of undefined (maybe): Jinja's reversed iterator, its address: the render fails
