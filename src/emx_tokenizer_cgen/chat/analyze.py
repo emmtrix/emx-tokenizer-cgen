@@ -420,14 +420,15 @@ class Analysis:
             return of("msg", "undefined", err=obj.err or key.err)
         if obj.kinds == {"strs"} and key is not None and key.kinds == {"int"}:
             # A split's piece k (from the end if negative): out of range
-            # undefined; there is always one piece (0, -1 in range).
+            # undefined; there is always one piece (0, -1 in range) but of
+            # a split of whitespace (see V.empty).
             err = obj.err or key.err
             if key.exact():
                 if isinstance(obj.value, tuple) and isinstance(key.value, int):
                     if -len(obj.value) <= key.value < len(obj.value):
                         return of("str", value=obj.value[key.value], err=err)
                     return of("undefined", err=err)
-                if key.value in (0, -1):
+                if key.value in (0, -1) and not obj.empty:
                     return of("str", err=err)
             return of("str", "undefined", err=err)
         if ("str" in obj.kinds and obj.kinds <= {"str", "undefined"}
@@ -767,11 +768,12 @@ class Analysis:
                 return replace(const(value), err=a.err)
             return interval(0, 2**31 - 1, err=True)
         if e.name == "length" and a.kinds == {"strs"} and not e.args and not e.kwargs:
-            # The count of a split's pieces (at least one; beyond 2^31 - 1
-            # the C's error, see emit: maybe failing, as a string's length).
+            # The count of a split's pieces (at least one, of whitespace
+            # maybe none; beyond 2^31 - 1 the C's error, see emit: maybe
+            # failing, as a string's length).
             if a.exact() and isinstance(a.value, tuple):
                 return replace(const(len(a.value)), err=a.err)
-            return interval(1, 2**31 - 1, err=True)
+            return interval(0 if a.empty else 1, 2**31 - 1, err=True)
         if e.name == "length" and a.kinds == {"slist"} and not e.args and not e.kwargs:
             return interval(0, 2**31 - 1, err=True)  # (beyond: the C's error, see emit)
         if e.name == "join" and (_jsonish(a) or _chars(a.kinds)) and len(e.args) <= 1 \
@@ -984,12 +986,14 @@ class Analysis:
                 return of("str", value=value, err=err)
             return of("str", err=err)
         err = a.err or any(x.err for x in args) or a.kinds != {"str"}
-        if e.name == "split" and a.exact() and isinstance(a.value, str) \
-                and isinstance(args[0].value, str):
+        if e.name == "split":  # (of whitespace: maybe no pieces, see V.empty)
+            sep = args[0].value if args else None  # (a constant: see string_method)
             m = split_max(e)
-            assert m is not None  # (see string_method)
-            pieces = a.value.split(args[0].value, m)
-            return of(kind, value=tuple(pieces), err=err)
+            assert m is not None and (sep is None or isinstance(sep, str))
+            if a.exact() and isinstance(a.value, str):
+                return replace(of(kind, value=tuple(a.value.split(sep, m)), err=err),
+                               empty=sep is None)
+            return replace(of(kind, err=err), empty=sep is None)
         if e.name in ("index", "rindex"):  # (none: Python's ValueError)
             sub = args[0].value  # (a constant string: see string_method)
             if a.exact() and isinstance(a.value, str) and isinstance(sub, str) \
@@ -1772,15 +1776,16 @@ def string_method(e: ir.Method) -> str | None:
     lower / capitalize (as the
     filters), title (Python's); strip / lstrip / rstrip of none or of constant ASCII
     characters (UTF-8: never a part of another character); split of a
-    constant non-empty separator (strs: its pieces, indexed, in a for, its
-    length);
+    constant non-empty separator or of none, or none given (whitespace:
+    str.isspace's runs; strs: its pieces, indexed, in a for, its length);
     replace of old, new and maybe a count, positional (see
     Analysis._expr_Method)."""
     if e.name == "replace":
         return "str" if not e.kwargs and len(e.args) in (2, 3) else None
     if e.name == "split":
         arg = e.args[0] if e.args else None
-        ok = isinstance(arg, ir.Const) and type(arg.value) is str and arg.value != ""
+        ok = arg is None or isinstance(arg, ir.Const) and (
+            arg.value is None or type(arg.value) is str and arg.value != "")
         return "strs" if ok and split_max(e) is not None else None
     if e.kwargs or len(e.args) > 1:
         return None
