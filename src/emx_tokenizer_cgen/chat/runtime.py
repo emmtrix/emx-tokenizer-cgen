@@ -486,15 +486,6 @@ static long {p}_sfind(struct {p}_out *o, struct {p}_v v, const char *s, size_t n
 }}
 """)
     if "sall" in used:
-        for name in sorted(u[4:] for u in used if u.startswith("cls_")):
-            ranges = ((0, 0x7F),) if name == "isascii" else class_data.CLASSES[name]
-            firsts = ", ".join(f"0x{f:X}" for f, _ in ranges)
-            lasts = ", ".join(f"0x{la:X}" for _, la in ranges)
-            helpers.append(f"""
-/* str.{name}'s code points (Unicode {class_data.UNICODE_VERSION}), ranges f[i]..l[i]. */
-static const uint32_t {p}_cls_{name}_f[{len(ranges)}] = {{{firsts}}};
-static const uint32_t {p}_cls_{name}_l[{len(ranges)}] = {{{lasts}}};
-""")
         helpers.append(f"""
 /* Python's str.isspace, isalpha, isdecimal, isdigit, isnumeric, isalnum,
  * isascii of v: each code point in the ranges f[i]..l[i] (n > 0 of them,
@@ -533,6 +524,21 @@ static bool {p}_sall(struct {p}_out *o, struct {p}_v v, const uint32_t *f, const
             return false;
     }}
     return true;
+}}
+""")
+        for name in sorted(u[4:] for u in used if u.startswith("cls_")):
+            ranges = ((0, 0x7F),) if name == "isascii" else class_data.CLASSES[name]
+            firsts = ", ".join(f"0x{f:X}" for f, _ in ranges)
+            lasts = ", ".join(f"0x{la:X}" for _, la in ranges)
+            empty = "true" if name == "isascii" else "false"
+            helpers.append(f"""
+/* Python's str.{name} of v (P_sall; Unicode {class_data.UNICODE_VERSION}): its code
+ * points, ranges f[i]..l[i]. */
+static bool {p}_cls_{name}(struct {p}_out *o, struct {p}_v v)
+{{
+    static const uint32_t f[{len(ranges)}] = {{{firsts}}};
+    static const uint32_t l[{len(ranges)}] = {{{lasts}}};
+    return {p}_sall(o, v, f, l, {len(ranges)}, {empty});
 }}
 """)
     if "rmfix" in used:

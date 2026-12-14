@@ -1713,12 +1713,9 @@ class _Compiler:
                              f"{must})")
         if e.name in ("isspace", "isalpha", "isdecimal", "isdigit", "isnumeric", "isalnum",
                       "isascii"):
-            # (each code point in the class: P_sall over its ranges)
+            # (each code point in the class: P_cls_<name>, P_sall over its ranges)
             self.helpers |= {"sall", f"cls_{e.name}"}
-            tab = f"{self.p}_cls_{e.name}"
-            empty = "true" if e.name == "isascii" else "false"
-            return _T("bool", f"{self.p}_sall(&o, {t.c}, {tab}_f, {tab}_l, "
-                              f"sizeof {tab}_f / sizeof {tab}_f[0], {empty})")
+            return _T("bool", f"{self.p}_cls_{e.name}(&o, {t.c})")
         if e.name == "count":
             self.helpers.add("scount")
             assert arg is not None
