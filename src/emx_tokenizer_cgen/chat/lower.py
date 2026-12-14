@@ -427,7 +427,15 @@ class Lowering:
         select = _select_test(node)
         if select is not None:  # (a for over a selection: a for ... if over its operand)
             iter_, test = select
-        loop = ir.For(iter=self.expr(iter_), else_=bool(node.else_),
+        if select is None and isinstance(iter_, nodes.Filter) and iter_.name == "reverse" \
+                and not iter_.args and not iter_.kwargs and iter_.node is not None \
+                and iter_.dyn_args is None and iter_.dyn_kwargs is None:
+            # Jinja's reverse iterated: its items last to first, as x[::-1]
+            # of a sequence (see analyze, Getitem.of_filter)
+            it = ir.Getitem(self.expr(iter_.node), ir.Slice(None, None, ir.Const(-1)), "reverse")
+        else:
+            it = self.expr(iter_)
+        loop = ir.For(iter=it, else_=bool(node.else_),
                       filtered=node.recursive,
                       tuple_target=not isinstance(node.target, nodes.Name),
                       selected=select is not None)

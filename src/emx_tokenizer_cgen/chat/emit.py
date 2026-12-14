@@ -56,6 +56,7 @@ from .analyze import (
     minmax_options,
     no_attribute,
     replace_args,
+    reversible,
     select_attribute,
     sort_options,
     split_max,
@@ -1296,29 +1297,32 @@ class _Compiler:
             loop = self.counters[e.obj.loop]
             return _T("jv", loop["item"] if e.key.value == 0 else loop["member"])
         kinds = self.values.get(e.obj, TOP).kinds
-        if e.of_filter == "last" and generator(e.obj):  # (Python's reversed of it: see analyze)
+        if e.of_filter == "reverse" and not reversible(kinds):  # (see analyze)
+            raise TemplateUnsupported("filter reverse of " + " and ".join(sorted(kinds)))
+        filt = "" if e.of_filter == "reverse" else e.of_filter  # (else as x[::-1])
+        if filt == "last" and generator(e.obj):  # (Python's reversed of it: see analyze)
             self.helpers.add("fail")
             return _T("jv", f"{self.p}_fail(&o)")
-        if e.of_filter == "first" and kinds == {"sel"} \
+        if filt == "first" and kinds == {"sel"} \
                 and self.values.get(e.obj, TOP).value == ():  # (an empty selection)
             return self._undefined()
-        g = self._generated(e.obj, head=True) if e.of_filter == "first" else None
+        g = self._generated(e.obj, head=True) if filt == "first" else None
         if g is not None:  # (Jinja's next(iter(g)): its first item, see _generated)
             self.helpers.add("jfl")
             return _T("jv", f"{self.p}_jfl(&o, {g.c}, false)")
-        if e.of_filter and not first_last(kinds):  # (see analyze)
-            raise TemplateUnsupported(f"filter {e.of_filter} of " + " and ".join(sorted(kinds)))
+        if filt and not first_last(kinds):  # (see analyze)
+            raise TemplateUnsupported(f"filter {filt} of " + " and ".join(sorted(kinds)))
         obj = self.jexpr(e.obj)
-        if e.of_filter and obj.kind in ("str", "cat"):  # | first, | last of a string
+        if filt and obj.kind in ("str", "cat"):  # | first, | last of a string
             if obj.kind == "cat":  # (a + b of strings: one, in scratch)
                 obj = _T("str", self._joined(obj))
             self.helpers |= {"char", "fchar"}
             return _T("str", f"{self.p}_fchar(&o, {obj.c}, "
-                             f"{'0L' if e.of_filter == 'first' else '-1L'})")
-        if e.of_filter and obj.kind == "jv":  # | first, | last of a value of the tools
+                             f"{'0L' if filt == 'first' else '-1L'})")
+        if filt and obj.kind == "jv":  # | first, | last of a value of the tools
             self.helpers.add("jfl")
             return _T("jv", f"{self.p}_jfl(&o, {obj.c}, "
-                            f"{'false' if e.of_filter == 'first' else 'true'})")
+                            f"{'false' if filt == 'first' else 'true'})")
         if obj.kind == "cat" and isinstance(e.key, ir.Slice):  # (a + b of strings: one)
             obj = _T("str", self._joined(obj))
         if obj.kind == "str" and isinstance(e.key, ir.Slice) \
@@ -3751,6 +3755,16 @@ class _Compiler:
         # flow depends on each message and appends to one output in order,
         # so there is no data-parallel form; its copies are countable loops.
         rev = _reversed(s.iter)
+        if isinstance(s.iter, ir.Getitem) and s.iter.of_filter == "reverse":
+            # x | reverse: as x[::-1] (see analyze); of undefined no items
+            kinds = self.values.get(s.iter.obj, TOP).kinds
+            if kinds == {"undefined"} and not s.else_:
+                return
+            if kinds == {"none"}:  # (Python's list(None): Jinja's error)
+                self.emit(self._fail())
+                return
+            if not reversible(kinds):
+                raise TemplateUnsupported("filter reverse of " + " and ".join(sorted(kinds)))
         if isinstance(s.iter, ir.Range):
             self._range_for(s, s.iter)
             return

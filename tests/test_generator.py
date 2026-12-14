@@ -3920,6 +3920,44 @@ def test_chat_loop_previtem_nextitem(chat):
             assert chat(template)(msgs) == _reference(template, msgs, False), (template, msgs)
 
 
+def test_chat_for_reverse_filter(chat):
+    """for x in X | reverse (docs: Filters): of the messages (a slice of
+    them too), a list: its items last to first, as X[::-1] (loop variables,
+    a test, a break too); of undefined no items; of none Python's error; of
+    another (a string, a value of the tools) and | reverse elsewhere not
+    translated."""
+    from test_chat_differential import _reference
+
+    for template in ("{% for m in messages | reverse %}{{ loop.index }}{{ m.role }}:"
+                     "{{ m.content }}{{ loop.last }};{% endfor %}",
+                     "{% for m in messages[1:] | reverse %}{{ m.role }}"
+                     "{{ loop.previtem is defined }}{{ loop.revindex }};{% endfor %}",
+                     "{% for m in messages | reverse if m.role != 'tool' %}{{ m.content }}"
+                     "{% if m.role == 'assistant' %}{% break %}{% endif %}{% endfor %}",
+                     "{% set ns = namespace(s='') %}{% for m in messages | reverse %}"
+                     "{% set ns.s = ns.s + m.role[0] %}{% endfor %}{{ ns.s }}",
+                     "{% for x in [1, 'a', none] | reverse %}{{ x }}{{ loop.length }},"
+                     "{% endfor %}",
+                     "{% for x in zz | reverse %}{{ x }}{% endfor %}|"
+                     "{% for m in messages %}{% for k in messages | reverse %}{{ k.role[0] }}"
+                     "{% endfor %};{% endfor %}"):
+        for msgs in ([("user", "a"), ("assistant", "b"), ("tool", "c"), ("user", "e")],
+                     [("user", "x")]):
+            ref = _reference(template, msgs, False)
+            assert ref != -2, template
+            assert chat(template)(msgs) == ref, (template, msgs)
+    for template in ("{{ messages | reverse | length }}", "{{ (messages | reverse)[0] }}",
+                     "{% for c in messages[0].content | reverse %}{{ c }}{% endfor %}"):
+        with pytest.raises(UnsupportedError, match="reverse"):
+            chat(template)
+    # of none: Python's error (list(None))
+    t = "{% set n = none %}{% for x in n | reverse %}{{ x }}{% endfor %}"
+    assert _reference(t, [("user", "a")], False) == chat(t)([("user", "a")]) == -2
+    t = "{% for t in tools | reverse %}{{ t.type }}{% endfor %}"
+    assert "tools not translated" in generate(_BYTES, chat_template=t)
+    assert _reference(t, [("user", "a")], False) == chat(t)([("user", "a")]) == -2
+
+
 def test_chat_loop_previtem_json(chat):
     # loop.previtem / loop.nextitem of a for over a value of the tools (an
     # array's elements, a string's characters; LFM3: a tool response's
