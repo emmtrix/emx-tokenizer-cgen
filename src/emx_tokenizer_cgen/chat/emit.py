@@ -94,6 +94,8 @@ _METHODS = (
 # The filters of a split's pieces (kind strs) not of a list of them: their
 # count, first, last.
 _OF_PIECES = frozenset({"length", "count", "first", "last"})
+# The filters of a tuple the same as of the list of its items.
+_UNTUPLED = frozenset({"join", "list", "tojson", "sort", "unique", "map"})
 _NOT_MAPPING = SCALARS | {"msgs", "strs", "slist", "list", "range"}
 _NUMBER_ATTRS = frozenset({"as_integer_ratio", "bit_count", "bit_length", "conjugate",
                            "denominator", "from_bytes", "fromhex", "hex", "imag",
@@ -559,6 +561,7 @@ class _Compiler:
         # the calls captured before their expression (see _hoist): by id
         self.hoisted: dict[int, _T] = {}
         self.listed: set[int] = set()  # (a split's pieces a list: see translate)
+        self.untupled: set[int] = set()  # (of partition too)
         self.bodies = 0  # the macro bodies (set blocks) translated in place open here
         # Their starts (each call's): a symbol of the body starting from
         # its outer symbol's value copies it there (see _init).
@@ -685,7 +688,7 @@ class _Compiler:
         if t.kind == "msgn" and "none" not in self.values.get(e, TOP).kinds:
             return _T("msg", t.c)  # (narrowed: x and x.a, x is not none and ...)
         if t.kind == "strs" and id(e) in self.listed:  # (see translate)
-            return _T("jv", self._plist(t))
+            return _T("jv", self._plist(t, id(e) in self.untupled))
         return t
 
     def _expr_Unsupported(self, e: ir.Unsupported) -> _T:
@@ -1168,12 +1171,16 @@ class _Compiler:
             self.helpers.add("jlong")
             return f"{p}_jlong(&o, {t.c})"
         if t.kind == "strs":  # a split's pieces: a list of strings (see P_plist)
-            return self._plist(t)
+            return self._plist(t, False)
         raise TemplateUnsupported(f"{what} of {_kind(t)}")
 
-    def _plist(self, t: _T) -> str:
-        """A split's pieces (kind strs) as a list of strings (P_plist)."""
+    def _plist(self, t: _T, untupled: bool) -> str:
+        """A split's pieces (kind strs) as a list of strings (P_plist); of
+        partition, rpartition (Python's tuple: its repr not a list's) only
+        where *untupled* (see _UNTUPLED)."""
         assert t.sep is not None
+        if t.part and not untupled:
+            raise TemplateUnsupported("a partition's pieces (a tuple) as a value")
         self.helpers.add("plist")
         if t.part:
             mode = 4 + t.part
@@ -4281,10 +4288,13 @@ class _Compiler:
         deep = list(ir.walk_deep(stmts))
         # The operand of a filter (but its count, first, last: see _piece),
         # of str.join: of a split (kind strs) a list of its pieces.
+        uses = [a for s in deep for x in ir.stmt_exprs(s) for a in ir.exprs(x)
+                if isinstance(a, ir.Filter) and a.name not in _OF_PIECES
+                or isinstance(a, ir.Method) and a.name == "join" and a.args]
         self.listed = {id(a.operand) if isinstance(a, ir.Filter) else id(a.args[0])
-                       for s in deep for x in ir.stmt_exprs(s) for a in ir.exprs(x)
-                       if isinstance(a, ir.Filter) and a.name not in _OF_PIECES
-                       or isinstance(a, ir.Method) and a.name == "join" and a.args}
+                       for a in uses}
+        self.untupled = {id(a.operand) if isinstance(a, ir.Filter) else id(a.args[0])
+                         for a in uses if not isinstance(a, ir.Filter) or a.name in _UNTUPLED}
         self.jv_attrs = {(s.sym.name, key) for s in deep
                          if isinstance(s, ir.Set) and isinstance(s.expr, ir.Namespace)
                          for key, value in s.expr.attrs if self._dynamic(value)}

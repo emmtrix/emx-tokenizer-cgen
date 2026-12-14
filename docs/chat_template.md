@@ -513,7 +513,10 @@ error):
   list, a dict: a list of the pieces, built in scratch (too small: the render
   returns `(size_t)-1`), e.g. `| join(',')`, `| list`, `| tojson`, `| sort`,
   `| unique`, `| map('upper')`, `', '.join(s.split())`, `[s.split(',')]`;
-  of none, undefined Jinja's error;
+  of `partition` / `rpartition` (Python's tuple, its repr not a list's)
+  only of `join`, `list`, `tojson`, `sort`, `unique`, `map`; `| items` of
+  them: the render fails (Jinja renders a generator's address); of none,
+  undefined Jinja's error;
 - `ljust` / `rjust` / `center(width[, fillchar])`, `zfill(width)`
   (positional; `width` an int or a bool, `fillchar` a constant code
   point): Python's padding to `width` code points (as wide or wider: the

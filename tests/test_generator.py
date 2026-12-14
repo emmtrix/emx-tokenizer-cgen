@@ -3524,6 +3524,15 @@ def test_chat_split_as_list(chat):
             ref = _reference(t, msgs, False)
             assert ref != -2, (t, msgs)
             assert chat(t)(msgs) == ref, (t, msgs)
+    # a partition's pieces a tuple (its repr not a list's): but joined,
+    # listed, as JSON, sorted, unique, mapped not translated
+    for t in ("{{ messages[0].content.partition(',') | string }}",
+              "{{ [messages[0].content.rpartition(',')] | string }}",
+              "{{ {'k': messages[0].content.partition(',')} | tojson }}"):
+        with pytest.raises(UnsupportedError, match="a partition's pieces"):
+            generate(_BYTES, chat_template=t)
+    t = "{{ messages[0].content.partition(',') | list | string }}"
+    assert chat(t)([("u", "a,b")]) == _reference(t, [("u", "a,b")], False)
     # too many pieces for scratch: the render returns (size_t)-1
     t = "{{ messages[0].content.split(',') | join('-') }}"
     assert chat(t)([("u", "," * 60)], text_cap=200) == -1
