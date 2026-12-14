@@ -309,6 +309,7 @@ class _T:
     string: bool = False  # kind "str": surely a string (its text known at the render only)
     sep: bytes | None = None  # kind "strs" (a split's pieces of string c): the separator
     msplit: int = -1  # kind "strs": its maxsplit (-1: every separator)
+    rev: bool = False  # kind "strs": of rsplit (the separators found right to left)
     segs: list[str] | None = None  # kind "segs": its segments (see _seg_list)
     opts: tuple[int, bool, str, bool] | None = None  # kind "json" of a jv: tojson's
     # indent, ensure_ascii, separators (C), sort_keys
@@ -347,6 +348,12 @@ def _strftime_max(fmt: str) -> int:
             raise TemplateUnsupported(f"strftime_now of format %{conv}")
         n, i = n + STRFTIME[conv], i + 2
     return max(n, 1)
+
+
+def _bordered(sep: bytes) -> bool:
+    """Whether a proper prefix of *sep* is its suffix (two of its matches
+    may overlap: found right to left others than left to right)."""
+    return any(sep[:i] == sep[-i:] for i in range(1, len(sep)))
 
 
 def _reversed(e: ir.Expr) -> bool:
@@ -1408,10 +1415,12 @@ class _Compiler:
                 sep = obj.sep
                 assert sep is not None
                 if sep == b"":  # (of whitespace)
-                    self.helpers.add("wsplit")
-                    return _T("str", f"{self.p}_wsplit(&o, {obj.c}, {k.c}, {obj.msplit}L)")
-                self.helpers.add("split")
-                return _T("str", f"{self.p}_split(&o, {obj.c}, {c_string(sep)}, {len(sep)}, "
+                    name = "rwsplit" if obj.rev else "wsplit"
+                    self.helpers |= {"wsplit", name}
+                    return _T("str", f"{self.p}_{name}(&o, {obj.c}, {k.c}, {obj.msplit}L)")
+                name = "rsplit" if obj.rev else "split"
+                self.helpers.add(name)
+                return _T("str", f"{self.p}_{name}(&o, {obj.c}, {c_string(sep)}, {len(sep)}, "
                                  f"{k.c}, {obj.msplit}L)")
         if obj.kind == "str" and isinstance(arg, ir.Slice):  # code points a to b
             if not absent(arg.step):
@@ -1684,12 +1693,17 @@ class _Compiler:
             raise TemplateUnsupported(f"method {e.name} of a value of the tools")
         arg = e.args[0].value if e.args and isinstance(e.args[0], ir.Const) else None
         assert arg is None or isinstance(arg, str)  # (see string_method)
-        if e.name == "split":  # its pieces: indexed (see _item), in a for (_split_for), length
+        if e.name in ("split", "rsplit"):  # its pieces: indexed (_item), in a for, length
             msplit = split_max(e)
             assert msplit is not None  # (see string_method)
             # (sep b"": of whitespace, see P_wnext; a separator is never empty)
             sep = b"" if arg is None else arg.encode("utf-8")
-            return _T("strs", t.c, sep=sep, msplit=msplit)
+            # rsplit of every separator: split's pieces where the separators
+            # found right to left are those found left to right: of
+            # whitespace (its runs), of a separator without a border (a
+            # proper prefix its suffix: its matches never overlap).
+            rev = e.name == "rsplit" and not (msplit < 0 and not _bordered(sep))
+            return _T("strs", t.c, sep=sep, msplit=msplit, rev=rev)
         if e.name in ("startswith", "endswith"):
             self.helpers.add("affix")
             assert arg is not None
@@ -2047,7 +2061,10 @@ class _Compiler:
             if t.kind == "sel":
                 self.helpers |= {"sel_ok", "sel_len"}
                 return _T("int", f"(long){self.p}_sel_len(st, {t.c}, {t.spec})")
-            if t.kind == "strs" and t.sep == b"":  # the count of a split's pieces (whitespace)
+            # The count of a split's pieces (of rsplit too: as many
+            # separators found right to left as left to right, the most
+            # not overlapping).
+            if t.kind == "strs" and t.sep == b"":  # (of whitespace)
                 self.helpers.add("nwsplit")
                 return _T("int", f"(long){self.p}_nwsplit(&o, {t.c}, {t.msplit}L)")
             if t.kind == "strs":  # the count of a split's pieces
@@ -2642,9 +2659,10 @@ class _Compiler:
         if t.sep == b"":
             self.helpers.add("mstr")
             return _T("str", f"{self.p}_mstr(&o, {t.c})")
-        self.helpers.add("split")
+        name = "rsplit" if t.rev else "split"
+        self.helpers.add(name)
         assert t.sep is not None
-        return _T("str", f"{self.p}_split(&o, {t.c}, {c_string(t.sep)}, {len(t.sep)}, 0, "
+        return _T("str", f"{self.p}_{name}(&o, {t.c}, {c_string(t.sep)}, {len(t.sep)}, 0, "
                          f"{t.msplit}L)")
 
     def _never(self, t: _T, what: str) -> str:
@@ -3253,12 +3271,13 @@ class _Compiler:
                 end = f"v{len(self.decls)}"  # (its end: st->n where set to none)
                 self.decls.append(f"size_t {end} = 0;")
             var = self.vars[sym] = _T(t.kind, c, spec=t.spec, listed=t.listed,  # (sel: its test)
-                                      sep=t.sep, msplit=t.msplit, end=end)  # (strs: its split)
+                                      sep=t.sep, msplit=t.msplit, rev=t.rev,  # (strs: its split)
+                                      end=end)
             if outer is not None and t.kind == "iu" and _undefined_or_int(outer):
                 init = f"{c} = {self._as_iu(outer).c};"
             elif outer is not None and (outer.kind == t.kind and (
-                    outer.spec, outer.listed, outer.sep, outer.msplit)
-                    == (t.spec, t.listed, t.sep, t.msplit)
+                    outer.spec, outer.listed, outer.sep, outer.msplit, outer.rev)
+                    == (t.spec, t.listed, t.sep, t.msplit, t.rev)
                     or (outer.kind, t.kind) in (("str", "jv"), ("msg", "msgn"))):
                 # (a string a value too; a message one or none)
                 init = f"{c} = {outer.c};"  # (a split, a selection: read as the new one's)
@@ -3296,8 +3315,8 @@ class _Compiler:
             # for scope), a value from here (the same C variable: a string a
             # value too).
             var = self.vars[sym] = _T("jv", var.c)
-        elif var.kind != t.kind or (var.spec, var.listed, var.sep, var.msplit) \
-                != (t.spec, t.listed, t.sep, t.msplit):
+        elif var.kind != t.kind or (var.spec, var.listed, var.sep, var.msplit, var.rev) \
+                != (t.spec, t.listed, t.sep, t.msplit, t.rev):
             raise TemplateUnsupported(f"variable {sym.name} set to {var.kind} and {t.kind}")
         if var.kind == "msgs" and var.end is None and t.end is not None:
             raise TemplateUnsupported(f"variable {sym.name} set to a slice of the messages "
@@ -3901,7 +3920,20 @@ class _Compiler:
         self.loops = max(self.loops, self.depth)
         self.jloops.add(d)  # (its C variables those of a for over the tools)
         self.emit(f"f{d} = {it.c};")
-        if it.sep == b"":  # of whitespace: piece i{d} from c{d} on (P_wpiece)
+        if it.rev:  # of rsplit: piece i{d} found from the right (see P_rsplit)
+            # Serial (rule 9): the separators found right to left depend on
+            # those right of them; piece i{d} by its index, not from the
+            # piece before.
+            if it.sep == b"":
+                self.helpers |= {"nwsplit", "wsplit", "rwsplit"}
+                self.emit(f"s{d} = {p}_nwsplit(&o, f{d}, {it.msplit}L);")
+                pre = f"t{d} = {p}_rwsplit(&o, f{d}, (long)i{d}, {it.msplit}L);"
+            else:
+                self.helpers |= {"nsplit", "rsplit"}
+                self.emit(f"s{d} = {p}_nsplit(&o, f{d}, {sep}, {it.msplit}L);")
+                pre = f"t{d} = {p}_rsplit(&o, f{d}, {sep}, (long)i{d}, {it.msplit}L);"
+            step = f"(void)c{d}"  # (c{d} not used)
+        elif it.sep == b"":  # of whitespace: piece i{d} from c{d} on (P_wpiece)
             self.helpers |= {"nwsplit", "wpiece"}
             self.emit(f"s{d} = {p}_nwsplit(&o, f{d}, {it.msplit}L);")
             last = "false" if it.msplit < 0 else f"i{d} == {it.msplit}"

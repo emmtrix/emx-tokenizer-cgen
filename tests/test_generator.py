@@ -3517,6 +3517,44 @@ def test_chat_str_split_whitespace(chat):
     assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == "ba  b 0"
 
 
+def test_chat_str_rsplit(chat):
+    """rsplit(sep[, maxsplit]) / rsplit() (docs: String methods): Python's
+    split from the right: the separators found right to left (not
+    overlapping: "aaa".rsplit("aa") is ['a', '']), at most m split off from
+    the end, the first the rest (of whitespace: its whitespace before kept).
+    Indexed, first / last, length, in a for; of none, undefined Jinja's
+    error."""
+    from test_chat_differential import _reference
+
+    c = "messages[0].content"
+    for t in ("{% for p in M.rsplit('aa') %}<{{ p }}>{{ loop.length }}{% endfor %}|"
+              "{% for p in M.rsplit('aa', 1) %}[{{ p }}]{% endfor %}|"
+              "{% for p in M.rsplit(None, 1) %}({{ p }}){% endfor %}|"
+              "{% for p in M.rsplit() %}{{ p }},{% endfor %}",
+              *("{{ M.rsplit('aa')[K] }};{{ M.rsplit('aa', 1)[K] }};{{ M.rsplit(',', 2)[K] }};"
+                "{{ M.rsplit()[K] }};{{ M.rsplit(None, 1)[K] }};{{ M.rsplit(maxsplit=0)[K] }};"
+                "{{ M.rsplit(',')[K] is defined }}".replace("K", k)
+                for k in ("0", "1", "2", "-1", "-2", "-3")),
+              "{{ M.rsplit('aa') | length }}{{ M.rsplit(',', 1) | length }}"
+              "{{ M.rsplit(None, 2) | length }}{{ M.rsplit(maxsplit=0) | length }}"
+              "{{ M.rsplit(',', -1) | first }}{{ M.rsplit('aa', 1) | last }}"
+              "{{ M.rsplit() | first }}",
+              "{% set w = M.rsplit(None, 1) %}{{ w | length }}"
+              "{% for p in w %}{{ p }}.{% endfor %}"):
+        t = t.replace("M", c)
+        for content in ("", "   ", "a", "aaa", "aaaaa", "xaaay aa", " a b  c ", "a,b,,c",
+                        ",a,", "a\tb\nc\u3000d\u0085e ", "\u00e4 aa\U0001f600\u2003z,"):
+            msgs = [("user", content)]
+            ref = _reference(t, msgs, False)
+            assert ref != -2, (t, content)
+            assert chat(t)(msgs) == ref, (t, content)
+    t = "{% set s = M if messages | length > 1 else none %}{{ s.rsplit(',')[0] }}".replace("M", c)
+    assert _reference(t, [("user", "a")], False) == chat(t)([("user", "a")]) == -2
+    assert chat(t)([("user", "b,c"), ("user", "")]) == "b"
+    t = "{{ ' a  b '.rsplit(None, 1)[0] }}{{ 'aaa'.rsplit('aa')[0] }}{{ ''.rsplit() | length }}"
+    assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == " aa0"
+
+
 def test_chat_keys_views_without_scratch(chat):
     # in, length of x.keys() / x.values() read the object itself: in a for
     # over the messages no scratch per test (the text buffer would not hold

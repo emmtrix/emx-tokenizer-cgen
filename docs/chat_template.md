@@ -459,6 +459,11 @@ a variable set to one or to none, or not set: none, undefined, not
   ends; of a string of whitespace no pieces; the rest after `maxsplit`
   pieces without the whitespace before it), as the above (indexed, in a
   `for`, its `length`);
+- `rsplit(sep)` / `rsplit()` (and a `maxsplit` as above): Python's split
+  from the right: the separators found right to left (not overlapping:
+  `'aaa'.rsplit('aa')` is `['a', '']`), at most `maxsplit` pieces split
+  off from the end, the first the rest (of whitespace: its whitespace
+  before kept), as the above (indexed, in a `for`, its `length`);
 - `replace(old, new[, count])` (positional): Python's `str.replace` of
   strings, as `| replace`; `count` an int or a bool; arguments also values
   of the tools, by their kind at the render; of none, undefined, an
@@ -663,7 +668,8 @@ with a case per feature:
   rindex / removeprefix / removesuffix / isspace / isalpha / isdecimal /
   isdigit / isnumeric / isalnum / isascii / islower / isupper / istitle /
   upper / lower / capitalize / title / strip / lstrip / rstrip (of whitespace, of ASCII characters)
-- split(sep)[k] (a piece, out of range undefined), split()[k] (of whitespace)
+- split(sep)[k] (a piece, out of range undefined), split()[k] (of whitespace),
+  rsplit(sep, m)[k], rsplit(None, m) | last
 - split(sep, 1)[-1], | length, in a for of split(sep, maxsplit=1) (the last
   piece the rest)
 - a macro (a default, a keyword argument, a set in it, a set of its output
