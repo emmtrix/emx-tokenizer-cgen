@@ -3526,9 +3526,17 @@ def test_chat_expandtabs(chat):
                      "{{ messages[0].content.expandtabs(tabsize=2) }}"):
         with pytest.raises(UnsupportedError, match="expandtabs"):
             chat(template)
-    # (a tabsize too wide for scratch: (size_t)-1, see docs)
-    t = "{% for t in tools or [] %}{{ t.type.expandtabs(2) }}{% endfor %}"
+    # too wide for scratch: the render returns (size_t)-1
+    t = "{{ messages[0].content.expandtabs(3000) }}"
+    assert chat(t)([("u", "\t")], text_cap=100) == -1
+    assert chat(t)([("u", "\t")]) == " " * 3000
+    # of a value of the tools (a string's kind at the render)
+    t = "{% for t in tools or [] %}{{ t.type.expandtabs(2) }}|{% endfor %}"
     assert "tools not translated" not in generate(_BYTES, chat_template=t)
+    tools = [{"type": "fun\tction"}, {"type": "\tx"}, {"type": "a"}]
+    ref = _reference(t, [("u", "a")], False, tools=tools)
+    assert ref == "fun ction|  x|a|"
+    assert chat(t)([("u", "a")], tools=tools) == ref
 
 
 def test_chat_swapcase(chat):
