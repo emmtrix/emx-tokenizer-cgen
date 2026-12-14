@@ -1589,8 +1589,6 @@ class _Compiler:
         if op not in ("eq", "ne", "in", "notin"):
             raise TemplateUnsupported(f"comparison {op} of {a.kind} and {b.kind}")
         v, m = (a, b) if a.kind == "jv" else (b, a)
-        if m.kind == "msgs" and m.end is not None:
-            raise TemplateUnsupported("a slice of the messages with an end as a value")
         how = (0 if op in ("eq", "ne") else 2 if v is a else 4) + (m.kind == "msgs")
         p = self.p
         self.helpers.add("jmcmp")
@@ -2705,8 +2703,9 @@ class _Compiler:
             return _T("bool", c if op == "in" else f"!{c}")
         a = self.jexpr(e.left)
         b = self._viewed(right, "in") if op in ("in", "notin") else self.jexpr(right)
-        if "jv" in (a.kind, b.kind) and {a.kind, b.kind} & {"msg", "msgs"}:
-            return self._jmcmp(a, b, op)
+        if "jv" in (a.kind, b.kind) and {a.kind, b.kind} & {"msg", "msgs"} \
+                and (b if a.kind == "jv" else a).end is None:
+            return self._jmcmp(a, b, op)  # (a slice with an end: the path below)
         if op in ("in", "notin") and a.kind == "jv" and b.kind == "str" and b.known == 0:
             c = f"((void)({a.c}), false)"  # (undefined: no items)
             return _T("bool", c if op == "in" else f"!{c}")

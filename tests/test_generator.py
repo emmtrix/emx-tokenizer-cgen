@@ -3611,15 +3611,20 @@ def test_chat_tools_value_vs_messages(chat):
     tools = [{"type": "function", "function": {"name": "user", "role": "role", "l": ["a", 1],
                                                "e": [], "n": 3, "z": None}}]
     lefts = ("name", "role", "l", "e", "n", "z", "nokey", "l[0]", "l[1]")
-    rights = ("messages", "messages[0]", "messages[1:]", "messages[5]", "absent")
+    rights = ("messages", "messages[0]", "messages[1:]", "messages[5]", "absent",
+              "messages[:1]")
     for x in lefts:
         for r in rights:
             for op in ("==", "!=", "in", "not in"):
                 for a, b in (("tools[0].function." + x, r), (r, "tools[0].function." + x)):
                     t = "{{ " + a + " " + op + " " + b + " }}"
                     ref = _reference(t, msgs, False, tools=tools)
-                    if ref != -2:
-                        assert chat(t)(msgs, tools=tools) == ref, t
+                    got = chat(t)(msgs, tools=tools)
+                    if r != "messages[:1]" or ("in" in op and a.startswith("tools")
+                                               and x in ("name", "role", "z", "nokey", "l[0]")):
+                        assert got == ref or ref == -2, t
+                    else:  # (a slice with an end as a value: docs, not translated)
+                        assert got in (ref, -2), t
     # the messages' list (dict) in scratch given back after each comparison
     many = [("user", "u")] * 60
     t = ("{% for m in messages %}{{ tools[0].function.l == messages }}"
