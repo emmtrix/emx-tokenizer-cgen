@@ -6203,6 +6203,28 @@ static struct tok_v tok_msgsv(const struct tok_chat *st, struct tok_out *o, size
     return l;
 }
 
+/* Python's v == message m (how 0; 1: the messages from m on, a list), v in
+ * it (2, 3: a key of it, an item of them), it in v (4, 5) of a value v (see
+ * tok_msgv: names, nf): a scalar v never equal to a message, an item of the
+ * messages (no scratch); else the dict (the list) in scratch, given back
+ * after (the result a bool; see tok_jeq, tok_jhasv). */
+static bool tok_jmcmp(const struct tok_chat *st, struct tok_out *o, struct tok_v v, size_t m,
+                    const struct tok_v *names, int nf, int how)
+{
+    size_t sn = o->sn, sc = o->sc;
+    struct tok_v w;
+    bool r;
+    if ((how == 0 || how == 3) && m < st->n && tok_jcont(v) == 0)
+        return false;  /* (a dict, not a scalar; undefined only out of range) */
+    if (how == 1 && tok_jcont(v) == 0)
+        return false;  /* (a list) */
+    w = how & 1 ? tok_msgsv(st, o, m, names, nf) : tok_msgv(st, o, m, names, nf);
+    r = how < 2 ? tok_jeq(o, v, w) : how < 4 ? tok_jhasv(o, v, w) : tok_jhasv(o, w, v);
+    o->sn = sn;
+    o->sc = sc;
+    return r;
+}
+
 /* Jinja's unique of v as a list (case sensitive cs): the items of Python's
  * list of v (see tok_jlist) whose key no item before had, as Python's set
  * (tok_jeq: 1, 1.0, True one key); without cs a string's key its lower
@@ -9327,6 +9349,8 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_digit(v29, 100UL));
         tok_put_v(&o, tok_digit(v29, 10UL));
         tok_put_v(&o, tok_digit(v29, 1UL));
+        if (tok_jmcmp(st, &o, tok_jget(&o, tok_jget(&o, tok_jidx(&o, tv, 0L), "function", 8), "name", 4), tok_at(st, 0, st->n, 0L), tok_mnames, 5, 2)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
+        if (tok_jmcmp(st, &o, tok_jget(&o, tok_jidx(&o, tv, 0L), "type", 4), 0, tok_mnames, 5, 1)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     }
     if (st->n > 0) {
         v30 = tok_scount(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1), "e", 1);
