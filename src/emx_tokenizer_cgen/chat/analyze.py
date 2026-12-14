@@ -346,6 +346,17 @@ class Analysis:
     def _expr_Getitem(self, e: ir.Getitem, env: Env) -> V:
         obj = self.expr(e.obj, env)
         key = self.expr(e.key, env) if not isinstance(e.key, ir.Slice) else None
+        if e.of_filter == "reverse_str":  # (x | reverse elsewhere, see ir.Getitem)
+            if not reversible_str(obj.kinds):
+                return TOP  # refused (see emit)
+            if "str" not in obj.kinds:  # (Python's reversed, list of None: its error)
+                return FAILS
+            # (of undefined Jinja's reversed iterator, as a string its
+            # address: the render fails, see P_jslice)
+            err = obj.err or bool(obj.kinds & {"none", "undefined"})
+            if obj.exact() and isinstance(obj.value, str):
+                return of("str", value=obj.value[::-1], err=err)
+            return of("str", err=err)
         if e.of_filter == "reverse":  # (a for's iterable, see ir.Getitem)
             if obj.kinds == {"undefined"}:  # (Jinja's reversed of it: no items)
                 return UNDEFINED.failing(obj.err)
@@ -2143,6 +2154,12 @@ def generator(e: ir.Expr) -> bool:
     arguments: not iterated before its use), not a list; its ``length``
     (Python's len) and ``last`` (Python's reversed) Jinja's error."""
     return isinstance(e, ir.Filter) and e.name in GENERATORS
+
+
+def reversible_str(kinds: frozenset[str]) -> bool:
+    """x | reverse outside a for's iterable translated of a value of
+    *kinds*: a string (maybe none, undefined; see Getitem.of_filter)."""
+    return bool(kinds) and kinds <= {"str", "none", "undefined"} and kinds != {"undefined"}
 
 
 def reversible(kinds: frozenset[str]) -> bool:

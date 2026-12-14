@@ -9589,6 +9589,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_digit(v67, 10UL));
         tok_put_v(&o, tok_digit(v67, 1UL));
     }
+    tok_put_v(&o, tok_jslice(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0), 0L, 0, 0L, 0, -1L, 1));
     s0 = 0;
     p0 = 0;
     q0 = st->n;
