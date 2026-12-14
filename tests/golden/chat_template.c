@@ -1496,6 +1496,33 @@ static struct tok_v tok_wsplit(struct tok_out *o, struct tok_v v, long k, long m
     return u;
 }
 
+/* Python's str.rsplit(None, m)[k] of v (see P_wsplit): split off from the
+ * end, at most m pieces (every one if m is negative); with fewer than m + 1
+ * pieces those of str.split(), else the last m pieces of str.split() and
+ * before them the rest, up to the end of its piece before (its whitespace
+ * before kept).  A view into v; out of range undefined; of none, undefined
+ * Jinja's error (the error flag). */
+static struct tok_v tok_rwsplit(struct tok_out *o, struct tok_v v, long k, long m)
+{
+    struct tok_v u = {0, 0, 0};
+    size_t w = tok_nwsplit(o, v, -1L), c, at;
+    if (m < 0 || w <= (unsigned long)m)
+        return tok_wsplit(o, v, k, -1L);
+    c = (size_t)m + 1;
+    if (k >= 0 && (unsigned long)k < c)
+        at = (size_t)k;
+    else if (k < 0 && (unsigned long)-(k + 1) < c)
+        at = c - 1 - (size_t)-(k + 1);
+    else
+        return u;
+    if (at > 0)
+        return tok_wsplit(o, v, (long)(w - c + at), -1L);
+    u = tok_wsplit(o, v, (long)(w - c), -1L);
+    u.n += (size_t)(u.p - v.p);
+    u.p = v.p;
+    return u;
+}
+
 /* Python's str.split(s, m)[k] of v (s[0, n), n > 0; at most m separators,
  * every one if m is negative): piece k (from the end if k is negative), a
  * view into v; out of range undefined; of none, undefined Jinja's error
@@ -1540,6 +1567,60 @@ static struct tok_v tok_split(struct tok_out *o, struct tok_v v, const char *s, 
             next = i + n;
             if (c == at)
                 a = next;
+        }
+    }
+    u.p = v.p + a;
+    u.n = b - a;
+    u.k = 2;
+    return u;
+}
+
+/* Python's str.rsplit(s, m)[k] of v (s[0, n), n > 0; at most m separators,
+ * every one if m is negative): the separators found right to left (not
+ * overlapping, up to m), piece k between them (from the end if k is
+ * negative; the first: the rest), a view into v; out of range undefined;
+ * of none, undefined Jinja's error (the error flag).  Serial (rule 9):
+ * counts the separators right to left, then finds piece k's ends. */
+static struct tok_v tok_rsplit(struct tok_out *o, struct tok_v v, const char *s, size_t n,
+                               long k, long m)
+{
+    struct tok_v u = {0, 0, 0};
+    size_t e, j, prev = v.n, c = 0, cnt, at, a = 0, b = v.n;
+    if (v.k != 2) {
+        o->err = true;
+        return u;
+    }
+    for (e = v.n; e >= n && (m < 0 || c < (unsigned long)m); e--) {
+        if (e > prev)
+            continue;
+        for (j = 0; j < n && v.p[e - n + j] == s[j]; j++)
+            ;
+        if (j == n) {
+            c++;
+            prev = e - n;
+        }
+    }
+    cnt = c;
+    if (k >= 0 && (unsigned long)k <= c)
+        at = (size_t)k;
+    else if (k < 0 && (unsigned long)-(k + 1) <= c)
+        at = c - (size_t)-(k + 1);
+    else
+        return u;
+    /* (piece at: from the end of separator at, the (cnt - at + 1)-th from
+     * the right, to the start of separator at + 1, the (cnt - at)-th) */
+    for (e = v.n, c = 0, prev = v.n; e >= n && c < cnt && c <= cnt - at; e--) {
+        if (e > prev)
+            continue;
+        for (j = 0; j < n && v.p[e - n + j] == s[j]; j++)
+            ;
+        if (j == n) {
+            c++;
+            prev = e - n;
+            if (c == cnt - at)
+                b = e - n;
+            if (c == cnt - at + 1)
+                a = e;
         }
     }
     u.p = v.p + a;
@@ -8167,6 +8248,8 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_digit(v34, 10UL));
         tok_put_v(&o, tok_digit(v34, 1UL));
         tok_put_v(&o, tok_wsplit(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1), -1L, -1L));
+        tok_put_v(&o, tok_rsplit(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1), "l", 1, 0L, 1L));
+        tok_put_v(&o, tok_rwsplit(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1), -1L, 1L));
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {
         v35 = (long)(st->n - 0);

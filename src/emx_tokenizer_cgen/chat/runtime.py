@@ -460,6 +460,35 @@ static struct {p}_v {p}_wpiece(const char *c, const char *e, bool last)
     return u;
 }}
 """)
+    if "rwsplit" in used:
+        helpers.append(f"""
+/* Python's str.rsplit(None, m)[k] of v (see P_wsplit): split off from the
+ * end, at most m pieces (every one if m is negative); with fewer than m + 1
+ * pieces those of str.split(), else the last m pieces of str.split() and
+ * before them the rest, up to the end of its piece before (its whitespace
+ * before kept).  A view into v; out of range undefined; of none, undefined
+ * Jinja's error (the error flag). */
+static struct {p}_v {p}_rwsplit(struct {p}_out *o, struct {p}_v v, long k, long m)
+{{
+    struct {p}_v u = {{0, 0, 0}};
+    size_t w = {p}_nwsplit(o, v, -1L), c, at;
+    if (m < 0 || w <= (unsigned long)m)
+        return {p}_wsplit(o, v, k, -1L);
+    c = (size_t)m + 1;
+    if (k >= 0 && (unsigned long)k < c)
+        at = (size_t)k;
+    else if (k < 0 && (unsigned long)-(k + 1) < c)
+        at = c - 1 - (size_t)-(k + 1);
+    else
+        return u;
+    if (at > 0)
+        return {p}_wsplit(o, v, (long)(w - c + at), -1L);
+    u = {p}_wsplit(o, v, (long)(w - c), -1L);
+    u.n += (size_t)(u.p - v.p);
+    u.p = v.p;
+    return u;
+}}
+""")
     if "split" in used:
         helpers.append(f"""
 /* Python's str.split(s, m)[k] of v (s[0, n), n > 0; at most m separators,
@@ -506,6 +535,62 @@ static struct {p}_v {p}_split(struct {p}_out *o, struct {p}_v v, const char *s, 
             next = i + n;
             if (c == at)
                 a = next;
+        }}
+    }}
+    u.p = v.p + a;
+    u.n = b - a;
+    u.k = 2;
+    return u;
+}}
+""")
+    if "rsplit" in used:
+        helpers.append(f"""
+/* Python's str.rsplit(s, m)[k] of v (s[0, n), n > 0; at most m separators,
+ * every one if m is negative): the separators found right to left (not
+ * overlapping, up to m), piece k between them (from the end if k is
+ * negative; the first: the rest), a view into v; out of range undefined;
+ * of none, undefined Jinja's error (the error flag).  Serial (rule 9):
+ * counts the separators right to left, then finds piece k's ends. */
+static struct {p}_v {p}_rsplit(struct {p}_out *o, struct {p}_v v, const char *s, size_t n,
+                               long k, long m)
+{{
+    struct {p}_v u = {{0, 0, 0}};
+    size_t e, j, prev = v.n, c = 0, cnt, at, a = 0, b = v.n;
+    if (v.k != 2) {{
+        o->err = true;
+        return u;
+    }}
+    for (e = v.n; e >= n && (m < 0 || c < (unsigned long)m); e--) {{
+        if (e > prev)
+            continue;
+        for (j = 0; j < n && v.p[e - n + j] == s[j]; j++)
+            ;
+        if (j == n) {{
+            c++;
+            prev = e - n;
+        }}
+    }}
+    cnt = c;
+    if (k >= 0 && (unsigned long)k <= c)
+        at = (size_t)k;
+    else if (k < 0 && (unsigned long)-(k + 1) <= c)
+        at = c - (size_t)-(k + 1);
+    else
+        return u;
+    /* (piece at: from the end of separator at, the (cnt - at + 1)-th from
+     * the right, to the start of separator at + 1, the (cnt - at)-th) */
+    for (e = v.n, c = 0, prev = v.n; e >= n && c < cnt && c <= cnt - at; e--) {{
+        if (e > prev)
+            continue;
+        for (j = 0; j < n && v.p[e - n + j] == s[j]; j++)
+            ;
+        if (j == n) {{
+            c++;
+            prev = e - n;
+            if (c == cnt - at)
+                b = e - n;
+            if (c == cnt - at + 1)
+                a = e;
         }}
     }}
     u.p = v.p + a;

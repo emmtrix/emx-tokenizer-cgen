@@ -986,12 +986,13 @@ class Analysis:
                 return of("str", value=value, err=err)
             return of("str", err=err)
         err = a.err or any(x.err for x in args) or a.kinds != {"str"}
-        if e.name == "split":  # (of whitespace: maybe no pieces, see V.empty)
+        if e.name in ("split", "rsplit"):  # (of whitespace: maybe no pieces, see V.empty)
             sep = args[0].value if args else None  # (a constant: see string_method)
             m = split_max(e)
             assert m is not None and (sep is None or isinstance(sep, str))
             if a.exact() and isinstance(a.value, str):
-                return replace(of(kind, value=tuple(a.value.split(sep, m)), err=err),
+                pieces = getattr(a.value, e.name)(sep, m)
+                return replace(of(kind, value=tuple(pieces), err=err),
                                empty=sep is None)
             return replace(of(kind, err=err), empty=sep is None)
         if e.name in ("index", "rindex"):  # (none: Python's ValueError)
@@ -1782,7 +1783,7 @@ def string_method(e: ir.Method) -> str | None:
     Analysis._expr_Method)."""
     if e.name == "replace":
         return "str" if not e.kwargs and len(e.args) in (2, 3) else None
-    if e.name == "split":
+    if e.name in ("split", "rsplit"):
         arg = e.args[0] if e.args else None
         ok = arg is None or isinstance(arg, ir.Const) and (
             arg.value is None or type(arg.value) is str and arg.value != "")
@@ -1808,7 +1809,7 @@ def string_method(e: ir.Method) -> str | None:
 
 
 def split_max(e: ir.Method) -> int | None:
-    """Of ``split(sep[, maxsplit])`` (positional or keyword): its maxsplit, a
+    """Of ``split(sep[, maxsplit])`` (``rsplit``) (positional or keyword): its maxsplit, a
     constant int (a bool as one; negative: every separator, -1), None if it
     is not one (or the arguments are others) or out of a 32-bit C long's
     range (the C's argument on every target)."""
