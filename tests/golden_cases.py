@@ -547,6 +547,7 @@ _CHAT_TEMPLATE = """\
 {{- messages[0].content.split() | length }}{{ messages[0].content.split()[-1] }}
 {{- messages[0].content.rsplit('l', 1)[0] }}{{ messages[0].content.rsplit(None, 1) | last }}
 {{- messages[0].content.splitlines() | length }}{{ messages[0].content.splitlines(True)[-1] }}
+{{- messages[0].content.partition(' ')[2] }}{{ messages[0].role.rpartition('s') | first }}
 {%- endif %}
 {%- if messages | length > 1 %}{% set n2 = messages | length %}{% endif %}{{ n2 is defined }}
 {{- n2 is number }}{{ [n2 or 'none', n2 if n2 else false] | tojson }}{{ n2 or 0 }}

@@ -986,6 +986,12 @@ class Analysis:
                 return of("str", value=value, err=err)
             return of("str", err=err)
         err = a.err or any(x.err for x in args) or a.kinds != {"str"}
+        if e.name in ("partition", "rpartition"):  # (three pieces)
+            sep = args[0].value  # (a constant: see string_method)
+            assert isinstance(sep, str)
+            if a.exact() and isinstance(a.value, str):
+                return of(kind, value=getattr(a.value, e.name)(sep), err=err)
+            return of(kind, err=err)
         if e.name == "splitlines":  # (maybe no pieces, see V.empty)
             keep = splitlines_keep(e)
             assert keep is not None
@@ -1792,6 +1798,10 @@ def string_method(e: ir.Method) -> str | None:
         return "str" if not e.kwargs and len(e.args) in (2, 3) else None
     if e.name == "splitlines":
         return "strs" if splitlines_keep(e) is not None else None
+    if e.name in ("partition", "rpartition"):  # (an empty separator: Python's ValueError)
+        ok = not e.kwargs and len(e.args) == 1 and isinstance(e.args[0], ir.Const) \
+            and type(e.args[0].value) is str and e.args[0].value != ""
+        return "strs" if ok else None
     if e.name in ("split", "rsplit"):
         arg = e.args[0] if e.args else None
         ok = arg is None or isinstance(arg, ir.Const) and (

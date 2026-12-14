@@ -460,6 +460,68 @@ static struct {p}_v {p}_wpiece(const char *c, const char *e, bool last)
     return u;
 }}
 """)
+    if "npart" in used:
+        helpers.append(f"""
+/* The count of the pieces of Python's str.partition, rpartition of v:
+ * three; of none, undefined Jinja's error (the error flag, none). */
+static size_t {p}_npart(struct {p}_out *o, struct {p}_v v)
+{{
+    if (v.k != 2) {{
+        o->err = true;
+        return 0;
+    }}
+    return 3;
+}}
+""")
+    if "part" in used:
+        helpers.append(f"""
+/* Python's str.partition(s)[k] (last false), rpartition(s)[k] (last true)
+ * of v (s[0, n), n > 0): before the first (last) occurrence of s, s, after
+ * it; none found: v, "", "" (rpartition: "", "", v).  k from the end if
+ * negative; out of range undefined; a view into v; of none, undefined
+ * Jinja's error (the error flag).  Serial (rule 9): a scan for the first
+ * (last) match, as str.find (rfind). */
+static struct {p}_v {p}_part(struct {p}_out *o, struct {p}_v v, const char *s, size_t n, long k,
+                             bool last)
+{{
+    struct {p}_v u = {{0, 0, 0}};
+    size_t i, j, at = (size_t)-1, a, b;
+    if (v.k != 2) {{
+        o->err = true;
+        return u;
+    }}
+    if (k < -3 || k > 2)
+        return u;
+    if (k < 0)
+        k += 3;
+    for (i = 0; i + n <= v.n; i++) {{
+        for (j = 0; j < n && v.p[i + j] == s[j]; j++)
+            ;
+        if (j == n) {{
+            at = i;
+            if (!last)
+                break;
+        }}
+    }}
+    if (at == (size_t)-1) {{
+        a = 0;
+        b = k == (last ? 2 : 0) ? v.n : 0;
+    }} else if (k == 0) {{
+        a = 0;
+        b = at;
+    }} else if (k == 1) {{
+        a = at;
+        b = at + n;
+    }} else {{
+        a = at + n;
+        b = v.n;
+    }}
+    u.p = v.p + a;
+    u.n = b - a;
+    u.k = 2;
+    return u;
+}}
+""")
     if used & {"lines", "nlines", "lpiece"}:
         helpers.append(f"""
 /* Of Python's str.splitlines: the line break at p[0, n) (n > 0): its
