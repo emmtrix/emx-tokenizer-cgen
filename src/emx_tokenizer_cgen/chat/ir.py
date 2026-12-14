@@ -142,7 +142,9 @@ class Getitem(Expr):
     obj: Expr
     key: Expr
     # "first" / "last": of ``| first`` (key 0), ``| last`` (key -1); Jinja's
-    # the same only of a sequence (see analyze)
+    # the same only of a sequence (see analyze); "reverse": of a for's
+    # iterable ``x | reverse`` (key ``[::-1]``), the same iterated only of
+    # the messages, a list (of undefined: no items)
     of_filter: str = ""
 
 

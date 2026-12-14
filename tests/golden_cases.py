@@ -653,6 +653,7 @@ _CHAT_TEMPLATE = """\
     {%- set rv.s = rv.s + message.role[0] %}
     {{- loop.nextitem.role if loop.nextitem is defined else '^' }}
 {%- endfor %}{{ rv.s }}
+{%- for m in messages | reverse %}{{ m.role[0] }}{{ loop.revindex }}{% endfor %}
 {%- for m in messages if m.role != 'system' %}
     {{- loop.previtem.role if loop.previtem is defined else '<' }}
 {%- endfor %}{{ ['', 'one', 'two'][messages | length] }}

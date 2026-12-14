@@ -386,6 +386,13 @@ small the render returns `(size_t)-1`.
   of it; `attribute` a path as for `map`; keys compared as Python does
   (strings by code points, numbers and bools by value); keys Python cannot
   compare (a string and a number, none and another): the render fails.
+- **`reverse`** as the iterable of a `for` (`for m in messages | reverse`):
+  of the messages (also a slice of them), a list its items last to first,
+  as `[::-1]` (Jinja's reversed iterator; loop variables, a test, a break
+  as of any for); of undefined no items; of none the render fails
+  (Python's `list(None)`); of a string, a value of the tools (maybe a
+  dict: Jinja's its keys) and `| reverse` outside a `for`'s iterable (a
+  string reversed, an iterator: its `length`, `[k]` fail) not translated.
 - **`first` / `last`:** of the messages (also a slice of them) the first /
   the last message, of a split's pieces the first / the last piece, of a
   string its first / last code point (also of `a ~ b`); of an empty one,
@@ -671,7 +678,7 @@ with a case per feature:
 - raise_exception
 - set (in if / else, in the for body; of a + b)
 - messages[0] / [-1] / [1:] / [loop.index0 - 1]
-- for over messages[::-1]
+- for over messages[::-1], over messages | reverse
 - messages | length
 - namespace (a flag set after namespace(), a counter + 1 per message, a sum
   of loop.index (checked: beyond 32 bits the render fails), a string growing

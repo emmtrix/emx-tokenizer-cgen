@@ -346,30 +346,38 @@ class Analysis:
     def _expr_Getitem(self, e: ir.Getitem, env: Env) -> V:
         obj = self.expr(e.obj, env)
         key = self.expr(e.key, env) if not isinstance(e.key, ir.Slice) else None
-        if e.of_filter == "first" and obj.kinds == {"sel"} and obj.value == ():
+        if e.of_filter == "reverse":  # (a for's iterable, see ir.Getitem)
+            if obj.kinds == {"undefined"}:  # (Jinja's reversed of it: no items)
+                return UNDEFINED.failing(obj.err)
+            if obj.kinds == {"none"}:  # (Python's list(None): its error)
+                return FAILS
+            if not reversible(obj.kinds):  # refused (see emit)
+                return TOP
+        filt = "" if e.of_filter == "reverse" else e.of_filter  # (else as x[::-1])
+        if filt == "first" and obj.kinds == {"sel"} and obj.value == ():
             return UNDEFINED.failing(obj.err)  # (an empty selection: of no tools)
-        if e.of_filter == "last" and generator(e.obj):
+        if filt == "last" and generator(e.obj):
             return FAILS  # (Python's reversed of a generator: its error)
-        if e.of_filter and not first_last(obj.kinds):
+        if filt and not first_last(obj.kinds):
             # | first, | last: as item 0, -1 only of a sequence (of a dict
             # its key; of a generator, a selection, its item): refused where
             # translated (see emit)
             return TOP
-        if e.of_filter and obj.kinds and obj.kinds <= {"str", "none", "undefined"}:
+        if filt and obj.kinds and obj.kinds <= {"str", "none", "undefined"}:
             # Of a string its code point 0, -1 (of an empty one, of undefined
             # undefined; of none Python's error: see P_fchar).
             err = obj.err or "none" in obj.kinds
             if obj.exact() and isinstance(obj.value, str) and obj.value:
-                return of("str", value=obj.value[0 if e.of_filter == "first" else -1], err=err)
+                return of("str", value=obj.value[0 if filt == "first" else -1], err=err)
             return of(*({"str", "undefined"} if "str" in obj.kinds else {"undefined"}), err=err)
-        if e.of_filter and _jsonish(obj):
+        if filt and _jsonish(obj):
             # Of a value of the tools, a list, a dict: its item 0 / -1, its
             # first / last key, its code point (of an empty one, of
             # undefined undefined; of none, a number, a bool Python's error:
             # see P_jfl); of a message as a value (a dict) its key: the
             # order of its fields not kept
             if obj.md:
-                raise TemplateUnsupported(f"filter {e.of_filter} of a message as a value")
+                raise TemplateUnsupported(f"filter {filt} of a message as a value")
             err = obj.err or bool(obj.kinds & {"json", "none"})
             return of("json", "undefined", err=err)
         if obj.kinds == {"undefined"}:  # nor an item
@@ -2135,6 +2143,13 @@ def generator(e: ir.Expr) -> bool:
     arguments: not iterated before its use), not a list; its ``length``
     (Python's len) and ``last`` (Python's reversed) Jinja's error."""
     return isinstance(e, ir.Filter) and e.name in GENERATORS
+
+
+def reversible(kinds: frozenset[str]) -> bool:
+    """A for over ``x | reverse`` of *kinds* translated: as over x[::-1] (of
+    the messages, a list: the same items; of a string, a value of the tools
+    (maybe a dict: its keys), none not)."""
+    return kinds == {"msgs"} or bool(kinds) and kinds <= {"list", "slist"}
 
 
 def first_last(kinds: frozenset[str]) -> bool:
