@@ -485,44 +485,61 @@ static long {p}_sfind(struct {p}_out *o, struct {p}_v v, const char *s, size_t n
     return c;
 }}
 """)
+    if used & {"sall", "scase"}:
+        helpers.append(f"""
+/* The code point at s (before e) in *cp: its UTF-8 bytes, 0 of a byte not
+ * starting one (a continuation byte, a lead byte the end cuts off or whose
+ * next bytes do not continue it). */
+static size_t {p}_sdec(const unsigned char *s, const unsigned char *e, uint32_t *cp)
+{{
+    size_t m = *s < 0x80 ? 1 : *s >= 0xF8 ? 0 : *s >= 0xF0 ? 4 : *s >= 0xE0 ? 3
+             : *s >= 0xC0 ? 2 : 0, i;
+    if (m == 0 || m > (size_t)(e - s))
+        return 0;
+    *cp = m == 1 ? *s : *s & (0x7Fu >> m);
+    for (i = 1; i < m; i++) {{
+        if ((s[i] & 0xC0) != 0x80)
+            return 0;
+        *cp = *cp << 6 | (s[i] & 0x3Fu);
+    }}
+    return m;
+}}
+
+/* Code point cp in the ranges f[i]..l[i] (n > 0 of them, sorted): a
+ * branchless binary search (rule 9: its trip count of n alone) for the
+ * last f[i] <= cp. */
+static bool {p}_inr(const uint32_t *f, const uint32_t *l, size_t n, uint32_t cp)
+{{
+    const uint32_t *a = f;
+    size_t k;
+    for (k = n; k > 1; k -= k / 2)
+        a = a[k / 2] <= cp ? a + k / 2 : a;
+    return *a <= cp && cp <= l[a - f];
+}}
+""")
     if "sall" in used:
         helpers.append(f"""
 /* Python's str.isspace, isalpha, isdecimal, isdigit, isnumeric, isalnum,
  * isascii of v: each code point in the ranges f[i]..l[i] (n > 0 of them,
  * sorted), a byte not of a code point in none; of an empty string empty
  * (isascii's true, the others' false).  Of none, undefined Jinja's error
- * (the error flag).  Serial (rule 9): a step per code point (its UTF-8
- * decoded), a branchless binary search each (the last f[i] <= it). */
+ * (the error flag).  Serial (rule 9): a step per code point, stopping at
+ * the first not in. */
 static bool {p}_sall(struct {p}_out *o, struct {p}_v v, const uint32_t *f, const uint32_t *l,
                      size_t n, bool empty)
 {{
     const unsigned char *s = (const unsigned char *)v.p, *e = s + v.n;
-    const uint32_t *a;
-    uint32_t cp;
-    size_t k, m, i;
+    uint32_t cp = 0;
+    size_t m;
     if (v.k != 2) {{
         o->err = true;
         return false;
     }}
     if (s == e)
         return empty;
-    while (s < e) {{
-        m = *s < 0x80 ? 1 : *s >= 0xF8 ? 0 : *s >= 0xF0 ? 4 : *s >= 0xE0 ? 3 : *s >= 0xC0 ? 2 : 0;
-        if (m == 0 || m > (size_t)(e - s))
+    for (; s < e; s += m)
+        if ((m = {p}_sdec(s, e, &cp)) == 0 || !{p}_inr(f, l, n, cp))
             return false;
-        cp = m == 1 ? *s : *s & (0x7Fu >> m);
-        for (i = 1; i < m; i++) {{
-            if ((s[i] & 0xC0) != 0x80)
-                return false;
-            cp = cp << 6 | (s[i] & 0x3Fu);
-        }}
-        s += m;
-        a = f;
-        for (k = n; k > 1; k -= k / 2)
-            a = a[k / 2] <= cp ? a + k / 2 : a;
-        if (cp < *a || cp > l[a - f])
-            return false;
-    }}
     return true;
 }}
 """)
@@ -539,6 +556,64 @@ static bool {p}_cls_{name}(struct {p}_out *o, struct {p}_v v)
     static const uint32_t f[{len(ranges)}] = {{{firsts}}};
     static const uint32_t l[{len(ranges)}] = {{{lasts}}};
     return {p}_sall(o, v, f, l, {len(ranges)}, {empty});
+}}
+""")
+    if "scase" in used:
+        tabs = []
+        for name in ("lower", "upper", "title"):
+            ranges = class_data.CASES[name]
+            firsts = ", ".join(f"0x{f:X}" for f, _ in ranges)
+            lasts = ", ".join(f"0x{la:X}" for _, la in ranges)
+            tabs.append(f"    static const uint32_t {name[0]}f[{len(ranges)}] = {{{firsts}}};\n"
+                        f"    static const uint32_t {name[0]}l[{len(ranges)}] = {{{lasts}}};\n")
+        n = {name[0]: len(class_data.CASES[name]) for name in ("lower", "upper", "title")}
+        helpers.append(f"""
+/* The case class of code point cp (Unicode {class_data.UNICODE_VERSION}, ranges): 1
+ * Lowercase, 2 Uppercase, 3 titlecase (Lt), 0 none. */
+static int {p}_cpcase(uint32_t cp)
+{{
+{"".join(tabs)}    return {p}_inr(lf, ll, {n["l"]}, cp) ? 1 : {p}_inr(uf, ul, {n["u"]}, cp) ? 2
+         : {p}_inr(tf, tl, {n["t"]}, cp) ? 3 : 0;
+}}
+
+/* Python's str.islower (mode 1), isupper (2), istitle (0) of v (CPython's
+ * unicode_islower / isupper / istitle): islower, isupper a cased code
+ * point and none of another case; istitle a cased one, an upper or title
+ * one only after one not cased, a lower one only after a cased one.  A
+ * byte not of a code point not cased.  Of none, undefined Jinja's error
+ * (the error flag).  Serial (rule 9): a step per code point, its test by
+ * the one before it. */
+static bool {p}_scase(struct {p}_out *o, struct {p}_v v, int mode)
+{{
+    const unsigned char *s = (const unsigned char *)v.p, *e = s + v.n;
+    uint32_t cp = 0;
+    size_t m;
+    int k;
+    bool cased = false, prev = false;
+    if (v.k != 2) {{
+        o->err = true;
+        return false;
+    }}
+    for (; s < e; s += m ? m : 1) {{
+        m = {p}_sdec(s, e, &cp);
+        k = m ? {p}_cpcase(cp) : 0;
+        if (mode != 0) {{
+            if (k != 0 && k != mode)
+                return false;
+            cased = cased || k == mode;
+        }} else if (k >= 2) {{
+            if (prev)
+                return false;
+            prev = cased = true;
+        }} else if (k == 1) {{
+            if (!prev)
+                return false;
+            prev = cased = true;
+        }} else {{
+            prev = false;
+        }}
+    }}
+    return cased;
 }}
 """)
     if "rmfix" in used:

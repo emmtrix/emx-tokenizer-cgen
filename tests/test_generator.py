@@ -3455,6 +3455,36 @@ def test_chat_str_class_methods(chat):
         == "TrueTrueFalseTrue"
 
 
+def test_chat_str_case_predicates(chat):
+    """islower / isupper / istitle (docs: String methods): Python's (cased
+    code points: Lowercase, Uppercase, titlecase Lt; Unicode of the oracle's
+    Python), of a string without a cased one false; of none, undefined
+    Jinja's error."""
+    from test_chat_differential import _reference
+
+    names = ("islower", "isupper", "istitle")
+    t = ",".join("{{ messages[0].content.%s() }}" % m for m in names)
+    for content in ("", "abc", "ABC", "Abc", "aBc", "Abc Def", "Abc dEf", "1a", "1A", "A1b",
+                    "\u01c5abc", "\u01c4\u01c6", "\u02b0", "\u00aa", "\u2160", "\u2170",
+                    "ss \u00df", "\u03a3\u03c3", "Hello, World!", "123", "a\U0001d41a",
+                    "\U0001d400\U0001d41a", "\u24b6\u24d0", "\u0130i"):
+        msgs = [("user", content)]
+        ref = _reference(t, msgs, False)
+        assert ref != -2
+        assert chat(t)(msgs) == ref, content
+    for m in names:
+        t = ("{% set s = messages[0].content if messages | length > 1 else none %}{{ s.M() }}"
+             .replace("M", m))
+        assert _reference(t, [("user", "a")], False) == chat(t)([("user", "a")]) == -2
+        assert chat(t)([("user", "Ab"), ("user", "")]) == str(getattr("Ab", m)())
+        t = "{% for t in tools %}{{ t.name.M() }}{% endfor %}".replace("M", m)
+        assert f"tools not translated: method {m} of a value of the tools" \
+            in generate(_BYTES, chat_template=t)
+    t = "{{ 'Ab Cd'.istitle() }}{{ 'ab'.islower() }}{{ '1'.isupper() }}"
+    assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) \
+        == "TrueTrueFalse"
+
+
 def test_chat_keys_views_without_scratch(chat):
     # in, length of x.keys() / x.values() read the object itself: in a for
     # over the messages no scratch per test (the text buffer would not hold

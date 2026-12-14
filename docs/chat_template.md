@@ -430,6 +430,12 @@ a variable set to one or to none, or not set: none, undefined, not
   (Unicode 15.1, Python 3.12 / 3.13; `class_data`), of `''` false
   (`isascii` true); of none, undefined Jinja's error (of a value of the
   tools not translated);
+- `islower()` / `isupper()` / `istitle()`: Python's (CPython's, of the
+  case classes Lowercase, Uppercase, titlecase Lt; Unicode 15.1,
+  `class_data`): a cased code point and none of another case (`istitle`:
+  upper / title case only after one not cased, lower case only after a
+  cased one); of none, undefined Jinja's error (of a value of the tools
+  not translated);
 - `removeprefix` / `removesuffix` of a constant (positional): Python's,
   the string without it if it starts (ends) with it, else the string;
   of none, undefined Jinja's error (of a value of the tools not
@@ -650,8 +656,8 @@ with a case per feature:
 - safe (~ of it)
 - a string's startswith / endswith / count / find / rfind / index /
   rindex / removeprefix / removesuffix / isspace / isalpha / isdecimal /
-  isdigit / isnumeric / isalnum / isascii / upper / lower / capitalize /
-  title / strip / lstrip / rstrip (of whitespace, of ASCII characters)
+  isdigit / isnumeric / isalnum / isascii / islower / isupper / istitle /
+  upper / lower / capitalize / title / strip / lstrip / rstrip (of whitespace, of ASCII characters)
 - split(sep)[k] (a piece, out of range undefined)
 - split(sep, 1)[-1], | length, in a for of split(sep, maxsplit=1) (the last
   piece the rest)

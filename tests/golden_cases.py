@@ -542,7 +542,8 @@ _CHAT_TEMPLATE = """\
 {%- if messages %}{{ messages[0].content.title() }}{{ messages[0].content.removeprefix('He') }}
 {{- messages[0].role.removesuffix('er') }}{{ messages[0].content.find('l') }}
 {{- messages[0].content.rfind('') }}{% endif %}
-{%- if messages %}{{ messages[0].content.isalpha() }}{{ messages[0].role.isascii() }}{% endif %}
+{%- if messages %}{{ messages[0].content.isalpha() }}{{ messages[0].role.isascii() }}
+{{- messages[0].content.istitle() }}{{ messages[0].role.islower() }}{% endif %}
 {%- if messages | length > 1 %}{% set n2 = messages | length %}{% endif %}{{ n2 is defined }}
 {{- n2 is number }}{{ [n2 or 'none', n2 if n2 else false] | tojson }}{{ n2 or 0 }}
 {{- (messages | length) == 2.0 }}{{ messages[0].role != 1.5 }}

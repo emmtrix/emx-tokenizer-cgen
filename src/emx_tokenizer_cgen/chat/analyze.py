@@ -76,8 +76,38 @@ _CASE_METHODS: dict[str, Callable[[str], str]] = {"upper": case.upper, "lower": 
 _FIND_METHODS = frozenset({"find", "rfind", "index", "rindex"})
 
 # isspace, isalpha, isdecimal, isdigit, isnumeric, isalnum (each code point
-# of a non-empty string in the class, Unicode of the C's class_data), isascii.
-_CLASS_METHODS = frozenset(class_data.CLASSES) | {"isascii"}
+# of a non-empty string in the class, Unicode of the C's class_data), isascii;
+# islower, isupper, istitle (of the case classes, class_data.CASES).
+_CLASS_METHODS = frozenset(class_data.CLASSES) | {"isascii", "islower", "isupper", "istitle"}
+
+
+def _in_ranges(ranges: tuple[tuple[int, int], ...], cp: int) -> bool:
+    i = bisect.bisect_right(ranges, (cp, 0x110000)) - 1
+    return i >= 0 and cp <= ranges[i][1]
+
+
+def _str_case(name: str, s: str) -> bool:
+    """Python's str.islower / isupper / istitle of *s* (CPython's), of the
+    C's case classes (class_data.CASES; see P_scase)."""
+    cased = prev = False
+    for ch in s:
+        k = next((i + 1 for i, c in enumerate(("lower", "upper", "title"))
+                  if _in_ranges(class_data.CASES[c], ord(ch))), 0)
+        if name != "istitle":
+            if k and k != (1 if name == "islower" else 2):
+                return False
+            cased = cased or k == (1 if name == "islower" else 2)
+        elif k >= 2:
+            if prev:
+                return False
+            prev = cased = True
+        elif k == 1:
+            if not prev:
+                return False
+            prev = cased = True
+        else:
+            prev = False
+    return cased
 
 
 def str_class(name: str, s: str) -> bool:
@@ -85,14 +115,10 @@ def str_class(name: str, s: str) -> bool:
     Unicode (class_data)."""
     if name == "isascii":
         return s.isascii()
+    if name in ("islower", "isupper", "istitle"):
+        return _str_case(name, s)
     ranges = class_data.CLASSES[name]
-    firsts = [f for f, _ in ranges]
-
-    def has(cp: int) -> bool:
-        i = bisect.bisect_right(firsts, cp) - 1
-        return i >= 0 and cp <= ranges[i][1]
-
-    return s != "" and all(has(ord(ch)) for ch in s)
+    return s != "" and all(_in_ranges(ranges, ord(ch)) for ch in s)
 
 # The state: per symbol its value; per (namespace symbol, attribute) the
 # attribute's.  None: not reached.
@@ -917,8 +943,8 @@ class Analysis:
         startswith, endswith (a bool), count, find, rfind, index, rindex
         (an int; index, rindex of none Python's ValueError), removeprefix,
         removesuffix, upper, lower, capitalize, title, strip, lstrip,
-        isspace, isalpha, isdecimal, isdigit, isnumeric, isalnum, isascii
-        (a bool, see str_class),
+        isspace, isalpha, isdecimal, isdigit, isnumeric, isalnum, isascii,
+        islower, isupper, istitle (a bool, see str_class),
         rstrip, replace (a string), split
         (strs: its pieces, exact as a tuple). Of none, undefined: Jinja's
         error (calling an undefined attribute)."""
@@ -1741,7 +1767,8 @@ def string_method(e: ir.Method) -> str | None:
     non-overlapping occurrences); removeprefix / removesuffix of a
     constant string; find / rfind / index / rindex of a constant string
     (int: its index in code points); isspace / isalpha / isdecimal /
-    isdigit / isnumeric / isalnum / isascii (bool, see str_class); upper /
+    isdigit / isnumeric / isalnum / isascii / islower / isupper / istitle
+    (bool, see str_class); upper /
     lower / capitalize (as the
     filters), title (Python's); strip / lstrip / rstrip of none or of constant ASCII
     characters (UTF-8: never a part of another character); split of a
