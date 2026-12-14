@@ -1339,6 +1339,14 @@ class _Compiler:
                 raise TemplateUnsupported(f"filter reverse of {obj.kind}")
             self.helpers.add("jslice")  # (of none, undefined the error flag)
             return _T("str", f"{self.p}_jslice(&o, {obj.c}, 0L, 0, 0L, 0, -1L, 1)")
+        if kinds == {"strs"} and isinstance(e.key, ir.Slice):
+            # A split's pieces sliced (reversed where iterated): their list's
+            # slice (P_jslice; of a partition, a tuple, where its repr is not
+            # taken: see _plist)
+            obj = self.jexpr(e.obj)
+            if obj.kind == "strs":
+                untupled = e.of_filter == "reverse" or id(e) in self.untupled
+                return self._item(_T("jv", self._plist(obj, untupled)), None, e.key)
         if e.of_filter == "reverse" and not reversible(kinds):  # (see analyze)
             raise TemplateUnsupported("filter reverse of " + " and ".join(sorted(kinds)))
         filt = "" if e.of_filter == "reverse" else e.of_filter  # (else as x[::-1])
@@ -3871,6 +3879,8 @@ class _Compiler:
             raise TemplateUnsupported("for with break over a generator")
         it = self.jexpr(s.iter.obj) if rev and isinstance(s.iter, ir.Getitem) \
             else self._viewed(s.iter)
+        if it.kind == "strs" and rev:  # (a split's pieces reversed: see _expr_Getitem)
+            it = _T("jv", "")
         if it.kind == "jv" and rev:  # (a list, an array reversed: its slice, P_jslice)
             it, rev = self._viewed(s.iter), False
         if it.kind == "jv" and not rev:
@@ -4295,6 +4305,11 @@ class _Compiler:
                        for a in uses}
         self.untupled = {id(a.operand) if isinstance(a, ir.Filter) else id(a.args[0])
                          for a in uses if not isinstance(a, ir.Filter) or a.name in _UNTUPLED}
+        self.untupled |= {id(s.iter) for s in deep if isinstance(s, ir.For)}  # (iterated)
+        self.untupled |= {id(a.obj) for s in deep for x in ir.stmt_exprs(s)  # (an item of it)
+                          for a in ir.exprs(x) if isinstance(a, ir.Getitem)
+                          and (a.of_filter in ("first", "last")
+                               or not a.of_filter and not isinstance(a.key, ir.Slice))}
         self.jv_attrs = {(s.sym.name, key) for s in deep
                          if isinstance(s, ir.Set) and isinstance(s.expr, ir.Namespace)
                          for key, value in s.expr.attrs if self._dynamic(value)}

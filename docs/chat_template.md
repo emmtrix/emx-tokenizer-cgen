@@ -387,7 +387,8 @@ small the render returns `(size_t)-1`.
   (strings by code points, numbers and bools by value); keys Python cannot
   compare (a string and a number, none and another): the render fails.
 - **`reverse`** as the iterable of a `for` (`for m in messages | reverse`):
-  of the messages (also a slice of them), a list its items last to first,
+  of the messages (also a slice of them), a list, a split's pieces its
+  items last to first,
   as `[::-1]` (Jinja's reversed iterator; loop variables, a test, a break
   as of any for); of undefined no items; of none the render fails
   (Python's `list(None)`); of a string, a value of the tools (maybe a
@@ -406,9 +407,9 @@ small the render returns `(size_t)-1`.
   `join`, `first`, `map`, `select` / `reject`, `selectattr` /
   `rejectattr`, `sort`, `unique`, `min` / `max`, `sum`: `l | reverse |
   join(',')`): as of `[::-1]` (Jinja iterates its reversed iterator), of a
-  list, of a string as above; of the messages as their slice with a step
-  (not translated); of `length`, `last`, `tojson`, an item, `==` (where
-  an iterator differs from a list) not translated.
+  list, a split's pieces, of a string as above; of the messages as their
+  slice with a step (not translated); of `length`, `last`, `tojson`, an
+  item, `==` (where an iterator differs from a list) not translated.
 - **`first` / `last`:** of the messages (also a slice of them) the first /
   the last message, of a split's pieces the first / the last piece, of a
   string its first / last code point (also of `a ~ b`); of an empty one,
@@ -515,8 +516,13 @@ error):
   `| unique`, `| map('upper')`, `', '.join(s.split())`, `[s.split(',')]`;
   of `partition` / `rpartition` (Python's tuple, its repr not a list's)
   only of `join`, `list`, `tojson`, `sort`, `unique`, `map`; `| items` of
-  them: the render fails (Jinja renders a generator's address); of none,
-  undefined Jinja's error;
+  them: the render fails (Jinja renders a generator's address); sliced
+  (`s.split(',')[1:]`, a step too: Python's subscript of their list, a
+  bound not an int nor none, a step 0 its error; a constant string bound
+  not translated) and reversed where iterated (see `reverse`): a list too
+  (of a partition a tuple: where its repr is not taken, as above,
+  iterated, indexed, its first / last; a `for` over them with `else` not
+  translated); of none, undefined Jinja's error;
 - `ljust` / `rjust` / `center(width[, fillchar])`, `zfill(width)`
   (positional; `width` an int or a bool, `fillchar` a constant code
   point): Python's padding to `width` code points (as wide or wider: the
@@ -642,12 +648,12 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   methods, and its tests and attributes but of a variable.
 - **Strings:** other string methods; `split` / `rsplit` / `splitlines` /
   `partition` / `rpartition` but indexed, in a `for`, the operand of a
-  filter or of `join`, an item of a list (`| reverse`, a slice, `in`, a
-  namespace attribute), of a
-  `maxsplit` not a constant int of 32 bits (a `keepends` not a constant bool
-  or int, a separator of `partition` not a constant string); a method of a
-  growing namespace string; `+` of a `| safe` string or its methods with
-  arguments (Markup escapes the other operand).
+  filter or of `join`, an item of a list, sliced, reversed where iterated
+  (e.g. `x in s.split()`, a namespace attribute set to them), of a
+  `maxsplit` not a constant int of 32 bits (a `keepends` not a constant
+  bool or int, a separator of `partition` not a constant string); a
+  method of a growing namespace string; `+` of a `| safe` string or its
+  methods with arguments (Markup escapes the other operand).
 - **Namespaces:** a growing string attribute of a `namespace()` in a `for`
   or `if`; a `namespace()` set in more than one place of one scope (an
   `if`'s branches); a growing string attribute of a name more than one
@@ -744,7 +750,7 @@ with a case per feature:
 - split(sep)[k] (a piece, out of range undefined), split()[k] (of whitespace),
   rsplit(sep, m)[k], rsplit(None, m) | last, splitlines() | length,
   splitlines(True)[-1], partition(sep)[2], rpartition(sep) | first,
-  split(sep) | join(sep2),
+  split(sep) | join(sep2), split(sep)[1:] | join, split(sep) | reverse | join,
   center(10, '*'), zfill(12)
 - split(sep, 1)[-1], | length, in a for of split(sep, maxsplit=1) (the last
   piece the rest)
