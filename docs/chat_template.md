@@ -394,10 +394,13 @@ small the render returns `(size_t)-1`.
   dict: Jinja's its keys) not translated.
 - **`reverse`** elsewhere (`{{ m.content | reverse }}`): of a string its
   code points last to first (`value[::-1]`, also of `a + b`, then a string
-  as any); of none the render fails (Python's error); of undefined
-  (Jinja's reversed iterator, as a string its address; also `| reverse |
-  reverse`) the render fails; of anything else (the messages, a list, a
-  value of the tools: Jinja's iterator) not translated.
+  as any); of none the render fails (Python's error); of a value maybe
+  undefined, undefined at the render (Jinja's reversed iterator, as a
+  string its address; also `| reverse | reverse`) the render fails; of
+  undefined alone and of anything else (the messages, a list, a value of
+  the tools: Jinja's iterator) not translated.  Invalid UTF-8: its bytes
+  kept, a code point a lead byte with the continuation bytes after it
+  (continuation bytes first: one of their own; `length` counts lead bytes).
 - **`first` / `last`:** of the messages (also a slice of them) the first /
   the last message, of a split's pieces the first / the last piece, of a
   string its first / last code point (also of `a ~ b`); of an empty one,
