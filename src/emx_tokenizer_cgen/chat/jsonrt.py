@@ -3953,6 +3953,61 @@ static struct P_v P_pad(struct P_out *o, struct P_v v, long width, const char *f
 }
 """)
 
+_helper("etabs", ("alloc",), r"""
+/* Python's str.expandtabs(ts) of v: a tab spaces up to the next column a
+ * multiple of ts (ts <= 0: none), the column in code points since the
+ * last \n or \r; in scratch (no tab: v itself; too wide for scratch: the
+ * render returns (size_t)-1).  Of none, undefined Jinja's error (the
+ * error flag).  Serial (rule 9): a column depends on every code point
+ * before it; two passes, the length, then the bytes. */
+static struct P_v P_etabs(struct P_out *o, struct P_v v, long ts)
+{
+    size_t i, col, n = 0, room = o->sc - o->sn;
+    unsigned long k;
+    char *s = NULL;
+    int pass;
+    if (v.k != 2) {
+        o->err = true;
+        return v;
+    }
+    for (i = 0; i < v.n && v.p[i] != '\t'; i++)
+        ;
+    if (i == v.n)
+        return v;
+    for (pass = 0; pass < 2; pass++) {
+        for (i = 0, col = 0, n = 0; i < v.n; i++) {
+            if (v.p[i] == '\t') {
+                k = ts > 0 ? (unsigned long)ts - (unsigned long)col % (unsigned long)ts : 0;
+                if (n > room || k > (unsigned long)(room - n)) {  /* (n + k: no overflow) */
+                    o->n = (size_t)-1;
+                    return v;
+                }
+                col += (size_t)k;
+                for (; k > 0; k--, n++)  /* (at most room: see above) */
+                    if (pass == 1)
+                        s[n] = ' ';
+                continue;
+            }
+            if (pass == 1)
+                s[n] = v.p[i];
+            n++;
+            if (v.p[i] == '\n' || v.p[i] == '\r')
+                col = 0;
+            else if (((unsigned char)v.p[i] & 0xc0) != 0x80)
+                col++;
+        }
+        if (pass == 0) {
+            s = P_alloc(o, n);
+            if (s == NULL)
+                return v;
+        }
+    }
+    v.p = s;
+    v.n = n;
+    return v;
+}
+""")
+
 _helper("mreplace", ("replace",), r"""
 /* Python's str.replace of the string s (old a, new b, count; see
  * P_replace); of none, undefined (any of them) Jinja's, Python's error:
