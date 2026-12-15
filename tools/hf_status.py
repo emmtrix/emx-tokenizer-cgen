@@ -22,8 +22,9 @@ against ``tokenizers`` and ``transformers`` run here
   of ``tests/data/chat_corpus.py`` as ``apply_chat_template``; ``–``
   without a chat template.
 
-A gated model (``🔒``) is not downloaded.  Files of the same content are
-checked once.
+A gated model is downloaded with a Hugging Face token (``HF_TOKEN``, else
+the one of ``hf auth login``) where its terms are accepted, else not
+(``🔒``).  Files of the same content are checked once.
 """
 
 from __future__ import annotations
@@ -36,6 +37,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import urllib.error
 from collections import Counter
 from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -46,7 +48,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "tests" / "data"))
-from fetch_tokenizers import _get, stub_tokenizer  # noqa: E402
+from fetch_tokenizers import _get, _token, stub_tokenizer  # noqa: E402
 
 OUT = ROOT / "docs" / "hf_status.md"
 CACHE = Path.home() / ".cache" / "emx-tokenizer-cgen" / "hf_status"
@@ -69,27 +71,42 @@ class Row:
     chat_reason: str
 
 
+def _download(model: str, revision: str) -> dict[str, bytes]:
+    """*model*'s files at *revision* (a file the model lacks left out),
+    by their paths."""
+    files = {}
+    for name in _FILES:
+        data = _get(f"{model}/resolve/{revision}/{name}", missing=b"")
+        if data:
+            files[name] = data
+    tree = f"api/models/{model}/tree/{revision}/additional_chat_templates"
+    for f in json.loads(_get(tree, missing=b"[]") or b"[]"):
+        if f.get("type") == "file" and f["path"].endswith(".jinja"):
+            files[f["path"]] = _get(f"{model}/resolve/{revision}/{f['path']}", missing=b"")
+    return files
+
+
 def fetch_model(model: str, revision: str, cache: Path, gated: bool = False) -> Path | None:
     """The directory of *model*'s files at *revision* in *cache* (a file
     the model lacks left out), downloaded once; ``None`` of a *gated*
-    model."""
-    if gated:
+    model without a token (:func:`_token`) or refused with it (its terms
+    not accepted)."""
+    if gated and _token() is None:
         return None
     d = cache / "models" / f"{model.replace('/', '__')}@{revision}"
     done = d / ".done"
     if done.exists():
         return d
+    try:
+        files = _download(model, revision)
+    except urllib.error.HTTPError as exc:
+        if gated and exc.code in (401, 403):  # (its terms not accepted)
+            return None
+        raise
     d.mkdir(parents=True, exist_ok=True)
-    for name in _FILES:
-        data = _get(f"{model}/resolve/{revision}/{name}", missing=b"")
-        if data:
-            (d / name).write_bytes(data)
-    tree = f"api/models/{model}/tree/{revision}/additional_chat_templates"
-    for f in json.loads(_get(tree, missing=b"[]") or b"[]"):
-        if f.get("type") == "file" and f["path"].endswith(".jinja"):
-            data = _get(f"{model}/resolve/{revision}/{f['path']}", missing=b"")
-            (d / "additional_chat_templates").mkdir(exist_ok=True)
-            (d / f["path"]).write_bytes(data)
+    for name, data in files.items():  # (all downloaded: nothing kept of one refused)
+        (d / name).parent.mkdir(parents=True, exist_ok=True)
+        (d / name).write_bytes(data)
     done.write_text("")
     return d
 
@@ -321,7 +338,7 @@ def page(rows: Sequence[Row], meta: dict[str, str | int]) -> str:
           " decoded (at once and streaming) as `tokenizers`, the special token ids;"
           " – without a `tokenizer.json`.  *Chat template*: the conversations of the"
           " chat corpus rendered as `apply_chat_template`; – without one.  🔒: not"
-          " checked (gated, a download failing).", "",
+          " checked (gated: its terms not accepted, a download failing).", "",
           "| Models | Not checked | Tokenizer | Chat template |", "|---:|---:|---:|---:|",
           f"| {len(rows)} | {len(unchecked)} | {tok_ok} of {len(with_tok)} |"
           f" {chat_ok} of {len(with_chat)} |", ""]

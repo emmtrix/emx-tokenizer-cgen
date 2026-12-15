@@ -42,9 +42,30 @@ def test_page():
 
 
 def test_fetch_gated(tmp_path, monkeypatch):
-    # A gated model: nothing downloaded.
+    # A gated model without a token: nothing downloaded.
+    monkeypatch.setattr(hf_status, "_token", lambda: None)
     monkeypatch.setattr(hf_status, "_get", lambda *a, **k: pytest.fail("downloaded"))
     assert hf_status.fetch_model("a/x", "abc", tmp_path, gated=True) is None
+
+
+def _forbidden(path, missing=None):
+    import email.message
+    import urllib.error
+    raise urllib.error.HTTPError(path, 403, "Forbidden", email.message.Message(), None)
+
+
+def test_fetch_gated_token(tmp_path, monkeypatch):
+    # A gated model with a token: downloaded where its terms are accepted,
+    # else (401, 403) gated, nothing kept.
+    monkeypatch.setattr(hf_status, "_token", lambda: "t")
+    files = {"a/x/resolve/abc/tokenizer_config.json": b"{}"}
+    monkeypatch.setattr(hf_status, "_get", lambda path, missing=None: files.get(path, missing))
+    d = hf_status.fetch_model("a/x", "abc", tmp_path, gated=True)
+    assert d is not None and (d / "tokenizer_config.json").read_bytes() == b"{}"
+    monkeypatch.setattr(hf_status, "_get", _forbidden)
+    assert hf_status.fetch_model("b/y", "abc", tmp_path, gated=True) is None
+    assert hf_status.fetch("b/y", "abc", tmp_path, True) == "gated"
+    assert not (tmp_path / "models" / "b__y@abc").exists()
 
 
 def test_fetch_model(tmp_path, monkeypatch):
@@ -111,6 +132,7 @@ def test_fetch_error(tmp_path, monkeypatch):
         raise urllib.error.HTTPError(path, 403, "Forbidden", email.message.Message(), None)
 
     monkeypatch.setattr(hf_status, "_get", get)
+    monkeypatch.setattr(hf_status, "_token", lambda: None)
     assert hf_status.fetch("a/x", "abc", tmp_path, False) \
         == "download: HTTPError: HTTP Error 403: Forbidden"
     assert hf_status.fetch("a/x", "abc", tmp_path, True) == "gated"
