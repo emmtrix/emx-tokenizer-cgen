@@ -8316,6 +8316,35 @@ def test_chat_namespace_append_self(chat):
             assert chat(t)(msgs, tools=tools) == ref, (t, msgs)
 
 
+def test_chat_namespace_grown_filters(chat):
+    """A filter, a str method, an index or a slice of a growing string:
+    of its string as of there (also read in its own append, in a for over
+    the messages and over the tools)."""
+    from test_chat_differential import _reference
+
+    tools = [{"type": "function", "function": {"name": "f"}}, {"type": "x"}]
+    pre = ("{% set ns = namespace(r='') %}{% for m in messages %}"
+           "{% set ns.r = ns.r + m.content %}{% endfor %}")
+    for t in (pre + "{{ ns.r | upper }}|{{ ns.r | length }}|{{ ns.r[1:] }}|{{ ns.r[-1] }}",
+              pre + "{{ ns.r | trim }}|{{ ns.r | replace('a', 'x') }}|{{ ns.r | tojson }}",
+              pre + "{{ ns.r.split(' ') | join('-') }}|{{ ns.r.startswith('a') }}"
+                    "{{ ns.r.strip() }}",
+              pre + "{{ ns.r | lower }}|{{ ns.r | first }}|{{ ns.r | reverse | join }}",
+              pre + "{{ ns.r | capitalize }}|{{ ns.r | title }}|{{ ns.r | list | length }}",
+              pre + "{{ (ns.r + '!') | upper }}{{ ns.r.endswith('d') }}",
+              pre + "{% for c in ns.r %}{{ c }}.{% endfor %}"
+                    "{% for c in ns.r + '!' %}{{ c }}{% endfor %}",
+              "{% set ns = namespace(r='') %}{% for m in messages %}"
+              "{% set ns.r = ns.r + m.role + (ns.r | upper) %}{{ ns.r | length }}"
+              "{% endfor %}{{ ns.r }}",
+              "{% set ns = namespace(r='') %}{% for t in tools %}"
+              "{% set ns.r = ns.r + t.type %}{{ ns.r[-2:] }}{% endfor %}{{ ns.r | upper }}"):
+        for msgs in ([("u", "a b")], [("user", "a b"), ("assistant", " B "), ("user", "cd")]):
+            ref = _reference(t, msgs, False, tools=tools)
+            assert ref != -2
+            assert chat(t)(msgs, tools=tools) == ref, (t, msgs)
+
+
 def test_chat_set_in_branch(chat):
     # A variable set in an if's branch is surely set after it in that
     # branch (also in an if or for nested in it), not after the if.

@@ -1029,6 +1029,13 @@ class _Compiler:
         self.helpers.add("segs_str")
         return _T("str", f"{self.p}_segs_str(&o, st, {self._segments(t)})", string=True)
 
+    def _one(self, t: _T) -> _T:
+        """*t* where one string is taken: a + of strings joined (in
+        scratch), a growing string its string as of here (see _copied)."""
+        if t.kind == "cat":
+            return _T("str", self._joined(t))
+        return self._copied(t)
+
     def _string_parts(self, typed: list[_T]) -> list[_T]:
         """The parts of the operands of a ``+`` of strings, the first part
         of each checked to be a string."""
@@ -1397,8 +1404,7 @@ class _Compiler:
             if not reversible_str(kinds):  # (see analyze)
                 raise TemplateUnsupported("filter reverse of " + " and ".join(sorted(kinds)))
             obj = self.jexpr(e.obj)
-            if obj.kind == "cat":  # (a + b of strings: one, in scratch)
-                obj = _T("str", self._joined(obj))
+            obj = self._one(obj)  # (a + b of strings: one, in scratch)
             if obj.kind != "str":
                 raise TemplateUnsupported(f"filter reverse of {obj.kind}")
             self.helpers.add("jslice")  # (of none, undefined the error flag)
@@ -1430,9 +1436,10 @@ class _Compiler:
         if filt and not first_last(kinds):  # (see analyze)
             raise TemplateUnsupported(f"filter {filt} of " + " and ".join(sorted(kinds)))
         obj = self.jexpr(e.obj)
+        grown = obj.kind in ("acc", "segs")  # (a string: its appends' check)
+        obj = self._copied(obj)  # (a growing string: its string here)
         if filt and obj.kind in ("str", "cat"):  # | first, | last of a string
-            if obj.kind == "cat":  # (a + b of strings: one, in scratch)
-                obj = _T("str", self._joined(obj))
+            obj = self._one(obj)  # (a + b of strings: one, in scratch)
             self.helpers |= {"char", "fchar"}
             return _T("str", f"{self.p}_fchar(&o, {obj.c}, "
                              f"{'0L' if filt == 'first' else '-1L'})")
@@ -1441,8 +1448,8 @@ class _Compiler:
             return _T("jv", f"{self.p}_jfl(&o, {obj.c}, "
                             f"{'false' if filt == 'first' else 'true'})")
         if obj.kind == "cat" and isinstance(e.key, ir.Slice):  # (a + b of strings: one)
-            obj = _T("str", self._joined(obj))
-        if obj.kind == "str" and isinstance(e.key, ir.Slice) \
+            obj = self._one(obj)
+        if obj.kind == "str" and isinstance(e.key, ir.Slice) and not grown \
                 and "none" in self.values.get(e.obj, TOP).kinds:
             # Python's error, but Jinja's optimizer folds a constant
             # expression by its getitem (undefined)
@@ -1601,8 +1608,7 @@ class _Compiler:
             if k.kind == "int":
                 self.helpers.add("jidx")
                 return _T("jv", f"{p}_jidx(&o, {obj.c}, {k.c})")
-            if k.kind == "cat":  # (a + b of strings: one)
-                k = _T("str", self._joined(k))
+            k = self._one(k)  # (a + b of strings: one)
             if k.kind in ("str", "jv"):  # (known at the render: see P_jgetk)
                 self.helpers.add("jgetk")
                 return _T("jv", f"{p}_jgetk(&o, {obj.c}, {k.c})")
@@ -1624,7 +1630,7 @@ class _Compiler:
     def _string_filter(self, x: ir.Expr, what: str) -> _T:
         """Jinja's string of *x* (*what* of it): of a value of the tools, of
         mixed kinds Python's str (P_jsv), else see _str_of."""
-        t = self.jexpr(x)
+        t = self._copied(self.jexpr(x))  # (a growing string: its string here)
         if t.kind == "jv":
             self.helpers.add("jsv")
             return _T("str", f"{self.p}_jsv(&o, {t.c})", string=True)
@@ -1852,7 +1858,7 @@ class _Compiler:
             # Jinja's error
             self.helpers.add("fail")
             return _T("jv", f"{self.p}_fail(&o)")
-        t = self.expr(e.obj)
+        t = self._copied(self.expr(e.obj))  # (a growing string: its string here)
         if t.kind == "cat" and string_method(e) is not None:  # (a + b of strings: one)
             t = _T("str", self._joined(t))
         if e.name == "replace" and string_method(e) is not None and t.kind == "str":
@@ -1866,8 +1872,7 @@ class _Compiler:
             raise TemplateUnsupported(f"method {e.name} of a value of the tools")
         if e.name == "join":  # (P_sjoin: each item a string)
             items = self._viewed(e.args[0])  # (of a string its characters)
-            if items.kind == "cat":  # (a string of parts: one)
-                items = _T("str", self._joined(items))
+            items = self._one(items)  # (a string of parts: one)
             if items.kind not in ("jv", "str"):
                 raise TemplateUnsupported(f"method join of {_kind(items)}")
             self.helpers.add("sjoin")
@@ -2045,8 +2050,7 @@ class _Compiler:
         if head and self._generated_kind(e.operand):
             raise TemplateUnsupported("first of a generator of a generator")
         t = self._viewed(e.operand)
-        if t.kind == "cat":  # (a string of parts: one)
-            t = _T("str", self._joined(t))
+        t = self._one(t)  # (a string of parts: one)
         return t
 
     def _gen_head(self, t: _T, head: bool) -> str:
@@ -2155,8 +2159,7 @@ class _Compiler:
             raise TemplateUnsupported("filter sort of other arguments")
         rev, cs, parts = options
         t = self._viewed(e.operand)
-        if t.kind == "cat":  # (a string of parts: one)
-            t = _T("str", self._joined(t))
+        t = self._one(t)  # (a string of parts: one)
         if t.kind not in ("jv", "str"):
             raise TemplateUnsupported(f"filter sort of {t.kind}")
         self.helpers.add("jsort")
@@ -2255,8 +2258,7 @@ class _Compiler:
         if e.name == "list" and not e.args and not e.kwargs \
                 and not self.values.get(e.operand, TOP).kinds <= {"sel", "msgs"}:
             t = self._viewed(e.operand)  # (a value: see P_jlist; a string one too)
-            if t.kind == "cat":  # (a string of parts: one)
-                t = _T("str", self._joined(t))
+            t = self._one(t)  # (a string of parts: one)
             if t.kind not in ("jv", "str"):
                 raise TemplateUnsupported(f"filter list of {t.kind}")
             self.helpers.add("jlist")
@@ -2278,8 +2280,7 @@ class _Compiler:
                 self.helpers.add("jlen")
                 return _T("int", f"{self.p}_jlen(&o, {t.c})")
             t = self._narrow(t)
-            if t.kind == "cat":  # (a + b of strings: one, in scratch)
-                t = _T("str", self._joined(t))
+            t = self._one(t)  # (a + b of strings: one, in scratch)
             if t.kind == "msgs":
                 return _T("int", f"(long)({self._end(t)} - {t.c})")
             if t.kind == "sel":
@@ -2307,7 +2308,7 @@ class _Compiler:
                 return _T("int", f"(long){self.p}_chars(&o, {t.c})")
             raise TemplateUnsupported(f"filter length of {t.kind}")
         if e.name == "tojson" and json_options(e) is not None:
-            t = self.jexpr(e.operand)
+            t = self._copied(self.jexpr(e.operand))
             if t.kind in ("str", "cat"):  # (a string, none, undefined: as a value)
                 t = _T("jv", self._as_jv(t, "filter tojson"))
             if t.kind == "jv":  # written to scratch
@@ -2317,7 +2318,7 @@ class _Compiler:
                                  f"{'true' if ascii_ else 'false'}, {sep}, "
                                  f"{'true' if sort else 'false'})")
         if e.name == "tojson" and not e.args and set(e.kwargs) <= {"indent"}:
-            t = self.expr(e.operand)
+            t = self._copied(self.expr(e.operand))
             if t.kind == "str" and t.known == 1:
                 return self._literal("null")
             if t.kind == "str" and t.known == 0:  # not serializable: Jinja's error
@@ -2328,21 +2329,19 @@ class _Compiler:
             return self._string_filter(e.operand, f"filter {e.name}")
         if e.name == "join" and len(e.args) <= 1 and not e.kwargs:
             t = self._viewed(e.operand)  # (of a string its characters: see P_join)
-            if t.kind == "cat":  # (a string of parts: one)
-                t = _T("str", self._joined(t))
+            t = self._one(t)  # (a string of parts: one)
             if t.kind not in ("jv", "str"):
                 raise TemplateUnsupported(f"filter join of {_kind(t)}")
             sep = self._literal("") if not e.args else \
                 self._string_filter(e.args[0], "separator of join")  # (a value: its str)
-            if sep.kind == "cat":  # (an int's decimal, a + b: one string)
-                sep = _T("str", self._joined(sep))
+            sep = self._one(sep)  # (an int's decimal, a + b: one string)
             if sep.kind != "str":
                 raise TemplateUnsupported(f"filter join with a separator of {sep.kind}")
             self.helpers.add("join")
             return _T("str", f"{self.p}_join(&o, {t.c}, {sep.c})")
         if e.name == "trim" and not e.args and not e.kwargs:
             if self.values.get(e.operand, TOP).kinds <= {"str", "none", "undefined"}:
-                t = self.expr(e.operand)
+                t = self._copied(self.expr(e.operand))
             else:  # (Python's str of it first, see do_trim)
                 t = self._string_filter(e.operand, "filter trim")
             if t.kind == "cat":  # part by part (strip of the whole), no copy
@@ -2381,8 +2380,7 @@ class _Compiler:
         if e.name in ("upper", "lower", "capitalize", "title") and not e.args \
                 and not e.kwargs:
             t = self._string_filter(e.operand, f"filter {e.name}")  # (Python's str first)
-            if t.kind == "cat":  # (a string of parts: one, in scratch)
-                t = _T("str", self._joined(t))
+            t = self._one(t)  # (a string of parts: one, in scratch)
             if t.kind != "str":
                 raise TemplateUnsupported(f"filter {e.name} of {t.kind}")
             self.helpers.add(e.name)
@@ -2395,8 +2393,7 @@ class _Compiler:
             if kinds == {"bool"}:
                 return _T("int", f"({self.truth(e.operand)} ? 1L : 0L)")
             t = self.jexpr(e.operand) if "json" in kinds else self.expr(e.operand)
-            if t.kind == "cat":  # (a string of parts: one, in scratch)
-                t = _T("str", self._joined(t))
+            t = self._one(t)  # (a string of parts: one, in scratch)
             if t.kind in ("int", "iu", "bool") and "json" in kinds:  # (as a value)
                 t = _T("jv", self._as_jv(t, "filter int"))
             if t.kind == "str" and not e.args and not e.kwargs:  # (or none)
@@ -3508,8 +3505,7 @@ class _Compiler:
             if not self._rope_over_value(sym, outer, t):
                 self._assign_cat(sym, self._narrow(t), outer)
                 return
-            if t.kind == "cat":  # (over a value: joined, a value)
-                t = _T("str", self._joined(t))
+            t = self._one(t)  # (over a value: joined, a value)
         if t.kind == "cat":  # a rope after all (see _Rope)
             raise _Rope(sym.name)
         if sym in self.msgn_syms:  # (see _msgn)
@@ -4060,6 +4056,8 @@ class _Compiler:
             self._json_for(s, it)
             return
         it = self._narrow(it)
+        if it.kind in ("acc", "segs"):  # (a growing string: its string here, as Jinja's)
+            it = self._copied(it)
         if rev and it.kind != "msgs":
             raise TemplateUnsupported(f"for over [::-1] of {it.kind}")
         if it.kind == "str" and it.known == 0:  # undefined: no items, not translated
@@ -4304,8 +4302,7 @@ class _Compiler:
         Python's list of it (an object's keys, a string's characters; of
         undefined no items; else Python's error: see P_jlist) its slice
         [::-1], in scratch."""
-        if it.kind == "cat":  # (a + b of strings: one, in scratch)
-            it = _T("str", self._joined(it))
+        it = self._one(it)  # (a + b of strings: one, in scratch)
         if it.kind not in ("jv", "str"):
             raise TemplateUnsupported(f"filter reverse of {it.kind}")
         self.helpers |= {"jlist", "jslice"}

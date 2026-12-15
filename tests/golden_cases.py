@@ -757,6 +757,8 @@ _CHAT_TEMPLATE = """\
 {%- set hs = namespace(s='[') %}{% set hs.s = hs.s + gs.s + ']' %}{{ hs.s }}
 {%- set aself = namespace(r='') %}{% for m in messages %}
     {%- set aself.r = aself.r + m.role[0] + aself.r %}{% endfor %}{{ aself.r }}
+{%- set gf = namespace(r='') %}{% for m in messages %}{% set gf.r = gf.r + m.role %}
+    {%- endfor %}{{ gf.r | upper }}{{ gf.r[1:3] }}{{ gf.r.startswith('s') }}{{ gf.r | length }}
 {%- set ni = namespace() %}{% if messages | length > 1 %}{% set ni.a = messages[1].role %}
     {%- endif %}{{ ni.a is defined }}{{ ni.a }}
 {%- for d in messages + [{'role': 'x'}] %}{{ d['role'] | length }}{{ 'content' in d }}{% endfor %}
