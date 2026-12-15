@@ -3578,10 +3578,10 @@ def test_chat_split_slice_reverse(chat):
             ref = _reference(t, msgs, False)
             assert ref != -2, (t, msgs)
             assert chat(t)(msgs) == ref, (t, msgs)
-    # a for over them with else (as of a list built at the render)
-    with pytest.raises(UnsupportedError, match="with else"):
-        generate(_BYTES, chat_template="{% for y in messages[0].content.split(',')"
-                                       " | reverse %}{{ y }}{% else %}e{% endfor %}")
+    # a for over them with else (see test_chat_for_else)
+    t = "{% for y in messages[0].content.split(',') | reverse %}{{ y }}{% else %}e{% endfor %}"
+    for msgs in ([("u", "a,b,c")], [("u", "")]):
+        assert chat(t)(msgs) == _reference(t, msgs, False), msgs
     # a bound not an int nor none, a step 0: Python's error
     with pytest.raises(UnsupportedError, match="by str"):  # (a constant string)
         generate(_BYTES, chat_template="{{ messages[0].content.split(',')['a':] | join }}")
@@ -4387,6 +4387,70 @@ def test_chat_loop_previtem_nextitem(chat):
             assert chat(template)(msgs) == _reference(template, msgs, False), (template, msgs)
 
 
+def test_chat_for_else(chat):
+    """for ... else (docs: Statements): the else block where no iteration
+    reached the end of the body (Jinja's iteration indicator: a break, a
+    continue skip it; no items, none passing the test); over the messages,
+    a list, undefined, the tools, a string, a split's pieces, a range,
+    items(); nested, in a macro, with set in either block."""
+    from test_chat_differential import _reference
+
+    tools = [{"type": "function", "function": {"name": "f"}}, {"type": "x"}]
+    for template in ("{% for m in messages %}{{ m.role }}{% else %}none{% endfor %}",
+                     "{% for m in messages if m.role == 'tool' %}{{ m.role }}{% else %}"
+                     "none{% endfor %}",
+                     "{% for x in [1, 2] %}{{ x }}{% else %}E{% endfor %}",
+                     "{% for x in [] %}{{ x }}{% else %}E{% endfor %}",
+                     "{% for x in zz %}{{ x }}{% else %}E{% endfor %}",
+                     "{% for t in tools %}{{ t.type }}{% else %}E{% endfor %}",
+                     "{% for t in tools if t.type == 'q' %}{{ t.type }}{% else %}E{% endfor %}",
+                     "{% for c in messages[0].content %}{{ c }}{% else %}E{% endfor %}",
+                     "{% for c in messages[0].content.split(',') if c %}{{ c }}{% else %}E"
+                     "{% endfor %}",
+                     "{% for i in range(messages | length - 1) %}{{ i }}{% else %}E{% endfor %}",
+                     "{% for k, v in tools[0].items() %}{{ k }}{% else %}E{% endfor %}",
+                     "{% for m in messages %}{% if loop.first %}{% break %}{% endif %}"
+                     "{{ m.role }}{% else %}E{% endfor %}",
+                     "{% for m in messages %}{% if m.role == 'user' %}{% continue %}{% endif %}"
+                     "{{ m.role }}{% else %}E{% endfor %}",
+                     "{% for m in messages %}{% for k in messages if k.role == 'x' %}{{ k.role }}"
+                     "{% else %}[{{ m.role }}{{ loop is defined }}]{% endfor %}{% else %}N"
+                     "{% endfor %}",
+                     "{% set a = 1 %}{% for m in messages if m.role == 'x' %}{% set a = 3 %}"
+                     "{% else %}{% set a = 2 %}{{ a }}{% endfor %}{{ a }}",
+                     "{% set ns = namespace(n=0) %}{% for m in messages %}{% set ns.n = ns.n + 1 %}"
+                     "{% else %}{% set ns.n = 9 %}{% endfor %}{{ ns.n }}",
+                     "{% macro f(xs) %}{% for x in xs %}{{ x.role }}{% else %}-{% endfor %}"
+                     "{% endmacro %}{{ f(messages) }}{{ f(messages[5:]) }}",
+                     "{% for m in messages | reverse %}{{ m.role }}{% else %}E{% endfor %}",
+                     "{% set a = 'o' %}{% for m in messages %}{% for k in [] %}{% else %}"
+                     "{{ a }}{% set a = m.role %}{{ a }};{% endfor %}{{ a }}{% endfor %}{{ a }}",
+                     "{% for m in messages %}{% set a = m.role %}"
+                     "{% for k in m.content if k == 'q' %}{% else %}{{ a }}{% set a = 'e' %}"
+                     "{{ a }}{% endfor %}{{ a }}{% endfor %}",
+                     "{% macro g() %}G{% endmacro %}{% for x in [] %}{% else %}{% set g = 1 %}"
+                     "{{ g }}{% endfor %}{{ g() }}"):
+        for msgs in ([("user", "a,b"), ("assistant", "b")], [("user", "")]):
+            for tl in (tools, [], None):
+                ref = _reference(template, msgs, False, tools=tl)
+                assert chat(template)(msgs, tools=tl) == ref, (template, msgs, tl)
+    t = ("{% for m in messages %}{{ m.role }}{% for c in m.tool_calls | d([]) %}"
+         "{% for k, v in c.function.arguments.items() %}{{ k }}{% else %}-{% endfor %}"
+         "{% endfor %}{% endfor %}")
+    for msgs in ([("u", "a")], [("a", None, {"tool_calls": [{"function": {"arguments": {"x": 1}}},
+                                                           {"function": {"arguments": {}}}]})]):
+        ref = _reference(t, msgs, False)
+        assert ref != -2
+        assert chat(t)(msgs) == ref, msgs
+    # a macro read as a value before its set in the else, a macro defined in
+    # it (as in a for body): not translated
+    for t in ("{% macro g() %}G{% endmacro %}{% for x in [] %}{% else %}{{ g }}"
+              "{% set g = 1 %}{% endfor %}",
+              "{% for x in [] %}{% else %}{% macro g() %}g{% endmacro %}{{ g() }}{% endfor %}"):
+        with pytest.raises(UnsupportedError, match="macro g"):
+            chat(t)
+
+
 def test_chat_loop_cycle(chat):
     """loop.cycle(a, ...) (docs: Statements): its argument at loop.index0
     modulo their count, all of them evaluated (Jinja's call: an argument's
@@ -4966,13 +5030,12 @@ def test_chat_json_methods(chat):
 
 
 @pytest.mark.parametrize("loop", [
-    "{% for k, v in c.function.arguments.items() %}{{ k }}{% else %}-{% endfor %}",
     "{% for a, b, d in c.function.arguments.items() %}{{ a }}{% endfor %}",
     "{% for k, v in c.function.arguments.items() %}{{ k }}{% endfor %}"
     "{{ (c.function.arguments.items() | first) }}",
 ])
 def test_chat_json_items_refused(chat, loop):
-    # A for over items() with an else or three names, a pair as a value: not
+    # A for over items() with three names, a pair as a value: not
     # translated; a message with the arguments set is the
     # render's error, one without renders.
     render = chat("{% for m in messages %}{{ m.role }}{% if m.tool_calls is defined %}"
@@ -8595,8 +8658,6 @@ def test_chat_and_or_chain(chat):
     ("{% set ns = namespace(s='') %}{% for m in messages %}{% set ns.s = ns.s + 'a' %}"
      "{% set w = ns.s if m.role else m.content %}{{ w }}{% endfor %}",
      "conditional of acc and str"),
-    ("{% for m in messages %}{% for t in m.content %}{% else %}E{% endfor %}{% endfor %}",
-     "for with else"),
     ("{% for m in messages %}{{ messages[m.role].role }}{% endfor %}",
      "index of the messages of str"),
     ("{% for m in messages %}{{ m | tojson }}{% endfor %}", "filter tojson of msg"),

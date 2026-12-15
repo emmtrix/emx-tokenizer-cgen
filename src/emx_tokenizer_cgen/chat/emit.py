@@ -3929,7 +3929,7 @@ class _Compiler:
         if isinstance(s.iter, ir.Getitem) and s.iter.of_filter == "reverse":
             # x | reverse: as x[::-1] (see analyze); of undefined no items
             kinds = self.values.get(s.iter.obj, TOP).kinds
-            if kinds == {"undefined"} and not s.else_:
+            if kinds == {"undefined"}:
                 if self.values.get(s.iter.obj, TOP).err:  # (its evaluation's error)
                     self.emit(f"(void)({self.jexpr(s.iter.obj).c});")
                 return
@@ -3967,9 +3967,9 @@ class _Compiler:
             # Jinja's items filter: a mapping's members, as items(); of
             # undefined no items
             obj = self.jexpr(s.iter.operand)
-            if obj.kind == "str" and obj.known == 0 and not s.else_:  # undefined
+            if obj.kind == "str" and obj.known == 0:  # undefined
                 return
-            if obj.kind == "str" and not s.else_:  # a string's, none's: Jinja's error
+            if obj.kind == "str":  # a string's, none's: Jinja's error
                 self.emit(f"if ({obj.c}.k)")
                 self.emit(f"    {self._fail()}")
                 return
@@ -4002,8 +4002,6 @@ class _Compiler:
         it = self._narrow(it)
         if rev and it.kind != "msgs":
             raise TemplateUnsupported(f"for over [::-1] of {it.kind}")
-        if s.else_:  # also over undefined: its else would render
-            raise TemplateUnsupported("for with else")
         if it.kind == "str" and it.known == 0:  # undefined: no items, not translated
             return
         if it.kind == "str" and it.known == 1:  # none: not iterable, Jinja's error
@@ -4264,9 +4262,9 @@ class _Compiler:
         undefined no members).  *order*: of dictsort (case_sensitive,
         reverse), the members in its order (see :func:`P_jsnext`)."""
         p = self.p
-        if s.else_ or s.filtered or s.tuple_target and not items and not s.unpack:
-            raise TemplateUnsupported("for over a value of the tools with else, recursive "
-                                      "or a tuple not of names")
+        if s.filtered or s.tuple_target and not items and not s.unpack:
+            raise TemplateUnsupported("for over a value of the tools recursive "
+                                      "or of a tuple not of names")
         unpack = s.unpack if s.tuple_target and not items else 0
         grown = list(dict.fromkeys((a.name, a.attr) for a in ir.walk(s.body)
                                    if isinstance(a, ir.SetAttr) and (a.name, a.attr) in self.accs))
@@ -4375,8 +4373,8 @@ class _Compiler:
         of the tools): per depth d the count s{d} (see P_range) and the
         start b{d}; item i is b{d} + i * step in unsigned arithmetic (C's,
         modulo; the item itself lies between start and stop: a long)."""
-        if s.else_ or s.filtered or s.tuple_target:
-            raise TemplateUnsupported("for over a range with else, recursive or a tuple")
+        if s.filtered or s.tuple_target:
+            raise TemplateUnsupported("for over a range recursive or of a tuple")
         for a in ir.walk(s.body):
             if isinstance(a, ir.SetAttr) and (a.name, a.attr) in self.accs:
                 raise TemplateUnsupported("a growing string in a for over a range")

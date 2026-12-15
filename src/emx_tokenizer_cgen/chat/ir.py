@@ -397,8 +397,9 @@ class If(Stmt):
 class For(Stmt):
     """``{% for target in iter if test %}``; *locals*: the symbols set in
     the body (its scope); *test*: the items' filter (of the target and the
-    outer scope: ``loop`` the outer for's).  Not translated yet: *else_*
-    (an ``else`` block), *filtered* (``recursive``), *tuple_target* (but of
+    outer scope: ``loop`` the outer for's; an ``else`` block lowered to a
+    flag the body's end clears).  Not translated yet: *filtered*
+    (``recursive``), *tuple_target* (but of
     names, *unpack* of them: the item's elements, ``Item[k]``).  *selected*:
     over a ``selectattr``/``rejectattr`` (its test in *test*): of a falsy
     iter no items, as Jinja's select."""
@@ -406,7 +407,6 @@ class For(Stmt):
     iter: Expr
     body: list[Stmt] = field(default_factory=list)
     locals: list[Sym] = field(default_factory=list)
-    else_: bool = False
     filtered: bool = False
     tuple_target: bool = False
     unpack: int = 0

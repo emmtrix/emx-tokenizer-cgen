@@ -450,7 +450,7 @@ class Lowering:
             it = ir.Getitem(seq(iter_.node), ir.Slice(None, None, ir.Const(-1)), "reverse")
         else:
             it = seq(iter_)
-        loop = ir.For(iter=it, else_=bool(node.else_),
+        loop = ir.For(iter=it,
                       filtered=node.recursive,
                       tuple_target=not isinstance(node.target, nodes.Name),
                       selected=select is not None)
@@ -465,7 +465,29 @@ class Lowering:
         self.scopes.append(scope)
         loop.body = self.block(node.body)
         self.scopes.pop()
-        return [loop]
+        if not node.else_:
+            return [loop]
+        # Jinja's else: where no iteration reached the end of the body (its
+        # iteration indicator, a break, a continue skip it), in a scope of
+        # its own (an inner frame: its sets local, starting with what the
+        # name means outside)
+        self.temps += 1
+        flag = ir.Sym(f"%else{self.temps}", initial=ir.Const(True))
+        loop.body.append(ir.Set(flag, ir.Const(False)))
+        names = _sets(node.else_)
+        inits: list[ir.Stmt] = []
+        syms: dict[str, ir.Sym] = {}
+        for name in names:
+            e = self.name(name)
+            if isinstance(e, ir.Unsupported):  # (refused where read before its set)
+                syms[name] = ir.Sym(name, initial=e)
+            else:
+                syms[name] = ir.Sym(name, initial=ir.Undefined())
+                inits.append(ir.Set(syms[name], e))
+        self.scopes.append(_Scope(syms))
+        orelse = self.block(node.else_)
+        self.scopes.pop()
+        return [ir.Set(flag, ir.Const(True)), loop, ir.If([(ir.Name(flag), inits + orelse)], [])]
 
     def _stmt_Break(self, node: nodes.Break) -> list[ir.Stmt]:
         return [ir.Break()]
