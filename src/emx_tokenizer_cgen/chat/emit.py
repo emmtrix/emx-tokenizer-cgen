@@ -2498,6 +2498,12 @@ class _Compiler:
         v = f"struct {self.p}_v"
         ctypes = {"str": (v, "{0, 0, 0}"), "jv": (v, "{0, 0, 0}"), "bool": ("bool", "false"),
                   "int": ("long", "0"), "iu": ("long", "0"), "msg": ("size_t", "0")}
+        if t.kind not in ctypes and self.values.get(e.value, TOP).err:
+            # (evaluated per read its error only where read: Jinja's is
+            # where the temporary is set; a string of parts joined there)
+            if t.kind != "cat":
+                raise TemplateUnsupported(f"a temporary of {_kind(t)} that may fail")
+            t = _T("str", self._joined(t))
         stored = t.kind in ctypes  # (else, a string of parts: evaluated per read)
         c = f"v{len(self.decls)}"
         decl = f"{ctypes[t.kind][0]} {c} = {ctypes[t.kind][1]};" if stored else ""

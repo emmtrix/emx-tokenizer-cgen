@@ -4409,6 +4409,9 @@ def test_chat_loop_cycle(chat):
                      "{% for m in messages %}{{ loop.cycle('o', m.foo.bar) }}{% endfor %}",
                      "{% for m in messages %}{{ loop.cycle(m.content.foo.bar, 'e') }}"
                      "{% endfor %}",
+                     "{% for m in messages %}{{ loop.cycle('o', m.foo.bar ~ 'x') }}{% endfor %}",
+                     "{% for m in messages %}{{ loop.cycle('o', m.content ~ m.foo.bar) }}"
+                     "{% endfor %}",
                      "{% macro f(xs) %}{% for x in xs %}{{ loop.cycle('-', '+') }}{{ x.role }}"
                      "{% endfor %}{% endmacro %}{{ f(messages) }}",
                      "{% for m in messages | reverse %}{% set c = loop.cycle(1, 2) %}"
@@ -4423,7 +4426,8 @@ def test_chat_loop_cycle(chat):
         assert ref != -2 or tl is None
         assert chat(t)([("user", "a")], tools=tl) == ref, tl
     for t in ("{% for m in messages %}{{ loop.cycle() }}{% endfor %}",
-              "{% for m in messages %}{{ loop.cycle('a', b='c') }}{% endfor %}"):
+              "{% for m in messages %}{{ loop.cycle('a', b='c') }}{% endfor %}",
+              "{% for m in messages %}{{ loop.cycle(*['a']) }}{% endfor %}"):
         with pytest.raises(UnsupportedError, match="cycle"):
             chat(t)
 

@@ -62,7 +62,10 @@ small the render returns `(size_t)-1`.
   the item before / after.
   `cycle(a, ...)`: its argument at `index0` modulo their count, all of
   them evaluated first (Jinja's call: an argument's error fails the render
-  also where another is taken); of no arguments, of keywords not translated.
+  also where another is taken; an `a ~ b` joined first; a list, the
+  messages, a split's pieces whose evaluation may fail not translated); of
+  arguments of different kinds as `a if c else b`; of no arguments, of
+  keywords, of `*` / `**` arguments not translated.
 - **`if` / `elif` / `else`:** a test narrows what the branches know of a
   variable or a message's field, also of `a if c else b` (a `get`: as of
   either branch where `c` holds), e.g. `is string` narrows the else to
