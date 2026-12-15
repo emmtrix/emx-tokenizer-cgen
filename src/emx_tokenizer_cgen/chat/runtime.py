@@ -189,6 +189,23 @@ static size_t {p}_range(struct {p}_out *o, long a, long b, long step)
     return (size_t)n;
 }}
 """)
+    if "fdiv" in used:
+        helpers.append(f"""
+/* a // b of Python: toward minus infinity (C's: toward 0); of b 0 Jinja's
+ * error (the error flag) and 0.  a, b within [-LONG_MAX, LONG_MAX]: fits. */
+static long {p}_fdiv(struct {p}_out *o, long a, long b)
+{{
+    long q;
+    if (b == 0) {{
+        o->err = true;
+        return 0;
+    }}
+    q = a / b;
+    if (a % b != 0 && (a < 0) != (b < 0))
+        q -= 1;
+    return q;
+}}
+""")
     if "mod" in used:
         helpers.append(f"""
 /* a % b of Python: the sign of b (C's: of a); of b 0 Jinja's error (the

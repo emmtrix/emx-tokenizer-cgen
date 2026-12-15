@@ -533,7 +533,7 @@ class Analysis:
 
     def _expr_BinOp(self, e: ir.BinOp, env: Env) -> V:
         a, b = (_defined(self.expr(x, env)) for x in (e.left, e.right))
-        if e.op in ("add", "sub", "mul", "mod"):
+        if e.op in ("add", "sub", "mul", "mod", "floordiv"):
             a, b = _numeric(a), _numeric(b)
         err = a.err or b.err
         if _floating(e.op, a, b):
@@ -553,6 +553,8 @@ class Analysis:
             return interval(-math.inf, math.inf, True)
         if e.op == "mod" and a.kinds == b.kinds == {"int"}:
             return _mod(a, b, err)
+        if e.op == "floordiv" and a.kinds == b.kinds == {"int"}:
+            return _floordiv(a, b, err)
         if e.op == "mul" and a.kinds == b.kinds == {"int"}:
             # Python's ints (unbounded); checked at run time as + (see emit).
             ends = [_times(x, y) for x in (a.lo, a.hi) for y in (b.lo, b.hi)]
@@ -1795,6 +1797,15 @@ def _mod(a: V, b: V, err: bool) -> V:
     if b.hi < 0:  # in (b, 0]
         return interval(b.lo + 1 if a.hi > 0 else max(a.lo, b.lo + 1), 0, err)
     return interval(min(0, b.lo + 1), max(0, b.hi - 1), True)  # b maybe 0
+
+
+def _floordiv(a: V, b: V, err: bool) -> V:
+    """``a // b`` of ints: Python's (toward minus infinity); of b 0 it
+    fails.  Of an int b not 0 its magnitude at most a's."""
+    if isinstance(a.value, int) and isinstance(b.value, int) and b.value != 0:
+        return interval(a.value // b.value, a.value // b.value, err)
+    m = max(abs(a.lo), abs(a.hi))
+    return interval(-m, m, err or b.lo <= 0 <= b.hi)
 
 
 def replace_args(e: ir.Filter) -> tuple[ir.Expr, ir.Expr, ir.Expr | None] | None:

@@ -258,8 +258,9 @@ small the render returns `(size_t)-1`.
 - **`*` of ints:** also of a value of the tools as for `+`; beyond 32 bits
   or of a value of the tools a string or list repetition: the render
   fails; of a template string not translated.
-- **`%`, unary `-`** of ints; a bool in int arithmetic (`+`, `-`, `*`,
-  `%`, unary `-`) is Python's 1 / 0.
+- **`%`, `//`, unary `-`** of ints (`//`: Python's, toward minus
+  infinity; `%`, `//` by 0: the render fails); a bool in int arithmetic
+  (`+`, `-`, `*`, `%`, `//`, unary `-`) is Python's 1 / 0.
 - **Floats:** the template's float constants where known at the translation
   (a variable of one, a macro's, an undefined variable's default): folded
   as Python's float (its `str`, written; `+ - * / // %`, unary `-`, `/` of
@@ -791,7 +792,7 @@ with a case per feature:
   part of a + b, tested per branch; in of it)
 - a if c else b (a part of a + b)
 - is string narrowing the else to undefined (its [0] failing)
-- % and unary - of ints
+- %, // and unary - of ints
 - trim (of a + b: part by part; of another value Python's `str` of it, as
   `| string`)
 - is iterable (undefined: iterable)

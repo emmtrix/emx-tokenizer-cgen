@@ -5561,6 +5561,27 @@ def test_chat_mod(chat):
     assert chat("{{ 7 % -3 == -2 and -7 % 3 == 2 }}")([]) == "True"
 
 
+def test_chat_floordiv(chat):
+    """a // b of ints (docs: Expressions): Python's (rounded toward minus
+    infinity); by 0 the render fails; a bool as 1 / 0; known ones folded."""
+    from test_chat_differential import _reference
+
+    tools = [{"type": "function", "function": {"name": "f"}}, {"type": "x"}]
+    for t in ("{% for m in messages %}{{ loop.index0 // 2 }}{{ (loop.index0 - 3) // 2 }}"
+              "{{ loop.index // -2 }}{{ -loop.index // -3 }};{% endfor %}",
+              "{{ (messages | length) // 2 }}{{ 7 // 2 }}{{ -7 // 2 }}{{ 7 // -2 }}"
+              "{{ true // 1 }}",
+              "{{ 1 // (messages | length - 1) }}",
+              "{% if (messages | length) // 2 == 1 %}one{% endif %}",
+              "{{ tools | length == (messages | length) // 2 }}",
+              "{% set ns = namespace(n=1) %}{% for m in messages %}{% set ns.n = ns.n * 7 %}"
+              "{% endfor %}{{ ns.n // 3 }}{{ ns.n // -3 }}"):
+        for msgs in ([("u", "a")], [("u", "a"), ("v", "b"), ("w", "c")]):
+            ref = _reference(t, msgs, False, tools=tools)
+            assert chat(t)(msgs, tools=tools) == ref, (t, msgs)
+    assert _reference("{{ 1 // (messages | length - 1) }}", [("u", "a")], False) == -2
+
+
 def test_chat_neg(chat):
     # -a of an int (of one checked at run time too: it fits).
     render = chat("{% for m in messages %}{{ -loop.index % 3 == 2 }}"
