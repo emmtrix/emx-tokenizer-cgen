@@ -4653,6 +4653,24 @@ static long tok_jlen(struct tok_out *o, struct tok_v v)
     return 0;
 }
 
+/* Element k of the item v of a for unpacking it to n names: an array's, a
+ * list's element, an object's, a dict's key, a string's character; of
+ * another count of elements (checked at the item: see _json_for) the
+ * error flag and undefined. */
+static struct tok_v tok_junpack(struct tok_out *o, struct tok_v v, size_t k, size_t n)
+{
+    struct tok_v u = {0, 0, 0};
+    const char *s;
+    if (tok_jfor(o, v) != n || k >= n) {
+        o->err = true;
+        return u;
+    }
+    /* Serial (rule 9): each element's place follows from the one before. */
+    for (s = tok_jfirst(v); k > 0; k--)
+        s = tok_jnext(v, s);
+    return tok_jitem(o, v, s);
+}
+
 /* The members of v.items() in a for: of an object, a dict their count, else
  * Python's error (no items(); of undefined Jinja's: the error flag). */
 static size_t tok_jitems(struct tok_out *o, struct tok_v v)
@@ -8398,9 +8416,9 @@ static long tok_jsum(struct tok_out *o, struct tok_v v, long s, const struct tok
  * [b]: equal (==) 0, else a < b): strings by code point (UTF-8 bytes),
  * numbers and bools by value, none and none, undefined and undefined, two
  * lists or dicts tok_jeq finds equal equal; else Python's error (the error
- * flag; 0): a string and a number, none and another; two unequal lists,
- * dicts not translated (the error flag). */
-static int tok_skcmp(struct tok_out *o, struct tok_v a, struct tok_v b)
+ * flag; 0): a string and a number, none and another; two unequal dicts
+ * (two unequal lists: see tok_skcmp). */
+static int tok_skcmp1(struct tok_out *o, struct tok_v a, struct tok_v b)
 {
     size_t i;
     struct tok_num m;
@@ -8419,6 +8437,38 @@ static int tok_skcmp(struct tok_out *o, struct tok_v a, struct tok_v b)
         return 0;
     o->err = true;
     return 0;
+}
+
+/* Whether v is an array, a list. */
+static bool tok_skarr(struct tok_v v)
+{
+    return v.k == 4 || (v.k == 3 && v.p[0] == '[');
+}
+
+/* tok_skcmp1, but of two lists Python's: the first elements not == (tok_jeq)
+ * compared by tok_skcmp1 (of them two unequal lists, dicts: not translated,
+ * the error flag), else the shorter first.  Serial (rule 9): the
+ * elements in turn, up to the first unequal pair. */
+static int tok_skcmp(struct tok_out *o, struct tok_v a, struct tok_v b)
+{
+    size_t na, nb, i;
+    const char *sa, *sb;
+    struct tok_v x, y;
+    if (!tok_skarr(a) || !tok_skarr(b) || tok_jeq(o, a, b))
+        return tok_skcmp1(o, a, b);
+    na = tok_jfor(o, a);
+    nb = tok_jfor(o, b);
+    sa = na ? tok_jfirst(a) : NULL;
+    sb = nb ? tok_jfirst(b) : NULL;
+    for (i = 0; i < na && i < nb; i++) {
+        x = tok_jitem(o, a, sa);
+        y = tok_jitem(o, b, sb);
+        if (!tok_jeq(o, x, y))
+            return tok_skcmp1(o, x, y);
+        sa = tok_jnext(a, sa);
+        sb = tok_jnext(b, sb);
+    }
+    return na == nb ? 0 : na < nb ? -1 : 1;
 }
 
 /* Jinja's sort of v: Python's sorted of Python's list of v (see tok_jlist)
@@ -9491,6 +9541,18 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         if (tok_eq(tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1), (struct tok_v){"a", 1, 2}) || ((void)(1L), (tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1).k == 3)) || tok_eq(tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1), (struct tok_v){0, 0, 1})) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
         if (tok_peq(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 1), 0, " ", 1, -1L, false, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"Hi", 2, 2}}), 1, 4))) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
         tok_put_v(&o, tok_join(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0), (struct tok_v){"x", 1, 2}}), 2, 4), (struct tok_v){"|", 1, 2}));
+        tok_put(&o, "|", 1);
+        f0 = tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"r", 1, 2}, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0)}), 2, 4)}), 1, 4);
+        s0 = tok_jfor(&o, f0);
+        for (i0 = 0, c0 = s0 ? tok_jfirst(f0) : 0; i0 < s0; i0++, c0 = tok_jnext(f0, c0)) {
+            t0 = tok_jitem(&o, f0, c0);
+            (void)t0;
+            if (tok_jfor(&o, t0) != 2 || o.err)
+                return TOK_CHAT_ERROR;
+            tok_jput(&o, tok_junpack(&o, t0, 0, 2));
+            tok_put(&o, "=", 1);
+            tok_jput(&o, tok_junpack(&o, t0, 1, 2));
+        }
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {
         v36 = (long)(st->n - 0);

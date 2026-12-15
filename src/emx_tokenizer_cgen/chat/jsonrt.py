@@ -1024,6 +1024,26 @@ static size_t P_jfor(struct P_out *o, struct P_v v)
 }
 """)
 
+_helper("junpack", ("jfor", "jfirst", "jnext", "jitem"), r"""
+/* Element k of the item v of a for unpacking it to n names: an array's, a
+ * list's element, an object's, a dict's key, a string's character; of
+ * another count of elements (checked at the item: see _json_for) the
+ * error flag and undefined. */
+static struct P_v P_junpack(struct P_out *o, struct P_v v, size_t k, size_t n)
+{
+    struct P_v u = {0, 0, 0};
+    const char *s;
+    if (P_jfor(o, v) != n || k >= n) {
+        o->err = true;
+        return u;
+    }
+    /* Serial (rule 9): each element's place follows from the one before. */
+    for (s = P_jfirst(v); k > 0; k--)
+        s = P_jnext(v, s);
+    return P_jitem(o, v, s);
+}
+""")
+
 _helper("jitems", ("jcount",), r"""
 /* The members of v.items() in a for: of an object, a dict their count, else
  * Python's error (no items(); of undefined Jinja's: the error flag). */
@@ -4443,14 +4463,14 @@ static long P_jsum(struct P_out *o, struct P_v v, long s, const struct P_mpart *
 """)
 
 _helper("jsort", ("mpart", "jlist", "vitems", "valloc", "jattr", "jidx", "jdec", "jdcmp",
-                  "jeq", "lower"), r"""
+                  "jeq", "lower", "jfor", "jfirst", "jnext", "jitem"), r"""
 /* Python's order of two sort keys a, b (Python's list compare of [a] and
  * [b]: equal (==) 0, else a < b): strings by code point (UTF-8 bytes),
  * numbers and bools by value, none and none, undefined and undefined, two
  * lists or dicts P_jeq finds equal equal; else Python's error (the error
- * flag; 0): a string and a number, none and another; two unequal lists,
- * dicts not translated (the error flag). */
-static int P_skcmp(struct P_out *o, struct P_v a, struct P_v b)
+ * flag; 0): a string and a number, none and another; two unequal dicts
+ * (two unequal lists: see P_skcmp). */
+static int P_skcmp1(struct P_out *o, struct P_v a, struct P_v b)
 {
     size_t i;
     struct P_num m;
@@ -4469,6 +4489,38 @@ static int P_skcmp(struct P_out *o, struct P_v a, struct P_v b)
         return 0;
     o->err = true;
     return 0;
+}
+
+/* Whether v is an array, a list. */
+static bool P_skarr(struct P_v v)
+{
+    return v.k == 4 || (v.k == 3 && v.p[0] == '[');
+}
+
+/* P_skcmp1, but of two lists Python's: the first elements not == (P_jeq)
+ * compared by P_skcmp1 (of them two unequal lists, dicts: not translated,
+ * the error flag), else the shorter first.  Serial (rule 9): the
+ * elements in turn, up to the first unequal pair. */
+static int P_skcmp(struct P_out *o, struct P_v a, struct P_v b)
+{
+    size_t na, nb, i;
+    const char *sa, *sb;
+    struct P_v x, y;
+    if (!P_skarr(a) || !P_skarr(b) || P_jeq(o, a, b))
+        return P_skcmp1(o, a, b);
+    na = P_jfor(o, a);
+    nb = P_jfor(o, b);
+    sa = na ? P_jfirst(a) : NULL;
+    sb = nb ? P_jfirst(b) : NULL;
+    for (i = 0; i < na && i < nb; i++) {
+        x = P_jitem(o, a, sa);
+        y = P_jitem(o, b, sb);
+        if (!P_jeq(o, x, y))
+            return P_skcmp1(o, x, y);
+        sa = P_jnext(a, sa);
+        sb = P_jnext(b, sb);
+    }
+    return na == nb ? 0 : na < nb ? -1 : 1;
 }
 
 /* Jinja's sort of v: Python's sorted of Python's list of v (see P_jlist)

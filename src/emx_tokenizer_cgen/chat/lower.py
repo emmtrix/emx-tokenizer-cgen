@@ -437,22 +437,23 @@ class Lowering:
         select = _select_test(node)
         if select is not None:  # (a for over a selection: a for ... if over its operand)
             iter_, test = select
+        target = node.target.name if isinstance(node.target, nodes.Name) else None
+        items = node.target.items if isinstance(node.target, nodes.Tuple) else []
+        names = [t.name for t in items if isinstance(t, nodes.Name)]
+        targets = tuple(names) if len(names) == len(items) else ()
+        seq = self._rows if targets else self._seq
         if select is None and isinstance(iter_, nodes.Filter) and iter_.name == "reverse" \
                 and not iter_.args and not iter_.kwargs and iter_.node is not None \
                 and iter_.dyn_args is None and iter_.dyn_kwargs is None:
             # Jinja's reverse iterated: its items last to first, as x[::-1]
             # of a sequence (see analyze, Getitem.of_filter)
-            it = ir.Getitem(self._seq(iter_.node), ir.Slice(None, None, ir.Const(-1)), "reverse")
+            it = ir.Getitem(seq(iter_.node), ir.Slice(None, None, ir.Const(-1)), "reverse")
         else:
-            it = self._seq(iter_)
+            it = seq(iter_)
         loop = ir.For(iter=it, else_=bool(node.else_),
                       filtered=node.recursive,
                       tuple_target=not isinstance(node.target, nodes.Name),
                       selected=select is not None)
-        target = node.target.name if isinstance(node.target, nodes.Name) else None
-        items = node.target.items if isinstance(node.target, nodes.Tuple) else []
-        names = [t.name for t in items if isinstance(t, nodes.Name)]
-        targets = tuple(names) if len(names) == len(items) else ()
         loop.unpack = len(targets)
         if test is not None:  # of the target, else outside (its loop the outer one)
             self.scopes.append(_Scope({}, loop, target, targets, loopvar=False))
@@ -503,6 +504,15 @@ class Lowering:
         if isinstance(node, nodes.Tuple):
             return ir.List([self.expr(x) for x in node.items])
         return self.expr(node)
+
+    def _rows(self, node: nodes.Node) -> ir.Expr:
+        """*node* iterated by a for unpacking its items (a tuple of names):
+        of a list, a tuple literal its items as of :meth:`_seq` (a tuple
+        unpacked as a list: only its items taken, loop.previtem, nextitem
+        not translated); else :meth:`_seq`."""
+        if isinstance(node, (nodes.List, nodes.Tuple)):
+            return ir.List([self._seq(x) for x in node.items])
+        return self._seq(node)
 
     def _expr_Dict(self, node: nodes.Dict) -> ir.Expr:
         items: list[tuple[str, ir.Expr]] = []

@@ -1332,6 +1332,12 @@ class _Compiler:
                 and not isinstance(e.key.value, bool):  # of a for over items(): key, value
             loop = self.counters[e.obj.loop]
             return _T("jv", loop["item"] if e.key.value == 0 else loop["member"])
+        if isinstance(e.obj, ir.Item) and "unpack" in self.counters[e.obj.loop]:
+            # of a for unpacking its items (see lower): the element of a target
+            loop = self.counters[e.obj.loop]
+            assert isinstance(e.key, ir.Const) and isinstance(e.key.value, int)
+            return _T("jv", f"{self.p}_junpack(&o, {loop['item']}, {e.key.value}, "
+                            f"{loop['unpack']})")
         kinds = self.values.get(e.obj, TOP).kinds
         if e.of_filter == "reverse_str" or e.of_filter == "reverse" and "str" in kinds \
                 and reversible_str(kinds):  # of a string its code points last to first
@@ -4225,9 +4231,10 @@ class _Compiler:
         undefined no members).  *order*: of dictsort (case_sensitive,
         reverse), the members in its order (see :func:`P_jsnext`)."""
         p = self.p
-        if s.else_ or s.filtered or s.tuple_target and not items:
+        if s.else_ or s.filtered or s.tuple_target and not items and not s.unpack:
             raise TemplateUnsupported("for over a value of the tools with else, recursive "
-                                      "or a tuple")
+                                      "or a tuple not of names")
+        unpack = s.unpack if s.tuple_target and not items else 0
         grown = list(dict.fromkeys((a.name, a.attr) for a in ir.walk(s.body)
                                    if isinstance(a, ir.SetAttr) and (a.name, a.attr) in self.accs))
         if grown and self.depth:
@@ -4260,6 +4267,8 @@ class _Compiler:
         reads = {a.attr for x in ir.walk(s.body) for e in ir.stmt_exprs(x) for a in ir.exprs(e)
                  if isinstance(a, ir.Getattr) and isinstance(a.obj, ir.LoopVar)
                  and a.obj.loop is s and a.attr in ("previtem", "nextitem")}
+        if unpack and reads:  # (its item: a tuple literal's not a list's repr)
+            raise TemplateUnsupported("loop.previtem, nextitem of a for unpacking its items")
         setup = []
         if not items and order is None and s.test is None:
             undef = f"(struct {p}_v){{0, 0, 0}}"
@@ -4280,10 +4289,17 @@ class _Compiler:
             cs, rev = ("true" if x else "false" for x in order)
             first = f"{p}_jsnext(&o, f{d}, s{d}, 0, {cs}, {rev})"
             next_ = f"(i{d} < s{d} ? {p}_jsnext(&o, f{d}, s{d}, c{d}, {cs}, {rev}) : 0)"
+        unpacked = []
+        if unpack:  # (Python's: of an item with another count of elements, not
+            # iterable, the error; before its test)
+            self.helpers.add("junpack")
+            self.counters[s]["unpack"] = unpack
+            unpacked = [f"if ({p}_jfor(&o, t{d}) != {unpack} || o.err)",
+                        f"    {self._fail()}"]
         self._head(s, f"i{d} = 0, c{d} = s{d} ? {first} : 0; "
                       f"i{d} < s{d}; i{d}++, c{d} = {next_}",
                    [*setup, f"t{d} = {p}_jitem(&o, f{d}, c{d});",
-                    f"(void)t{d};"])  # (maybe not read)
+                    f"(void)t{d};", *unpacked])  # (maybe not read)
         self.frames.append(_Frame(len(self.lines), indent=self.indent + 1))
         self.block(s.body)
         self.frames.pop()

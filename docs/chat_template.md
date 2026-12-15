@@ -159,7 +159,8 @@ small the render returns `(size_t)-1`.
   (Python's, in order), translated where such a list is; elsewhere
   (output, `==`, `string`, `~`, `set`, a slice: a tuple's repr, Python's
   `==` not a list's) and a tuple inside a tuple (`((a, 1), (b, 2))`) not
-  translated.
+  translated; but the items of a `for` unpacking them (`for a, b in [(x,
+  1), (y, 2)]`): as lists.
 - **Comparisons:** `==`, `!=`, `<`, `<=`, `>`, `>=`.
   - `in` / `not in` of a list or tuple of constants: `==` of each.
   - `in` / `not in` the messages (also a slice) of a number, a string, a
@@ -411,8 +412,11 @@ small the render returns `(size_t)-1`.
 - **`sort(reverse, case_sensitive, attribute)`** (constants, positional or
   as keywords): Jinja's `do_sort`, a stable sort over Python's iteration
   of it; `attribute` a path as for `map`; keys compared as Python does
-  (strings by code points, numbers and bools by value); keys Python cannot
-  compare (a string and a number, none and another): the render fails.
+  (strings by code points, numbers and bools by value, lists by their
+  first elements not `==`, else the shorter first); keys Python cannot
+  compare (a string and a number, none and another): the render fails;
+  lists whose first unequal elements are lists or dicts: the render fails
+  (not translated).
 - **`reverse`** as the iterable of a `for` (`for m in messages | reverse`):
   of the messages (also a slice of them), a list, a split's pieces its
   items last to first,
@@ -610,6 +614,12 @@ and the messages' JSON fields (`tool_calls`) are read in place:
   differing in a character not ASCII, not case sensitive: the render fails;
   each item a scan of the members: quadratic in them; of a non-mapping the
   render fails);
+- `for a, b, ... in x` (a tuple of names) over an array, a list or tuple
+  literal: each item unpacked as Python's (an array's, a list's, a
+  tuple's elements, an object's keys, a string's characters; of an item
+  with another count of elements or not iterable the render fails; a
+  name twice: the last); not `loop.previtem` / `nextitem` of it, not a
+  nested target (`a, (b, c)`);
 - `x.keys()` / `x.values()` of an object in a `for`, `in`, `length`,
   `list`, `join`; `x.items() | length` (its members' count; of another
   value the render fails; not `x.items() | list`, a list of Python's
