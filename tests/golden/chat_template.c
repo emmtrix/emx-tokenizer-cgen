@@ -7009,6 +7009,32 @@ static size_t tok_upone(const char *p, size_t n, char *b, size_t *k)
                       sizeof tok_up_sc / sizeof tok_up_sc[0]);
 }
 
+/* Python's v * n of the string v and the int n: n copies of v in scratch
+ * (n <= 0: ""; one: v itself). */
+static struct tok_v tok_srep(struct tok_out *o, struct tok_v v, long n)
+{
+    struct tok_v r = {"", 0, 2};
+    char *s;
+    size_t i, k;
+    if (n <= 0 || v.n == 0)
+        return r;
+    if (n == 1)
+        return v;
+    if ((unsigned long)n > (size_t)-1 / v.n) {  /* (beyond any scratch) */
+        o->n = (size_t)-1;
+        return r;
+    }
+    k = v.n * (size_t)n;
+    s = tok_alloc(o, k);
+    if (s == NULL)
+        return r;
+    for (i = 0; i < k; i++)  /* (n copies of v) */
+        s[i] = v.p[i % v.n];
+    r.p = s;
+    r.n = k;
+    return r;
+}
+
 /* Jinja's upper of the string v (valid UTF-8): Python's str.upper, in
  * scratch (no code point changed: v itself).  Serial (rule 9): a step per
  * code point, of varying length in UTF-8 and in its upper. */
@@ -9655,6 +9681,9 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_digit(v40, 100UL));
         tok_put_v(&o, tok_digit(v40, 10UL));
         tok_put_v(&o, tok_digit(v40, 1UL));
+        tok_put(&o, "|", 1);
+        tok_put_v(&o, tok_srep(&o, (struct tok_v){"=", 1, 2}, (long)(st->n - 0)));
+        tok_put_v(&o, tok_srep(&o, tok_s(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0)), 2L));
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {
         v41 = (long)(st->n - 0);

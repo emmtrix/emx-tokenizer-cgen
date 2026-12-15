@@ -3637,6 +3637,34 @@ static size_t P_upone(const char *p, size_t n, char *b, size_t *k)
 }
 """)
 
+_helper("srep", ("alloc",), r"""
+/* Python's v * n of the string v and the int n: n copies of v in scratch
+ * (n <= 0: ""; one: v itself). */
+static struct P_v P_srep(struct P_out *o, struct P_v v, long n)
+{
+    struct P_v r = {"", 0, 2};
+    char *s;
+    size_t i, k;
+    if (n <= 0 || v.n == 0)
+        return r;
+    if (n == 1)
+        return v;
+    if ((unsigned long)n > (size_t)-1 / v.n) {  /* (beyond any scratch) */
+        o->n = (size_t)-1;
+        return r;
+    }
+    k = v.n * (size_t)n;
+    s = P_alloc(o, k);
+    if (s == NULL)
+        return r;
+    for (i = 0; i < k; i++)  /* (n copies of v) */
+        s[i] = v.p[i % v.n];
+    r.p = s;
+    r.n = k;
+    return r;
+}
+""")
+
 _helper("upper", ("alloc", "uptab"), r"""
 /* Jinja's upper of the string v (valid UTF-8): Python's str.upper, in
  * scratch (no code point changed: v itself).  Serial (rule 9): a step per

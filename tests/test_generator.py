@@ -5644,6 +5644,31 @@ def test_chat_pow(chat):
     assert chat(t)([("u", "a")], tools=[{"n": 2}]) == -2
 
 
+def test_chat_str_times_int(chat):
+    """s * n, n * s of a string and an int (docs: Expressions): Python's
+    repetition (n <= 0: ""), a bool as 1 / 0; known ones folded."""
+    from test_chat_differential import _reference
+
+    for t in ("{{ '-' * 3 }}|{{ 2 * 'ab' }}|{{ 'x' * 0 }}|{{ 'x' * -2 }}|{{ 'ab' * true }}",
+              "{{ '=' * (messages | length) }}|{{ (messages | length) * 'ab' }}"
+              "|{{ 'x' * (messages | length - 2) }}|{{ '' * (messages | length) }}",
+              "{% for m in messages %}{{ '  ' * loop.index0 }}{{ m.role * 2 }}"
+              "{{ m.content * loop.index }};{% endfor %}",
+              "{{ ('a' ~ messages[0].role) * 2 }}"
+              "|{{ (messages[0].role + '.') * (messages | length) }}",
+              "{% set s = '=' %}{% set n = messages | length %}{{ s * n }}{{ (s * n) | length }}"
+              "{% if s * n == '===' %}three{% endif %}",
+              "{{ 'é' * (messages | length > 1) }}|{{ ('x' * (messages | length)) | upper }}"):
+        for msgs in ([("u", "a")], [("u", "a"), ("v", "bc"), ("w", "")]):
+            ref = _reference(t, msgs, False)
+            assert ref != -2
+            assert chat(t)(msgs) == ref, (t, msgs)
+    # of none (a message's content none): Jinja's error, the render fails
+    t = "{{ messages[0].content * 2 }}"
+    assert _reference(t, [("u", None)], False) == -2
+    assert chat(t)([("u", None)]) == -2
+
+
 def test_chat_neg(chat):
     # -a of an int (of one checked at run time too: it fits).
     render = chat("{% for m in messages %}{{ -loop.index % 3 == 2 }}"

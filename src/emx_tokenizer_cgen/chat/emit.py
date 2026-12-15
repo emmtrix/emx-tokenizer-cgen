@@ -822,7 +822,10 @@ class _Compiler:
         """``a * b`` of ints (an int and a value of the tools: see P_jint),
         checked at run time where it may not fit (see _fits).  A value
         maybe a string (a string variable set again to a bool or an int)
-        is not translated: Python repeats the string."""
+        is not translated: Python repeats the string.  Of a string and an
+        int: see _repeat."""
+        if self.values.get(e, TOP).kinds == {"str"}:
+            return self._repeat(e)
         ts = []
         for x in (e.left, e.right):
             t = self.jexpr(x)
@@ -835,6 +838,27 @@ class _Compiler:
         if self._fits(self._bounds(e)):
             return _T("int", f"({a.c} * {b.c})")
         return _T("int", self._checked("mul", a.c, b.c))
+
+    def _repeat(self, e: ir.BinOp) -> _T:
+        """``s * n``, ``n * s`` of a string and an int (a bool: 1 / 0; see
+        analyze): Python's repetition in scratch (see P_srep), the string
+        checked to be one (else Jinja's error: the error flag)."""
+        x, y = (e.right, e.left) if self._is_number(e.left) else (e.left, e.right)
+        parts = self._string_parts([self._narrow(self._operand(x))])
+        s = parts[0] if len(parts) == 1 and parts[0].kind == "str" \
+            else _T("str", self._joined(_T("cat", "", parts=parts)))
+        n = self._int(self.expr(y), y)
+        if n.kind != "int":
+            raise TemplateUnsupported(f"* of str and {n.kind}")
+        self.helpers.add("srep")
+        return _T("str", f"{self.p}_srep(&o, {s.c}, {n.c})", string=True)
+
+    def _is_number(self, e: ir.Expr) -> bool:
+        """Whether *e* is an int or a bool (by the analysis; a constant)."""
+        if isinstance(e, ir.Const):
+            return isinstance(e.value, int)
+        kinds = self.values.get(e, TOP).kinds
+        return bool(kinds) and kinds <= {"int", "bool"}
 
     def _expr_Neg(self, e: ir.Neg) -> _T:
         """``-a`` of an int: it fits (an int's value is within

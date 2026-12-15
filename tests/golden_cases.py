@@ -568,6 +568,7 @@ _CHAT_TEMPLATE = """\
 {{- '|' }}{% for m in messages if m.role == 'tool' %}{{ m.role }}{% else %}-{% endfor %}
 {{- '|' }}{{ (messages | length - 3) // 2 }}
 {{- '|' }}{{ (messages | length) ** 2 }}{{ (-2) ** (messages | length) }}
+{{- '|' }}{{ '=' * (messages | length) }}{{ 2 * messages[0].role }}
 {%- endif %}
 {%- if messages | length > 1 %}{% set n2 = messages | length %}{% endif %}{{ n2 is defined }}
 {{- n2 is number }}{{ [n2 or 'none', n2 if n2 else false] | tojson }}{{ n2 or 0 }}
