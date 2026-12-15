@@ -412,8 +412,11 @@ small the render returns `(size_t)-1`.
 - **`sort(reverse, case_sensitive, attribute)`** (constants, positional or
   as keywords): Jinja's `do_sort`, a stable sort over Python's iteration
   of it; `attribute` a path as for `map`; keys compared as Python does
-  (strings by code points, numbers and bools by value); keys Python cannot
-  compare (a string and a number, none and another): the render fails.
+  (strings by code points, numbers and bools by value, lists by their
+  first elements not `==`, else the shorter first); keys Python cannot
+  compare (a string and a number, none and another): the render fails;
+  lists whose first unequal elements are lists or dicts: the render fails
+  (not translated).
 - **`reverse`** as the iterable of a `for` (`for m in messages | reverse`):
   of the messages (also a slice of them), a list, a split's pieces its
   items last to first,

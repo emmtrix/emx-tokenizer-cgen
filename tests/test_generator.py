@@ -3792,12 +3792,39 @@ def test_chat_for_unpack(chat):
     t = "{% for a, b, c in [[1, 2, 3], 'xyz'] %}{{ c }}{{ b }}{{ a }}{% endfor %}"
     ref = _reference(t, msgs, False)
     assert ref != -2 and chat(t)(msgs) == ref
+    # (its rows sorted: Python's order of lists, see test_chat_sort_lists)
+    t = "{% for a, b in [['y', 1], ['x', 2], ['x', 1]] | sort %}{{ a }}{{ b }}{% endfor %}"
+    assert chat(t)(msgs) == _reference(t, msgs, False) == "x1x2y1"
     for t in ("{% for a, b in [[1, 2]] %}{{ loop.previtem }}{% endfor %}",
               "{% for a, b in [[1, 2]] %}{{ loop.nextitem }}{% endfor %}",
               "{% for a, (b, c) in [[1, [2, 3]]] %}{{ a }}{% endfor %}",
               "{% for a, b in [((1, 2), 3)] %}{{ a }}{% endfor %}"):
         with pytest.raises(UnsupportedError):
             chat(t)
+
+def test_chat_sort_lists(chat):
+    """sort of lists (of the tools, list literals; also min, max): Python's
+    order of lists, the first elements not == compared (of them a list, a
+    dict: the render fails, not translated), else the shorter first; keys
+    Python cannot compare: the render fails (docs: Filters)."""
+    from test_chat_differential import _reference
+
+    msgs = [("user", "a"), ("assistant", "bc")]
+    tools = [{"type": "function", "function": {"p": [["l", 2], ["k", 1], ["k"], ["l", 1, 0]],
+                                               "q": [[1, "b"], [True, "a"], [0, "z"]]}}]
+    for t in ("{{ tools[0].function.p | sort | tojson }}",
+              "{{ tools[0].function.p | sort(reverse=true) | tojson }}",
+              "{{ tools[0].function.q | sort | tojson }}",
+              "{{ [['b', 1], ['a', 2], ['a', 1], ['a']] | sort | tojson }}",
+              "{{ [[messages[1].content, 1], ['b', 0]] | sort | tojson }}",
+              "{{ [['B'], ['a']] | sort | tojson }}{{ [[1, 2], [1, 2]] | sort | tojson }}",
+              "{{ tools[0].function.p | max | tojson }}{{ tools[0].function.q | min | tojson }}",
+              "{{ [[1], ['a']] | sort | tojson }}", "{{ [[1], [none]] | sort | tojson }}",
+              "{{ [[1], 1] | sort | tojson }}", "{{ [[], [0]] | sort | tojson }}"):
+        ref = _reference(t, msgs, False, tools=tools)
+        assert chat(t)(msgs, tools=tools) == ref, t
+    t = "{{ [[1], ['a']] | sort | tojson }}"
+    assert _reference(t, msgs, False) == -2
 
 def test_chat_split_eq(chat):
     """A split's pieces ==, != a list (a constant, of the tools, another

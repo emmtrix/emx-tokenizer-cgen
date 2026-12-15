@@ -8416,9 +8416,9 @@ static long tok_jsum(struct tok_out *o, struct tok_v v, long s, const struct tok
  * [b]: equal (==) 0, else a < b): strings by code point (UTF-8 bytes),
  * numbers and bools by value, none and none, undefined and undefined, two
  * lists or dicts tok_jeq finds equal equal; else Python's error (the error
- * flag; 0): a string and a number, none and another; two unequal lists,
- * dicts not translated (the error flag). */
-static int tok_skcmp(struct tok_out *o, struct tok_v a, struct tok_v b)
+ * flag; 0): a string and a number, none and another; two unequal dicts
+ * (two unequal lists: see tok_skcmp). */
+static int tok_skcmp1(struct tok_out *o, struct tok_v a, struct tok_v b)
 {
     size_t i;
     struct tok_num m;
@@ -8437,6 +8437,38 @@ static int tok_skcmp(struct tok_out *o, struct tok_v a, struct tok_v b)
         return 0;
     o->err = true;
     return 0;
+}
+
+/* Whether v is an array, a list. */
+static bool tok_skarr(struct tok_v v)
+{
+    return v.k == 4 || (v.k == 3 && v.p[0] == '[');
+}
+
+/* tok_skcmp1, but of two lists Python's: the first elements not == (tok_jeq)
+ * compared by tok_skcmp1 (of them two unequal lists, dicts: not translated,
+ * the error flag), else the shorter first.  Serial (rule 9): the
+ * elements in turn, up to the first unequal pair. */
+static int tok_skcmp(struct tok_out *o, struct tok_v a, struct tok_v b)
+{
+    size_t na, nb, i;
+    const char *sa, *sb;
+    struct tok_v x, y;
+    if (!tok_skarr(a) || !tok_skarr(b) || tok_jeq(o, a, b))
+        return tok_skcmp1(o, a, b);
+    na = tok_jfor(o, a);
+    nb = tok_jfor(o, b);
+    sa = na ? tok_jfirst(a) : NULL;
+    sb = nb ? tok_jfirst(b) : NULL;
+    for (i = 0; i < na && i < nb; i++) {
+        x = tok_jitem(o, a, sa);
+        y = tok_jitem(o, b, sb);
+        if (!tok_jeq(o, x, y))
+            return tok_skcmp1(o, x, y);
+        sa = tok_jnext(a, sa);
+        sb = tok_jnext(b, sb);
+    }
+    return na == nb ? 0 : na < nb ? -1 : 1;
 }
 
 /* Jinja's sort of v: Python's sorted of Python's list of v (see tok_jlist)
