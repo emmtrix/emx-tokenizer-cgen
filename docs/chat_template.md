@@ -431,9 +431,10 @@ small the render returns `(size_t)-1`.
   `set`: `1`, `1.0`, `True` one key); without `case_sensitive` (a
   constant) a string's key is its `str.lower`; an item a list or dict: the
   render fails.
-- **A generator** (`map`, `selectattr` / `rejectattr`, `unique` of a
-  value, also of another generator) as the operand of `map`, `selectattr`
-  / `rejectattr`, `unique`, `sort`, `list`, `join`, `min` / `max`, of a
+- **A generator** (`map`, `selectattr` / `rejectattr`, `select` /
+  `reject`, `unique` of a value, also of another generator) as the
+  operand of `map`, `selectattr` / `rejectattr`, `select` / `reject`,
+  `unique`, `sort`, `list`, `join`, `min` / `max`, of a
   `for`: as its list (Jinja iterates it once: its items); of `in` (Jinja's
   stops at the first equal item: a later item's error not raised), of a
   `for` with `break` (Jinja's stops there; also a break of a nested for),
@@ -501,6 +502,10 @@ small the render returns `(size_t)-1`.
   whose attribute (a path as for `map`; Jinja's getitem of each part, of
   undefined the render fails) passes the test (`equalto` as Python's
   `==`: `1 == True`); of a false value no items; in scratch.
+- **`select` / `reject`** (a test as for `selectattr`, of the item
+  itself) of a list built at the render, a value of the tools, a split's
+  pieces, a string's characters: as `selectattr` of a value above (a
+  generator: `| list`, `| join`, a `for` over it, ...).
 
 ## String methods
 
@@ -855,6 +860,7 @@ with a case per feature:
   custom_tools in a branch folded away)
 - a set of selectattr of the messages never read (removed: it cannot fail)
 - a list of rejectattr of messages[1:] (its truth, length, [-1])
+- select / reject of a list (| join, a for over it)
 - in of a message (its keys: the fields set) and of strings
 - == of two messages
 - not in of a list of constants

@@ -1988,8 +1988,23 @@ def attr_test(e: ir.Filter) -> bool:
     if e.kwargs or not e.args or not all(isinstance(x, ir.Const) for x in e.args):
         return False
     name, *test = (x.value for x in e.args if isinstance(x, ir.Const))
-    if type(name) is not str or not test:
-        return type(name) is str  # its truth value
+    return type(name) is str and _safe_test(test)
+
+
+def item_test(e: ir.Filter) -> bool:
+    """*e* (select / reject) of a test that never fails and constant
+    arguments (none: its truth)."""
+    if e.name not in ("select", "reject") or e.kwargs \
+            or not all(isinstance(x, ir.Const) for x in e.args):
+        return False
+    return _safe_test([x.value for x in e.args if isinstance(x, ir.Const)])
+
+
+def _safe_test(test: list) -> bool:
+    """Whether *test* (a test's name and its arguments; none: the truth
+    value) never fails, its arguments constants of str, int, bool, none."""
+    if not test:
+        return True  # its truth value
     return _SAFE_TESTS.get(test[0]) == len(test) - 1 \
         and all(type(x) in (str, int, bool, type(None)) for x in test[1:])
 
@@ -2055,7 +2070,11 @@ def unique_case(e: ir.Filter) -> bool | None:
 
 def select_attribute(e: ir.Filter) -> list[str | int] | None:
     """The attribute path's parts of ``x | selectattr(name, test, arg)``
-    (rejectattr alike; see attr_test, attribute_parts), else None."""
+    (rejectattr alike; see attr_test, attribute_parts); of ``x |
+    select(test, arg)`` (reject alike, see item_test) none (the item
+    itself); else None."""
+    if item_test(e):
+        return []
     if e.name not in ("selectattr", "rejectattr") or not attr_test(e):
         return None
     name = e.args[0]
