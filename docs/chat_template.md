@@ -151,6 +151,13 @@ small the render returns `(size_t)-1`.
 
 ## Expressions
 
+- **Tuple literals** (`(a, b)`, `()`): where only their items are taken (a
+  `for`'s iterable, the right of `in` / `not in`, the operand of `list`,
+  `join`, `first`, `last`, `length` / `count`, `min`, `max`, `sum`,
+  `sort`, `unique`, `map`, `select`, `reject`, `selectattr`,
+  `rejectattr`, `tojson`, `reverse`; indexed): as a list of their items
+  (Python's, in order); elsewhere (output, `==`, `string`, `~`, `set`, a
+  slice: a tuple's repr, Python's `==` not a list's) not translated.
 - **Comparisons:** `==`, `!=`, `<`, `<=`, `>`, `>=`.
   - `in` / `not in` of a list or tuple of constants: `==` of each.
   - `in` / `not in` the messages (also a slice) of a number, a string, a

@@ -93,6 +93,9 @@ def _sets(body: list[nodes.Node]) -> list[str]:
 # last (Python's reversed of an iterator), tojson, string (its repr).
 _ITERATING = frozenset({"list", "join", "first", "map", "select", "reject", "selectattr",
                         "rejectattr", "sort", "unique", "min", "max", "sum"})
+# Filters whose result is the same of a tuple as of a list of its items
+# (its repr not taken): a tuple literal their operand lowered as a list.
+_SEQ_FILTERS = _ITERATING | {"length", "count", "last", "tojson", "reverse"}
 
 
 class _Scope:
@@ -439,9 +442,9 @@ class Lowering:
                 and iter_.dyn_args is None and iter_.dyn_kwargs is None:
             # Jinja's reverse iterated: its items last to first, as x[::-1]
             # of a sequence (see analyze, Getitem.of_filter)
-            it = ir.Getitem(self.expr(iter_.node), ir.Slice(None, None, ir.Const(-1)), "reverse")
+            it = ir.Getitem(self._seq(iter_.node), ir.Slice(None, None, ir.Const(-1)), "reverse")
         else:
-            it = self.expr(iter_)
+            it = self._seq(iter_)
         loop = ir.For(iter=it, else_=bool(node.else_),
                       filtered=node.recursive,
                       tuple_target=not isinstance(node.target, nodes.Name),
@@ -492,6 +495,15 @@ class Lowering:
     def _expr_List(self, node: nodes.List) -> ir.Expr:
         return ir.List([self.expr(x) for x in node.items])
 
+    def _seq(self, node: nodes.Node) -> ir.Expr:
+        """*node* where only its items are taken (iterated, a member, the
+        operand of a filter of _SEQ_FILTERS, indexed): a tuple literal as a
+        list of its items (Python's, in order); elsewhere a tuple is not
+        translated (its repr, ==, not a list's)."""
+        if isinstance(node, nodes.Tuple):
+            return ir.List([self.expr(x) for x in node.items])
+        return self.expr(node)
+
     def _expr_Dict(self, node: nodes.Dict) -> ir.Expr:
         items: list[tuple[str, ir.Expr]] = []
         for pair in node.items:
@@ -539,7 +551,9 @@ class Lowering:
             body = ir.CondExpr(ir.Test("integer", arg), ints,
                                ir.CondExpr(ir.Test("boolean", k()), bools, ir.Undefined()))
             return body if let is None else ir.Let(let, value, body)
-        return ir.Getitem(self.expr(node.node), self.expr(node.arg))
+        slice_ = isinstance(node.arg, nodes.Slice)  # (of a tuple a tuple: not translated)
+        return ir.Getitem(self.expr(node.node) if slice_ else self._seq(node.node),
+                          self.expr(node.arg))
 
     def _expr_Slice(self, node: nodes.Slice) -> ir.Expr:
         def opt(n):
@@ -578,7 +592,9 @@ class Lowering:
             for eq in eqs[1:]:
                 chain = ir.Or(chain, eq)
             return chain if node.ops[0].op == "in" else ir.Not(chain)
-        return ir.Compare(self.expr(node.expr), [(op.op, self.expr(op.expr)) for op in node.ops])
+        return ir.Compare(self.expr(node.expr),
+                          [(op.op, self._seq(op.expr) if op.op in ("in", "notin")
+                            else self.expr(op.expr)) for op in node.ops])
 
     def _call_args(self, node) -> tuple[list[ir.Expr], dict[str, ir.Expr]] | None:
         if node.dyn_args is not None or node.dyn_kwargs is not None:
@@ -624,7 +640,7 @@ class Lowering:
         if node.name == "reverse" and not node.args and not node.kwargs:
             # Jinja's reverse outside a for's iterable: of a string
             # value[::-1] (see analyze, Getitem.of_filter)
-            return ir.Getitem(self.expr(node.node), ir.Slice(None, None, ir.Const(-1)),
+            return ir.Getitem(self._seq(node.node), ir.Slice(None, None, ir.Const(-1)),
                               "reverse_str")
         args = self._call_args(node)
         assert args is not None
@@ -641,10 +657,10 @@ class Lowering:
                 and inner.name == "reverse" and not inner.args and not inner.kwargs \
                 and inner.node is not None and inner.dyn_args is None \
                 and inner.dyn_kwargs is None:
-            return ir.Getitem(self.expr(inner.node), ir.Slice(None, None, ir.Const(-1)),
+            return ir.Getitem(self._seq(inner.node), ir.Slice(None, None, ir.Const(-1)),
                               "reverse")
         assert node.node is not None
-        return self.expr(node.node)
+        return self._seq(node.node) if node.name in _SEQ_FILTERS else self.expr(node.node)
 
     def _default(self, node: nodes.Filter) -> ir.Expr:
         """``x | default(d, boolean)`` (Jinja's do_default): ``x if x is
