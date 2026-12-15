@@ -10749,6 +10749,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_jput(&o, tok_jget(&o, t0, "role", 4));
         tok_put(&o, ",", 1);
     }
+    tok_put_v(&o, tok_join(&o, tok_jselattr(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){((st->n > 0) ? tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0) : (struct tok_v){0, 0, 0}), (struct tok_v){"x", 1, 2}, (struct tok_v){"", 0, 2}}), 3, 4), (const struct tok_mpart *)0, 0, 1, (struct tok_v){"user", 4, 2}, true, (size_t)-1), (struct tok_v){"/", 1, 2}));
     v112 = tok_jdict(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"a", 1, 2}, (struct tok_v){"1", 1, 3}, (struct tok_v){"b", 1, 2}, (struct tok_v){"2", 1, 3}}), 2, 5), (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"b", 1, 2}, (struct tok_v){"3", 1, 3}, (struct tok_v){"c", 1, 2}, tok_jlong(&o, (long)(st->n - 0))}), 2);
     tok_jdump(&o, &o, v112, -1L, false, NULL, false);
     if (st->n > 0) {

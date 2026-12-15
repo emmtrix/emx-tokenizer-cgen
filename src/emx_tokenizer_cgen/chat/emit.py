@@ -2114,7 +2114,9 @@ class _Compiler:
         if t.kind not in ("jv", "str"):  # (a string: its characters; none: no items)
             raise TemplateUnsupported(f"filter {e.name} of {t.kind}")
         p = self.p
-        _, *test = (x.value for x in e.args if isinstance(x, ir.Const))
+        test = [x.value for x in e.args if isinstance(x, ir.Const)]
+        if e.name in ("selectattr", "rejectattr"):  # (its first argument the attribute)
+            test = test[1:]
         test_name = test[0] if test else None
         assert test_name is None or isinstance(test_name, str)  # (see attr_test)
         arg = test[1] if len(test) > 1 else None
@@ -2129,7 +2131,7 @@ class _Compiler:
         self.helpers.add("jselattr")
         return _T("jv", f"{p}_jselattr(&o, {t.c}, {self._mparts(parts)}, {len(parts)}, "
                         f"{self.SEL_TESTS[test_name]}, {w}, "
-                        f"{'true' if e.name == 'rejectattr' else 'false'}, "
+                        f"{'true' if e.name in ('rejectattr', 'reject') else 'false'}, "
                         f"{'(size_t)1' if head else '(size_t)-1'})")
 
     def _mparts(self, parts: list[str | int]) -> str:

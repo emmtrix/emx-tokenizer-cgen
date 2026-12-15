@@ -794,6 +794,7 @@ _CHAT_TEMPLATE = """\
 {{- g2 }}{{ g2 != false }}
 {%- set g3 = messages %}{% if messages %}{% set g3 = g3 + [{'role': 'z'}] %}{% endif %}
 {%- for m in g3 | rejectattr('role', 'equalto', 'system') | list %}{{ m.role }},{% endfor %}
+{{- [messages[0].role if messages, 'x', ''] | reject('equalto', 'user') | join('/') }}
 {%- set g4 = dict({'a': 1, 'b': 2}, b=3, c=messages | length) %}{{- g4 | tojson }}
 {%- if messages %}{{ dict(messages[0], role='R').role }}{% endif %}
 {%- for m in g3[:-1][::-1] %}{{ m.role }}.{% endfor %}

@@ -10787,6 +10787,33 @@ def test_chat_selectattr_of_values(chat):
                  "{{ d.m | rejectattr('zz') | list | length }}")
 
 
+def test_chat_select_of_values(chat):
+    """select / reject (| list, | join, a for over it) of a list built at
+    render time, of the tools: the items passing the test (equalto, ne,
+    defined, undefined, none, string, its truth), as selectattr of the item
+    itself; of a list false none (outputs: jinja2's)."""
+    from test_chat_differential import _reference
+    tools = [{"type": "function", "function": {"name": "f"}}, {"type": "code_interpreter"}]
+    items = "['a', '', 0, 3, none, true, [5], {'r': 1}, 'code_interpreter']"
+    templates = [
+        "{% set l = " + items + " %}"
+        "{% for t in [l | select | list, l | reject | list, l | select('equalto', 'a') | list,"
+        " l | reject('ne', 3) | list, l | select('none') | list, l | select('string') | list,"
+        " l | reject('defined') | list, l | select('==', true) | list] %}"
+        "{{ t | tojson }}|{% endfor %}",
+        "{{ tools | map(attribute='type') | reject('equalto', 'code_interpreter') | join(', ') }}"
+        "{% for x in [messages[0].role, 'u', messages[-1].role] | select('ne', 'user') %}"
+        "{{ x }}{{ loop.index }}{% endfor %}{{ [] | select | list | length }}",
+        "{{ messages[0].content.split('u') | select | list | length }}"
+        "{{ 'a b' | reject('ne', 'a') | list }}",
+    ]
+    for template in templates:
+        for msgs in ([("user", "hi")], [("system", "s"), ("user", "u"), ("assistant", "a")]):
+            ref = _reference(template, msgs, False, tools=tools)
+            assert ref != -2, template
+            assert chat(template)(msgs, tools=tools) == ref, template
+
+
 def test_chat_dict_call(chat):
     # Python's dict(base, k=v, ...) (Jinja's global dict): base's members
     # (a dict, an object of the tools, a message as a value; undefined
