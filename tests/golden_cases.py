@@ -568,6 +568,8 @@ _CHAT_TEMPLATE = """\
 {{- '|' }}{% for m in messages if m.role == 'tool' %}{{ m.role }}{% else %}-{% endfor %}
 {{- '|' }}{{ (messages | length - 3) // 2 }}
 {{- '|' }}{{ (messages | length) ** 2 }}{{ (-2) ** (messages | length) }}
+{{- '|' }}{% for m in messages %}{{ loop.index is even }}{{ loop.index is divisibleby 3 }}
+    {%- endfor %}
 {{- '|' }}{{ '=' * (messages | length) }}{{ 2 * messages[0].role }}
 {%- endif %}
 {%- if messages | length > 1 %}{% set n2 = messages | length %}{% endif %}{{ n2 is defined }}

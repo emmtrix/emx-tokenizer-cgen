@@ -147,6 +147,8 @@ class _Scope:
 
 
 # Jinja's tests of a comparison (operator.eq, ..., test_in): its operator.
+_MOD_TESTS: dict[tuple[str, int], int | str] = {
+    ("even", 0): 0, ("odd", 0): 1, ("divisibleby", 1): "num"}
 _COMPARE_TESTS = {"eq": "eq", "equalto": "eq", "==": "eq", "ne": "ne", "!=": "ne",
                   "lt": "lt", "lessthan": "lt", "<": "lt", "le": "lteq", "<=": "lteq",
                   "gt": "gt", "greaterthan": "gt", ">": "gt", "ge": "gteq", ">=": "gteq",
@@ -665,6 +667,14 @@ class Lowering:
                 and node.dyn_args is None and node.dyn_kwargs is None:
             # (Jinja's operator.eq, ...; test_in: a comparison)
             return self.expr(nodes.Compare(node.node, [nodes.Operand(op, node.args[0])]))
+        mod = _MOD_TESTS.get((node.name, len(node.args)))
+        if mod is not None and not node.kwargs \
+                and node.dyn_args is None and node.dyn_kwargs is None:
+            # Jinja's test_even, test_odd, test_divisibleby: Python's
+            # value % 2 == 0, % 2 == 1, % num == 0
+            n, r = (node.args[0], 0) if mod == "num" else (nodes.Const(2), mod)
+            return self.expr(nodes.Compare(nodes.Mod(node.node, n),
+                                           [nodes.Operand("eq", nodes.Const(r))]))
         args = self._call_args(node)
         if args is None:
             return ir.Unsupported(f"test {node.name} with arguments")

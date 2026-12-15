@@ -280,6 +280,9 @@ small the render returns `(size_t)-1`.
   not constant is Python's `-2 ** x`, i.e. `-(2 ** x)`; an exponent maybe
   negative (Python's float) not translated (of the tools: rendering with
   tools fails, `TOK_CHAT_TOOLS_REFUSED`).
+- **Tests `even`, `odd`, `divisibleby(n)`:** as Jinja's, `x % 2 == 0`,
+  `x % 2 == 1`, `x % n == 0` (Python's `%`, as above: a negative value
+  odd; `divisibleby(0)`: the render fails).
 - **Floats:** the template's float constants where known at the translation
   (a variable of one, a macro's, an undefined variable's default): folded
   as Python's float (its `str`, written; `+ - * / // %`, unary `-`, `/` of
@@ -813,6 +816,7 @@ with a case per feature:
 - is string narrowing the else to undefined (its [0] failing)
 - %, // and unary - of ints
 - ** of ints
+- is even, is odd, is divisibleby of ints
 - * of a string and an int
 - a growing string appended with itself (ns.s + x + ns.s)
 - filters, a method, a slice and a for over a growing string
