@@ -4410,6 +4410,7 @@ def test_chat_loop_cycle(chat):
                      "{% for m in messages %}{{ loop.cycle(m.content.foo.bar, 'e') }}"
                      "{% endfor %}",
                      "{% for m in messages %}{{ loop.cycle('o', m.foo.bar ~ 'x') }}{% endfor %}",
+                     "{% for m in messages %}{{ loop.cycle(m.role ~ 'x', m.content) }}{% endfor %}",
                      "{% for m in messages %}{{ loop.cycle('o', m.content ~ m.foo.bar) }}"
                      "{% endfor %}",
                      "{% macro f(xs) %}{% for x in xs %}{{ loop.cycle('-', '+') }}{{ x.role }}"

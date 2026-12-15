@@ -2518,6 +2518,8 @@ class _Compiler:
                 del self.vars[e.sym]
             else:
                 self.vars[e.sym] = old
+        if stored and body.kind == "cat":  # (a string of parts: joined, one C value)
+            body = _T("str", self._joined(body))
         if stored and (body.kind not in ("str", "jv", "bool", "int", "iu", "cond")
                        or body.parts or body.segs):
             raise TemplateUnsupported(f"index of {_kind(body)}")
