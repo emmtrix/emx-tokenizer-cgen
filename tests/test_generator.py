@@ -8332,6 +8332,8 @@ def test_chat_namespace_grown_filters(chat):
               pre + "{{ ns.r | lower }}|{{ ns.r | first }}|{{ ns.r | reverse | join }}",
               pre + "{{ ns.r | capitalize }}|{{ ns.r | title }}|{{ ns.r | list | length }}",
               pre + "{{ (ns.r + '!') | upper }}{{ ns.r.endswith('d') }}",
+              pre + "{% for c in ns.r %}{{ c }}.{% endfor %}"
+                    "{% for c in ns.r + '!' %}{{ c }}{% endfor %}",
               "{% set ns = namespace(r='') %}{% for m in messages %}"
               "{% set ns.r = ns.r + m.role + (ns.r | upper) %}{{ ns.r | length }}"
               "{% endfor %}{{ ns.r }}",

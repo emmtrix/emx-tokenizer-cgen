@@ -159,8 +159,9 @@ small the render returns `(size_t)-1`.
     if c else b` with it (a branch maybe not a string: its use per
     branch); `in` of it (either side).
   - the operand of a filter (`upper`, `length`, `trim`, `tojson`, ...),
-    a str method, an index or a slice: its value as of there, copied to
-    scratch.
+    a str method, an index, a slice or a `for`: its value as of there,
+    copied to scratch (each use its copy: read in the `for` that grows it,
+    scratch quadratic in its length).
   - a for's item, a macro's parameter (a value not a string: of the
     tools, a number, a list) set to `a + b` of strings: joined in scratch,
     a value; where not set the value it starts with.
@@ -814,7 +815,7 @@ with a case per feature:
 - ** of ints
 - * of a string and an int
 - a growing string appended with itself (ns.s + x + ns.s)
-- filters, a method and a slice of a growing string
+- filters, a method, a slice and a for over a growing string
 - trim (of a + b: part by part; of another value Python's `str` of it, as
   `| string`)
 - is iterable (undefined: iterable)

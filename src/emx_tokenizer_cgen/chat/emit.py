@@ -4056,6 +4056,8 @@ class _Compiler:
             self._json_for(s, it)
             return
         it = self._narrow(it)
+        if it.kind in ("acc", "segs"):  # (a growing string: its string here, as Jinja's)
+            it = self._copied(it)
         if rev and it.kind != "msgs":
             raise TemplateUnsupported(f"for over [::-1] of {it.kind}")
         if it.kind == "str" and it.known == 0:  # undefined: no items, not translated
