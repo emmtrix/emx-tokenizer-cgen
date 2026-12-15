@@ -282,7 +282,8 @@ small the render returns `(size_t)-1`.
   tools fails, `TOK_CHAT_TOOLS_REFUSED`).
 - **Tests `even`, `odd`, `divisibleby(n)`:** as Jinja's, `x % 2 == 0`,
   `x % 2 == 1`, `x % n == 0` (Python's `%`, as above: a negative value
-  odd; `divisibleby(0)`: the render fails).
+  odd; `divisibleby(0)`: the render fails; of a value of the tools a float
+  or a string, where Jinja's is false: the render fails).
 - **Floats:** the template's float constants where known at the translation
   (a variable of one, a macro's, an undefined variable's default): folded
   as Python's float (its `str`, written; `+ - * / // %`, unary `-`, `/` of

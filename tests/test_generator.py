@@ -5607,7 +5607,8 @@ def test_chat_even_odd_divisibleby(chat):
           "{{ 6 is divisibleby(messages | length) }}{{ (2 - messages | length) is even }}",
           "{% for t in tools %}{{ t.n is odd }}{{ 6 is divisibleby t.n }}{% endfor %}",
           "{{ true is odd }}{{ (messages | length > 1) is even }}{{ 7 is odd }}"
-          "{{ messages | length is not divisibleby 2 }}")
+          "{{ messages | length is not divisibleby 2 }}"
+          "{{ 6 is divisibleby(num=messages | length) }}")
     fails = ("{{ 3 is divisibleby(messages | length - 1) }}",)
     for t in ok + fails:
         for msgs in ([("u", "a")], [("u", "a"), ("v", "b"), ("w", "c")]):
