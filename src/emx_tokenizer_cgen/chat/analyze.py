@@ -2185,10 +2185,14 @@ def reversible_str(kinds: frozenset[str]) -> bool:
 
 def reversible(kinds: frozenset[str]) -> bool:
     """A for over ``x | reverse`` of *kinds* translated: as over x[::-1] (of
-    the messages, a list, a split's pieces: the same items; of a string, a
-    value of the tools
-    (maybe a dict: its keys), none not)."""
-    return kinds in ({"msgs"}, {"strs"}) or bool(kinds) and kinds <= {"list", "slist"}
+    the messages, a list, a split's pieces: the same items); of a value of
+    the tools, a string (maybe undefined, none) as over Python's list of it
+    reversed (an object's keys, a string's characters; see P_jlist)."""
+    return kinds in ({"msgs"}, {"strs"}) or bool(kinds) and kinds <= _REVERSIBLE
+
+
+# (see reversible: as Python's list of it reversed)
+_REVERSIBLE = _DYNAMIC | {"str", "undefined", "none"}
 
 
 def first_last(kinds: frozenset[str]) -> bool:

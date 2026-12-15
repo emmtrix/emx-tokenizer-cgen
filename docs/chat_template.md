@@ -422,8 +422,10 @@ small the render returns `(size_t)-1`.
   items last to first,
   as `[::-1]` (Jinja's reversed iterator; loop variables, a test, a break
   as of any for); of undefined no items; of none the render fails
-  (Python's `list(None)`); of a string, a value of the tools (maybe a
-  dict: Jinja's its keys) not translated.
+  (Python's `list(None)`); of a string, a value of the tools (maybe
+  undefined, none) Python's list of it last to first (a string's
+  characters, an array's elements, an object's keys; of undefined no
+  items; of none, a number, a bool the render fails), in scratch.
 - **`reverse`** elsewhere (`{{ m.content | reverse }}`): of a string its
   code points last to first (`value[::-1]`, also of `a + b`, then a string
   as any); of none the render fails (Python's error); of a value maybe

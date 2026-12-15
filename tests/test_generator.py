@@ -4391,8 +4391,8 @@ def test_chat_for_reverse_filter(chat):
     """for x in X | reverse (docs: Filters): of the messages (a slice of
     them too), a list: its items last to first, as X[::-1] (loop variables,
     a test, a break too); of undefined no items; of none Python's error; of
-    another (a string, a value of the tools) and | reverse elsewhere not
-    translated."""
+    a string, a value of the tools see test_chat_for_reverse_value; | reverse
+    elsewhere not translated."""
     from test_chat_differential import _reference
 
     for template in ("{% for m in messages | reverse %}{{ loop.index }}{{ m.role }}:"
@@ -4413,8 +4413,7 @@ def test_chat_for_reverse_filter(chat):
             ref = _reference(template, msgs, False)
             assert ref != -2, template
             assert chat(template)(msgs) == ref, (template, msgs)
-    for template in ("{{ messages | reverse | length }}", "{{ (messages | reverse)[0] }}",
-                     "{% for c in messages[0].content | reverse %}{{ c }}{% endfor %}"):
+    for template in ("{{ messages | reverse | length }}", "{{ (messages | reverse)[0] }}"):
         with pytest.raises(UnsupportedError, match="reverse"):
             chat(template)
     # of none: Python's error (list(None))
@@ -4430,8 +4429,39 @@ def test_chat_for_reverse_filter(chat):
             assert _reference(t, msgs, False) == chat(t)(msgs), (t, msgs)
         assert _reference(t, [("user", None)], False) == -2
     t = "{% for t in tools | reverse %}{{ t.type }}{% endfor %}"
-    assert "tools not translated" in generate(_BYTES, chat_template=t)
     assert _reference(t, [("user", "a")], False) == chat(t)([("user", "a")]) == -2
+
+
+def test_chat_for_reverse_value(chat):
+    """for x in X | reverse of a value of the tools (maybe undefined, none):
+    Jinja's reversed of Python's list of it (an array's elements, an
+    object's keys, a string's characters, last to first; of undefined no
+    items; of none, a number, a bool Python's error); of a template's string
+    (maybe none) its code points last to first (docs: Filters)."""
+    from test_chat_differential import _reference
+
+    tools = [{"type": "function", "function": {"name": "fé🙂", "n": 3, "b": True, "z": None,
+                                               "p": [["k", 1], ["l", 2]],
+                                               "o": {"x": 1, "y": 2, "a": 3}, "e": []}}]
+    msgs = [("user", "añ🙂b"), ("assistant", "")]
+    for x in ("tools", "tools[0].function.p", "tools[0].function.o", "tools[0].function.name",
+              "tools[0].function.e", "tools[0].function.n", "tools[0].function.b",
+              "tools[0].function.z", "tools[0].function.q", "tools[0]",
+              "messages[0].content", "messages[1].content", "(messages[0].role ~ 'x')"):
+        for t in ("{{% for v in {x} | reverse %}}[{{{{ v | tojson }}}}]{{{{ loop.index }}}}"
+                  "{{{{ loop.last }}}}{{% endfor %}}",
+                  "{{% for v in {x} | reverse if v != 'l' %}}{{{{ v | tojson }}}}"
+                  "{{{{ loop.length }}}}{{% endfor %}}"):
+            t = t.format(x=x)
+            for tl in (tools, None):
+                ref = _reference(t, msgs, False, tools=tl)
+                fails = x[-2:] in (".n", ".b", ".z")  # (a number, a bool, none)
+                assert tl is None or (ref != -2) != fails, (t, tl)
+                assert chat(t)(msgs, tools=tl) == ref, (t, tl)
+    t = "{% for k in tools[0].function.o | reverse %}{{ k }}{% endfor %}"
+    assert chat(t)(msgs, tools=tools) == _reference(t, msgs, False, tools=tools) == "ayx"
+    t = "{% for c in messages[0].content | reverse %}{{ c }},{% endfor %}"
+    assert chat(t)(msgs) == _reference(t, msgs, False) == "b,🙂,ñ,a,"
 
 
 def test_chat_reverse_filter_of_str(chat):

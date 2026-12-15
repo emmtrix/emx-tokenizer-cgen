@@ -3970,8 +3970,24 @@ class _Compiler:
             # (Jinja's stops at the break: a later item's error not raised;
             # the list: all built)
             raise TemplateUnsupported("for with break over a generator")
+        filt = isinstance(s.iter, ir.Getitem) and s.iter.of_filter == "reverse"
+        kinds = self.values.get(s.iter.obj, TOP).kinds if filt else frozenset()
         it = self.jexpr(s.iter.obj) if rev and isinstance(s.iter, ir.Getitem) \
             else self._viewed(s.iter)
+        if filt and reversible(kinds) and kinds not in ({"msgs"}, {"strs"}) \
+                and not kinds <= {"list", "slist"}:
+            # Jinja's reversed of a value of the tools, a string: of Python's
+            # list of it (an object's keys, a string's characters; of
+            # undefined no items; else Python's error: see P_jlist) its
+            # slice [::-1]
+            if it.kind == "cat":  # (a + b of strings: one, in scratch)
+                it = _T("str", self._joined(it))
+            if it.kind not in ("jv", "str"):
+                raise TemplateUnsupported(f"filter reverse of {it.kind}")
+            self.helpers |= {"jlist", "jslice"}
+            p = self.p
+            it, rev = _T("jv", f"{p}_jslice(&o, {p}_jlist(&o, {it.c}), "
+                               f"0L, 0, 0L, 0, -1L, 1)"), False
         if it.kind == "strs" and rev:  # (a split's pieces reversed: see _expr_Getitem)
             it = _T("jv", "")
         if it.kind == "jv" and rev:  # (a list, an array reversed: its slice, P_jslice)
