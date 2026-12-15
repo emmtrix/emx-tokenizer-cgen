@@ -4387,6 +4387,47 @@ def test_chat_loop_previtem_nextitem(chat):
             assert chat(template)(msgs) == _reference(template, msgs, False), (template, msgs)
 
 
+def test_chat_loop_cycle(chat):
+    """loop.cycle(a, ...) (docs: Statements): its argument at loop.index0
+    modulo their count, all of them evaluated (Jinja's call: an argument's
+    error fails also where another is taken); of a for over the messages, a
+    for ... if, a list, the tools, nested, in a macro; with no arguments,
+    keywords: not translated."""
+    from test_chat_differential import _reference
+
+    tools = [{"type": "function", "function": {"name": "f"}}, {"type": "x"}, "s"]
+    for template in ("{% for m in messages %}{{ loop.cycle('x', 'y') }}{% endfor %}",
+                     "{% for m in messages %}{{ loop.cycle('a', m.role, 3, none) }}|"
+                     "{% endfor %}",
+                     "{% for m in messages if m.role != 'tool' %}"
+                     "{{ loop.cycle('<', '>') ~ m.content }}{% endfor %}",
+                     "{% for m in messages %}{% for k in [1, 2, 3] %}"
+                     "{{ loop.cycle(k, m.role[0]) }}{% endfor %};{% endfor %}",
+                     "{% for m in messages %}{{ loop.cycle(m.content) }}{% endfor %}",
+                     "{% for m in messages %}{% if loop.cycle(true, false) %}{{ m.role }}"
+                     "{% endif %}{% endfor %}",
+                     "{% for m in messages %}{{ loop.cycle('o', m.foo.bar) }}{% endfor %}",
+                     "{% for m in messages %}{{ loop.cycle(m.content.foo.bar, 'e') }}"
+                     "{% endfor %}",
+                     "{% macro f(xs) %}{% for x in xs %}{{ loop.cycle('-', '+') }}{{ x.role }}"
+                     "{% endfor %}{% endmacro %}{{ f(messages) }}",
+                     "{% for m in messages | reverse %}{% set c = loop.cycle(1, 2) %}"
+                     "{{ c * 2 }}{% endfor %}"):
+        for msgs in ([("user", "a"), ("assistant", "b"), ("tool", "c"), ("user", "e")],
+                     [("user", "x")]):
+            ref = _reference(template, msgs, False)
+            assert chat(template)(msgs) == ref, (template, msgs)
+    t = "{% for t in tools %}{{ loop.cycle('[', t.type, ']') }}{% endfor %}"
+    for tl in (tools, [], None):
+        ref = _reference(t, [("user", "a")], False, tools=tl)
+        assert ref != -2 or tl is None
+        assert chat(t)([("user", "a")], tools=tl) == ref, tl
+    for t in ("{% for m in messages %}{{ loop.cycle() }}{% endfor %}",
+              "{% for m in messages %}{{ loop.cycle('a', b='c') }}{% endfor %}"):
+        with pytest.raises(UnsupportedError, match="cycle"):
+            chat(t)
+
+
 def test_chat_for_reverse_filter(chat):
     """for x in X | reverse (docs: Filters): of the messages (a slice of
     them too), a list: its items last to first, as X[::-1] (loop variables,

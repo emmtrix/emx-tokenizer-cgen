@@ -737,8 +737,11 @@ class Lowering:
             if args is not None and node.node.attr == "get" and not args[1] \
                     and 1 <= len(args[0]) <= 2:
                 return self._get(node.node.node, node.args)
+            obj = self.expr(node.node.node)
+            if node.node.attr == "cycle" and isinstance(obj, ir.LoopVar):
+                return self._cycle(obj, node)
             if args is not None:
-                return ir.Method(node.node.attr, self.expr(node.node.node), *args)
+                return ir.Method(node.node.attr, obj, *args)
         return ir.Unsupported("expression Call")
 
     def _get(self, obj: nodes.Expr, args: list[nodes.Expr]) -> ir.Expr:
@@ -764,6 +767,33 @@ class Lowering:
             ir.Test("mapping", x),
             ir.CondExpr(ir.Compare(k, [("in", x)]), ir.Getitem(x, k), default),
             ir.Method("get", x, [k] + ([] if len(args) == 1 else [default])))
+        for sym, value in reversed(lets):
+            body = ir.Let(sym, value, body)
+        return body
+
+    def _cycle(self, loop: ir.LoopVar, node: nodes.Call) -> ir.Expr:
+        """``loop.cycle(a, ...)``: its argument at loop.index0 modulo their
+        count (Jinja's LoopContext.cycle), all evaluated first, in order (a
+        temporary unless a constant, a variable or a for's item: read again
+        no effect); of no arguments (Jinja's error where reached), keywords
+        not translated."""
+        if node.kwargs or node.dyn_args is not None or node.dyn_kwargs is not None \
+                or not node.args:
+            return ir.Unsupported("loop.cycle of no arguments or of keywords")
+        lets: list[tuple[ir.Sym, ir.Expr]] = []
+        items: list[ir.Expr] = []
+        for a in node.args:
+            e = self.expr(a)
+            if not isinstance(e, (ir.Const, ir.Name, ir.Item)):
+                self.temps += 1
+                sym = ir.Sym(f"%cycle{self.temps}", initial=ir.Undefined())
+                lets.append((sym, e))
+                e = ir.Name(sym)
+            items.append(e)
+        k = ir.BinOp("mod", ir.Getattr(loop, "index0"), ir.Const(len(items)))
+        body = items[-1]
+        for i in range(len(items) - 2, -1, -1):
+            body = ir.CondExpr(ir.Compare(k, [("eq", ir.Const(i))]), items[i], body)
         for sym, value in reversed(lets):
             body = ir.Let(sym, value, body)
         return body

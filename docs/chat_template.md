@@ -60,6 +60,9 @@ small the render returns `(size_t)-1`.
   it passed before, `nextitem` is not translated; of a `for` over a value of
   the tools (not `for ... if`, not of `items()` / `| items` / `dictsort`)
   the item before / after.
+  `cycle(a, ...)`: its argument at `index0` modulo their count, all of
+  them evaluated first (Jinja's call: an argument's error fails the render
+  also where another is taken); of no arguments, of keywords not translated.
 - **`if` / `elif` / `else`:** a test narrows what the branches know of a
   variable or a message's field, also of `a if c else b` (a `get`: as of
   either branch where `c` holds), e.g. `is string` narrows the else to
@@ -857,6 +860,7 @@ with a case per feature:
   of them (`g3`: messages as values)
 - loop.previtem / loop.nextitem of a for over the tools
 - for over items() / | items of a string (the render fails)
+- loop.cycle of a constant and a message's field
 - a namespace attribute not in its namespace() set in an if (undefined where
   not set)
 - a macro of a for as the right operand after a constant left one
