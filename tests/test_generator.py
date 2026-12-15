@@ -5594,6 +5594,31 @@ def test_chat_floordiv(chat):
         assert chat(t)([("u", "a")], tools=tl) == -2, tl
 
 
+def test_chat_even_odd_divisibleby(chat):
+    """The tests even, odd, divisibleby(n) of ints known at the render:
+    Jinja's value % 2 == 0, % 2 == 1, % n == 0 (Python's %: a negative
+    value odd; of 0 Python's error)."""
+    from test_chat_differential import _reference
+
+    tools = [{"type": "function", "function": {"name": "f"}, "n": -3}, {"type": "x", "n": 2}]
+    ok = ("{% for m in messages %}{{ loop.index is even }}{{ loop.index is odd }}"
+          "{{ loop.index is divisibleby 3 }}{{ loop.index0 is divisibleby(-2) }}{% endfor %}",
+          "{{ messages | length is even }}{{ (messages | length - 4) is odd }}"
+          "{{ 6 is divisibleby(messages | length) }}{{ (2 - messages | length) is even }}",
+          "{% for t in tools %}{{ t.n is odd }}{{ 6 is divisibleby t.n }}{% endfor %}",
+          "{{ true is odd }}{{ (messages | length > 1) is even }}{{ 7 is odd }}"
+          "{{ messages | length is not divisibleby 2 }}"
+          "{{ 6 is divisibleby(num=messages | length) }}")
+    fails = ("{{ 3 is divisibleby(messages | length - 1) }}",)
+    for t in ok + fails:
+        for msgs in ([("u", "a")], [("u", "a"), ("v", "b"), ("w", "c")]):
+            ref = _reference(t, msgs, False, tools=tools)
+            if t in ok:
+                assert ref != -2
+            assert chat(t)(msgs, tools=tools) == ref, (t, msgs)
+    assert _reference(fails[0], [("u", "a")], False) == -2  # (3 % 0)
+
+
 def test_chat_pow(chat):
     """a ** b of ints (docs: Expressions): Python's int of an exponent
     surely >= 0 (beyond 32 bits: the render fails); a bool as 1 / 0; an
