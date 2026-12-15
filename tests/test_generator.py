@@ -4427,7 +4427,9 @@ def test_chat_for_else(chat):
                      "{{ a }}{% set a = m.role %}{{ a }};{% endfor %}{{ a }}{% endfor %}{{ a }}",
                      "{% for m in messages %}{% set a = m.role %}"
                      "{% for k in m.content if k == 'q' %}{% else %}{{ a }}{% set a = 'e' %}"
-                     "{{ a }}{% endfor %}{{ a }}{% endfor %}"):
+                     "{{ a }}{% endfor %}{{ a }}{% endfor %}",
+                     "{% macro g() %}G{% endmacro %}{% for x in [] %}{% else %}{% set g = 1 %}"
+                     "{{ g }}{% endfor %}{{ g() }}"):
         for msgs in ([("user", "a,b"), ("assistant", "b")], [("user", "")]):
             for tl in (tools, [], None):
                 ref = _reference(template, msgs, False, tools=tl)
@@ -4440,6 +4442,13 @@ def test_chat_for_else(chat):
         ref = _reference(t, msgs, False)
         assert ref != -2
         assert chat(t)(msgs) == ref, msgs
+    # a macro read as a value before its set in the else, a macro defined in
+    # it (as in a for body): not translated
+    for t in ("{% macro g() %}G{% endmacro %}{% for x in [] %}{% else %}{{ g }}"
+              "{% set g = 1 %}{% endfor %}",
+              "{% for x in [] %}{% else %}{% macro g() %}g{% endmacro %}{{ g() }}{% endfor %}"):
+        with pytest.raises(UnsupportedError, match="macro g"):
+            chat(t)
 
 
 def test_chat_loop_cycle(chat):

@@ -51,7 +51,7 @@ small the render returns `(size_t)-1`.
   the body (Jinja's iteration indicator: a `break`, a `continue` skip it;
   no items, none passing the test), of any `for` translated; its sets local
   to it (Jinja's inner frame: a name read before its set there the outer
-  value).
+  value); a macro defined in it not translated, as in a `for` body.
 - **`for ... if`:** a test of the item and of the outer scope; `loop`
   counts the items it passes (`length`, `last`, `revindex`: counted before
   the loop, the scratch of that count freed after it).

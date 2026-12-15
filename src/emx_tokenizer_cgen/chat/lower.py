@@ -478,8 +478,12 @@ class Lowering:
         inits: list[ir.Stmt] = []
         syms: dict[str, ir.Sym] = {}
         for name in names:
-            syms[name] = ir.Sym(name, initial=ir.Undefined())
-            inits.append(ir.Set(syms[name], self.name(name)))
+            e = self.name(name)
+            if isinstance(e, ir.Unsupported):  # (refused where read before its set)
+                syms[name] = ir.Sym(name, initial=e)
+            else:
+                syms[name] = ir.Sym(name, initial=ir.Undefined())
+                inits.append(ir.Set(syms[name], e))
         self.scopes.append(_Scope(syms))
         orelse = self.block(node.else_)
         self.scopes.pop()
