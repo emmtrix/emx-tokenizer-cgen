@@ -32,7 +32,9 @@ pinned set of popular Hugging Face models against `tokenizers` and
 
 Its first table has the current numbers.  The same checks of the 500
 most downloaded text-generation models, run by hand
-(`tools/hf_status.py`): [docs/hf_status.md](docs/hf_status.md).
+(`tools/hf_status.py`): [docs/hf_status.md](docs/hf_status.md).  Gated
+models are checked with a Hugging Face token (`HF_TOKEN`, else the one
+of `hf auth login`) where their terms are accepted.
 
 ### Tokenizer
 

@@ -21,6 +21,7 @@ directory, keyed by the model list.
 from __future__ import annotations
 
 import json
+import os
 import sys
 import time
 import urllib.error
@@ -122,20 +123,39 @@ def _write(path: Path, data: bytes) -> None:
     tmp.replace(path)
 
 
+def _token() -> str | None:
+    """The Hugging Face token: ``HF_TOKEN``, else the one of
+    ``huggingface_hub`` (``hf auth login``), else none."""
+    token = os.environ.get("HF_TOKEN")
+    if token:
+        return token
+    try:
+        from huggingface_hub import get_token
+    except ImportError:  # (only of the oracle extra)
+        return None
+    return get_token()
+
+
 def _get(path: str, missing: bytes | None = None) -> bytes:
-    """The body of ``https://huggingface.co/<path>`` (*missing*: of a 404)."""
+    """The body of ``https://huggingface.co/<path>`` (*missing*: of a 404),
+    with the token (:func:`_token`) where there is one: a gated model's
+    files where its terms are accepted.  Refused (401, 403): raised at once."""
     url = f"https://huggingface.co/{path}"
     print(f"Downloading {url}", file=sys.stderr)
+    token = _token()
     for attempt in range(4):  # Hugging Face answers 429 / 5xx now and then
         try:
-            with urllib.request.urlopen(url, timeout=300) as resp:
+            req = urllib.request.Request(url)
+            if token:  # (to huggingface.co only: not to a host it redirects to)
+                req.add_unredirected_header("Authorization", f"Bearer {token}")
+            with urllib.request.urlopen(req, timeout=300) as resp:
                 data = resp.read()
             break
         except urllib.error.HTTPError as exc:
             if exc.code == 404 and missing is not None:
                 data = missing
                 break
-            if attempt == 3:
+            if attempt == 3 or exc.code in (401, 403):
                 raise
             print(f"  retry after {exc}", file=sys.stderr)
             time.sleep(5 * 2**attempt)

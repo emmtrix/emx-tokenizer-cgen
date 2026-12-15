@@ -92,3 +92,52 @@ def test_stub_tokenizer():
     stub = fetch_tokenizers.stub_tokenizer()
     assert tokenizers.Tokenizer.from_str(json.dumps(stub)).encode("añ").ids == [97, 195, 177]
     assert "chat_render" in generate(stub, chat_template="{{ messages[0].role }}")
+
+
+class _Resp:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def read(self):
+        return b"ok"
+
+
+def test_get_token(monkeypatch):
+    # The token (HF_TOKEN, else huggingface_hub's) sent along, to
+    # huggingface.co only (not to the host redirected to: unredirected);
+    # none: no header.
+    seen = []
+
+    def urlopen(req, timeout=None):
+        seen.append(req.get_header("Authorization"))
+        assert "Authorization" not in req.headers  # (copied on a redirect)
+        return _Resp()
+
+    monkeypatch.setattr(fetch_tokenizers.urllib.request, "urlopen", urlopen)
+    monkeypatch.setenv("HF_TOKEN", "hf_x")
+    assert fetch_tokenizers._token() == "hf_x"
+    assert fetch_tokenizers._get("a/x") == b"ok"
+    monkeypatch.setattr(fetch_tokenizers, "_token", lambda: None)
+    assert fetch_tokenizers._get("a/x") == b"ok"
+    assert seen == ["Bearer hf_x", None]
+
+
+@pytest.mark.parametrize("code", [401, 403])
+def test_get_refused_not_retried(monkeypatch, code):
+    # Refused (no access, a gated model's terms): raised at once.
+    import email.message
+    import urllib.error
+    calls = []
+
+    def urlopen(req, timeout=None):
+        calls.append(1)
+        raise urllib.error.HTTPError("u", code, "no", email.message.Message(), None)
+
+    monkeypatch.setattr(fetch_tokenizers.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(fetch_tokenizers.time, "sleep", lambda s: pytest.fail("retried"))
+    with pytest.raises(urllib.error.HTTPError):
+        fetch_tokenizers._get("a/x")
+    assert calls == [1]
