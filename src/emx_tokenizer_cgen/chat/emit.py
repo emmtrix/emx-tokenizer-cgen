@@ -3805,20 +3805,28 @@ class _Compiler:
         if self.depth == 0:
             self._local_seg(key, parts)
             return
+        # The parts evaluated first (one may read the string itself: its
+        # value before the set), then stored.
+        self.emit("{")
+        temps = [f"a{k}" for k in range(len(parts))]
+        for c, part in zip(temps, parts):
+            self.emit(f"    struct {self.p}_v {c} = {part.c};")
         if self.item_segs is not None:  # (a for over a value of the tools)
             seg = self.item_segs[key]
             width = f"{_WIDTH}{id(seg)}\0"
-            for part in parts:
-                self.emit(f"if ({seg[3]})")
-                self.emit(f"    {seg[2]}p[i0 * {width} + {len(seg[1])}] = {part.c};")
+            for c in temps:
+                self.emit(f"    if ({seg[3]})")
+                self.emit(f"        {seg[2]}p[i0 * {width} + {len(seg[1])}] = {c};")
                 seg[1].append(len(seg[1]))
+            self.emit("}")
             return
         cols = list(range(self.slots, self.slots + len(parts)))
         self.slots += len(parts)
         self.j = True  # clears the columns
         segs[-1][2].extend(cols)  # the loop's segment, from _stmt_For
-        for col, part in zip(cols, parts):
-            self.emit(f"st->msgs[i0].r[{col}] = {part.c};")
+        for col, c in zip(cols, temps):
+            self.emit(f"    st->msgs[i0].r[{col}] = {c};")
+        self.emit("}")
 
     def _local_seg(self, key: tuple[str, str], parts: list[_T]) -> None:
         """A segment of growing string *key*: *parts* (at the top level,

@@ -8295,6 +8295,27 @@ def test_chat_namespace_append_read(chat):
                 "{{ ns.s == 'ab' }}")([]) == "True"
 
 
+def test_chat_namespace_append_self(chat):
+    """An append reading the growing string itself after its first part
+    (ns.s + x + ns.s): Jinja's value of ns.s before the set, at the top
+    level, in a for over the messages, over the tools."""
+    from test_chat_differential import _reference
+
+    tools = [{"type": "function", "function": {"name": "f"}}, {"type": "x"}]
+    for t in ("{% set ns = namespace(r='') %}{% for x in messages %}"
+              "{% set ns.r = ns.r + 'a' + ns.r %}{% endfor %}{{ ns.r }}",
+              "{% set ns = namespace(r='b') %}{% for x in messages %}"
+              "{% set ns.r = ns.r + x.role + ns.r + '.' %}{{ ns.r }}|{% endfor %}{{ ns.r }}",
+              "{% set ns = namespace(r='b') %}{% set ns.r = ns.r + 'a' + ns.r %}"
+              "{% set ns.r = ns.r + ns.r %}{{ ns.r }}",
+              "{% set ns = namespace(r='') %}{% for t in tools %}"
+              "{% set ns.r = ns.r + t.type + ns.r %}{% endfor %}{{ ns.r }}"):
+        for msgs in ([("u", "a")], [("u", "a"), ("v", "b"), ("w", "c")]):
+            ref = _reference(t, msgs, False, tools=tools)
+            assert ref != -2
+            assert chat(t)(msgs, tools=tools) == ref, (t, msgs)
+
+
 def test_chat_set_in_branch(chat):
     # A variable set in an if's branch is surely set after it in that
     # branch (also in an if or for nested in it), not after the if.
