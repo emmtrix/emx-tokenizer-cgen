@@ -767,6 +767,8 @@ class _Compiler:
             return self._sub(e)
         if e.op == "mod":
             return self._mod(e)
+        if e.op == "floordiv":
+            return self._floordiv(e)
         if e.op == "mul":
             return self._mul(e)
         raise TemplateUnsupported(f"expression {_jinja_type(e)}")
@@ -841,13 +843,24 @@ class _Compiler:
         return _T("int", f"(-{a.c})")
 
     def _mod(self, e: ir.BinOp) -> _T:
-        """``a % b`` of ints: Python's (the sign of b); of b 0 Jinja's
-        error (the error flag)."""
-        a, b = (self._int(self.expr(x), x) for x in (e.left, e.right))
+        """``a % b`` of ints (an int and a value of the tools: see P_jint):
+        Python's (the sign of b); of b 0 Jinja's error (the error flag)."""
+        a, b = (self._int(self._jint(self.jexpr(x)), x) for x in (e.left, e.right))
         if a.kind != "int" or b.kind != "int":
             raise TemplateUnsupported(f"% of {a.kind} and {b.kind}")
         self.helpers.add("mod")
         return _T("int", f"{self.p}_mod(&o, {a.c}, {b.c})")
+
+    def _floordiv(self, e: ir.BinOp) -> _T:
+        """``a // b`` of ints (an int and a value of the tools: see P_jint):
+        Python's (toward minus infinity; it fits: an
+        int's value is within [-_LONG_MAX, _LONG_MAX]); of b 0 Jinja's error
+        (the error flag)."""
+        a, b = (self._int(self._jint(self.jexpr(x)), x) for x in (e.left, e.right))
+        if a.kind != "int" or b.kind != "int":
+            raise TemplateUnsupported(f"// of {a.kind} and {b.kind}")
+        self.helpers.add("fdiv")
+        return _T("int", f"{self.p}_fdiv(&o, {a.c}, {b.c})")
 
     def _add(self, e: ir.BinOp) -> _T:
         """``a + b``: of ints their sum; of strings a "cat" of their parts,

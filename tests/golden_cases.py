@@ -566,6 +566,7 @@ _CHAT_TEMPLATE = """\
 {{- '|' }}{% for c in messages[0].role | reverse %}{{ c }}{% endfor %}
 {{- '|' }}{% for m in messages %}{{ loop.cycle('<', m.role) }}{% endfor %}
 {{- '|' }}{% for m in messages if m.role == 'tool' %}{{ m.role }}{% else %}-{% endfor %}
+{{- '|' }}{{ (messages | length - 3) // 2 }}
 {%- endif %}
 {%- if messages | length > 1 %}{% set n2 = messages | length %}{% endif %}{{ n2 is defined }}
 {{- n2 is number }}{{ [n2 or 'none', n2 if n2 else false] | tojson }}{{ n2 or 0 }}
