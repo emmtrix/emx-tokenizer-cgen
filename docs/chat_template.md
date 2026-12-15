@@ -261,8 +261,15 @@ small the render returns `(size_t)-1`.
 - **`%`, `//`, unary `-`** of ints (`//`: Python's, toward minus
   infinity; `%`, `//` by 0: the render fails); `%`, `//` also of a value of
   the tools as for `*` (a string's `%` format, a float: the render fails);
-  a bool in int arithmetic (`+`, `-`, `*`, `%`, `//`, unary `-`) is
+  a bool in int arithmetic (`+`, `-`, `*`, `%`, `//`, `**`, unary `-`) is
   Python's 1 / 0.
+- **`**` of ints** of an exponent surely not negative: Python's int (known
+  ones folded, up to 14000 bits; of values known only at the render
+  beyond 32 bits: the render fails); a base also a value of the tools as
+  for `*`; as Jinja compiles it, a constant negative base of an exponent
+  not constant is Python's `-2 ** x`, i.e. `-(2 ** x)`; an exponent maybe
+  negative (Python's float) not translated (of the tools: rendering with
+  tools fails, `TOK_CHAT_TOOLS_REFUSED`).
 - **Floats:** the template's float constants where known at the translation
   (a variable of one, a macro's, an undefined variable's default): folded
   as Python's float (its `str`, written; `+ - * / // %`, unary `-`, `/` of
@@ -795,6 +802,7 @@ with a case per feature:
 - a if c else b (a part of a + b)
 - is string narrowing the else to undefined (its [0] failing)
 - %, // and unary - of ints
+- ** of ints
 - trim (of a + b: part by part; of another value Python's `str` of it, as
   `| string`)
 - is iterable (undefined: iterable)

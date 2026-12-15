@@ -171,6 +171,27 @@ static long {p}_mul(struct {p}_out *o, long a, long b)
     return a * b;
 }}
 """)
+    if "pow" in used:
+        helpers.append(f"""
+/* a ** b of ints (each in [-2147483647, 2147483647], b >= 0); beyond it
+ * (Python's ints are unbounded) the error flag and 0. */
+static long {p}_pow(struct {p}_out *o, long a, long b)
+{{
+    long r = 1, x = a < 0 ? -a : a;
+    if (x <= 1)
+        return a == 0 ? b == 0 : a == 1 || b % 2 == 0 ? 1 : -1;
+    /* Serial: each step multiplies the last power; |a| >= 2, so at most 31
+     * steps before the result fits no more. */
+    while (b-- > 0) {{
+        if ((r < 0 ? -r : r) > 2147483647L / x) {{
+            o->err = true;
+            return 0;
+        }}
+        r *= a;
+    }}
+    return r;
+}}
+""")
     if "range" in used:
         helpers.append(f"""
 /* The number of items of range(a, b, step) (step not 0); more than the

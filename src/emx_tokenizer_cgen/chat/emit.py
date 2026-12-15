@@ -769,6 +769,8 @@ class _Compiler:
             return self._mod(e)
         if e.op == "floordiv":
             return self._floordiv(e)
+        if e.op == "pow":
+            return self._pow(e)
         if e.op == "mul":
             return self._mul(e)
         raise TemplateUnsupported(f"expression {_jinja_type(e)}")
@@ -861,6 +863,18 @@ class _Compiler:
             raise TemplateUnsupported(f"// of {a.kind} and {b.kind}")
         self.helpers.add("fdiv")
         return _T("int", f"{self.p}_fdiv(&o, {a.c}, {b.c})")
+
+    def _pow(self, e: ir.BinOp) -> _T:
+        """``a ** b`` of ints (an int and a value of the tools: see P_jint)
+        of an exponent surely >= 0: Python's int, beyond 32 bits the error
+        flag.  An exponent maybe negative (Python's float) not translated."""
+        a, b = (self._int(self._jint(self.jexpr(x)), x) for x in (e.left, e.right))
+        if a.kind != "int" or b.kind != "int":
+            raise TemplateUnsupported(f"** of {a.kind} and {b.kind}")
+        if self._bounds(e.right)[0] < 0:
+            raise TemplateUnsupported("** of an exponent maybe negative (Python's float)")
+        self.helpers.add("pow")
+        return _T("int", f"{self.p}_pow(&o, {a.c}, {b.c})")
 
     def _add(self, e: ir.BinOp) -> _T:
         """``a + b``: of ints their sum; of strings a "cat" of their parts,

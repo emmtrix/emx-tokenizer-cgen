@@ -5594,6 +5594,56 @@ def test_chat_floordiv(chat):
         assert chat(t)([("u", "a")], tools=tl) == -2, tl
 
 
+def test_chat_pow(chat):
+    """a ** b of ints (docs: Expressions): Python's int of an exponent
+    surely >= 0 (beyond 32 bits: the render fails); a bool as 1 / 0; an
+    exponent maybe negative (Python's float) not translated."""
+    from test_chat_differential import _reference
+
+    tools = [{"type": "function", "function": {"name": "f"}}, {"type": "x"}]
+    for t in ("{% for m in messages %}{{ loop.index ** 2 }},{{ 2 ** loop.index0 }},"
+              "{{ (-2) ** loop.index }},{{ (loop.index0 - 1) ** 3 }},{{ 0 ** loop.index0 }},"
+              "{{ (-1) ** loop.index0 }},{{ 1 ** loop.index }};{% endfor %}",
+              "{{ (messages | length) ** 2 }}{{ 2 ** 10 }}{{ (-3) ** 3 }}{{ 0 ** 0 }}"
+              "{{ true ** 5 }}{{ 3 ** false }}{{ 2 ** 31 - 1 }}",
+              "{% if (messages | length) ** 2 == 9 %}nine{% endif %}",
+              "{{ 2 * 3 ** 2 }}|{{ -2 ** 2 }}|{{ 2 ** 3 ** 2 }}",
+              "{% set ns = namespace(n=1) %}{% for m in messages %}{% set ns.n = ns.n * 7 %}"
+              "{% endfor %}{{ ns.n ** 2 }}{{ (-ns.n) ** 3 }}"):
+        for msgs in ([("u", "a")], [("u", "a"), ("v", "b"), ("w", "c")]):
+            ref = _reference(t, msgs, False, tools=tools)
+            assert ref != -2
+            assert chat(t)(msgs, tools=tools) == ref, (t, msgs)
+    # known ones folded (beyond 32 bits too: Python's int)
+    t = ("{{ 3 ** 50 }}|{{ (-2) ** 65 }}|{{ 3 ** 50 > 1 }}|"
+         "{% if 2 ** 70 > messages | length %}y{% endif %}")
+    assert chat(t)([("u", "a")]) == _reference(t, [("u", "a")], False) != -2
+    # of values known only at the render, beyond 32 bits: the render fails
+    t = "{{ 10 ** (messages | length * 4) }}{{ 2 ** (messages | length + 29) }}"
+    assert chat(t)([("u", "a")]) == _reference(t, [("u", "a")], False)
+    assert chat(t)([("u", "a"), ("v", "b"), ("w", "c")]) == -2
+    # of a value of the tools as base: Python's int of an int, a bool
+    t = "{{ tools[0].n ** 2 }}|{{ tools[1] ** 3 }}"
+    for tl in ([{"n": -7}, True], [{"n": 3}, False]):
+        ref = _reference(t, [("u", "a")], False, tools=tl)
+        assert ref != -2
+        assert chat(t)([("u", "a")], tools=tl) == ref, tl
+    for tl in ([{"n": "x"}, 1], [{"n": 1 << 20}, 1]):
+        assert chat(t)([("u", "a")], tools=tl) == -2, tl
+    # an exponent maybe negative: Python's float, not translated (of the
+    # tools: translated as if none were passed, rendering with them fails)
+    for t in ("{{ 2 ** (messages | length - 2) }}", "{{ 2 ** -1 }}"):
+        with pytest.raises(UnsupportedError, match=r"\*\* of"):
+            chat(t)
+    # an exponent beyond a float's range: not translated (not Python's
+    # OverflowError at the translation)
+    with pytest.raises(UnsupportedError):
+        chat("{{ (messages | length) ** (10 ** 400) }}")
+    t = "{{ 2 ** tools[0].n }}"
+    assert _reference(t, [("u", "a")], False, tools=[{"n": 2}]) == "4"
+    assert chat(t)([("u", "a")], tools=[{"n": 2}]) == -2
+
+
 def test_chat_neg(chat):
     # -a of an int (of one checked at run time too: it fits).
     render = chat("{% for m in messages %}{{ -loop.index % 3 == 2 }}"
