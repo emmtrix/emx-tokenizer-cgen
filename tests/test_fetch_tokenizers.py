@@ -106,11 +106,14 @@ class _Resp:
 
 
 def test_get_token(monkeypatch):
-    # The token (HF_TOKEN, else huggingface_hub's) sent along; none: no header.
+    # The token (HF_TOKEN, else huggingface_hub's) sent along, to
+    # huggingface.co only (not to the host redirected to: unredirected);
+    # none: no header.
     seen = []
 
     def urlopen(req, timeout=None):
         seen.append(req.get_header("Authorization"))
+        assert "Authorization" not in req.headers  # (copied on a redirect)
         return _Resp()
 
     monkeypatch.setattr(fetch_tokenizers.urllib.request, "urlopen", urlopen)

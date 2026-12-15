@@ -143,10 +143,11 @@ def _get(path: str, missing: bytes | None = None) -> bytes:
     url = f"https://huggingface.co/{path}"
     print(f"Downloading {url}", file=sys.stderr)
     token = _token()
-    headers = {"Authorization": f"Bearer {token}"} if token else {}
     for attempt in range(4):  # Hugging Face answers 429 / 5xx now and then
         try:
-            req = urllib.request.Request(url, headers=headers)
+            req = urllib.request.Request(url)
+            if token:  # (to huggingface.co only: not to a host it redirects to)
+                req.add_unredirected_header("Authorization", f"Bearer {token}")
             with urllib.request.urlopen(req, timeout=300) as resp:
                 data = resp.read()
             break
