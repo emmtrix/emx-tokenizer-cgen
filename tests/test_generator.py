@@ -5663,6 +5663,10 @@ def test_chat_str_times_int(chat):
             ref = _reference(t, msgs, False)
             assert ref != -2
             assert chat(t)(msgs) == ref, (t, msgs)
+    # an int maybe undefined (undefined: Jinja's error, the render fails)
+    t = "{% if messages | length > 1 %}{% set n = 2 %}{% endif %}{{ n * 'a' }}{{ 'b' * n }}"
+    for msgs in ([("u", "a")], [("u", "a"), ("v", "bc")]):
+        assert chat(t)(msgs) == _reference(t, msgs, False), msgs
     # of none (a message's content none): Jinja's error, the render fails
     t = "{{ messages[0].content * 2 }}"
     assert _reference(t, [("u", None)], False) == -2

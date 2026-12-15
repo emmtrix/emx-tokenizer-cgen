@@ -854,10 +854,11 @@ class _Compiler:
         return _T("str", f"{self.p}_srep(&o, {s.c}, {n.c})", string=True)
 
     def _is_number(self, e: ir.Expr) -> bool:
-        """Whether *e* is an int or a bool (by the analysis; a constant)."""
+        """Whether *e* is an int or a bool, maybe undefined (by the
+        analysis: undefined Jinja's error; a constant)."""
         if isinstance(e, ir.Const):
             return isinstance(e.value, int)
-        kinds = self.values.get(e, TOP).kinds
+        kinds = self.values.get(e, TOP).kinds - {"undefined"}
         return bool(kinds) and kinds <= {"int", "bool"}
 
     def _expr_Neg(self, e: ir.Neg) -> _T:
