@@ -5580,6 +5580,18 @@ def test_chat_floordiv(chat):
             ref = _reference(t, msgs, False, tools=tools)
             assert chat(t)(msgs, tools=tools) == ref, (t, msgs)
     assert _reference("{{ 1 // (messages | length - 1) }}", [("u", "a")], False) == -2
+    # of a value of the tools: Python's int of an int, a bool (else the
+    # render fails), as for * (also %)
+    t = ("{{ tools[0].n // 2 }}|{{ 2 // tools[1].n }}|{{ tools[0].n % 3 }}|"
+         "{{ (messages | length) % tools[1].n }}|{{ tools[2] // 1 }}")
+    tl = [{"n": 7}, {"n": -3}, True]
+    for msgs in ([("u", "a")], [("u", "a"), ("v", "b")]):
+        ref = _reference(t, msgs, False, tools=tl)
+        assert ref != -2
+        assert chat(t)(msgs, tools=tl) == ref, msgs
+    for tl in ([{"n": 7}, {"n": 0}, 1], [{"n": "x"}, {"n": 1}, 1]):
+        assert _reference(t, [("u", "a")], False, tools=tl) == -2
+        assert chat(t)([("u", "a")], tools=tl) == -2, tl
 
 
 def test_chat_neg(chat):

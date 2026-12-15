@@ -559,9 +559,11 @@ class Analysis:
             # Python's ints (unbounded); checked at run time as + (see emit).
             ends = [_times(x, y) for x in (a.lo, a.hi) for y in (b.lo, b.hi)]
             return interval(min(ends), max(ends), err)
-        if e.op == "mul" and a.kinds | b.kinds <= {"json", "int"} and "json" in a.kinds | b.kinds:
+        if e.op in ("mul", "mod", "floordiv") and a.kinds | b.kinds <= {"json", "int"} \
+                and "json" in a.kinds | b.kinds:
             # Of values of the tools and ints: Python's int of an int, a
-            # bool (a repetition of a string, a list not translated: fails).
+            # bool (a repetition of a string, a list, a string's % format,
+            # a float not translated: fails).
             return interval(-math.inf, math.inf, True)
         if e.op == "add" and values_add([a.kinds, b.kinds]):
             # Of values of the tools (or such a sum; maybe ints, bools,

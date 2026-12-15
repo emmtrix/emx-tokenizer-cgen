@@ -259,8 +259,10 @@ small the render returns `(size_t)-1`.
   or of a value of the tools a string or list repetition: the render
   fails; of a template string not translated.
 - **`%`, `//`, unary `-`** of ints (`//`: Python's, toward minus
-  infinity; `%`, `//` by 0: the render fails); a bool in int arithmetic
-  (`+`, `-`, `*`, `%`, `//`, unary `-`) is Python's 1 / 0.
+  infinity; `%`, `//` by 0: the render fails); `%`, `//` also of a value of
+  the tools as for `*` (a string's `%` format, a float: the render fails);
+  a bool in int arithmetic (`+`, `-`, `*`, `%`, `//`, unary `-`) is
+  Python's 1 / 0.
 - **Floats:** the template's float constants where known at the translation
   (a variable of one, a macro's, an undefined variable's default): folded
   as Python's float (its `str`, written; `+ - * / // %`, unary `-`, `/` of
