@@ -1111,7 +1111,7 @@ struct tok_date {
 struct tok_chat_msg {
     size_t off[5], len[5];  /* (from 5 on: the JSON fields not translated) */
     unsigned char kind[5];
-    struct tok_v r[7]; /* tok_chat_render's: the strings a loop appends */
+    struct tok_v r[9]; /* tok_chat_render's: the strings a loop appends */
 };
 
 struct tok_chat {
@@ -9078,6 +9078,8 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         st->msgs[j].r[4] = (struct tok_v){0, 0, 0};
         st->msgs[j].r[5] = (struct tok_v){0, 0, 0};
         st->msgs[j].r[6] = (struct tok_v){0, 0, 0};
+        st->msgs[j].r[7] = (struct tok_v){0, 0, 0};
+        st->msgs[j].r[8] = (struct tok_v){0, 0, 0};
     }
     o.p = out;
     o.cap = cap;
@@ -9842,8 +9844,12 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     s0 = 0;
     for (i0 = s0; i0 < st->n; i0++) {
         if (tok_true_acc(st, (const struct tok_seg[]){{v53, 1, 0, 0}, {0, 4, (const int[]){0, 1, 2, 3}, 0}}, 2) && !tok_eq(tok_field(st, &o, i0, 0), (struct tok_v){"user", 4, 2})) {
-            st->msgs[i0].r[0] = (struct tok_v){"+", 1, 2};
-            st->msgs[i0].r[1] = tok_s(&o, tok_field(st, &o, i0, 0));
+            {
+                struct tok_v a0 = (struct tok_v){"+", 1, 2};
+                struct tok_v a1 = tok_s(&o, tok_field(st, &o, i0, 0));
+                st->msgs[i0].r[0] = a0;
+                st->msgs[i0].r[1] = a1;
+            }
         } else {
             {
                 struct tok_v rs2 = tok_s(&o, tok_s(&o, tok_string(tok_field(st, &o, i0, 0))));
@@ -10112,7 +10118,10 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             tok_put_v(&o, tok_field(st, &o, i0, 0));
             tok_put(&o, " last)", 6);
         }
-        st->msgs[i0].r[4] = tok_s(&o, tok_char(&o, tok_field(st, &o, i0, 0), 0L));
+        {
+            struct tok_v a0 = tok_s(&o, tok_char(&o, tok_field(st, &o, i0, 0), 0L));
+            st->msgs[i0].r[4] = a0;
+        }
         tok_put_v(&o, (((i0 - s0 == 0 ? st->n : i0 - 1) < st->n) ? tok_field(st, &o, (i0 - s0 == 0 ? st->n : i0 - 1), 0) : (struct tok_v){"^", 1, 2}));
     }
     for (j = st->n; j-- > 0;) {
@@ -10222,8 +10231,12 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             tok_put(&o, "]", 1);
         }
         tok_cat(v80, sizeof v80 / sizeof v80[0], (const struct tok_v[]){(struct tok_v){"<|im_start|>", 12, 2}, tok_s(&o, v79), (struct tok_v){"\012", 1, 2}, tok_s(&o, ((i0 - s0 == 0) ? (struct tok_v){"(first) ", 8, 2} : (struct tok_v){"", 0, 2}))}, 4);
-        st->msgs[i0].r[5] = tok_s(&o, v79);
-        st->msgs[i0].r[6] = (struct tok_v){" ", 1, 2};
+        {
+            struct tok_v a0 = tok_s(&o, v79);
+            struct tok_v a1 = (struct tok_v){" ", 1, 2};
+            st->msgs[i0].r[5] = a0;
+            st->msgs[i0].r[6] = a1;
+        }
         if (tok_eq(v79, (struct tok_v){"user", 4, 2})) {
             v69 = true;
         }
@@ -10492,8 +10505,11 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     for (i0 = 0, c0 = s0 ? tok_jfirst(f0) : 0; i0 < s0; i0++, c0 = tok_jnext(f0, c0)) {
         t0 = tok_jitem(&o, f0, c0);
         (void)t0;
-        if (v94)
-            v93p[i0 * 1 + 0] = tok_s(&o, tok_js(&o, tok_jget(&o, t0, "type", 4)));
+        {
+            struct tok_v a0 = tok_s(&o, tok_js(&o, tok_jget(&o, t0, "type", 4)));
+            if (v94)
+                v93p[i0 * 1 + 0] = a0;
+        }
     }
     tok_put_v(&o, v92[0]);
     for (j = 0; j < v94; j++)
@@ -10511,6 +10527,19 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     tok_put(&o, "[", 1);
     tok_put_v(&o, v96[0]);
     tok_put_v(&o, v96[1]);
+    s0 = 0;
+    for (i0 = s0; i0 < st->n; i0++) {
+        {
+            struct tok_v a0 = tok_s(&o, tok_char(&o, tok_field(st, &o, i0, 0), 0L));
+            struct tok_v a1 = tok_segs_str(&o, st, (const struct tok_seg[]){{(const struct tok_v[]){(struct tok_v){"", 0, 2}}, 1, 0, 0}, {0, 2, (const int[]){7, 8}, 0}}, 2);
+            st->msgs[i0].r[7] = a0;
+            st->msgs[i0].r[8] = a1;
+        }
+    }
+    for (j = 0; j < st->n; j++) {
+        tok_put_v(&o, st->msgs[j].r[7]);
+        tok_put_v(&o, st->msgs[j].r[8]);
+    }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {
         v97 = tok_field(st, &o, tok_at(st, 0, st->n, 1L), 0);
     }

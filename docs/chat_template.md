@@ -153,6 +153,8 @@ small the render returns `(size_t)-1`.
     on;
   - a part of `a + b` (set, written), or set to a variable or another
     attribute: its value as of there, copied to scratch;
+  - in its own append past the first part (`ns.s + x + ns.s`): its value
+    before the set, as in Jinja;
   - its truth value, compared, tested, also of `a + b` with it and of `a
     if c else b` with it (a branch maybe not a string: its use per
     branch); `in` of it (either side).
@@ -808,6 +810,7 @@ with a case per feature:
 - %, // and unary - of ints
 - ** of ints
 - * of a string and an int
+- a growing string appended with itself (ns.s + x + ns.s)
 - trim (of a + b: part by part; of another value Python's `str` of it, as
   `| string`)
 - is iterable (undefined: iterable)
