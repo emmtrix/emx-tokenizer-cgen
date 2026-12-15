@@ -3766,6 +3766,39 @@ def test_chat_tuple_literal(chat):
             chat(t)
 
 
+def test_chat_for_unpack(chat):
+    """A for over a value of the tools or a list (tuple) literal with a
+    tuple of names as target: each item unpacked (an array's, a list's,
+    a tuple's elements, an object's keys, a string's characters; their
+    count not the names': Python's error, also of an item not iterable);
+    loop.previtem, nextitem not translated (docs: Statements)."""
+    from test_chat_differential import _reference
+
+    msgs = [("user", "a"), ("assistant", "bc")]
+    tools = [{"type": "function", "function": {"name": "f", "p": [["k", 1], ["l", 2]]}}]
+    iters = ("[['x', 1], ['y', 2]]", "[('x', messages[0].role), ('y', 2)]",
+             "(('x', 'y'), ['z', messages[1].content])", "['ab', messages[1].content]",
+             "[{'p': 1, 'q': 2}]", "tools", "tools[0].function.p", "[]",
+             "[['x', 1, 2]]", "[['x']]", "[1]", "['abc']", "[none]")
+    shapes = ("{{% for a, b in {i} %}}{{{{ a }}}}-{{{{ b }}}}|{{{{ loop.index }}}}{{% endfor %}}",
+              "{{% for a, b in {i} if a != 'y' %}}{{{{ b }}}}{{{{ loop.length }}}}{{% endfor %}}",
+              "{{% for a, b in {i} %}}x{{% endfor %}}",
+              "{{% for a, a in {i} %}}{{{{ a }}}}{{% endfor %}}")
+    for shape in shapes:
+        for it in iters:
+            t = shape.format(i=it)
+            ref = _reference(t, msgs, False, tools=tools)
+            assert (ref != -2) == (it in iters[:8]) and chat(t)(msgs, tools=tools) == ref, t
+    t = "{% for a, b, c in [[1, 2, 3], 'xyz'] %}{{ c }}{{ b }}{{ a }}{% endfor %}"
+    ref = _reference(t, msgs, False)
+    assert ref != -2 and chat(t)(msgs) == ref
+    for t in ("{% for a, b in [[1, 2]] %}{{ loop.previtem }}{% endfor %}",
+              "{% for a, b in [[1, 2]] %}{{ loop.nextitem }}{% endfor %}",
+              "{% for a, (b, c) in [[1, [2, 3]]] %}{{ a }}{% endfor %}",
+              "{% for a, b in [((1, 2), 3)] %}{{ a }}{% endfor %}"):
+        with pytest.raises(UnsupportedError):
+            chat(t)
+
 def test_chat_split_eq(chat):
     """A split's pieces ==, != a list (a constant, of the tools, another
     split's pieces): Python's, piece by piece (the pieces in scratch, given

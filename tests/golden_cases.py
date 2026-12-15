@@ -562,6 +562,7 @@ _CHAT_TEMPLATE = """\
 {{- messages[0].content in ['a', 1, none] }}
 {{- messages[0].content.split(' ') == ['Hi'] }}
 {{- (messages[0].role, 'x') | join('|') }}
+{{- '|' }}{% for a, b in [('r', messages[0].role)] %}{{ a }}={{ b }}{% endfor %}
 {%- endif %}
 {%- if messages | length > 1 %}{% set n2 = messages | length %}{% endif %}{{ n2 is defined }}
 {{- n2 is number }}{{ [n2 or 'none', n2 if n2 else false] | tojson }}{{ n2 or 0 }}

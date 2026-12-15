@@ -1024,6 +1024,26 @@ static size_t P_jfor(struct P_out *o, struct P_v v)
 }
 """)
 
+_helper("junpack", ("jfor", "jfirst", "jnext", "jitem"), r"""
+/* Element k of the item v of a for unpacking it to n names: an array's, a
+ * list's element, an object's, a dict's key, a string's character; of
+ * another count of elements (checked at the item: see _json_for) the
+ * error flag and undefined. */
+static struct P_v P_junpack(struct P_out *o, struct P_v v, size_t k, size_t n)
+{
+    struct P_v u = {0, 0, 0};
+    const char *s;
+    if (P_jfor(o, v) != n || k >= n) {
+        o->err = true;
+        return u;
+    }
+    /* Serial (rule 9): each element's place follows from the one before. */
+    for (s = P_jfirst(v); k > 0; k--)
+        s = P_jnext(v, s);
+    return P_jitem(o, v, s);
+}
+""")
+
 _helper("jitems", ("jcount",), r"""
 /* The members of v.items() in a for: of an object, a dict their count, else
  * Python's error (no items(); of undefined Jinja's: the error flag). */
