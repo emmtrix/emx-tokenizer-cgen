@@ -533,7 +533,7 @@ class Analysis:
 
     def _expr_BinOp(self, e: ir.BinOp, env: Env) -> V:
         a, b = (_defined(self.expr(x, env)) for x in (e.left, e.right))
-        if e.op in ("add", "sub", "mul", "mod", "floordiv"):
+        if e.op in ("add", "sub", "mul", "mod", "floordiv", "pow"):
             a, b = _numeric(a), _numeric(b)
         err = a.err or b.err
         if _floating(e.op, a, b):
@@ -555,11 +555,14 @@ class Analysis:
             return _mod(a, b, err)
         if e.op == "floordiv" and a.kinds == b.kinds == {"int"}:
             return _floordiv(a, b, err)
+        if e.op == "pow" and a.kinds == b.kinds == {"int"}:
+            return _pow(a, b, err)
         if e.op == "mul" and a.kinds == b.kinds == {"int"}:
             # Python's ints (unbounded); checked at run time as + (see emit).
             ends = [_times(x, y) for x in (a.lo, a.hi) for y in (b.lo, b.hi)]
             return interval(min(ends), max(ends), err)
-        if e.op in ("mul", "mod", "floordiv") and a.kinds | b.kinds <= {"json", "int"} \
+        if e.op in ("mul", "mod", "floordiv", "pow") \
+                and a.kinds | b.kinds <= {"json", "int"} \
                 and "json" in a.kinds | b.kinds:
             # Of values of the tools and ints: Python's int of an int, a
             # bool (a repetition of a string, a list, a string's % format,
@@ -1808,6 +1811,24 @@ def _floordiv(a: V, b: V, err: bool) -> V:
         return interval(a.value // b.value, a.value // b.value, err)
     m = max(abs(a.lo), abs(a.hi))
     return interval(-m, m, err or b.lo <= 0 <= b.hi)
+
+
+def _pow(a: V, b: V, err: bool) -> V:
+    """``a ** b`` of ints: Python's int of b >= 0 (of b maybe negative
+    Python's float: unknown).  Known ones (of a result within 64 bits)
+    folded; else of magnitude at most max(|a|) ** max(b)."""
+    if b.lo < 0:
+        return TOP
+    m = max(abs(a.lo), abs(a.hi))
+    if m <= 1:
+        big = 1.0
+    elif b.hi == math.inf or b.hi * math.log2(m) > 64:
+        big = math.inf
+    else:
+        big = m ** b.hi
+    if isinstance(a.value, int) and isinstance(b.value, int) and big < math.inf:
+        return interval(a.value ** b.value, a.value ** b.value, err)
+    return interval(0 if a.lo >= 0 else -big, big, err)
 
 
 def replace_args(e: ir.Filter) -> tuple[ir.Expr, ir.Expr, ir.Expr | None] | None:

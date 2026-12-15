@@ -98,6 +98,23 @@ _ITERATING = frozenset({"list", "join", "first", "map", "select", "reject", "sel
 _SEQ_FILTERS = _ITERATING | {"length", "count", "last", "tojson", "reverse"}
 
 
+
+def _negative_base(node: nodes.Pow) -> int | float | None:
+    """Of ``a ** b`` not constant (Jinja's: then compiled) with a constant
+    a (folded by Jinja) a negative number: -a, else None."""
+    try:
+        node.as_const()
+        return None
+    except nodes.Impossible:
+        pass
+    try:
+        a = node.left.as_const()
+    except nodes.Impossible:
+        return None
+    if isinstance(a, (int, float)) and not isinstance(a, bool) and a < 0:
+        return -a
+    return None
+
 class _Scope:
     def __init__(self, syms: dict[str, ir.Sym], loop: ir.For | None = None,
                  target: str | None = None, targets: tuple[str, ...] = (),
@@ -498,6 +515,10 @@ class Lowering:
     # --- expressions ---------------------------------------------------
 
     def expr(self, node: nodes.Node) -> ir.Expr:
+        if isinstance(node, nodes.Pow) and (neg := _negative_base(node)) is not None:
+            # Jinja writes a constant base as Python source, a negative one
+            # without parentheses: "-2 ** x" is Python's -(2 ** x).
+            return ir.Neg(ir.BinOp("pow", self.expr(nodes.Const(neg)), self.expr(node.right)))
         if isinstance(node, nodes.BinExpr) and type(node) in _BINOPS:
             return ir.BinOp(_BINOPS[type(node)], self.expr(node.left), self.expr(node.right))
         method = getattr(self, f"_expr_{type(node).__name__}", None)
