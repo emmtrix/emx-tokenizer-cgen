@@ -5614,7 +5614,11 @@ def test_chat_pow(chat):
             ref = _reference(t, msgs, False, tools=tools)
             assert ref != -2
             assert chat(t)(msgs, tools=tools) == ref, (t, msgs)
-    # beyond 32 bits (Python's int unbounded): the render fails
+    # known ones folded (beyond 32 bits too: Python's int)
+    t = ("{{ 3 ** 50 }}|{{ (-2) ** 65 }}|{{ 3 ** 50 > 1 }}|"
+         "{% if 2 ** 70 > messages | length %}y{% endif %}")
+    assert chat(t)([("u", "a")]) == _reference(t, [("u", "a")], False) != -2
+    # of values known only at the render, beyond 32 bits: the render fails
     t = "{{ 10 ** (messages | length * 4) }}{{ 2 ** (messages | length + 29) }}"
     assert chat(t)([("u", "a")]) == _reference(t, [("u", "a")], False)
     assert chat(t)([("u", "a"), ("v", "b"), ("w", "c")]) == -2

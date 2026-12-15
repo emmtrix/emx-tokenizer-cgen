@@ -263,8 +263,9 @@ small the render returns `(size_t)-1`.
   the tools as for `*` (a string's `%` format, a float: the render fails);
   a bool in int arithmetic (`+`, `-`, `*`, `%`, `//`, `**`, unary `-`) is
   Python's 1 / 0.
-- **`**` of ints** of an exponent surely not negative: Python's int (beyond
-  32 bits: the render fails); a base also a value of the tools as for `*`;
+- **`**` of ints** of an exponent surely not negative: Python's int (known
+  ones folded; of values known only at the render beyond 32 bits: the
+  render fails); a base also a value of the tools as for `*`;
   as Jinja compiles it, a constant negative base of an exponent not
   constant is Python's `-2 ** x`, i.e. `-(2 ** x)`; an exponent maybe
   negative (Python's float) not translated (of the tools: rendering with
