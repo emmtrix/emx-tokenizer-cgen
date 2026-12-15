@@ -3730,6 +3730,42 @@ def test_chat_cat_in_value(chat):
                 assert chat(t)(msgs, tools=tools, text_cap=2800) == ref, t
 
 
+def test_chat_tuple_literal(chat):
+    """A tuple literal (a for's iterable, the right of in / not in, the
+    operand of a filter iterating it, length, last, tojson; indexed): as a
+    list of its items (Python's, the same items in order); else (output,
+    ==, string, ~, set) not translated (its repr not a list's; docs:
+    Expressions)."""
+    from test_chat_differential import _reference
+
+    msgs = [("user", "a"), ("assistant", "b")]
+    tools = [{"type": "function", "function": {"name": "a"}}]
+    shapes = ("{{{{ messages[0].role in {t} }}}}{{{{ messages[1].content not in {t} }}}}",
+              "{{{{ messages[0].role ~ 'x' in {t} }}}}{{{{ tools[0].function.name in {t} }}}}",
+              "{{% for x in {t} %}}[{{{{ x }}}}]{{{{ loop.length }}}}{{% endfor %}}",
+              "{{% for x in {t} | reverse %}}{{{{ x }}}}{{% endfor %}}",
+              "{{{{ {t} | join(',') }}}}{{{{ {t} | length }}}}{{{{ {t} | count }}}}",
+              "{{{{ {t} | first }}}}{{{{ {t} | last }}}}{{{{ {t} | list }}}}",
+              "{{{{ {t} | tojson }}}}{{{{ {t} | map('upper') | join }}}}",
+              "{{{{ {t} | min }}}}{{{{ {t} | sort | join }}}}",
+              "{{{{ {t} | unique | join }}}}{{{{ {t} | reverse | join }}}}",
+              "{{{{ {t}[1] }}}}{{{{ {t}[-1] }}}}{{{{ {t}[messages | length] }}}}")
+    tuples = ("('user', messages[1].role)", "(messages[1].content, 'x', messages[0].content)",
+              "('a',)", "('b', 'a', 'b')")
+    for shape in shapes:
+        for tup in tuples:
+            t = shape.format(t=tup)
+            ref = _reference(t, msgs, False, tools=tools)
+            assert ref != -2 and chat(t)(msgs, tools=tools) == ref, t
+    t = "{{ () | length }}{% for x in () %}x{% endfor %}{{ 'a' in () }}"
+    assert chat(t)(msgs) == _reference(t, msgs, False) == "0False"
+    for t in ("{{ ('a', 'b') }}", "{{ messages[0].role == ('user',) }}",
+              "{{ ('a', 'b') | string }}", "{% set t = ('a', 'b') %}{{ t | join }}",
+              "{{ ('a', 'b')[0:1] | join }}"):
+        with pytest.raises(UnsupportedError):
+            chat(t)
+
+
 def test_chat_split_eq(chat):
     """A split's pieces ==, != a list (a constant, of the tools, another
     split's pieces): Python's, piece by piece (the pieces in scratch, given
