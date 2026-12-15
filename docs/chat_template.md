@@ -257,7 +257,11 @@ small the render returns `(size_t)-1`.
     written (`{{ [a] + [b] }}`: Python's str of the list).
 - **`*` of ints:** also of a value of the tools as for `+`; beyond 32 bits
   or of a value of the tools a string or list repetition: the render
-  fails; of a template string not translated.
+  fails; of a value maybe a string, maybe a number not translated.
+- **`*` of a string and an int** (either order; a bool as 1 / 0): Python's
+  repetition (`n <= 0`: `""`), in scratch; a string none, an int
+  undefined (Jinja's error): the render fails; a variable surely undefined
+  not translated.
 - **`%`, `//`, unary `-`** of ints (`//`: Python's, toward minus
   infinity; `%`, `//` by 0: the render fails); `%`, `//` also of a value of
   the tools as for `*` (a string's `%` format, a float: the render fails);
@@ -803,6 +807,7 @@ with a case per feature:
 - is string narrowing the else to undefined (its [0] failing)
 - %, // and unary - of ints
 - ** of ints
+- * of a string and an int
 - trim (of a + b: part by part; of another value Python's `str` of it, as
   `| string`)
 - is iterable (undefined: iterable)

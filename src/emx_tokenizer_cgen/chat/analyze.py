@@ -557,6 +557,13 @@ class Analysis:
             return _floordiv(a, b, err)
         if e.op == "pow" and a.kinds == b.kinds == {"int"}:
             return _pow(a, b, err)
+        if e.op == "mul" and {"str"} in (a.kinds, b.kinds) and {"int"} in (a.kinds, b.kinds):
+            # Python's repetition of a string (n <= 0: ""); known ones
+            # folded (of at most _REPEAT_FOLD characters).
+            s, n = (a.value, b.value) if a.kinds == {"str"} else (b.value, a.value)
+            known = isinstance(s, str) and isinstance(n, int) and not err \
+                and len(s) * max(n, 0) <= _REPEAT_FOLD
+            return of("str", value=s * n if known else ANY, err=err)
         if e.op == "mul" and a.kinds == b.kinds == {"int"}:
             # Python's ints (unbounded); checked at run time as + (see emit).
             ends = [_times(x, y) for x in (a.lo, a.hi) for y in (b.lo, b.hi)]
@@ -1802,6 +1809,9 @@ def _mod(a: V, b: V, err: bool) -> V:
     if b.hi < 0:  # in (b, 0]
         return interval(b.lo + 1 if a.hi > 0 else max(a.lo, b.lo + 1), 0, err)
     return interval(min(0, b.lo + 1), max(0, b.hi - 1), True)  # b maybe 0
+
+
+_REPEAT_FOLD = 4096  # (a known string repetition folded up to it)
 
 
 def _floordiv(a: V, b: V, err: bool) -> V:
