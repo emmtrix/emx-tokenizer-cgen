@@ -98,7 +98,6 @@ _ITERATING = frozenset({"list", "join", "first", "map", "select", "reject", "sel
 _SEQ_FILTERS = _ITERATING | {"length", "count", "last", "tojson", "reverse"}
 
 
-
 def _negative_base(node: nodes.Pow) -> int | float | None:
     """Of ``a ** b`` not constant (Jinja's: then compiled) with a constant
     a (folded by Jinja) a negative number: -a, else None."""
@@ -114,6 +113,7 @@ def _negative_base(node: nodes.Pow) -> int | float | None:
     if isinstance(a, (int, float)) and not isinstance(a, bool) and a < 0:
         return -a
     return None
+
 
 class _Scope:
     def __init__(self, syms: dict[str, ir.Sym], loop: ir.For | None = None,

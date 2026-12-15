@@ -5635,6 +5635,10 @@ def test_chat_pow(chat):
     for t in ("{{ 2 ** (messages | length - 2) }}", "{{ 2 ** -1 }}"):
         with pytest.raises(UnsupportedError, match=r"\*\* of"):
             chat(t)
+    # an exponent beyond a float's range: not translated (not Python's
+    # OverflowError at the translation)
+    with pytest.raises(UnsupportedError):
+        chat("{{ (messages | length) ** (10 ** 400) }}")
     t = "{{ 2 ** tools[0].n }}"
     assert _reference(t, [("u", "a")], False, tools=[{"n": 2}]) == "4"
     assert chat(t)([("u", "a")], tools=[{"n": 2}]) == -2

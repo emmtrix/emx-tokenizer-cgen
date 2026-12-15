@@ -1819,17 +1819,17 @@ _POW_BITS = 14000  # (Python's str of an int: at most 4300 digits)
 def _pow(a: V, b: V, err: bool) -> V:
     """``a ** b`` of ints: Python's int of b >= 0 (of b maybe negative
     Python's float: unknown).  Known ones folded (of a result within
-    _POW_BITS: Python's str of it, at most 4300 digits); else of magnitude
-    at most max(|a|) ** max(b)."""
+    _POW_BITS, bounded by a's bits; Python's str of it: at most 4300
+    digits); else of magnitude at most max(|a|) ** max(b)."""
     if b.lo < 0:
         return TOP
     if isinstance(a.value, int) and isinstance(b.value, int) \
-            and (abs(a.value) <= 1 or b.value * math.log2(abs(a.value)) <= _POW_BITS):
+            and (abs(a.value) <= 1 or b.value * abs(a.value).bit_length() <= _POW_BITS):
         return interval(a.value ** b.value, a.value ** b.value, err)
     m = max(abs(a.lo), abs(a.hi))
     if m <= 1:
         big = 1.0
-    elif b.hi == math.inf or b.hi * math.log2(m) > 64:
+    elif b.hi > 64 or b.hi * math.log2(m) > 64:  # (of m >= 2: beyond 64 bits)
         big = math.inf
     else:
         big = m ** b.hi
