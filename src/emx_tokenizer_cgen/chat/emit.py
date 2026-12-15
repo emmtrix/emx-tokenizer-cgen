@@ -1361,6 +1361,9 @@ class _Compiler:
                 return self._item(_T("jv", self._plist(obj, untupled)), None, e.key)
         if e.of_filter == "reverse" and not reversible(kinds):  # (see analyze)
             raise TemplateUnsupported("filter reverse of " + " and ".join(sorted(kinds)))
+        if e.of_filter == "reverse" and kinds not in ({"msgs"}, {"strs"}) \
+                and not kinds <= {"list", "slist"}:  # (of a value of the tools: see analyze)
+            return self._jreversed(self.jexpr(e.obj))
         filt = "" if e.of_filter == "reverse" else e.of_filter  # (else as x[::-1])
         if filt == "last" and generator(e.obj):  # (Python's reversed of it: see analyze)
             self.helpers.add("fail")
@@ -3980,14 +3983,7 @@ class _Compiler:
             # list of it (an object's keys, a string's characters; of
             # undefined no items; else Python's error: see P_jlist) its
             # slice [::-1]
-            if it.kind == "cat":  # (a + b of strings: one, in scratch)
-                it = _T("str", self._joined(it))
-            if it.kind not in ("jv", "str"):
-                raise TemplateUnsupported(f"filter reverse of {it.kind}")
-            self.helpers |= {"jlist", "jslice"}
-            p = self.p
-            it, rev = _T("jv", f"{p}_jslice(&o, {p}_jlist(&o, {it.c}), "
-                               f"0L, 0, 0L, 0, -1L, 1)"), False
+            it, rev = self._jreversed(it), False
         if it.kind == "strs" and rev:  # (a split's pieces reversed: see _expr_Getitem)
             it = _T("jv", "")
         if it.kind == "jv" and rev:  # (a list, an array reversed: its slice, P_jslice)
@@ -4236,6 +4232,19 @@ class _Compiler:
         if options["by"] != "key":
             raise TemplateUnsupported("filter dictsort by other than the key")
         return bool(options["case_sensitive"]), bool(options["reverse"])
+
+    def _jreversed(self, it: _T) -> _T:
+        """Jinja's reversed of *it* (a value of the tools, a string): of
+        Python's list of it (an object's keys, a string's characters; of
+        undefined no items; else Python's error: see P_jlist) its slice
+        [::-1], in scratch."""
+        if it.kind == "cat":  # (a + b of strings: one, in scratch)
+            it = _T("str", self._joined(it))
+        if it.kind not in ("jv", "str"):
+            raise TemplateUnsupported(f"filter reverse of {it.kind}")
+        self.helpers |= {"jlist", "jslice"}
+        p = self.p
+        return _T("jv", f"{p}_jslice(&o, {p}_jlist(&o, {it.c}), 0L, 0, 0L, 0, -1L, 1)")
 
     def _json_for(self, s: ir.For, it: _T, items: bool | str = False,
                   order: tuple[bool, bool] | None = None) -> None:

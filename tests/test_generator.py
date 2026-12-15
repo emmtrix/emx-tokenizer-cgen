@@ -4446,12 +4446,15 @@ def test_chat_for_reverse_value(chat):
     msgs = [("user", "añ🙂b"), ("assistant", "")]
     for x in ("tools", "tools[0].function.p", "tools[0].function.o", "tools[0].function.name",
               "tools[0].function.e", "tools[0].function.n", "tools[0].function.b",
-              "tools[0].function.z", "tools[0].function.q", "tools[0]",
+              "tools[0].function.z", "tools[0].function.q", "tools[0]", "tools[3]",
               "messages[0].content", "messages[1].content", "(messages[0].role ~ 'x')"):
         for t in ("{{% for v in {x} | reverse %}}[{{{{ v | tojson }}}}]{{{{ loop.index }}}}"
                   "{{{{ loop.last }}}}{{% endfor %}}",
                   "{{% for v in {x} | reverse if v != 'l' %}}{{{{ v | tojson }}}}"
-                  "{{{{ loop.length }}}}{{% endfor %}}"):
+                  "{{{{ loop.length }}}}{{% endfor %}}",
+                  # (the operand of a filter iterating it: the same items)
+                  "{{{{ {x} | reverse | join(',') }}}}|{{{{ {x} | reverse | list | length }}}}",
+                  "{{% for v in {x} | reverse | list %}}{{{{ v | tojson }}}}{{% endfor %}}"):
             t = t.format(x=x)
             for tl in (tools, None):
                 ref = _reference(t, msgs, False, tools=tl)

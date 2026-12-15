@@ -440,7 +440,8 @@ small the render returns `(size_t)-1`.
   `join`, `first`, `map`, `select` / `reject`, `selectattr` /
   `rejectattr`, `sort`, `unique`, `min` / `max`, `sum`: `l | reverse |
   join(',')`): as of `[::-1]` (Jinja iterates its reversed iterator), of a
-  list, a split's pieces, of a string as above; of the messages as their
+  list, a split's pieces, of a string as above; of a value of the tools
+  (maybe undefined, none) as for a `for` above; of the messages as their
   slice with a step (not translated); of `length`, `last`, `tojson`, an
   item, `==` (where an iterator differs from a list) not translated.
 - **`first` / `last`:** of the messages (also a slice of them) the first /

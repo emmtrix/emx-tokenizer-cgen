@@ -366,6 +366,11 @@ class Analysis:
                 return FAILS
             if not reversible(obj.kinds):  # refused (see emit)
                 return TOP
+            if obj.kinds not in ({"msgs"}, {"strs"}) and not obj.kinds <= {"list", "slist"}:
+                # Of a value of the tools, a string: Python's list of it
+                # reversed (of undefined empty; of none, a number, a bool
+                # Python's error: see emit, P_jlist)
+                return of("list", err=obj.err or not obj.kinds <= {"undefined"})
         if obj.kinds == {"strs"} and isinstance(e.key, ir.Slice):
             # A split's pieces sliced (also reversed where iterated): Python's
             # subscript of their list (a bound not an int nor none, a step 0:
