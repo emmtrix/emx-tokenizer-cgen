@@ -10814,6 +10814,33 @@ def test_chat_select_of_values(chat):
             assert chat(template)(msgs, tools=tools) == ref, template
 
 
+def test_chat_map_of_messages(chat):
+    """map(attribute=..., default=d) of the messages (from a start on), of
+    a list holding messages as values: per message its field (Jinja's
+    getitem of the message's dict; missing: undefined, the default) — | join,
+    | list, | first, a for over it, in, a map / unique of it (outputs:
+    jinja2's)."""
+    from test_chat_differential import _reference
+    templates = [
+        "{{ messages | map(attribute='role') | join(',') }}|"
+        "{{ messages | map(attribute='role') | list }}|"
+        "{{ messages | map(attribute='role') | first }}",
+        "{% for r in messages | map(attribute='role') %}{{ r }}{{ loop.index }}{% endfor %}"
+        "{{ 'system' in messages | map(attribute='role') | list }}",
+        "{{ messages | map(attribute='content') | map('upper') | join(',') }}|"
+        "{{ messages | map(attribute='name', default='-') | join(',') }}|"
+        "{{ messages[1:] | map(attribute='role') | join }}",
+        "{% set l = messages %}{% set l = l + [{'role': 'z'}] %}"
+        "{{ l | map(attribute='role') | join }}"
+        "{{ messages | map(attribute='role') | unique | list | length }}",
+    ]
+    for template in templates:
+        for msgs in ([("user", "a b")], [("system", "s"), ("user", "u"), ("assistant", "a")]):
+            ref = _reference(template, msgs, False)
+            assert ref != -2, template
+            assert chat(template)(msgs) == ref, template
+
+
 def test_chat_dict_call(chat):
     # Python's dict(base, k=v, ...) (Jinja's global dict): base's members
     # (a dict, an object of the tools, a message as a value; undefined
