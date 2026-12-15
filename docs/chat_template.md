@@ -47,6 +47,11 @@ small the render returns `(size_t)-1`.
   and `messages[::-1]`.
 - **`for` over `range(...)`:** ints, also values of the tools as Python's
   int; a constant step; more than 100000 items: the render fails.
+- **`for ... else`:** the else block where no iteration reached the end of
+  the body (Jinja's iteration indicator: a `break`, a `continue` skip it;
+  no items, none passing the test), of any `for` translated; its sets local
+  to it (Jinja's inner frame: a name read before its set there the outer
+  value).
 - **`for ... if`:** a test of the item and of the outer scope; `loop`
   counts the items it passes (`length`, `last`, `revindex`: counted before
   the loop, the scratch of that count freed after it).
@@ -561,8 +566,8 @@ error):
   bound not an int nor none, a step 0 its error; a constant string bound
   not translated) and reversed where iterated (see `reverse`): a list too
   (of a partition a tuple: where its repr is not taken, as above,
-  iterated, indexed, its first / last; a `for` over them with `else` not
-  translated); of none, undefined Jinja's error;
+  iterated, indexed, its first / last, a `for` over them with `else` too);
+  of none, undefined Jinja's error;
 - `x in` / `not in` a split's pieces (of each of the above, of a partition
   too): Python's membership, a string equal to a piece (each compared as
   the pieces are found, the pieces in no scratch; of a slice of them its
@@ -864,6 +869,7 @@ with a case per feature:
 - loop.previtem / loop.nextitem of a for over the tools
 - for over items() / | items of a string (the render fails)
 - loop.cycle of a constant and a message's field
+- for ... if ... else over the messages (none passing)
 - a namespace attribute not in its namespace() set in an if (undefined where
   not set)
 - a macro of a for as the right operand after a constant left one
