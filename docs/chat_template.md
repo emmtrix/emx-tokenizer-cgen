@@ -422,8 +422,10 @@ small the render returns `(size_t)-1`.
   items last to first,
   as `[::-1]` (Jinja's reversed iterator; loop variables, a test, a break
   as of any for); of undefined no items; of none the render fails
-  (Python's `list(None)`); of a string, a value of the tools (maybe a
-  dict: Jinja's its keys) not translated.
+  (Python's `list(None)`); of a string, a value of the tools (maybe
+  undefined, none) Python's list of it last to first (a string's
+  characters, an array's elements, an object's keys; of undefined no
+  items; of none, a number, a bool the render fails), in scratch.
 - **`reverse`** elsewhere (`{{ m.content | reverse }}`): of a string its
   code points last to first (`value[::-1]`, also of `a + b`, then a string
   as any); of none the render fails (Python's error); of a value maybe
@@ -438,7 +440,8 @@ small the render returns `(size_t)-1`.
   `join`, `first`, `map`, `select` / `reject`, `selectattr` /
   `rejectattr`, `sort`, `unique`, `min` / `max`, `sum`: `l | reverse |
   join(',')`): as of `[::-1]` (Jinja iterates its reversed iterator), of a
-  list, a split's pieces, of a string as above; of the messages as their
+  list, a split's pieces, of a string as above; of a value of the tools
+  (maybe undefined, none) as for a `for` above; of the messages as their
   slice with a step (not translated); of `length`, `last`, `tojson`, an
   item, `==` (where an iterator differs from a list) not translated.
 - **`first` / `last`:** of the messages (also a slice of them) the first /

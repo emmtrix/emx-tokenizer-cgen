@@ -9553,6 +9553,14 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             tok_put(&o, "=", 1);
             tok_jput(&o, tok_junpack(&o, t0, 1, 2));
         }
+        tok_put(&o, "|", 1);
+        f0 = tok_jslice(&o, tok_jlist(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0)), 0L, 0, 0L, 0, -1L, 1);
+        s0 = tok_jfor(&o, f0);
+        for (i0 = 0, c0 = s0 ? tok_jfirst(f0) : 0; i0 < s0; i0++, c0 = tok_jnext(f0, c0)) {
+            t0 = tok_jitem(&o, f0, c0);
+            (void)t0;
+            tok_jput(&o, t0);
+        }
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {
         v36 = (long)(st->n - 0);
