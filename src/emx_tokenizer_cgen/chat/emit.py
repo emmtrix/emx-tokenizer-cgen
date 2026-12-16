@@ -1447,13 +1447,18 @@ class _Compiler:
         if filt == "last" and generator(e.obj):  # (Python's reversed of it: see analyze)
             self.helpers.add("fail")
             return _T("jv", f"{self.p}_fail(&o)")
-        if filt == "first" and kinds == {"sel"} \
+        if filt and kinds == {"sel"} \
                 and self.values.get(e.obj, TOP).value == ():  # (an empty selection)
             return self._undefined()
         g = self._generated(e.obj, head=True) if filt == "first" else None
         if g is not None:  # (Jinja's next(iter(g)): its first item, see _generated)
             self.helpers.add("jfl")
             return _T("jv", f"{self.p}_jfl(&o, {g.c}, false)")
+        if filt and kinds == {"sel"}:  # its message 0 / -1, st->n (undefined) if none
+            sel = self.jexpr(e.obj)
+            self.helpers |= {"sel_ok", "sel_at"}
+            k = "0L" if filt == "first" else "-1L"
+            return _T("msg", f"{self.p}_sel_at(st, {sel.c}, {k}, {sel.spec})")
         if filt and not first_last(kinds):  # (see analyze)
             raise TemplateUnsupported(f"filter {filt} of " + " and ".join(sorted(kinds)))
         obj = self.jexpr(e.obj)
