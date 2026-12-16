@@ -115,6 +115,9 @@ def _negative_base(node: nodes.Pow) -> int | float | None:
     return None
 
 
+_AFFIX_METHODS = ("startswith", "endswith")
+
+
 class _Scope:
     def __init__(self, syms: dict[str, ir.Sym], loop: ir.For | None = None,
                  target: str | None = None, targets: tuple[str, ...] = (),
@@ -796,9 +799,48 @@ class Lowering:
                 or node.node.attr == "cycle" else None
             if node.node.attr == "cycle" and isinstance(obj, ir.LoopVar):
                 return self._cycle(obj, node)
+            if args is not None and obj is not None and node.node.attr in _AFFIX_METHODS \
+                    and len(node.args) == 1 and not node.kwargs \
+                    and isinstance(node.args[0], nodes.Tuple):
+                return self._affixes(node, obj)
             if args is not None and obj is not None:
                 return ir.Method(node.node.attr, obj, *args)
         return ir.Unsupported("expression Call")
+
+    def _affixes(self, node: nodes.Call, obj: ir.Expr) -> ir.Expr:
+        """``s.startswith((a, b, ...))`` (``endswith``) of string constants:
+        Python's, ``s.startswith(a) or s.startswith(b) or ...`` (each tried
+        in order; *s* evaluated once: a temporary where it calls a macro or
+        a filter, else read again: no effect, the same error); of ``()``:
+        False (*s* tested with ``''``: of none, undefined Jinja's error)."""
+        assert isinstance(node.node, nodes.Getattr) and isinstance(node.args[0], nodes.Tuple)
+        name = node.node.attr
+        affixes = [x.value for x in node.args[0].items
+                   if isinstance(x, nodes.Const) and type(x.value) is str]
+        if len(affixes) < len(node.args[0].items):
+            return ir.Unsupported(f"{name} of a tuple of other than constant strings")
+        if not affixes:
+            return ir.And(ir.Method(name, obj, [ir.Const("")]), ir.Const(False))
+
+        def pure(e: ir.Expr) -> bool:
+            if isinstance(e, ir.Getattr):
+                return pure(e.obj)
+            if isinstance(e, ir.Getitem):
+                return not e.of_filter and isinstance(e.key, ir.Const) and pure(e.obj)
+            if isinstance(e, ir.BinOp):
+                return pure(e.left) and pure(e.right)
+            return isinstance(e, (ir.Const, ir.Name, ir.Item))
+        if pure(obj):  # (each its own node: lowered again)
+            e: ir.Expr = ir.Method(name, obj, [ir.Const(affixes[0])])
+            for a in affixes[1:]:
+                e = ir.Or(e, ir.Method(name, self.expr(node.node.node), [ir.Const(a)]))
+            return e
+        self.temps += 1
+        sym = ir.Sym(f"%affix{self.temps}", initial=ir.Undefined())
+        e = ir.Method(name, ir.Name(sym), [ir.Const(affixes[0])])
+        for a in affixes[1:]:
+            e = ir.Or(e, ir.Method(name, ir.Name(sym), [ir.Const(a)]))
+        return ir.Let(sym, obj, e)
 
     def _get(self, obj: nodes.Expr, args: list[nodes.Expr]) -> ir.Expr:
         """``x.get(k, d)`` (Python's dict.get, d none if not given): of a
