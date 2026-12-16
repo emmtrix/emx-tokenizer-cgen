@@ -285,7 +285,10 @@ small the render returns `(size_t)-1`.
   32 bits: the render fails); unary `-` of a value surely not a number (a
   string, none, undefined, a list, the messages, a message, a selection of
   them, a range): Jinja's error
-  where it is reached;
+  where it is reached; so too `+ - * % // **` and an order (`<` ...) of
+  values whose kinds surely make Python's TypeError (none, undefined, a
+  string and an int or a float, a list and a string, the messages and an
+  int, a message; a string's `%` is its format);
   a bool in int arithmetic (`+`, `-`, `*`, `%`, `//`, `**`, unary `-`) is
   Python's 1 / 0.
 - **`**` of ints** of an exponent surely not negative: Python's int (known
@@ -313,7 +316,8 @@ small the render returns `(size_t)-1`.
   translated; `<`, `<=`, `>`, `>=` of one and a value of the tools, an int,
   a bool built at render time: Python's, by value (`t.e < 0.001`,
   `(messages | length) > 0.5`; of the tools not a number, undefined:
-  Python's error, the render fails; only undefined not translated); one as
+  Python's error, the render fails; of only undefined Jinja's error where
+  it is reached); one as
   an item of a list or a dict built at render time: a value as one of the
   tools (its repr, `tojson`, `==`, order, `sort`, `in`, tests: `[1.5, 2.0]
   == tools[0].l`; in `+`, `-`, `*` as a decimal of the tools: the render
@@ -850,6 +854,7 @@ with a case per feature:
 - * of a list and an int
 - unary - of a value of the tools
 - unary - of a value surely not a number (Jinja's error where reached)
+- arithmetic, an order of values surely Python's TypeError (Jinja's error where reached)
 - a growing string appended with itself (ns.s + x + ns.s)
 - filters, a method, a slice and a for over a growing string
 - trim (of a + b: part by part; of another value Python's `str` of it, as
