@@ -1186,6 +1186,8 @@ class Analysis:
         """A list literal: of strings (none, undefined) kind slist, else
         list."""
         items = self._items(e.items, env)
+        if any(v.fails() for v in items):  # (each item evaluated: Jinja's error)
+            return FAILS
         if all(v.kinds and v.kinds <= {"str", "none", "undefined"} for v in items):
             return of("slist", err=any(v.err for v in items))
         # (an item a message, a list of them: 1; by an int their items)
@@ -1195,6 +1197,8 @@ class Analysis:
     def _expr_Dict(self, e: ir.Dict, env: Env) -> V:
         """A dict literal: a value as of the tools (json)."""
         items = self._items([x for _, x in e.items], env)
+        if any(v.fails() for v in items):  # (each value evaluated: Jinja's error)
+            return FAILS
         md = max([self._escape(*items), *(v.md for v in items)])
         md = min(md + 1, _MD_DEEP) if md else 0
         return replace(of("json", err=any(v.err for v in items)), md=md)
@@ -1210,6 +1214,8 @@ class Analysis:
         if base.gen:  # (| items: its pairs)
             raise TemplateUnsupported("dict of a generator")
         items = self._items([x for _, x in e.items], env)
+        if base.fails() or any(v.fails() for v in items):  # (Jinja's error)
+            return FAILS
         md = max([self._escape(*items), *(v.md for v in items)])
         md = min(md + 1, _MD_DEEP) if md else 0  # (a message held by a key)
         md = max(md, base.md, self._escape(base))  # (base's members: its)
@@ -1217,9 +1223,9 @@ class Analysis:
         return replace(of("json", err=err or "json" in base.kinds), md=md)
 
     def _expr_Namespace(self, e: ir.Namespace, env: Env) -> V:
-        for _, x in e.attrs:
-            self.expr(x, env)
-        return TOP
+        values = [self.expr(x, env) for _, x in e.attrs]
+        # (each attribute evaluated: one that always fails Jinja's error)
+        return FAILS if any(v.fails() for v in values) else TOP
 
     # --- statements ----------------------------------------------------
 
@@ -1282,6 +1288,9 @@ class Analysis:
             # call run again (in a for) a new one, its attributes those of
             # this run only (after evaluating them).
             attrs = [(key, self.expr(x, env)) for key, x in s.expr.attrs]
+            if any(v.fails() for _, v in attrs):  # (one always fails: Jinja's error)
+                self.values[s.expr] = FAILS
+                return None
             for k in [k for k in env if isinstance(k, tuple) and len(k) == 2 and k[0] is s.expr]:
                 del env[k]
             for key, v in attrs:
