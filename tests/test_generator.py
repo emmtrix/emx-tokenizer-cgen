@@ -3239,6 +3239,7 @@ def test_reference_render_error_only_range_s():
 
     with pytest.raises(ValueError):
         _reference("{{ '{:d}'.format('a') }}", [("user", "u")], False)
+    assert _reference("{{ '{'.format() }}{{ '{}{0}'.format(1) }}", [], False) == -2
     assert _reference("{% for i in range(1, 2, 0) %}{% endfor %}", [], False) == -2
     assert _reference("{% for i in range(100001) %}{% endfor %}", [], False) == -2
 
@@ -11075,6 +11076,43 @@ def test_chat_first_last_of_a_selection(chat):
         for t in templates:
             ref = _reference(t, msgs, False)
             assert chat(t)(msgs) == ref, (t, msgs)
+
+
+def test_chat_str_format(chat):
+    """``'...{}...'.format(a, ...)`` of a constant format of ``{}``,
+    ``{0}``, ``{name}``, ``{{``, ``}}``: Python's, each field its argument's
+    str (as ``~``); the arguments evaluated first, in order."""
+    from test_chat_differential import _reference
+    templates = [
+        "{% for m in messages %}{{ '<{}>'.format(m.role) }}"
+        "{{ '{}: {}{{x}}'.format(m.role, m.content) }}"
+        "{{ '[{}|{}|{}]'.format(m.nope, none, loop.index) }}{% endfor %}",
+        "{{ '{0}{1}{0}'.format(messages | length, true) }}{{ '{a}-{b}'.format(b=1.5, a='x') }}"
+        "{{ 'k'.format() }}{{ '{}'.format(1, 2) }}{{ '{0}{x}'.format('p', x=[1]) }}",
+        "{% for m in messages %}{{ ('{}='.format(m.role)) ~ '{}'.format([m.content]) | length }}"
+        "{% endfor %}",
+        "{% set ns = namespace(s='') %}{% for m in messages %}{% set ns.s = ns.s + m.role %}"
+        "{{ '({})'.format(ns.s) }}{% endfor %}",
+        "{% macro f(m) %}{{ m.role }}{% endmacro %}{% for m in messages %}"
+        "{{ '{}/{}'.format(f(m), m.role) }}{{ '{1}{0}{1}'.format(m.role ~ '!', f(m)) }}"
+        "{% endfor %}"]
+    for msgs in ([("user", "ab"), ("assistant", "<x")], [("system", "")], []):
+        for t in templates:
+            assert chat(t)(msgs) == _reference(t, msgs, False), (t, msgs)
+    # An argument evaluated once (a macro's output: one call).
+    code = generate(_BYTES, chat_template="{% macro r(n) %}{% if n > 0 %}{{ r(n - 1) }}"
+                    "{% endif %}{{ n }}{% endmacro %}{{ '{0}{0}{0}'.format(r(2)) }}")
+    assert code.count("_m0_r, ") == 1, code
+    # Of a format spec, a conversion, an attribute of a field: not
+    # translated this way.
+    for t in ("{{ '{:>3}'.format(messages | length) }}", "{{ '{!r}'.format(messages[0].role) }}",
+              "{{ '{0.role}'.format(messages[0]) }}"):
+        with pytest.raises(UnsupportedError):
+            chat(t)
+    # Of a missing argument, auto and manual numbering mixed: Python's error.
+    for t in ("{{ '{} {}'.format(messages | length) }}", "{{ '{a}'.format(b=1) }}",
+              "{{ '{}{0}'.format(1) }}", "{{ '{'.format() }}"):
+        assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == -2, t
 
 
 def test_chat_percent_format(chat):

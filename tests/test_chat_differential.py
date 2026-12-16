@@ -77,13 +77,22 @@ def _reference(template: str, messages, agp: bool, tools=None):
         return -2
     except (ValueError, OverflowError) as e:  # range's (step 0, more than MAX_RANGE), a
         # slice's step 0, str.index's (rindex's) of a string not in it, a
-        # for's unpacking of an item with another count of elements
+        # for's unpacking of an item with another count of elements, a bad
+        # format (a single brace, numbering mixed) of str.format
         if "range" not in str(e) and "values to unpack" not in str(e) \
-                and str(e) not in ("slice step cannot be zero", "substring not found"):
+                and str(e) not in ("slice step cannot be zero", "substring not found") \
+                and not (".format(" in template
+                         and ("encountered in format string" in str(e)
+                              or "field numbering" in str(e) or "end of string" in str(e))):
             raise
         return -2
-    except KeyError as e:  # a slice of a dict (hashable since Python 3.12)
-        if not e.args or not isinstance(e.args[0], slice):
+    except IndexError as e:  # str.format's field of no positional argument
+        if ".format(" not in template or "index" not in str(e):
+            raise
+        return -2
+    except KeyError as e:  # a slice of a dict (hashable since Python 3.12),
+        # str.format's field of no keyword argument
+        if (not e.args or not isinstance(e.args[0], slice)) and ".format(" not in template:
             raise
         return -2
     except AttributeError as e:  # dictsort's of a non-mapping (no items())
