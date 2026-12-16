@@ -609,17 +609,19 @@ class Lowering:
                 parts.append(ir.Const(text))
             if f is None:
                 continue
+            if "." in f or "[" in f:
+                return None  # (an attribute, an item of an argument)
             if f == "":
                 auto = 0 if auto is None else auto
                 f, auto = str(auto), auto + 1
-            elif f.isdigit():
-                manual = True
-            elif not f.isidentifier():
-                return None  # (an attribute, an item of an argument)
-            if auto is not None and manual or f.isdigit() and int(f) >= len(pos) \
-                    or not f.isdigit() and f not in named:
+            else:
+                manual = manual or f.isdecimal()
+            # (of decimal digits an index, Unicode's too; else a keyword's name)
+            index = f.isdecimal()
+            if auto is not None and manual or index and int(f) >= len(pos) \
+                    or not index and f not in named:
                 return ir.BinOp("sub", ir.List(args), ir.Const(0))
-            v = values[int(f)] if f.isdigit() else named[f]
+            v = values[int(f)] if index else named[f]
             parts.append(ir.Filter("string", v, of_concat=True))
         e: ir.Expr = parts[0] if parts else ir.Const("")
         for p in parts[1:]:
@@ -901,7 +903,11 @@ class Lowering:
             if args is not None and node.node.attr == "format" \
                     and isinstance(node.node.node, nodes.Const) \
                     and type(node.node.node.value) is str \
+                    and len({k.key for k in node.kwargs}) == len(node.kwargs) \
+                    and all(k.key.isascii() for k in node.kwargs) \
                     and (e := self._format(node.node.node.value, *args)) is not None:
+                # (a keyword repeated: Jinja's SyntaxError; not ASCII: NFKC
+                # in Python's source, not the field's)
                 return e
             if args is not None and obj is not None:
                 return ir.Method(node.node.attr, obj, *args)

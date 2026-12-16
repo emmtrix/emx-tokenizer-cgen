@@ -344,8 +344,10 @@ small the render returns `(size_t)-1`.
 - **`'...'.format(a, ..., k=v)` of a constant format of fields `{}`,
   `{0}`, `{name}`:** Python's, each field its argument's `str` (as `~`;
   the arguments evaluated first, once, in order); of a field without its
-  argument, a bad format Python's error; of a spec, a conversion, an
-  attribute or item of a field: not translated.
+  argument, a bad format Python's error (a field of digits not ASCII:
+  Python's, an index of decimal digits, else a keyword's name); of a spec,
+  a conversion, an attribute or item of a field, a keyword not ASCII or
+  repeated: not translated.
 - **Indexing:**
   - `messages[k]`: k an int (< 0 from the end), a bool as 0 / 1, undefined
     (an undefined message); k a value of the tools or a list's item as

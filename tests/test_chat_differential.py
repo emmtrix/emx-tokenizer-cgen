@@ -82,17 +82,21 @@ def _reference(template: str, messages, agp: bool, tools=None):
         if "range" not in str(e) and "values to unpack" not in str(e) \
                 and str(e) not in ("slice step cannot be zero", "substring not found") \
                 and not (".format(" in template
-                         and ("encountered in format string" in str(e)
+                         and ("format string" in str(e) or "format spec" in str(e)
                               or "field numbering" in str(e) or "end of string" in str(e))):
             raise
         return -2
     except IndexError as e:  # str.format's field of no positional argument
-        if ".format(" not in template or "index" not in str(e):
+        if ".format(" not in template or not (str(e).startswith("Replacement index")
+                                              or str(e) == "tuple index out of range"):
             raise
         return -2
     except KeyError as e:  # a slice of a dict (hashable since Python 3.12),
-        # str.format's field of no keyword argument
-        if (not e.args or not isinstance(e.args[0], slice)) and ".format(" not in template:
+        # str.format's field of no keyword argument (its name in the template)
+        slice_ = bool(e.args) and isinstance(e.args[0], slice)
+        field = ".format(" in template and bool(e.args) and isinstance(e.args[0], str) \
+            and "{" + e.args[0] in template
+        if not slice_ and not field:
             raise
         return -2
     except AttributeError as e:  # dictsort's of a non-mapping (no items())

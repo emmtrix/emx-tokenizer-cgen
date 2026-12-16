@@ -11088,7 +11088,8 @@ def test_chat_str_format(chat):
         "{{ '{}: {}{{x}}'.format(m.role, m.content) }}"
         "{{ '[{}|{}|{}]'.format(m.nope, none, loop.index) }}{% endfor %}",
         "{{ '{0}{1}{0}'.format(messages | length, true) }}{{ '{a}-{b}'.format(b=1.5, a='x') }}"
-        "{{ 'k'.format() }}{{ '{}'.format(1, 2) }}{{ '{0}{x}'.format('p', x=[1]) }}",
+        "{{ 'k'.format() }}{{ '{}'.format(1, 2) }}{{ '{0}{x}'.format('p', x=[1]) }}"
+        "{{ '{\u0661}'.format(5, 6) }}",
         "{% for m in messages %}{{ ('{}='.format(m.role)) ~ '{}'.format([m.content]) | length }}"
         "{% endfor %}",
         "{% set ns = namespace(s='') %}{% for m in messages %}{% set ns.s = ns.s + m.role %}"
@@ -11105,13 +11106,18 @@ def test_chat_str_format(chat):
     assert code.count("_m0_r, ") == 1, code
     # Of a format spec, a conversion, an attribute of a field: not
     # translated this way.
+    # A keyword not ASCII (Python's source NFKC), a keyword repeated
+    # (Jinja's SyntaxError at the compile): not translated.
     for t in ("{{ '{:>3}'.format(messages | length) }}", "{{ '{!r}'.format(messages[0].role) }}",
-              "{{ '{0.role}'.format(messages[0]) }}"):
+              "{{ '{0.role}'.format(messages[0]) }}", "{{ '{fi}'.format(\ufb01=1) }}",
+              "{{ '{a}'.format(a=1, a=2) }}"):
         with pytest.raises(UnsupportedError):
             chat(t)
     # Of a missing argument, auto and manual numbering mixed: Python's error.
     for t in ("{{ '{} {}'.format(messages | length) }}", "{{ '{a}'.format(b=1) }}",
-              "{{ '{}{0}'.format(1) }}", "{{ '{'.format() }}"):
+              "{{ '{}{0}'.format(1) }}", "{{ '{'.format() }}", "{{ '{\u00b2}'.format(1) }}",
+              "{{ '{0:{'.format(1) }}", "{{ '{99999999999999999999}'.format(1) }}",
+              "{{ '{ }{0x}'.format(1) }}"):
         assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == -2, t
 
 
