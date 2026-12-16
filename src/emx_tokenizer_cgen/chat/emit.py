@@ -883,9 +883,9 @@ class _Compiler:
         return bool(kinds) and kinds <= {"int", "bool"}
 
     def _expr_Neg(self, e: ir.Neg) -> _T:
-        """``-a`` of an int: it fits (an int's value is within
-        [-_LONG_MAX, _LONG_MAX], see _fits)."""
-        a = self._int(self.expr(e.operand), e.operand)
+        """``-a`` of an int (a value of the tools: see P_jint): it fits (an
+        int's value is within [-_LONG_MAX, _LONG_MAX], see _fits)."""
+        a = self._int(self._jint(self.jexpr(e.operand)), e.operand)
         if a.kind != "int":
             raise TemplateUnsupported(f"- of {a.kind}")
         return _T("int", f"(-{a.c})")
