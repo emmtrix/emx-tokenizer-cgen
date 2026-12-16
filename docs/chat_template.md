@@ -548,7 +548,8 @@ a variable set to one or to none, or not set: none, undefined, not
 value of the tools: of a string its string, of any other value Jinja's
 error):
 
-- `startswith` / `endswith` of a constant;
+- `startswith` / `endswith` of a constant (or a tuple of them: Python's,
+  one of them an affix, tried in order);
 - `count` of a constant (positional, no start / end): Python's count of
   its non-overlapping occurrences, left to right; of `''` the code points
   + 1 (of a value of the tools not translated: of a list Python's
@@ -865,6 +866,7 @@ with a case per feature:
 - and / or of a right operand that always fails (Jinja's error where evaluated)
 - a list or dict literal of an item that always fails (Jinja's error where evaluated)
 - first / last of a selection of the messages
+- startswith / endswith of a tuple of strings
 - a growing string appended with itself (ns.s + x + ns.s)
 - filters, a method, a slice and a for over a growing string
 - trim (of a + b: part by part; of another value Python's `str` of it, as

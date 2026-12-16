@@ -115,6 +115,9 @@ def _negative_base(node: nodes.Pow) -> int | float | None:
     return None
 
 
+_AFFIX_METHODS = ("startswith", "endswith")
+
+
 class _Scope:
     def __init__(self, syms: dict[str, ir.Sym], loop: ir.For | None = None,
                  target: str | None = None, targets: tuple[str, ...] = (),
@@ -796,9 +799,27 @@ class Lowering:
                 or node.node.attr == "cycle" else None
             if node.node.attr == "cycle" and isinstance(obj, ir.LoopVar):
                 return self._cycle(obj, node)
+            if args is not None and obj is not None and node.node.attr in _AFFIX_METHODS \
+                    and len(node.args) == 1 and not node.kwargs \
+                    and isinstance(node.args[0], nodes.Tuple):
+                return self._affixes(node, obj)
             if args is not None and obj is not None:
                 return ir.Method(node.node.attr, obj, *args)
         return ir.Unsupported("expression Call")
+
+    def _affixes(self, node: nodes.Call, obj: ir.Expr) -> ir.Expr:
+        """``s.startswith((a, b, ...))`` (``endswith``) of string constants:
+        Python's, ``s.startswith(a) or s.startswith(b) or ...`` (each tried
+        in order; *s* evaluated again for each: pure)."""
+        assert isinstance(node.node, nodes.Getattr) and isinstance(node.args[0], nodes.Tuple)
+        affixes = [x.value for x in node.args[0].items
+                   if isinstance(x, nodes.Const) and type(x.value) is str]
+        if not affixes or len(affixes) < len(node.args[0].items):
+            return ir.Unsupported(f"{node.node.attr} of a tuple of other than strings")
+        e: ir.Expr = ir.Method(node.node.attr, obj, [ir.Const(affixes[0])])
+        for x in affixes[1:]:
+            e = ir.Or(e, ir.Method(node.node.attr, self.expr(node.node.node), [ir.Const(x)]))
+        return e
 
     def _get(self, obj: nodes.Expr, args: list[nodes.Expr]) -> ir.Expr:
         """``x.get(k, d)`` (Python's dict.get, d none if not given): of a

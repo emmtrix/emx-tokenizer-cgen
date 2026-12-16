@@ -11077,6 +11077,22 @@ def test_chat_first_last_of_a_selection(chat):
             assert chat(t)(msgs) == ref, (t, msgs)
 
 
+def test_chat_affix_of_a_tuple(chat):
+    """``s.startswith(('a', 'b'))`` / ``endswith``: of a tuple of string
+    constants Python's (one of them an affix), its operand a string, none,
+    undefined (outputs: jinja2's)."""
+    from test_chat_differential import _reference
+    templates = []
+    for obj in ("m.content", "m.role", "m.nope", "(m.content or none)"):
+        for name in ("startswith", "endswith"):
+            for tup in ("('<', 'u')", "('x',)", "('', 'q')", "('ab', 'a', 'b')"):
+                templates.append("{% for m in messages %}{{ " + obj + "." + name + "(" + tup
+                                 + ") }},{% endfor %}")
+    for msgs in ([("user", "ab"), ("assistant", "<x")], [("system", "")], []):
+        for t in templates:
+            assert chat(t)(msgs) == _reference(t, msgs, False), (t, msgs)
+
+
 def test_chat_dict_call(chat):
     # Python's dict(base, k=v, ...) (Jinja's global dict): base's members
     # (a dict, an object of the tools, a message as a value; undefined
