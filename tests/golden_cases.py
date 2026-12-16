@@ -571,6 +571,7 @@ _CHAT_TEMPLATE = """\
 {{- '|' }}{% for m in messages %}{{ loop.index is even }}{{ loop.index is divisibleby 3 }}
     {%- endfor %}
 {{- '|' }}{{ '=' * (messages | length) }}{{ 2 * messages[0].role }}
+{{- '|' }}{{ ['-'] * (messages | length) }}{{ (2 * [messages[0].role]) | join }}
 {%- endif %}
 {%- if messages | length > 1 %}{% set n2 = messages | length %}{% endif %}{{ n2 is defined }}
 {{- n2 is number }}{{ [n2 or 'none', n2 if n2 else false] | tojson }}{{ n2 or 0 }}

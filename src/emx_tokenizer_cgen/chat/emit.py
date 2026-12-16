@@ -826,6 +826,8 @@ class _Compiler:
         int: see _repeat."""
         if self.values.get(e, TOP).kinds == {"str"}:
             return self._repeat(e)
+        if self.values.get(e, TOP).kinds == {"list"}:  # (of a list and an int: analyze)
+            return self._list_repeat(e)
         ts = []
         for x in (e.left, e.right):
             t = self.jexpr(x)
@@ -838,6 +840,19 @@ class _Compiler:
         if self._fits(self._bounds(e)):
             return _T("int", f"({a.c} * {b.c})")
         return _T("int", self._checked("mul", a.c, b.c))
+
+    def _list_repeat(self, e: ir.BinOp) -> _T:
+        """``l * n``, ``n * l`` of a list (the messages: their dicts) and an
+        int (a bool: 1 / 0): Python's repetition of its items in scratch
+        (see P_lrep)."""
+        left = self.values.get(e.left, TOP).kinds <= {"slist", "list", "msgs"}
+        lx, nx = (e.left, e.right) if left else (e.right, e.left)
+        lt = self._as_value(self.jexpr(lx))
+        n = self._int(self._jint(self.jexpr(nx)), nx)
+        if lt.kind != "jv" or n.kind != "int":
+            raise TemplateUnsupported(f"* of {_kind(lt)} and {_kind(n)}")
+        self.helpers.add("lrep")
+        return _T("jv", f"{self.p}_lrep(&o, {lt.c}, {n.c})")
 
     def _repeat(self, e: ir.BinOp) -> _T:
         """``s * n``, ``n * s`` of a string and an int (a bool: 1 / 0; see

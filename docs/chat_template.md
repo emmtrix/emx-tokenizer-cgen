@@ -268,6 +268,10 @@ small the render returns `(size_t)-1`.
   repetition (`n <= 0`: `""`), in scratch; a string none, an int
   undefined (Jinja's error): the render fails; a variable surely undefined
   not translated.
+- **`*` of a list and an int** (either order: a list literal, one built at
+  render time, the messages from a start on as their dicts; a bool as
+  1 / 0): Python's repetition of its items (`n <= 0`: none), in scratch;
+  of a split's pieces, a slice of the messages with an end not translated.
 - **`%`, `//`, unary `-`** of ints (`//`: Python's, toward minus
   infinity; `%`, `//` by 0: the render fails); `%`, `//` also of a value of
   the tools as for `*` (a string's `%` format, a float: the render fails);
@@ -831,6 +835,7 @@ with a case per feature:
 - ** of ints
 - is even, is odd, is divisibleby of ints
 - * of a string and an int
+- * of a list and an int
 - a growing string appended with itself (ns.s + x + ns.s)
 - filters, a method, a slice and a for over a growing string
 - trim (of a + b: part by part; of another value Python's `str` of it, as

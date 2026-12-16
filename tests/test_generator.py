@@ -10877,6 +10877,28 @@ def test_chat_map_of_selection(chat):
             assert chat(template)(msgs) == ref, template
 
 
+def test_chat_list_repetition(chat):
+    """Python's l * n, n * l of a list (a list literal, one built at render
+    time, the messages) and an int (a bool as 1 / 0): n copies of its items
+    (n <= 0: none) — output, | join, | length, a for over it, a map of it
+    (outputs: jinja2's)."""
+    from test_chat_differential import _reference
+    templates = [
+        "{{ [1, 2] * 2 }}|{{ 2 * ['a'] }}|{{ [] * 3 }}|{{ ['x'] * 0 }}|{{ ['x'] * -1 }}"
+        "|{{ ['a', none] * true }}|{{ ['b'] * false }}",
+        "{{ ([messages[0].role] * (messages | length)) | join(',') }}"
+        "{% for x in ['-'] * (messages | length - 1) %}{{ x }}{{ loop.index }}{% endfor %}",
+        "{% set l = [] %}{% for m in messages %}{% set l = l + [m.role] %}{% endfor %}"
+        "{{ (l * 2) | length }}{{ l * 2 }}",
+        "{{ (messages * 2) | map(attribute='role') | join }}{{ (messages * 0) | length }}",
+    ]
+    for template in templates:
+        for msgs in ([("user", "a b")], [("system", "s"), ("user", "u"), ("assistant", "a")]):
+            ref = _reference(template, msgs, False)
+            assert ref != -2, template
+            assert chat(template)(msgs) == ref, template
+
+
 def test_chat_dict_call(chat):
     # Python's dict(base, k=v, ...) (Jinja's global dict): base's members
     # (a dict, an object of the tools, a message as a value; undefined
