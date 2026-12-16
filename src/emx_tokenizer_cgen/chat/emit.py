@@ -2486,6 +2486,9 @@ class _Compiler:
 
     def truth(self, e: ir.Expr) -> str:
         """C condition: *e*'s value is true in Jinja."""
+        if self.values.get(e, TOP).fails():  # (Jinja's error where evaluated: see analyze)
+            self.helpers.add("fail")
+            return f"((void){self.p}_fail(&o), false)"
         cond = self._split(e)
         if cond is not None:  # per branch
             a, b = self.truth(cond.then), self.truth(cond.else_)
@@ -2543,8 +2546,16 @@ class _Compiler:
         dicts; with strings, messages: a value) the operand Jinja's gives,
         ``a`` evaluated again for it (an expression's translation is pure
         but for the error flag, set alike each time)."""
+        if self.values.get(e.right, TOP).fails() and not self.values.get(e.left, TOP).fails():
+            # Of a right operand that always fails (Jinja's error, see
+            # analyze): taken where Jinja evaluates it, else the left.
+            if self._one(self.jexpr(e.left)).kind in ("str", "int", "iu", "bool", "jv"):
+                return self._cond_failing(self.truth(e.left), e.left, op == "&&")
+            # (else only its truth value: that of both, see below)
+            return _T("cond", f"({self.truth(e.left)} {op} {self.truth(e.right)})")
         operands: list[ir.Expr] = []  # of a chain ``a or b or c`` (left nested), flat:
-        while isinstance(e.left, type(e)):  # each operand once per link in C
+        while isinstance(e.left, type(e)) and not self.values.get(e.left.right, TOP).fails():
+            # (each operand once per link in C; a link of a failing one: see above)
             operands.append(e.right)
             e = e.left
         operands += [e.right, e.left]

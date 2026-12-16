@@ -11007,6 +11007,31 @@ def test_chat_arithmetic_of_non_numbers(chat):
     assert chat("{% set ns = namespace(s=none) %}{% set ns.s = ns.s + 'a' %}x")([]) == -2
 
 
+def test_chat_and_or_of_a_failing_operand(chat):
+    """``a and b`` / ``a or b`` of a right operand that surely fails (Jinja's
+    error, see analyze): the error where it is evaluated (a truthy for
+    ``and``, a falsy for ``or``), else the left (outputs: jinja2's)."""
+    from test_chat_differential import _reference
+    fail = "('a' < 1)"
+    lefts = ["messages | length > 2", "messages | length > 1", "messages[0].role",
+             "messages | length - 2", "messages[0].role == 'x'"]
+    templates = []
+    for left in lefts:
+        for op in ("and", "or"):
+            x = "(" + left + ") " + op + " " + fail
+            templates += ["{{ " + x + " }}|", "{% if " + x + " %}y{% endif %}|",
+                          "{{ 'y' if " + x + " else 'n' }}|",
+                          "{{ (" + x + ") " + op + " 1 }}|", "{{ 1 " + op + " (" + x + ") }}|"]
+    # Of a left only a truth value (the messages, a message): that of both.
+    for left in ("messages", "messages[0]", "messages | length > 1 and messages"):
+        for op in ("and", "or"):
+            templates.append("{% set x = " + left + " " + op + " " + fail + " %}"
+                             "{% if x %}y{% endif %}|")
+    for msgs in ([("user", "u"), ("assistant", "a")], [("user", "u")], []):
+        for t in templates:
+            assert chat(t)(msgs) == _reference(t, msgs, False), (t, msgs)
+
+
 def test_chat_dict_call(chat):
     # Python's dict(base, k=v, ...) (Jinja's global dict): base's members
     # (a dict, an object of the tools, a message as a value; undefined
