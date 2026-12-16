@@ -2675,7 +2675,7 @@ class _Compiler:
         """``a if c else b`` of a branch that always fails (Jinja's error,
         see analyze): the other branch's value, where the failing one is
         taken the error flag (and a placeholder of the other's kind)."""
-        t = self.jexpr(other)
+        t = self._one(self.jexpr(other))  # (a + b of strings, a growing one: one string)
         zero = {"str": f"(struct {self.p}_v){{\"\", 0, 2}}", "int": "0L", "iu": "0L",
                 "bool": "false"}.get(t.kind)
         if zero is None and t.kind != "jv":  # (a message, the messages: an index)

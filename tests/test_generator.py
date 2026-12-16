@@ -10960,7 +10960,10 @@ def test_chat_conditional_of_a_failing_branch(chat):
     body = ["{{ (-'a') if C else 1 }}", "{{ 'x' if not C else -nope }}",
             "{{ (1 // 0) if C else true }}", "{{ range(0, 1, 0) if C else [2] }}",
             "{{ (-'a') if C else (2 if C else 1) }}", "{{ ('a' ~ (-'a' if C else 'b')) | upper }}",
-            "{% set ns = namespace(a=1) %}{% set ns.a = -'a' if C else 3 %}{{ ns.a }}"]
+            "{% set ns = namespace(a=1) %}{% set ns.a = -'a' if C else 3 %}{{ ns.a }}",
+            "{{ 'x' ~ ((-'a') if C else messages[0].role ~ 'q') }}",
+            "{% set ns = namespace(s='') %}{% for m in messages %}{% set ns.s = ns.s ~ m.role %}"
+            "{% endfor %}{{ -'a' if C else ns.s }}"]
     ok = [t.replace("C", "messages | length > 5") for t in body] \
         + ["{% for m in messages %}{{ m.role if loop.first else -m.role }}{% endfor %}"]
     fails = [t.replace("C", "messages | length > 0") for t in body] \
