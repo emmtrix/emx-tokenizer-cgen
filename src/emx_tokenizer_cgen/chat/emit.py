@@ -829,10 +829,13 @@ class _Compiler:
         if self.values.get(e, TOP).kinds == {"list"}:  # (of a list and an int: analyze)
             return self._list_repeat(e)
         ts = []
-        for x in (e.left, e.right):
-            if self.values.get(x, TOP).kinds & {"slist", "list", "msgs", "sel", "strs"}:
-                # (not surely a list: Python's repetition of it at the render)
+        for x, y in ((e.left, e.right), (e.right, e.left)):
+            if self.values.get(x, TOP).kinds & {"slist", "list", "msgs", "sel", "strs"} \
+                    and self.values.get(y, TOP).kinds & {"int", "bool", "json"}:
+                # (maybe a list, not surely one, the other maybe a count:
+                # Python's repetition of it at the render)
                 raise TemplateUnsupported("* of a value maybe a list")
+        for x in (e.left, e.right):
             t = self.jexpr(x)
             if t.kind == "jv" and "str" in self.values.get(x, TOP).kinds:
                 raise TemplateUnsupported("* of a value maybe a string")

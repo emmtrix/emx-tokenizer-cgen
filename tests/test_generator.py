@@ -10899,6 +10899,10 @@ def test_chat_list_repetition(chat):
             ref = _reference(template, msgs, False, tools=tools)
             assert ref != -2, template
             assert chat(template)(msgs, tools=tools) == ref, template
+    for template in ("{{ [1] * [2] }}", "{{ [1] * [[2]] }}x"):
+        # (Python's error whatever the render: the render fails)
+        assert _reference(template, [("user", "u")], False) == -2, template
+        assert chat(template)([("user", "u")]) == -2, template
     # (an operand maybe a list, not surely one: not translated)
     for template in ("{% set l = none %}{% if messages %}{% set l = [1] %}{% endif %}{{ l * 2 }}",
                      "{% set l = [1] if messages | length > 1 else 3 %}{{ l * 2 }}",
