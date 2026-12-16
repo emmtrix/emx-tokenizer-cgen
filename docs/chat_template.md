@@ -336,6 +336,9 @@ small the render returns `(size_t)-1`.
   prints it, `True`, `False`, `None`; of an array, an object, a list or
   dict built at render time Python's `repr` (also written, joined;
   printable as `str.isprintable` of the generating Python says).
+- **`'...' % x` of a constant format of `%s` and `%%`:** Python's, each
+  argument its `str` (as `~`), of a tuple of them or of one (one `%s`); of
+  a wrong count Python's TypeError.
 - **Indexing:**
   - `messages[k]`: k an int (< 0 from the end), a bool as 0 / 1, undefined
     (an undefined message); k a value of the tools or a list's item as
@@ -867,6 +870,7 @@ with a case per feature:
 - a list or dict literal of an item that always fails (Jinja's error where evaluated)
 - first / last of a selection of the messages
 - startswith / endswith of a tuple of strings
+- '%s' % x of a constant format of %s and %%
 - a growing string appended with itself (ns.s + x + ns.s)
 - filters, a method, a slice and a for over a growing string
 - trim (of a + b: part by part; of another value Python's `str` of it, as
