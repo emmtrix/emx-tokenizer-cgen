@@ -810,9 +810,9 @@ class Lowering:
     def _affixes(self, node: nodes.Call, obj: ir.Expr) -> ir.Expr:
         """``s.startswith((a, b, ...))`` (``endswith``) of string constants:
         Python's, ``s.startswith(a) or s.startswith(b) or ...`` (each tried
-        in order; *s* evaluated once: a temporary unless a path of a
-        constant, a variable or a for's item); of ``()``: False (*s* tested with ``''``:
-        of none, undefined Jinja's error)."""
+        in order; *s* evaluated once: a temporary where it calls a macro or
+        a filter, else read again: no effect, the same error); of ``()``:
+        False (*s* tested with ``''``: of none, undefined Jinja's error)."""
         assert isinstance(node.node, nodes.Getattr) and isinstance(node.args[0], nodes.Tuple)
         name = node.node.attr
         affixes = [x.value for x in node.args[0].items
@@ -821,15 +821,18 @@ class Lowering:
             return ir.Unsupported(f"{name} of a tuple of other than constant strings")
         if not affixes:
             return ir.And(ir.Method(name, obj, [ir.Const("")]), ir.Const(False))
-        def path(e: ir.Expr) -> bool:  # (read again: no effect, the same error)
+
+        def pure(e: ir.Expr) -> bool:
             if isinstance(e, ir.Getattr):
-                return path(e.obj)
+                return pure(e.obj)
             if isinstance(e, ir.Getitem):
-                return not e.of_filter and isinstance(e.key, ir.Const) and path(e.obj)
+                return not e.of_filter and isinstance(e.key, ir.Const) and pure(e.obj)
+            if isinstance(e, ir.BinOp):
+                return pure(e.left) and pure(e.right)
             return isinstance(e, (ir.Const, ir.Name, ir.Item))
         x = obj
         sym = None
-        if not path(obj):
+        if not pure(obj):
             self.temps += 1
             sym = ir.Sym(f"%affix{self.temps}", initial=ir.Undefined())
             x = ir.Name(sym)

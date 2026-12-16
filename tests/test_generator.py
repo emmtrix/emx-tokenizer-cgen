@@ -11098,16 +11098,20 @@ def test_chat_affix_of_a_tuple(chat):
         "{{ f(m).endswith(('r', 't')) | tojson }}{{ m.role.startswith(('u', 'a')) + 1 }}"
         "{{ m.role.startswith(('u',)) == true }}{% endfor %}",
         "{% set ns = namespace(s='') %}{% for m in messages %}{% set ns.s = ns.s + m.role %}"
-        "{{ ns.s.startswith(('us', 'as')) }}{% endfor %}"]
+        "{{ ns.s.startswith(('us', 'as')) }}{{ (ns.s + m.role).endswith(('r', 't')) }}"
+        "{% endfor %}"]
     for msgs in ([("user", "ab"), ("assistant", "<x")], [("system", "")], []):
         for t in templates:
             assert chat(t)(msgs) == _reference(t, msgs, False), (t, msgs)
     tools = [{"type": "function", "function": {"name": "weather"}}]
     t = "{% for x in tools %}{{ x.function.name.startswith(('we', 'no')) }}{% endfor %}"
     assert chat(t)([], tools=tools) == _reference(t, [], False, tools=tools) == "True"
-    # Of an item not a constant string: not translated.
+    # Of an item not a constant string: not translated (of the tools, where
+    # reached: -2).
     with pytest.raises(UnsupportedError, match="tuple of other than constant strings"):
         chat("{% for m in messages %}{{ m.role.startswith(('a', m.content)) }}{% endfor %}")
+    t = "{% for x in tools %}{{ x.function.name.startswith(('no', x.type)) }}{% endfor %}"
+    assert chat(t)([], tools=tools) == -2
     # A macro's output once per test (not per affix).
     code = generate(_BYTES, chat_template="{% macro r(n) %}{% if n > 0 %}{{ r(n - 1) }}"
                     "{% endif %}{{ n }}{% endmacro %}{{ r(2).startswith(('9', '01', 'x')) }}")
