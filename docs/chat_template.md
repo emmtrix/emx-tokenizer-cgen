@@ -270,8 +270,11 @@ small the render returns `(size_t)-1`.
   not translated.
 - **`*` of a list and an int** (either order: a list literal, one built at
   render time, the messages from a start on as their dicts; a bool as
-  1 / 0): Python's repetition of its items (`n <= 0`: none), in scratch;
-  of a split's pieces, a slice of the messages with an end not translated.
+  1 / 0; the int also a value of the tools, not an int: the render
+  fails): Python's repetition of its items (`n <= 0`: none), in scratch;
+  of a split's pieces, a slice of the messages with an end, `messages |
+  list`, a selection of them, a value maybe a list (not surely one) not
+  translated.
 - **`%`, `//`, unary `-`** of ints (`//`: Python's, toward minus
   infinity; `%`, `//` by 0: the render fails); `%`, `//` also of a value of
   the tools as for `*` (a string's `%` format, a float: the render fails);

@@ -830,6 +830,9 @@ class _Compiler:
             return self._list_repeat(e)
         ts = []
         for x in (e.left, e.right):
+            if self.values.get(x, TOP).kinds & {"slist", "list", "msgs", "sel", "strs"}:
+                # (not surely a list: Python's repetition of it at the render)
+                raise TemplateUnsupported("* of a value maybe a list")
             t = self.jexpr(x)
             if t.kind == "jv" and "str" in self.values.get(x, TOP).kinds:
                 raise TemplateUnsupported("* of a value maybe a string")

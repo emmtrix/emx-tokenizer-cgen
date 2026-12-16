@@ -10891,12 +10891,20 @@ def test_chat_list_repetition(chat):
         "{% set l = [] %}{% for m in messages %}{% set l = l + [m.role] %}{% endfor %}"
         "{{ (l * 2) | length }}{{ l * 2 }}",
         "{{ (messages * 2) | map(attribute='role') | join }}{{ (messages * 0) | length }}",
+        "{{ [1] * tools[0].n }}{{ tools[0].n * ['a'] }}",
     ]
+    tools = [{"type": "function", "function": {"name": "f"}, "n": 2}]
     for template in templates:
         for msgs in ([("user", "a b")], [("system", "s"), ("user", "u"), ("assistant", "a")]):
-            ref = _reference(template, msgs, False)
+            ref = _reference(template, msgs, False, tools=tools)
             assert ref != -2, template
-            assert chat(template)(msgs) == ref, template
+            assert chat(template)(msgs, tools=tools) == ref, template
+    # (an operand maybe a list, not surely one: not translated)
+    for template in ("{% set l = none %}{% if messages %}{% set l = [1] %}{% endif %}{{ l * 2 }}",
+                     "{% set l = [1] if messages | length > 1 else 3 %}{{ l * 2 }}",
+                     "{{ messages[0].content.split('x') * 2 }}"):
+        with pytest.raises(UnsupportedError, match=r"\* of"):
+            chat(template)
 
 
 def test_chat_dict_call(chat):
