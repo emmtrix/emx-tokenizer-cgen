@@ -2549,7 +2549,10 @@ class _Compiler:
         if self.values.get(e.right, TOP).fails() and not self.values.get(e.left, TOP).fails():
             # Of a right operand that always fails (Jinja's error, see
             # analyze): taken where Jinja evaluates it, else the left.
-            return self._cond_failing(self.truth(e.left), e.left, op == "&&")
+            if self._one(self.jexpr(e.left)).kind in ("str", "int", "iu", "bool", "jv"):
+                return self._cond_failing(self.truth(e.left), e.left, op == "&&")
+            # (else only its truth value: that of both, see below)
+            return _T("cond", f"({self.truth(e.left)} {op} {self.truth(e.right)})")
         operands: list[ir.Expr] = []  # of a chain ``a or b or c`` (left nested), flat:
         while isinstance(e.left, type(e)) and not self.values.get(e.left.right, TOP).fails():
             # (each operand once per link in C; a link of a failing one: see above)

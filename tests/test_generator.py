@@ -11022,6 +11022,11 @@ def test_chat_and_or_of_a_failing_operand(chat):
             templates += ["{{ " + x + " }}|", "{% if " + x + " %}y{% endif %}|",
                           "{{ 'y' if " + x + " else 'n' }}|",
                           "{{ (" + x + ") " + op + " 1 }}|", "{{ 1 " + op + " (" + x + ") }}|"]
+    # Of a left only a truth value (the messages, a message): that of both.
+    for left in ("messages", "messages[0]", "messages | length > 1 and messages"):
+        for op in ("and", "or"):
+            templates.append("{% set x = " + left + " " + op + " " + fail + " %}"
+                             "{% if x %}y{% endif %}|")
     for msgs in ([("user", "u"), ("assistant", "a")], [("user", "u")], []):
         for t in templates:
             assert chat(t)(msgs) == _reference(t, msgs, False), (t, msgs)
