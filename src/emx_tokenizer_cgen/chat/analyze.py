@@ -380,10 +380,10 @@ class Analysis:
                     self.expr(x, env)
             return of("list", err=True)
         filt = "" if e.of_filter == "reverse" else e.of_filter  # (else as x[::-1])
-        if filt == "first" and obj.kinds == {"sel"} and obj.value == ():
-            return UNDEFINED.failing(obj.err)  # (an empty selection: of no tools)
         if filt == "last" and generator(e.obj):
             return FAILS  # (Python's reversed of a generator: its error)
+        if filt and obj.kinds == {"sel"} and obj.value == ():
+            return UNDEFINED.failing(obj.err)  # (an empty selection: of no tools)
         if filt and obj.kinds == {"sel"}:
             # Of a selection its message 0 / -1 (of an empty one undefined;
             # | last of a generator: above).

@@ -1447,7 +1447,7 @@ class _Compiler:
         if filt == "last" and generator(e.obj):  # (Python's reversed of it: see analyze)
             self.helpers.add("fail")
             return _T("jv", f"{self.p}_fail(&o)")
-        if filt == "first" and kinds == {"sel"} \
+        if filt and kinds == {"sel"} \
                 and self.values.get(e.obj, TOP).value == ():  # (an empty selection)
             return self._undefined()
         g = self._generated(e.obj, head=True) if filt == "first" else None

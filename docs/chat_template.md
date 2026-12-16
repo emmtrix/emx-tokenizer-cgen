@@ -528,7 +528,7 @@ small the render returns `(size_t)-1`.
   truth) as a list (`| list`; of the generator itself `length` the render
   fails, see A generator): indexed, its `length` and truth; its `first`
   (also of the generator), its `last` (of the generator Python's error):
-  its message, of none undefined; as the
+  its message, of an empty one undefined; as the
   iterable of a `for` see [Statements](#statements).
   Of a list built at the render (of messages as values too), of a value
   of the tools as a `| list`: the items of Python's iteration of it

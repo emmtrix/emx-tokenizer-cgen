@@ -11067,6 +11067,9 @@ def test_chat_first_last_of_a_selection(chat):
             x = "(" + sel + " | " + filt + ")"
             templates += ["{{ " + x + ".content }}|{{ " + x + " is defined }}",
                           "{% set m = " + x + " %}{% if m %}[{{ m.role }}]{% endif %}"]
+    # (of an empty selection known when translating: undefined)
+    for filt in ("first", "last"):
+        templates.append("{{ ('abc' | selectattr('x') | list | " + filt + ") is defined }}")
     for msgs in ([("system", "s"), ("user", "u"), ("assistant", "")],
                  [("user", "u"), ("assistant", "a"), ("user", "v")], [("user", "")], []):
         for t in templates:
