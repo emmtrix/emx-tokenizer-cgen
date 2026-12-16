@@ -2330,7 +2330,7 @@ def test_chat_first_last_tools(chat):
                            ("{{ dict(messages[0]) | last }}",
                             "filter last of a message as a value"),
                            ("{{ messages | selectattr('role', 'equalto', 'user') | first }}",
-                            "filter first of sel")):
+                            "output of msg")):
         with pytest.raises(UnsupportedError, match=what):
             chat(template)
 
@@ -8939,9 +8939,6 @@ def test_chat_and_or_chain(chat):
     ("{{ messages[::2] | length }}", "slice of the messages with a step"),
     ("{{ messages[1:][:1] | length }}",
      "slice with an end of a slice of the messages not in a variable"),
-    # | first of a selection (a generator: its item, not item 0; last: the
-    # render fails, see test_chat_generator_length_last).
-    ("{{ (messages | selectattr('role') | first).role }}", "filter first of sel"),
 ])
 def test_chat_unsupported(template, reason):
     with pytest.raises(UnsupportedError, match=f"chat template: {reason}"):
@@ -11052,6 +11049,29 @@ def test_chat_literal_of_a_failing_item(chat):
     for msgs in ([("user", "u"), ("assistant", "a")], [("user", "u")], []):
         for t in templates:
             assert chat(t)(msgs) == _reference(t, msgs, False), (t, msgs)
+
+
+def test_chat_first_last_of_a_selection(chat):
+    """``| first`` of a selection of the messages (selectattr, rejectattr;
+    also listed): its first message, of an empty one undefined; ``| last``
+    of a listed one its last (of a generator Python's error, see analyze)
+    (outputs: jinja2's)."""
+    from test_chat_differential import _reference
+    sels = ["messages | selectattr('role', 'equalto', 'system')",
+            "messages | rejectattr('role', 'equalto', 'user')",
+            "messages[1:] | selectattr('content')",
+            "messages | selectattr('role', 'equalto', 'user') | list"]
+    templates = []
+    for sel in sels:
+        for filt in ("first", "last"):
+            x = "(" + sel + " | " + filt + ")"
+            templates += ["{{ " + x + ".content }}|{{ " + x + " is defined }}",
+                          "{% set m = " + x + " %}{% if m %}[{{ m.role }}]{% endif %}"]
+    for msgs in ([("system", "s"), ("user", "u"), ("assistant", "")],
+                 [("user", "u"), ("assistant", "a"), ("user", "v")], [("user", "")], []):
+        for t in templates:
+            ref = _reference(t, msgs, False)
+            assert chat(t)(msgs) == ref, (t, msgs)
 
 
 def test_chat_dict_call(chat):

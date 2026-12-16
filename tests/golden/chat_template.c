@@ -9789,6 +9789,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         if (tok_cmp((long)(st->n - 0), 97L) > 0) {
             return TOK_CHAT_ERROR;
         }
+        if (tok_sel_at(st, 0, 0L, 0, 1, 2, "system", 6, false) < st->n) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {
         v44 = (long)(st->n - 0);

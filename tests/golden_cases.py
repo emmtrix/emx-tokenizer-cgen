@@ -579,6 +579,7 @@ _CHAT_TEMPLATE = """\
 {%- if messages | length > 98 %}{{ messages[0].role < 1 }}{% endif %}
 {{- '|' }}{{ messages | length > 99 and ('a' < 1) }}{{ messages[0].role or none + 1 }}
 {%- if messages | length > 97 %}{{ [1, none + 1] | length }}{% endif %}
+{{- (messages | selectattr('role', 'equalto', 'system') | first) is defined }}
 {%- endif %}
 {%- if messages | length > 1 %}{% set n2 = messages | length %}{% endif %}{{ n2 is defined }}
 {{- n2 is number }}{{ [n2 or 'none', n2 if n2 else false] | tojson }}{{ n2 or 0 }}

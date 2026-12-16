@@ -526,7 +526,9 @@ small the render returns `(size_t)-1`.
 - **`selectattr` / `rejectattr`** of the messages (of a string field: a
   test of `equalto`, `ne`, `defined`, `undefined`, `none`, `string` or its
   truth) as a list (`| list`; of the generator itself `length` the render
-  fails, see A generator): indexed, its `length` and truth; as the
+  fails, see A generator): indexed, its `length` and truth; its `first`
+  (also of the generator), its `last` (of the generator Python's error):
+  its message, of none undefined; as the
   iterable of a `for` see [Statements](#statements).
   Of a list built at the render (of messages as values too), of a value
   of the tools as a `| list`: the items of Python's iteration of it
@@ -862,6 +864,7 @@ with a case per feature:
 - arithmetic, an order of values surely Python's TypeError (Jinja's error where reached)
 - and / or of a right operand that always fails (Jinja's error where evaluated)
 - a list or dict literal of an item that always fails (Jinja's error where evaluated)
+- first / last of a selection of the messages
 - a growing string appended with itself (ns.s + x + ns.s)
 - filters, a method, a slice and a for over a growing string
 - trim (of a + b: part by part; of another value Python's `str` of it, as

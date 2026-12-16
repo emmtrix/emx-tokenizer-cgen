@@ -384,6 +384,10 @@ class Analysis:
             return UNDEFINED.failing(obj.err)  # (an empty selection: of no tools)
         if filt == "last" and generator(e.obj):
             return FAILS  # (Python's reversed of a generator: its error)
+        if filt and obj.kinds == {"sel"}:
+            # Of a selection its message 0 / -1 (of an empty one undefined;
+            # | last of a generator: above).
+            return of("msg", "undefined", err=obj.err)
         if filt and not first_last(obj.kinds):
             # | first, | last: as item 0, -1 only of a sequence (of a dict
             # its key; of a generator, a selection, its item): refused where
