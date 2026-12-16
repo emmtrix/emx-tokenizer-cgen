@@ -10952,6 +10952,29 @@ def test_chat_neg_of_a_non_number(chat):
         assert chat(template)([("user", "u")]) == -2, template
 
 
+def test_chat_conditional_of_a_failing_branch(chat):
+    """``a if c else b`` of a branch that always fails (Jinja's error):
+    the other branch's value where it is not taken, the render fails where
+    it is (outputs: jinja2's)."""
+    from test_chat_differential import _reference
+    body = ["{{ (-'a') if C else 1 }}", "{{ 'x' if not C else -nope }}",
+            "{{ (1 // 0) if C else true }}", "{{ range(0, 1, 0) if C else [2] }}",
+            "{{ (-'a') if C else (2 if C else 1) }}", "{{ ('a' ~ (-'a' if C else 'b')) | upper }}",
+            "{% set ns = namespace(a=1) %}{% set ns.a = -'a' if C else 3 %}{{ ns.a }}"]
+    ok = [t.replace("C", "messages | length > 5") for t in body] \
+        + ["{% for m in messages %}{{ m.role if loop.first else -m.role }}{% endfor %}"]
+    fails = [t.replace("C", "messages | length > 0") for t in body] \
+        + ["{% for m in messages %}{{ m.role if loop.first else -m.role }}{% endfor %}"]
+    for template in ok:
+        ref = _reference(template, [("user", "a b")], False)
+        assert ref != -2, template
+        assert chat(template)([("user", "a b")]) == ref, template
+    for template in fails:
+        msgs = [("system", "s"), ("user", "u")]
+        assert _reference(template, msgs, False) == -2, template
+        assert chat(template)(msgs) == -2, template
+
+
 def test_chat_dict_call(chat):
     # Python's dict(base, k=v, ...) (Jinja's global dict): base's members
     # (a dict, an object of the tools, a message as a value; undefined
