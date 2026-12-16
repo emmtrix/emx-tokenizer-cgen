@@ -734,7 +734,8 @@ class Analysis:
         value = self.expr(e.value, env)
         if value.fails():
             return FAILS
-        return self.expr(e.body, {**env, e.sym: value})
+        # (the value's error: the Let's, also where the body does not read it)
+        return self.expr(e.body, {**env, e.sym: value}).failing(value.err)
 
     def _expr_Test(self, e: ir.Test, env: Env) -> V:
         a = self.expr(e.operand, env)

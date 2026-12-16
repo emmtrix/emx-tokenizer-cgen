@@ -341,6 +341,13 @@ small the render returns `(size_t)-1`.
   a wrong count Python's TypeError (its arguments evaluated first); an
   argument a message, a format without `%s` of one not a tuple: not
   translated.
+- **`'...'.format(a, ..., k=v)` of a constant format of fields `{}`,
+  `{0}`, `{name}`:** Python's, each field its argument's `str` (as `~`;
+  the arguments evaluated first, once, in order); of a field without its
+  argument, a bad format Python's error (a field of digits not ASCII:
+  Python's, an index of decimal digits, else a keyword's name); of a spec,
+  a conversion, an attribute or item of a field, a keyword not ASCII or
+  repeated: not translated.
 - **Indexing:**
   - `messages[k]`: k an int (< 0 from the end), a bool as 0 / 1, undefined
     (an undefined message); k a value of the tools or a list's item as
@@ -873,6 +880,7 @@ with a case per feature:
 - first / last of a selection of the messages
 - startswith / endswith of a tuple of strings
 - '%s' % x of a constant format of %s and %%
+- str.format of a constant format of {}, {0}, {name}
 - a growing string appended with itself (ns.s + x + ns.s)
 - filters, a method, a slice and a for over a growing string
 - trim (of a + b: part by part; of another value Python's `str` of it, as

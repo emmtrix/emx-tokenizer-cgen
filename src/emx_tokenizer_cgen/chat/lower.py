@@ -32,6 +32,7 @@ from __future__ import annotations
 import copy
 import math
 import re
+import string
 from typing import cast
 
 from jinja2 import nodes
@@ -575,6 +576,60 @@ class Lowering:
             e = ir.BinOp("add", e, p)
         return e
 
+    def _format(self, fmt: str, pos: list[ir.Expr], kw: dict[str, ir.Expr]) -> ir.Expr | None:
+        """``fmt.format(pos..., kw...)`` of fields ``{}``, ``{0}``, ``{name}``
+        only (``{{``, ``}}`` text): Python's, its text with each field's
+        argument's str (as ``~``); the arguments evaluated first, in order
+        (each once: a temporary unless a constant, a variable or a for's
+        item); of a field without its argument, a bad format Python's error
+        (a sure one: [args] - 0). Else None (the method)."""
+        args = [*pos, *kw.values()]
+        try:
+            fields = list(string.Formatter().parse(fmt))
+        except ValueError:
+            return ir.BinOp("sub", ir.List(args), ir.Const(0))
+        if any(f is not None and (spec or conv) for _, f, spec, conv in fields):
+            return None
+        lets: list[tuple[ir.Sym, ir.Expr]] = []
+
+        def once(e: ir.Expr) -> ir.Expr:
+            if isinstance(e, (ir.Const, ir.Name, ir.Item)):  # (read again: no effect)
+                return e
+            self.temps += 1
+            sym = ir.Sym(f"%format{self.temps}", initial=ir.Undefined())
+            lets.append((sym, e))
+            return ir.Name(sym)
+        values = [once(a) for a in args]
+        named = dict(zip(kw, values[len(pos):]))
+        parts: list[ir.Expr] = []
+        auto: int | None = None  # (the next {} its index; None: none yet)
+        manual = False
+        for text, f, _, _ in fields:
+            if text:
+                parts.append(ir.Const(text))
+            if f is None:
+                continue
+            if "." in f or "[" in f:
+                return None  # (an attribute, an item of an argument)
+            if f == "":
+                auto = 0 if auto is None else auto
+                f, auto = str(auto), auto + 1
+            else:
+                manual = manual or f.isdecimal()
+            # (of decimal digits an index, Unicode's too; else a keyword's name)
+            index = f.isdecimal()
+            if auto is not None and manual or index and int(f) >= len(pos) \
+                    or not index and f not in named:
+                return ir.BinOp("sub", ir.List(args), ir.Const(0))
+            v = values[int(f)] if index else named[f]
+            parts.append(ir.Filter("string", v, of_concat=True))
+        e: ir.Expr = parts[0] if parts else ir.Const("")
+        for p in parts[1:]:
+            e = ir.BinOp("add", e, p)
+        for sym, value in reversed(lets):
+            e = ir.Let(sym, value, e)
+        return e
+
     def _expr_Const(self, node: nodes.Const) -> ir.Expr:
         if node.value is None or isinstance(node.value, (str, int, bool)) \
                 or isinstance(node.value, float) and math.isfinite(node.value):
@@ -845,6 +900,15 @@ class Lowering:
                     and len(node.args) == 1 and not node.kwargs \
                     and isinstance(node.args[0], nodes.Tuple):
                 return self._affixes(node, obj)
+            if args is not None and node.node.attr == "format" \
+                    and isinstance(node.node.node, nodes.Const) \
+                    and type(node.node.node.value) is str \
+                    and len({k.key for k in node.kwargs}) == len(node.kwargs) \
+                    and all(k.key.isascii() for k in node.kwargs) \
+                    and (e := self._format(node.node.node.value, *args)) is not None:
+                # (a keyword repeated: Jinja's SyntaxError; not ASCII: NFKC
+                # in Python's source, not the field's)
+                return e
             if args is not None and obj is not None:
                 return ir.Method(node.node.attr, obj, *args)
         return ir.Unsupported("expression Call")

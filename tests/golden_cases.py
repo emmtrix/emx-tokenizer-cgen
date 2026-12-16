@@ -583,6 +583,7 @@ _CHAT_TEMPLATE = """\
 {{- (messages | rejectattr('role', 'equalto', 'x') | list | last).role }}
 {%- for m in messages %}{{ m.role.startswith(('sys', 'u')) }}{% endfor %}
 {%- for m in messages %}{{ '<%s|%s>%%' % (m.role, loop.index) }}{% endfor %}
+{%- for m in messages %}{{ '{1}:{0}{{}}'.format(loop.index, m.role) }}{% endfor %}
 {%- endif %}
 {%- if messages | length > 1 %}{% set n2 = messages | length %}{% endif %}{{ n2 is defined }}
 {{- n2 is number }}{{ [n2 or 'none', n2 if n2 else false] | tojson }}{{ n2 or 0 }}
