@@ -280,7 +280,8 @@ small the render returns `(size_t)-1`.
   the tools as for `*` (a string's `%` format, a float: the render fails),
   unary `-` too (of a string, none, a list, a dict, a float, an int beyond
   32 bits: the render fails); unary `-` of a value surely not a number (a
-  string, none, undefined, a list, the messages, a message): Jinja's error
+  string, none, undefined, a list, the messages, a message, a selection of
+  them, a range): Jinja's error
   where it is reached;
   a bool in int arithmetic (`+`, `-`, `*`, `%`, `//`, `**`, unary `-`) is
   Python's 1 / 0.
