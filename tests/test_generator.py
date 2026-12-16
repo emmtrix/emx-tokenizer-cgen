@@ -11117,7 +11117,8 @@ def test_chat_str_format(chat):
     for t in ("{{ '{} {}'.format(messages | length) }}", "{{ '{a}'.format(b=1) }}",
               "{{ '{}{0}'.format(1) }}", "{{ '{'.format() }}", "{{ '{\u00b2}'.format(1) }}",
               "{{ '{0:{'.format(1) }}", "{{ '{99999999999999999999}'.format(1) }}",
-              "{{ '{ }{0x}'.format(1) }}"):
+              "{{ '{ }{0x}'.format(1) }}", "{{ 'x'.format((1 // 0)) }}",
+              "{{ 'x'.format(messages[0].nope.x, 1) }}", "{{ ''.format(a=(1 // 0)) }}"):
         assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == -2, t
 
 
