@@ -155,6 +155,8 @@ class Folding:
     def block(self, stmts: list[ir.Stmt]) -> list[ir.Stmt]:
         out: list[ir.Stmt] = []
         for s in stmts:
+            if out and isinstance(out[-1], ir.Raise):  # the rest is not reached
+                break
             out += self.stmt(s)
         return out
 

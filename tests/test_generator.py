@@ -2410,9 +2410,10 @@ def test_chat_float_order(chat):
             "{{ messages | length <= -2147483647.5 }}{{ messages | length >= 3e9 }}"):
         ref = _reference(template, msgs, False, tools=json.loads(raw))
         assert chat(template)(msgs, tools=raw) == ref, template
-    # Only undefined: not translated (as against an int).
-    with pytest.raises(UnsupportedError, match="float known only at the render"):
-        chat("{{ nope < 0.5 }}")
+    # Only undefined: Jinja's error where it is reached.
+    for template in ("{{ nope < 0.5 }}",
+                     "{% if messages | length > 5 %}{{ nope < 0.5 }}{% endif %}x"):
+        assert chat(template)(msgs) == _reference(template, msgs, False), template
 
 
 def test_chat_float_items(chat):
@@ -5513,12 +5514,12 @@ def test_chat_dead_stores(chat):
         [("u", "")]) == "u"
     assert chat("{% for m in messages %}{% set x = messages[5].role %}{% endfor %}x")(
         [("u", "")]) == -2  # the render's error
-    # Kept as well (Jinja fails them): an order of a string and an int,
-    # a slice by a string.
-    for template in ["{% for m in messages %}{% set x = m.role < 1 %}{% endfor %}",
-                     "{% set x = messages[bos_token:] %}"]:
-        with pytest.raises(UnsupportedError):
-            chat(template)
+    # Kept as well (Jinja fails them): an order of a string and an int
+    # (Jinja's error where reached), a slice by a string (not translated).
+    render = chat("{% for m in messages %}{% set x = m.role < 1 %}{% endfor %}x")
+    assert (render([("u", "")]), render([])) == (-2, "x")
+    with pytest.raises(UnsupportedError):
+        chat("{% set x = messages[bos_token:] %}")
 
 
 def test_chat_narrowing(chat):
@@ -7671,9 +7672,8 @@ def test_chat_namespace_attr_set_later(chat):
     assert render([("a", "x"), ("b", "y")]) == "FalseFalseFalse|TrueTrueab"
     assert render([]) == "False|FalseFalse"
     assert render([("a", "x")]) == "FalseFalse|FalseFalsea"
-    # Grown before it is set: Jinja's error (not translated).
-    with pytest.raises(UnsupportedError, match="namespace attribute s read before it is set"):
-        chat("{% set ns = namespace() %}{% set ns.s = ns.s + 'b' %}{{ ns.s }}")
+    # Grown before it is set: Jinja's error (undefined + a string).
+    assert chat("{% set ns = namespace() %}{% set ns.s = ns.s + 'b' %}{{ ns.s }}")([]) == -2
     # Set in an if (not on every path): undefined where not set, as in
     # Jinja (a string's, a value of the tools' C variable starts as
     # undefined, an int's as kind iu; read before or in another branch:
@@ -8829,10 +8829,6 @@ def test_chat_and_or_chain(chat):
      "growing namespace attribute s set to a growing string in a for"),
     ("{% set ns = namespace(s='') %}{% set ns.s = ns.s + 'a' %}{% set ns.s = 1 %}",
      "growing namespace attribute s set to int"),
-    ("{% set ns = namespace(s=none) %}{% set ns.s = ns.s + 'a' %}",
-     "growing namespace attribute s starting other than with a string"),
-    ("{% set ns = namespace(n=0) %}{% for m in messages %}{% set ns.n = ns.n + m.content %}"
-     "{% endfor %}", "growing namespace attribute n starting with an int"),
     ("{% set ns = namespace(n=0) %}{% for m in messages %}{% set ns.n = m.role %}{% endfor %}"
      "{{ ns.n == 'a' }}",
      "namespace attribute n set to int and str"),
@@ -10432,7 +10428,7 @@ def test_chat_dict_refused():
     # (named so): not translated.
     for template, what in (("{% set d = {messages[0].role: 1} %}{{ d | length }}", "key"),
                            ("{% set d = {'a': 1, 'a': 2} %}{{ d | length }}", "twice"),
-                           ("{% set l = ['a'] %}{{ (l + 'x' + (messages | selectattr('role') "
+                           ("{% set l = ['a'] %}{{ (l + (messages | selectattr('role') "
                             "| list)) | length }}", "list and sel")):
         with pytest.raises(UnsupportedError, match=what):
             generate(_BYTES, chat_template=template)
@@ -10976,6 +10972,39 @@ def test_chat_conditional_of_a_failing_branch(chat):
         msgs = [("system", "s"), ("user", "u")]
         assert _reference(template, msgs, False) == -2, template
         assert chat(template)(msgs) == -2, template
+
+
+def test_chat_arithmetic_of_non_numbers(chat):
+    """Arithmetic (+ - * % // **) and an order (< <= > >=) of values whose
+    kinds surely make Python's TypeError (none, undefined, a string and an
+    int, the messages, a message): Jinja's error where it is reached, not
+    before (outputs: jinja2's)."""
+    from test_chat_differential import _reference
+    exprs = ["nope + 1", "none + 1", "1 + 'a'", "'a' - 1", "'a' * 'b'", "none * 2", "1 // 'a'",
+             "none % 2", "'a' ** 2", "messages - 1", "messages[0].role - 1", "messages[0] + 1",
+             "1 - nope", "[1] + 'a'", "['a'] + 'x'", "none < 1", "'a' < 1", "[1] >= 'a'",
+             "nope < 1", "messages[0] < messages[0]", "(1 + 'a') ~ 'x'"]
+    msgs = [("user", "u"), ("assistant", "a")]
+    for x in exprs:
+        ok = "{% if messages | length > 5 %}{{ " + x + " }}{% endif %}x" \
+             "{{ (" + x + ") if messages | length > 5 else 'y' }}"
+        ref = _reference(ok, msgs, False)
+        assert ref != -2, ok
+        assert chat(ok)(msgs) == ref, ok
+        bad = "a{{ " + x + " }}"
+        assert _reference(bad, msgs, False) == -2, bad
+        assert chat(bad)(msgs) == -2, bad
+    # Not surely failing: kept (lists, numbers, strings).
+    for t in ["{{ messages[0].role ~ '!' }}{{ [1] + [2] }}{{ 2 * [0] }}{{ 'a' < 'b' }}",
+              "{{ [1] < [2] }}{{ true + 1 }}{{ 1.5 < 2 }}{{ 'ab' * 2 }}"]:
+        ref = _reference(t, msgs, False)
+        assert ref != -2, t
+        assert chat(t)(msgs) == ref, t
+    # An int namespace attribute grown by a string: Jinja's error where reached.
+    render = chat("{% set ns = namespace(n=0) %}{% for m in messages %}"
+                  "{% set ns.n = ns.n + m.content %}{% endfor %}x")
+    assert (render([("u", "a")]), render([])) == (-2, "x")
+    assert chat("{% set ns = namespace(s=none) %}{% set ns.s = ns.s + 'a' %}x")([]) == -2
 
 
 def test_chat_dict_call(chat):

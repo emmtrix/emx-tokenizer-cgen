@@ -533,6 +533,8 @@ class Analysis:
 
     def _expr_BinOp(self, e: ir.BinOp, env: Env) -> V:
         a, b = (_defined(self.expr(x, env)) for x in (e.left, e.right))
+        if e.op in _TYPED_OPS and (a.fails() or b.fails() or _type_error(e.op, a, b)):
+            return FAILS  # (an operand fails, else Python's TypeError)
         if e.op in ("add", "sub", "mul", "mod", "floordiv", "pow"):
             a, b = _numeric(a), _numeric(b)
         err = a.err or b.err
@@ -623,6 +625,10 @@ class Analysis:
 
     def _expr_Compare(self, e: ir.Compare, env: Env) -> V:
         values = [self.expr(e.left, env)] + [self.expr(x, env) for _, x in e.ops]
+        if e.ops[0][0] in _ORDERS:  # (its first pair: undefined's error, Python's TypeError)
+            a, b = (_defined(v) for v in values[:2])
+            if a.fails() or b.fails() or _type_error(e.ops[0][0], a, b):
+                return FAILS
         err = any(v.err for v in values) or any(
             not _comparable(op, a, b) for (op, _), a, b in zip(e.ops, values, values[1:]))
         if len(e.ops) == 1 and e.ops[0][0] in ("in", "notin"):
@@ -1682,6 +1688,34 @@ def _defined(a: V) -> V:
     if "undefined" not in a.kinds:
         return a
     return a.restrict(a.kinds - {"undefined"}).failing()
+
+
+# Python's TypeError of a <op> b by their kinds (see _type_error).
+_TYPED_OPS = frozenset({"add", "sub", "mul", "mod", "floordiv", "pow"})
+_NUMBERS = frozenset({"int", "bool", "float"})
+_LISTS = frozenset({"list", "slist", "strs", "msgs"})
+_TYPED_KINDS = _NUMBERS | _LISTS | {"str", "none", "msg"}  # (sel, range: maybe a list after | list)
+
+
+def _type_error(op: str, a: V, b: V) -> bool:
+    """``a <op> b`` (an arithmetic operator of _TYPED_OPS, an order) surely
+    Python's TypeError: of every pair of their kinds (all of them known
+    ones: a value of the tools, a namespace, ... may be anything).  A
+    string's ``%`` is its format, not a TypeError."""
+    if not a.kinds or not b.kinds or not a.kinds | b.kinds <= _TYPED_KINDS:
+        return False
+    return all(_pair_type_error(op, x, y) for x in a.kinds for y in b.kinds)
+
+
+def _pair_type_error(op: str, x: str, y: str) -> bool:
+    """``a <op> b`` of an a of kind *x*, a b of kind *y* Python's TypeError."""
+    if x in _NUMBERS and y in _NUMBERS:
+        return False
+    if op == "add" or op in _ORDERS:  # (a + b, a < b of strings, of lists)
+        return not (x == y == "str" or x in _LISTS and y in _LISTS)
+    if op == "mul":  # (a repetition of a string, a list by an int)
+        return not ({x, y} & {"int", "bool"} and {x, y} & ({"str"} | _LISTS))
+    return not (op == "mod" and x == "str")  # (sub, floordiv, pow: of numbers only)
 
 
 # Kinds surely not a number: unary - of them Python's (Jinja's) error.
