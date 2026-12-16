@@ -10864,6 +10864,9 @@ def test_chat_map_of_selection(chat):
         " | map('upper') | join(',') }}"
         "{{ messages | selectattr('reasoning_content') | map(attribute='reasoning_content')"
         " | list | length }}",
+        "{% set ms = messages | list %}"
+        "{{ ms | rejectattr('content') | map(attribute='role', default='x') | list }}"
+        "{{ ms | selectattr('role', 'ne', 'user') | map(attribute='role') | join }}",
     ]
     for template in templates:
         for msgs in ([("user", "a b")], [("system", "s"), ("user", "u"), ("assistant", "a")],
