@@ -426,7 +426,8 @@ small the render returns `(size_t)-1`.
   its field (Jinja's getitem of its dict, the fields set, as for
   `selectattr` of a value); of a selection of the messages
   (`selectattr` / `rejectattr` of them, its `| list`) per message passing
-  the test; of a variable holding a selection not translated.
+  the test; a selection otherwise held (a variable, a conditional) or of
+  a slice of the messages with an end not translated.
 - **`map('upper')` / `'lower'` / `'capitalize'` / `'title'` / `'trim'` as
   a `| list`:** the filter of Python's `str` of each item of Python's
   iteration of it (a list's, an array's items, an object's keys, a
