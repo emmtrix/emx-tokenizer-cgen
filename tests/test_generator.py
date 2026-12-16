@@ -10911,6 +10911,26 @@ def test_chat_list_repetition(chat):
             chat(template)
 
 
+def test_chat_neg_of_tools_value(chat):
+    """Unary - of a value of the tools: Python's -x of an int, a bool (as
+    1 / 0); of none, a string, a list the render fails (Jinja's error)
+    (outputs: jinja2's)."""
+    from test_chat_differential import _reference
+    tools = [{"type": "function", "function": {"name": "f"}, "n": 2, "m": -7, "b": True,
+              "z": 0, "s": "a", "x": None, "l": [1]}]
+    ok = "{{ -tools[0].n }}|{{ -tools[0].m }}|{{ -tools[0].b }}|{{ -tools[0].z }}" \
+         "|{{ -tools[0].n + 1 }}|{{ 3 - -tools[0].n }}" \
+         "{% for t in tools %}{{ -t.n * 2 }}{% endfor %}"
+    fails = ["{{ -tools[0].s }}", "{{ -tools[0].x }}", "{{ -tools[0].l }}", "{{ -tools[0].q }}"]
+    for msgs in ([("user", "a b")], [("system", "s"), ("user", "u")]):
+        ref = _reference(ok, msgs, False, tools=tools)
+        assert ref != -2
+        assert chat(ok)(msgs, tools=tools) == ref
+    for template in fails:
+        assert _reference(template, [("user", "u")], False, tools=tools) == -2, template
+        assert chat(template)([("user", "u")], tools=tools) == -2, template
+
+
 def test_chat_dict_call(chat):
     # Python's dict(base, k=v, ...) (Jinja's global dict): base's members
     # (a dict, an object of the tools, a message as a value; undefined

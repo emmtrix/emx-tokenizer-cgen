@@ -613,6 +613,10 @@ class Analysis:
             return replace(const(-_number(a.value)), err=a.err)
         if a.kinds == {"int"}:
             return interval(-a.hi, -a.lo, a.err)
+        if "json" in a.kinds and a.kinds <= {"json", "int", "bool", "none"}:
+            # A value of the tools (maybe an int, a bool): Python's -x of an
+            # int (see P_jint: within 32 bits), else it fails (a float too).
+            return interval(-2147483647, 2147483647, True)
         return TOP
 
     def _expr_Compare(self, e: ir.Compare, env: Env) -> V:
