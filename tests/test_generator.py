@@ -11038,12 +11038,17 @@ def test_chat_literal_of_a_failing_item(chat):
     of them), not before (outputs: jinja2's)."""
     from test_chat_differential import _reference
     lits = ["[1, none + 1]", "[none + 1][0]", "['a', ('a' < 1)] | length",
-            "{'a': 1, 'b': -'x'}", "({'a': none + 1}).a", "[[1, 'a' - 1]] | length"]
+            "{'a': 1, 'b': -'x'}", "({'a': none + 1}).a", "[[1, 'a' - 1]] | length",
+            "dict({'a': 1}, k=[none + 1]) | tojson", "(dict(messages[0], k=none + 1)).role"]
     templates = []
     for lit in lits:
         templates += ["{% if messages | length > 1 %}{{ " + lit + " }}{% endif %}|",
                       "{{ (" + lit + ") if messages | length > 1 else 'n' }}|",
                       "{% for m in messages %}{% set x = " + lit + " %}{% endfor %}|"]
+    # (a namespace's attributes: each evaluated)
+    for attr in ("[none + 1]", "{'k': none + 1}", "none + 1"):
+        templates.append("{% if messages | length > 1 %}{% set ns = namespace(a='q', b="
+                         + attr + ") %}{{ ns.a }}{% endif %}|")
     for msgs in ([("user", "u"), ("assistant", "a")], [("user", "u")], []):
         for t in templates:
             assert chat(t)(msgs) == _reference(t, msgs, False), (t, msgs)

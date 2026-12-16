@@ -249,8 +249,9 @@ small the render returns `(size_t)-1`.
   one is taken (the other a message or the messages: not translated); so
   too the right operand of `and` / `or` that always fails (`c and 'a' < 1`):
   the left, the render failing where Jinja evaluates the right one; a list
-  or dict literal of an item that always fails (`[1, none + 1]`): Jinja's
-  error where it is evaluated.
+  or dict literal of an item that always fails (`[1, none + 1]`; so too
+  `dict(base, k=...)`, `namespace(k=...)`): Jinja's error where it is
+  evaluated.
 - **A message or none** (a variable set to both, `m if c else none`): its
   truth value, `is none` / `defined` / `mapping`, its attributes (of none
   undefined); narrowed to a message (`x and x.a`) a message.
