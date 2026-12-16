@@ -907,18 +907,19 @@ class Analysis:
                 self._whole(a, "filter list")
             return replace(of("list", err=a.err or bool(a.kinds & {"json", "none"})), md=a.md)
         if (bound := map_attribute(e)) is not None and a.kinds \
-                and (a.kinds == {"msgs"} or _jsonish(a.restrict(a.kinds - {"msgs"}))
+                and (a.kinds <= {"msgs", "sel"} or _jsonish(a.restrict(a.kinds - {"msgs"}))
                      or a.kinds <= {"str", "none", "undefined"}):
             # Jinja's map of an attribute: per item of Python's iteration of
             # it (as list; of it false no items) Jinja's getitem of each
             # part (missing: undefined, with a default the default; of
             # undefined Jinja's error); a generator, translated as a list
-            # only (see emit).  Of a message as a value (the messages too:
-            # their dicts) its field read (as selectattr's above); of one
-            # maybe a dict (its keys iterated) not translated (see _whole).
+            # only (see emit).  Of a message as a value (the messages, a
+            # selection of them too: their dicts) its field read (as
+            # selectattr's above); of one maybe a dict (its keys iterated)
+            # not translated (see _whole).
             if "json" in a.kinds:
                 self._whole(a, "filter map")
-            md = max(a.md, self._escape(a))
+            md = max(a.md, self._escape(a), self._escape(of("msgs")) if "sel" in a.kinds else 0)
             for part in bound[0]:  # (an item's: by each part, see _md_key)
                 if md and isinstance(part, str) and not hasattr(dict, part):
                     self.value_keys.add(part)
