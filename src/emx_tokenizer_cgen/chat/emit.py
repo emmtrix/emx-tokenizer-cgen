@@ -2051,7 +2051,7 @@ class _Compiler:
             raise TemplateUnsupported("first of a generator of a generator")
         t = self._viewed(e.operand)
         t = self._one(t)  # (a string of parts: one)
-        return t
+        return self._as_value(t)  # (the messages: the list of their dicts)
 
     def _gen_head(self, t: _T, head: bool) -> str:
         """*t* (a generator's operand), of *head* its first item only (as
@@ -2097,7 +2097,7 @@ class _Compiler:
             raise TemplateUnsupported(f"filter map of {t.kind}")
         p = self.p
         d = f"(struct {p}_v){{0, 0, 0}}" if default is None \
-            else self._as_jv(self.expr(default), "default")
+            else self._as_jv(self._as_value(self.expr(default)), "default")
         self.helpers.add("jmapattr")
         return _T("jv", f"{p}_jmapattr(&o, {self._gen_head(t, head)}, {self._mparts(parts)}, "
                         f"{len(parts)}, {d}, "
