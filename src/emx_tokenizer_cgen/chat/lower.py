@@ -810,16 +810,33 @@ class Lowering:
     def _affixes(self, node: nodes.Call, obj: ir.Expr) -> ir.Expr:
         """``s.startswith((a, b, ...))`` (``endswith``) of string constants:
         Python's, ``s.startswith(a) or s.startswith(b) or ...`` (each tried
-        in order; *s* evaluated again for each: pure)."""
+        in order; *s* evaluated once: a temporary unless a path of a
+        constant, a variable or a for's item); of ``()``: False (*s* tested with ``''``:
+        of none, undefined Jinja's error)."""
         assert isinstance(node.node, nodes.Getattr) and isinstance(node.args[0], nodes.Tuple)
+        name = node.node.attr
         affixes = [x.value for x in node.args[0].items
                    if isinstance(x, nodes.Const) and type(x.value) is str]
-        if not affixes or len(affixes) < len(node.args[0].items):
-            return ir.Unsupported(f"{node.node.attr} of a tuple of other than strings")
-        e: ir.Expr = ir.Method(node.node.attr, obj, [ir.Const(affixes[0])])
-        for x in affixes[1:]:
-            e = ir.Or(e, ir.Method(node.node.attr, self.expr(node.node.node), [ir.Const(x)]))
-        return e
+        if len(affixes) < len(node.args[0].items):
+            return ir.Unsupported(f"{name} of a tuple of other than constant strings")
+        if not affixes:
+            return ir.And(ir.Method(name, obj, [ir.Const("")]), ir.Const(False))
+        def path(e: ir.Expr) -> bool:  # (read again: no effect, the same error)
+            if isinstance(e, ir.Getattr):
+                return path(e.obj)
+            if isinstance(e, ir.Getitem):
+                return not e.of_filter and isinstance(e.key, ir.Const) and path(e.obj)
+            return isinstance(e, (ir.Const, ir.Name, ir.Item))
+        x = obj
+        sym = None
+        if not path(obj):
+            self.temps += 1
+            sym = ir.Sym(f"%affix{self.temps}", initial=ir.Undefined())
+            x = ir.Name(sym)
+        e: ir.Expr = ir.Method(name, x, [ir.Const(affixes[0])])
+        for a in affixes[1:]:
+            e = ir.Or(e, ir.Method(name, x, [ir.Const(a)]))
+        return e if sym is None else ir.Let(sym, obj, e)
 
     def _get(self, obj: nodes.Expr, args: list[nodes.Expr]) -> ir.Expr:
         """``x.get(k, d)`` (Python's dict.get, d none if not given): of a

@@ -11088,9 +11088,30 @@ def test_chat_affix_of_a_tuple(chat):
             for tup in ("('<', 'u')", "('x',)", "('', 'q')", "('ab', 'a', 'b')"):
                 templates.append("{% for m in messages %}{{ " + obj + "." + name + "(" + tup
                                  + ") }},{% endfor %}")
+    # An empty tuple (False; of none, undefined Jinja's error), the operand
+    # a safe string, a macro's output, a growing string, the result as a
+    # value; the operand evaluated once.
+    templates += [
+        "{% for m in messages %}{{ m.role.startswith(()) }}{{ m.nope.endswith(()) }},{% endfor %}",
+        "{% for m in messages %}{{ (m.content | safe).startswith(('<', 'a')) }}{% endfor %}",
+        "{% macro f(m) %}{{ m.role }}{% endmacro %}{% for m in messages %}"
+        "{{ f(m).endswith(('r', 't')) | tojson }}{{ m.role.startswith(('u', 'a')) + 1 }}"
+        "{{ m.role.startswith(('u',)) == true }}{% endfor %}",
+        "{% set ns = namespace(s='') %}{% for m in messages %}{% set ns.s = ns.s + m.role %}"
+        "{{ ns.s.startswith(('us', 'as')) }}{% endfor %}"]
     for msgs in ([("user", "ab"), ("assistant", "<x")], [("system", "")], []):
         for t in templates:
             assert chat(t)(msgs) == _reference(t, msgs, False), (t, msgs)
+    tools = [{"type": "function", "function": {"name": "weather"}}]
+    t = "{% for x in tools %}{{ x.function.name.startswith(('we', 'no')) }}{% endfor %}"
+    assert chat(t)([], tools=tools) == _reference(t, [], False, tools=tools) == "True"
+    # Of an item not a constant string: not translated.
+    with pytest.raises(UnsupportedError, match="tuple of other than constant strings"):
+        chat("{% for m in messages %}{{ m.role.startswith(('a', m.content)) }}{% endfor %}")
+    # A macro's output once per test (not per affix).
+    code = generate(_BYTES, chat_template="{% macro r(n) %}{% if n > 0 %}{{ r(n - 1) }}"
+                    "{% endif %}{{ n }}{% endmacro %}{{ r(2).startswith(('9', '01', 'x')) }}")
+    assert code.count("_m0_r, ") == 1, code  # (one call of the render)
 
 
 def test_chat_dict_call(chat):
