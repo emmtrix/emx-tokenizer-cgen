@@ -2049,9 +2049,26 @@ class _Compiler:
         not of a generator (all its items built: a later item's error)."""
         if head and self._generated_kind(e.operand):
             raise TemplateUnsupported("first of a generator of a generator")
+        if self.values.get(e.operand, TOP).kinds == {"sel"}:
+            g = self._sel_value(e.operand)
+            if g is not None:
+                return g
         t = self._viewed(e.operand)
         t = self._one(t)  # (a string of parts: one)
         return self._as_value(t)  # (the messages: the list of their dicts)
+
+    def _sel_value(self, e: ir.Expr) -> _T | None:
+        """A selection of the messages (*e* a selectattr, rejectattr of
+        them, | list of one) as a value: the list of the dicts of the
+        messages passing its test (see _selected of the messages' dicts);
+        of another (a variable holding one) None (see _viewed: a listed
+        one's items; Jinja's generator, its first use consumes it, not
+        translated)."""
+        while isinstance(e, ir.Filter) and e.name == "list" and not e.args and not e.kwargs:
+            e = e.operand
+        if not isinstance(e, ir.Filter) or select_attribute(e) is None:
+            return None
+        return self._selected(e)
 
     def _gen_head(self, t: _T, head: bool) -> str:
         """*t* (a generator's operand), of *head* its first item only (as

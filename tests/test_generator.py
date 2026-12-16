@@ -10847,6 +10847,36 @@ def test_chat_map_of_messages(chat):
             assert chat(template)(msgs) == ref, template
 
 
+def test_chat_map_of_selection(chat):
+    """map(attribute=..., default=d) of a selection of the messages
+    (selectattr / rejectattr of them, from a start on, its | list): per
+    message passing the test its field — | join, | list, | first, a for
+    over it, a map of it (outputs: jinja2's)."""
+    from test_chat_differential import _reference
+    templates = [
+        "{{ messages | selectattr('role', 'ne', 'system') | map(attribute='content') | join }}|"
+        "{{ messages | rejectattr('role', 'equalto', 'user') | map(attribute='role') | list }}|"
+        "{{ messages | selectattr('content') | map(attribute='role') | first }}",
+        "{% for r in messages[1:] | selectattr('role', 'equalto', 'user')"
+        " | map(attribute='content') %}{{ r }}{{ loop.index }}{% endfor %}"
+        "{{ messages | selectattr('name', 'defined') | list | map(attribute='name') | join }}",
+        "{{ messages | rejectattr('role', 'none') | map(attribute='name', default='-')"
+        " | map('upper') | join(',') }}"
+        "{{ messages | selectattr('reasoning_content') | map(attribute='reasoning_content')"
+        " | list | length }}",
+        "{% set ms = messages | list %}"
+        "{{ ms | rejectattr('content') | map(attribute='role', default='x') | list }}"
+        "{{ ms | selectattr('role', 'ne', 'user') | map(attribute='role') | join }}",
+    ]
+    for template in templates:
+        for msgs in ([("user", "a b")], [("system", "s"), ("user", "u"), ("assistant", "a")],
+                     [("system", "s", "r"), ("user", "", {"name": "n"}), ("user", "v"),
+                      ("assistant", None, {"tool_calls": _TOOL_CALLS})]):
+            ref = _reference(template, msgs, False)
+            assert ref != -2, template
+            assert chat(template)(msgs) == ref, template
+
+
 def test_chat_dict_call(chat):
     # Python's dict(base, k=v, ...) (Jinja's global dict): base's members
     # (a dict, an object of the tools, a message as a value; undefined

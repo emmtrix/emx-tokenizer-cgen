@@ -425,7 +425,9 @@ small the render returns `(size_t)-1`.
   `messages[1:]`) and of a list holding messages as values: per message
   its field (Jinja's getitem of its dict, the fields set, as for
   `selectattr` of a value); of a selection of the messages
-  (`selectattr` of them) not translated.
+  (`selectattr` / `rejectattr` of them, its `| list`) per message passing
+  the test; a selection otherwise held (a variable, a conditional) or of
+  a slice of the messages with an end not translated.
 - **`map('upper')` / `'lower'` / `'capitalize'` / `'title'` / `'trim'` as
   a `| list`:** the filter of Python's `str` of each item of Python's
   iteration of it (a list's, an array's items, an object's keys, a
@@ -867,6 +869,7 @@ with a case per feature:
 - a list of rejectattr of messages[1:] (its truth, length, [-1])
 - select / reject of a list (| join, a for over it)
 - map(attribute=) of the messages (| join)
+- map(attribute=) of a selection of the messages (| join)
 - in of a message (its keys: the fields set) and of strings
 - == of two messages
 - not in of a list of constants
