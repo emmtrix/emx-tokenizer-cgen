@@ -287,8 +287,8 @@ small the render returns `(size_t)-1`.
   them, a range): Jinja's error
   where it is reached; so too `+ - * % // **` and an order (`<` ...) of
   values whose kinds surely make Python's TypeError (none, undefined, a
-  string and an int, the messages and an int, a message; a string's `%` is
-  its format);
+  string and an int or a float, a list and a string, the messages and an
+  int, a message; a string's `%` is its format);
   a bool in int arithmetic (`+`, `-`, `*`, `%`, `//`, `**`, unary `-`) is
   Python's 1 / 0.
 - **`**` of ints** of an exponent surely not negative: Python's int (known

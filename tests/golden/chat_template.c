@@ -9780,6 +9780,9 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         if (tok_cmp((long)(st->n - 0), 99L) > 0) {
             return TOK_CHAT_ERROR;
         }
+        if (tok_cmp((long)(st->n - 0), 98L) > 0) {
+            return TOK_CHAT_ERROR;
+        }
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {
         v44 = (long)(st->n - 0);
