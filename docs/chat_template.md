@@ -278,7 +278,8 @@ small the render returns `(size_t)-1`.
 - **`%`, `//`, unary `-`** of ints (`//`: Python's, toward minus
   infinity; `%`, `//` by 0: the render fails); `%`, `//` also of a value of
   the tools as for `*` (a string's `%` format, a float: the render fails),
-  unary `-` too (of a string, none, a list, a float: the render fails);
+  unary `-` too (of a string, none, a list, a dict, a float, an int beyond
+  32 bits: the render fails);
   a bool in int arithmetic (`+`, `-`, `*`, `%`, `//`, `**`, unary `-`) is
   Python's 1 / 0.
 - **`**` of ints** of an exponent surely not negative: Python's int (known
