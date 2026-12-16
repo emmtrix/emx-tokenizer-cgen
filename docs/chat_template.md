@@ -243,7 +243,10 @@ small the render returns `(size_t)-1`.
   also maybe undefined, bools) the operand as a value; of ints and ints
   maybe undefined such an int; of others (the messages, a message) only
   its truth value, also set to a variable (also set to a bool before or
-  after: before the set read as a bool).
+  after: before the set read as a bool).  A branch of `a if c else b` that
+  always fails (Jinja's error: `-'a'`, `1 // 0`, ...): the other branch
+  (a string, an int, a bool, a value), the render failing where the failing
+  one is taken (the other a message or the messages: not translated).
 - **A message or none** (a variable set to both, `m if c else none`): its
   truth value, `is none` / `defined` / `mapping`, its attributes (of none
   undefined); narrowed to a message (`x and x.a`) a message.
@@ -838,6 +841,7 @@ with a case per feature:
   value, a + b of it compared, two of them compared, a if c else b of it: a
   part of a + b, tested per branch; in of it)
 - a if c else b (a part of a + b)
+- a if c else b of a branch that always fails
 - is string narrowing the else to undefined (its [0] failing)
 - %, // and unary - of ints
 - ** of ints

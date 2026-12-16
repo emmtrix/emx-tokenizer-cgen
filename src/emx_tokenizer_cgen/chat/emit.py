@@ -2622,6 +2622,9 @@ class _Compiler:
         evaluated, as in Jinja), of two strings, ints or bools, or of two
         slices of the messages (the index of the first message taken)."""
         c = self.truth(e.test)
+        failing = [self.values.get(x, TOP).fails() for x in (e.then, e.else_)]
+        if any(failing) and not all(failing):
+            return self._cond_failing(c, e.else_ if failing[0] else e.then, failing[0])
         a, b = self.jexpr(e.then), self.jexpr(e.else_)
         if "jv" in (a.kind, b.kind) and "msg" in (a.kind, b.kind):  # a message as a value
             a, b = self._as_value(a), self._as_value(b)
@@ -2668,13 +2671,29 @@ class _Compiler:
         return _T(a.kind, f"({c} ? {a.c} : {b.c})", end=a.end, to=a.to)  # (msgs: the index of its
         # first)
 
+    def _cond_failing(self, c: str, other: ir.Expr, then_fails: bool) -> _T:
+        """``a if c else b`` of a branch that always fails (Jinja's error,
+        see analyze): the other branch's value, where the failing one is
+        taken the error flag (and a placeholder of the other's kind)."""
+        t = self._one(self.jexpr(other))  # (a + b of strings, a growing one: one string)
+        zero = {"str": f"(struct {self.p}_v){{\"\", 0, 2}}", "int": "0L", "iu": "0L",
+                "bool": "false"}.get(t.kind)
+        if zero is None and t.kind != "jv":  # (a message, the messages: an index)
+            raise TemplateUnsupported(f"conditional of {_kind(t)} and a failing branch")
+        self.helpers.add("fail")
+        failed = f"{self.p}_fail(&o)" if zero is None else f"((void){self.p}_fail(&o), {zero})"
+        if then_fails:
+            return _T(t.kind, f"({c} ? {failed} : {t.c})")
+        return _T(t.kind, f"({c} ? {t.c} : {failed})")
+
     def _split(self, e: ir.Expr) -> ir.CondExpr | None:
         """*e* if a conditional of a growing string and a value maybe not a
         string (none, undefined, ...): no value of segments (see
         _cond_segs); its use is translated per branch instead (a case
         split: the test, then the use of the branch taken)."""
-        if not isinstance(e, ir.CondExpr):
-            return None
+        if not isinstance(e, ir.CondExpr) \
+                or any(self.values.get(x, TOP).fails() for x in (e.then, e.else_)):
+            return None  # (of a failing branch: see _cond_failing)
         typed = ((e.then, self.expr(e.then)), (e.else_, self.expr(e.else_)))
         if not any(t.kind in ("acc", "segs") for _, t in typed):
             return None
