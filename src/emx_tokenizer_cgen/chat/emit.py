@@ -2605,10 +2605,11 @@ class _Compiler:
                   "int": ("long", "0"), "iu": ("long", "0"), "msg": ("size_t", "0")}
         if t.kind not in ctypes and self.values.get(e.value, TOP).err:
             # (evaluated per read its error only where read: Jinja's is
-            # where the temporary is set; a string of parts joined there)
-            if t.kind != "cat":
+            # where the temporary is set; a string of parts joined there, a
+            # growing string's copied)
+            if t.kind not in ("cat", "acc", "segs"):
                 raise TemplateUnsupported(f"a temporary of {_kind(t)} that may fail")
-            t = _T("str", self._joined(t))
+            t = self._one(t)
         stored = t.kind in ctypes  # (else, a string of parts: evaluated per read)
         c = f"v{len(self.decls)}"
         decl = f"{ctypes[t.kind][0]} {c} = {ctypes[t.kind][1]};" if stored else ""

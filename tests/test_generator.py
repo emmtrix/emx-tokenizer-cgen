@@ -11099,6 +11099,11 @@ def test_chat_affix_of_a_tuple(chat):
         "{{ m.role.startswith(('u',)) == true }}{% endfor %}",
         "{% set ns = namespace(s='') %}{% for m in messages %}{% set ns.s = ns.s + m.role %}"
         "{{ ns.s.startswith(('us', 'as')) }}{{ (ns.s + m.role).endswith(('r', 't')) }}"
+        "{% endfor %}",
+        "{% macro f(m) %}{{ m.role }}{% endmacro %}{% set ns = namespace(s='') %}"
+        "{% for m in messages %}{{ (ns.s + f(m)).startswith(('a', 'u')) }}"
+        "{{ (ns.s + loop.cycle('a', m.role)).endswith(('a', 't')) }}"
+        "{{ (ns.s + (m.role | first)).startswith(('a', 'u')) }}{% set ns.s = ns.s + m.role %},"
         "{% endfor %}"]
     for msgs in ([("user", "ab"), ("assistant", "<x")], [("system", "")], []):
         for t in templates:
@@ -11106,6 +11111,11 @@ def test_chat_affix_of_a_tuple(chat):
     tools = [{"type": "function", "function": {"name": "weather"}}]
     t = "{% for x in tools %}{{ x.function.name.startswith(('we', 'no')) }}{% endfor %}"
     assert chat(t)([], tools=tools) == _reference(t, [], False, tools=tools) == "True"
+    t = ("{% set ns = namespace(s='') %}{% for m in messages %}"
+         "{{ (ns.s + tools[0].function.name).startswith(('a', 'w')) }}"
+         "{% set ns.s = ns.s + m.role %},{% endfor %}")
+    for msgs in ([("user", "ab"), ("assistant", "<x")], []):
+        assert chat(t)(msgs, tools=tools) == _reference(t, msgs, False, tools=tools), msgs
     # Of an item not a constant string: not translated (of the tools, where
     # reached: -2).
     with pytest.raises(UnsupportedError, match="tuple of other than constant strings"):

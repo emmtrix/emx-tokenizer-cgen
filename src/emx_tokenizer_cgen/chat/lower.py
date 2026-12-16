@@ -830,16 +830,17 @@ class Lowering:
             if isinstance(e, ir.BinOp):
                 return pure(e.left) and pure(e.right)
             return isinstance(e, (ir.Const, ir.Name, ir.Item))
-        x = obj
-        sym = None
-        if not pure(obj):
-            self.temps += 1
-            sym = ir.Sym(f"%affix{self.temps}", initial=ir.Undefined())
-            x = ir.Name(sym)
-        e: ir.Expr = ir.Method(name, x, [ir.Const(affixes[0])])
+        if pure(obj):  # (each its own node: lowered again)
+            e: ir.Expr = ir.Method(name, obj, [ir.Const(affixes[0])])
+            for a in affixes[1:]:
+                e = ir.Or(e, ir.Method(name, self.expr(node.node.node), [ir.Const(a)]))
+            return e
+        self.temps += 1
+        sym = ir.Sym(f"%affix{self.temps}", initial=ir.Undefined())
+        e = ir.Method(name, ir.Name(sym), [ir.Const(affixes[0])])
         for a in affixes[1:]:
-            e = ir.Or(e, ir.Method(name, x, [ir.Const(a)]))
-        return e if sym is None else ir.Let(sym, obj, e)
+            e = ir.Or(e, ir.Method(name, ir.Name(sym), [ir.Const(a)]))
+        return ir.Let(sym, obj, e)
 
     def _get(self, obj: nodes.Expr, args: list[nodes.Expr]) -> ir.Expr:
         """``x.get(k, d)`` (Python's dict.get, d none if not given): of a
