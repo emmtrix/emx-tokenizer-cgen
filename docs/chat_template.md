@@ -279,7 +279,9 @@ small the render returns `(size_t)-1`.
   infinity; `%`, `//` by 0: the render fails); `%`, `//` also of a value of
   the tools as for `*` (a string's `%` format, a float: the render fails),
   unary `-` too (of a string, none, a list, a dict, a float, an int beyond
-  32 bits: the render fails);
+  32 bits: the render fails); unary `-` of a value surely not a number (a
+  string, none, undefined, a list, the messages, a message): Jinja's error
+  where it is reached;
   a bool in int arithmetic (`+`, `-`, `*`, `%`, `//`, `**`, unary `-`) is
   Python's 1 / 0.
 - **`**` of ints** of an exponent surely not negative: Python's int (known
@@ -842,6 +844,7 @@ with a case per feature:
 - * of a string and an int
 - * of a list and an int
 - unary - of a value of the tools
+- unary - of a value surely not a number (Jinja's error where reached)
 - a growing string appended with itself (ns.s + x + ns.s)
 - filters, a method, a slice and a for over a growing string
 - trim (of a + b: part by part; of another value Python's `str` of it, as

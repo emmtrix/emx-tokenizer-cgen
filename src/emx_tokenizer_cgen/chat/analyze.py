@@ -617,6 +617,8 @@ class Analysis:
             # A value of the tools (maybe an int, a bool): Python's -x of an
             # int (see P_jint: within 32 bits), else it fails (a float too).
             return interval(-2147483647, 2147483647, True)
+        if a.fails() or a.kinds <= _NOT_NUMBERS:  # (Python's TypeError)
+            return FAILS
         return TOP
 
     def _expr_Compare(self, e: ir.Compare, env: Env) -> V:
@@ -1680,6 +1682,11 @@ def _defined(a: V) -> V:
     if "undefined" not in a.kinds:
         return a
     return a.restrict(a.kinds - {"undefined"}).failing()
+
+
+# Kinds surely not a number: unary - of them Python's (Jinja's) error.
+_NOT_NUMBERS = frozenset({"str", "none", "undefined", "list", "slist", "strs", "msgs", "msg",
+                          "sel", "range"})
 
 
 def _numeric(a: V) -> V:

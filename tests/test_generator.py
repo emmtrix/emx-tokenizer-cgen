@@ -10931,6 +10931,27 @@ def test_chat_neg_of_tools_value(chat):
         assert chat(template)([("user", "u")], tools=tools) == -2, template
 
 
+
+def test_chat_neg_of_a_non_number(chat):
+    """Unary - of a value surely not a number (a string, none, undefined,
+    a list, the messages, a message): Jinja's error where it is reached,
+    not before (outputs: jinja2's)."""
+    from test_chat_differential import _reference
+    ok = "{% if messages | length > 5 %}{{ -messages[0].role }}{{ -none }}{{ -messages }}" \
+         "{{ -[1] }}{{ -'a' }}{{ -nope }}{{ -messages[0] }}{% endif %}x" \
+         "{% for m in messages %}{% if loop.index > 9 %}{{ 'a' ~ -m.role }}{% endif %}{% endfor %}"
+    fails = ["{{ -messages[0].role }}", "{{ -none }}", "{{ -messages }}", "{{ -[1] }}",
+             "{{ -'a' }}", "{{ -nope }}", "{{ -messages[0] }}", "a{{ 'b' ~ -messages[0].role }}",
+             "{% for m in messages %}{{ m.role }}{% if loop.last %}{{ -m.role }}{% endif %}"
+             "{% endfor %}"]
+    for msgs in ([("user", "a b")], [("system", "s"), ("user", "u")]):
+        ref = _reference(ok, msgs, False)
+        assert ref != -2
+        assert chat(ok)(msgs) == ref
+    for template in fails:
+        assert _reference(template, [("user", "u")], False) == -2, template
+        assert chat(template)([("user", "u")]) == -2, template
+
 def test_chat_dict_call(chat):
     # Python's dict(base, k=v, ...) (Jinja's global dict): base's members
     # (a dict, an object of the tools, a message as a value; undefined
