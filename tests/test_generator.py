@@ -10834,8 +10834,14 @@ def test_chat_map_of_messages(chat):
         "{{ l | map(attribute='role') | join }}"
         "{{ messages | map(attribute='role') | unique | list | length }}",
     ]
+    templates.append("{{ messages | map(attribute='name') | list }}"
+                     "{{ messages | map(attribute='reasoning_content') | list }}"
+                     "{{ messages | map(attribute='tool_calls.0.function.name', default='-')"
+                     " | join(',') }}")
     for template in templates:
-        for msgs in ([("user", "a b")], [("system", "s"), ("user", "u"), ("assistant", "a")]):
+        for msgs in ([("user", "a b")], [("system", "s"), ("user", "u"), ("assistant", "a")],
+                     [("system", "s", "r"), ("user", "u", {"name": "n"}),
+                      ("assistant", None, {"tool_calls": _TOOL_CALLS})]):
             ref = _reference(template, msgs, False)
             assert ref != -2, template
             assert chat(template)(msgs) == ref, template

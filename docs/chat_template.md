@@ -420,7 +420,8 @@ small the render returns `(size_t)-1`.
 - **`map(attribute='a.b', default=d) | list`:** per item Jinja's getitem
   of each part (ASCII digits an int index); missing: undefined, with a
   constant default the default; of undefined the render fails; of a false
-  value no items; in scratch.  Of the messages (also from a start on,
+  value no items; an item's part a dict's method (`items`, `get`): the
+  render fails; in scratch.  Of the messages (also from a start on,
   `messages[1:]`) and of a list holding messages as values: per message
   its field (Jinja's getitem of its dict, the fields set, as for
   `selectattr` of a value); of a selection of the messages
