@@ -542,7 +542,7 @@ class Lowering:
         """``fmt % right`` of a format of ``%s`` and ``%%`` only: Python's,
         its text with each argument's str (as ``~``), *right* a tuple of
         them (evaluated first, in order) or one (of one ``%s``); of a wrong
-        count Python's TypeError (a sure one: str - 0). Else None (the
+        count Python's TypeError (a sure one: [args] - 0). Else None (the
         operator)."""
         pieces = re.split(r"%(.)", fmt, flags=re.DOTALL)  # (text, spec, text, ...)
         specs = pieces[1::2]
@@ -555,8 +555,8 @@ class Lowering:
             return None  # (of a mapping its text, else Python's TypeError)
         else:
             args = [self.expr(right)]
-        if len(args) != n:
-            return ir.BinOp("sub", ir.Const(fmt), ir.Const(0))
+        if len(args) != n:  # (the arguments evaluated, then the error)
+            return ir.BinOp("sub", ir.List(args), ir.Const(0))
         parts: list[ir.Expr] = []
         text = pieces[0]
         it = iter(args)

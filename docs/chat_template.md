@@ -338,7 +338,9 @@ small the render returns `(size_t)-1`.
   printable as `str.isprintable` of the generating Python says).
 - **`'...' % x` of a constant format of `%s` and `%%`:** Python's, each
   argument its `str` (as `~`), of a tuple of them or of one (one `%s`); of
-  a wrong count Python's TypeError.
+  a wrong count Python's TypeError (its arguments evaluated first); an
+  argument a message, a format without `%s` of one not a tuple: not
+  translated.
 - **Indexing:**
   - `messages[k]`: k an int (< 0 from the end), a bool as 0 / 1, undefined
     (an undefined message); k a value of the tools or a list's item as

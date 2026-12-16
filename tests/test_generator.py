@@ -11098,7 +11098,9 @@ def test_chat_percent_format(chat):
         with pytest.raises(UnsupportedError):
             chat(t)
     # Of a wrong count: Python's TypeError.
-    for t in ("{{ '%s %s' % (messages | length) }}", "{{ '%s' % (1, 2) }}"):
+    # (of an argument not translated, its error or not: the same)
+    for t in ("{{ '%s %s' % (messages | length) }}", "{{ '%s' % (1, 2) }}",
+              "{{ '%s' % (messages[0].items(), 1) }}", "{{ '%s' % (messages[0].nope.x, 1) }}"):
         assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == -2
 
 
