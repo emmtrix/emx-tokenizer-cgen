@@ -6565,6 +6565,38 @@ static struct tok_v tok_lcat(struct tok_out *o, struct tok_v a, struct tok_v b)
     return l;
 }
 
+/* Python's v * n of the list v (an array of the tools too) and the int n:
+ * n copies of its items in scratch (n <= 0: none; one: v itself); of
+ * another value Python's error (the error flag).  Serial (rule 9): the
+ * items copied in turn. */
+static struct tok_v tok_lrep(struct tok_out *o, struct tok_v v, long n)
+{
+    struct tok_v l = {0, 0, 4};
+    struct tok_v *items;
+    size_t i, k;
+    if (!tok_lv(o, v, &v)) {
+        o->err = true;
+        return l;
+    }
+    if (n <= 0 || v.n == 0)
+        return l;
+    if (n == 1)
+        return v;
+    if ((unsigned long)n > (size_t)-1 / sizeof(struct tok_v) / v.n) {  /* (beyond any scratch) */
+        o->n = (size_t)-1;
+        return l;
+    }
+    k = v.n * (size_t)n;
+    items = tok_valloc(o, k);
+    if (items == NULL)
+        return l;
+    for (i = 0; i < k; i++)  /* (n copies of v's items) */
+        items[i] = tok_vitems(v)[i % v.n];
+    l.p = (const char *)(const void *)items;
+    l.n = k;
+    return l;
+}
+
 /* Python's a + b of values: of lists (an array of the tools too) see
  * tok_lcat; of strings both joined (b right after a: a view, else in
  * scratch); of numbers and bools their int sum (see tok_jint: a decimal not
@@ -9695,6 +9727,9 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put(&o, "|", 1);
         tok_put_v(&o, tok_srep(&o, (struct tok_v){"=", 1, 2}, (long)(st->n - 0)));
         tok_put_v(&o, tok_srep(&o, tok_s(&o, tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0)), 2L));
+        tok_put(&o, "|", 1);
+        tok_jput(&o, tok_lrep(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"-", 1, 2}}), 1, 4), (long)(st->n - 0)));
+        tok_put_v(&o, tok_join(&o, tok_lrep(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0)}), 1, 4), 2L), (struct tok_v){"", 0, 2}));
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {
         v41 = (long)(st->n - 0);

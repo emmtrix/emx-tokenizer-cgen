@@ -3246,6 +3246,40 @@ static struct P_v P_lcat(struct P_out *o, struct P_v a, struct P_v b)
 }
 """)
 
+_helper("lrep", ("lv", "valloc", "vitems"), r"""
+/* Python's v * n of the list v (an array of the tools too) and the int n:
+ * n copies of its items in scratch (n <= 0: none; one: v itself); of
+ * another value Python's error (the error flag).  Serial (rule 9): the
+ * items copied in turn. */
+static struct P_v P_lrep(struct P_out *o, struct P_v v, long n)
+{
+    struct P_v l = {0, 0, 4};
+    struct P_v *items;
+    size_t i, k;
+    if (!P_lv(o, v, &v)) {
+        o->err = true;
+        return l;
+    }
+    if (n <= 0 || v.n == 0)
+        return l;
+    if (n == 1)
+        return v;
+    if ((unsigned long)n > (size_t)-1 / sizeof(struct P_v) / v.n) {  /* (beyond any scratch) */
+        o->n = (size_t)-1;
+        return l;
+    }
+    k = v.n * (size_t)n;
+    items = P_valloc(o, k);
+    if (items == NULL)
+        return l;
+    for (i = 0; i < k; i++)  /* (n copies of v's items) */
+        items[i] = P_vitems(v)[i % v.n];
+    l.p = (const char *)(const void *)items;
+    l.n = k;
+    return l;
+}
+""")
+
 _helper("jadd", ("lcat", "jint", "jlong", "alloc", "vitems"), r"""
 /* Python's a + b of values: of lists (an array of the tools too) see
  * P_lcat; of strings both joined (b right after a: a view, else in

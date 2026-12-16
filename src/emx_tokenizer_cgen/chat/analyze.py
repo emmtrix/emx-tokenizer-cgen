@@ -564,6 +564,15 @@ class Analysis:
             known = isinstance(s, str) and isinstance(n, int) and not err \
                 and len(s) * max(n, 0) <= _REPEAT_FOLD
             return of("str", value=s * n if known else ANY, err=err)
+        if e.op == "mul" and any(
+                x.kinds and x.kinds <= {"slist", "list", "msgs"}
+                and y.kinds and y.kinds <= {"int", "json"} for x, y in ((a, b), (b, a))):
+            # Python's repetition of a list (the messages: a list of their
+            # dicts; n <= 0: none) by an int (a value of the tools: an int,
+            # a bool, else Python's error).
+            listed, count = (a, b) if a.kinds <= {"slist", "list", "msgs"} else (b, a)
+            md = max(listed.md, self._escape(listed))
+            return replace(of("list", err=err or "json" in count.kinds), md=md)
         if e.op == "mul" and a.kinds == b.kinds == {"int"}:
             # Python's ints (unbounded); checked at run time as + (see emit).
             ends = [_times(x, y) for x in (a.lo, a.hi) for y in (b.lo, b.hi)]
