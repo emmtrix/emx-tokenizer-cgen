@@ -11032,6 +11032,23 @@ def test_chat_and_or_of_a_failing_operand(chat):
             assert chat(t)(msgs) == _reference(t, msgs, False), (t, msgs)
 
 
+def test_chat_literal_of_a_failing_item(chat):
+    """A list or dict literal of an item that always fails (Jinja's error,
+    see analyze): Jinja's error where it is evaluated (its items are, all
+    of them), not before (outputs: jinja2's)."""
+    from test_chat_differential import _reference
+    lits = ["[1, none + 1]", "[none + 1][0]", "['a', ('a' < 1)] | length",
+            "{'a': 1, 'b': -'x'}", "({'a': none + 1}).a", "[[1, 'a' - 1]] | length"]
+    templates = []
+    for lit in lits:
+        templates += ["{% if messages | length > 1 %}{{ " + lit + " }}{% endif %}|",
+                      "{{ (" + lit + ") if messages | length > 1 else 'n' }}|",
+                      "{% for m in messages %}{% set x = " + lit + " %}{% endfor %}|"]
+    for msgs in ([("user", "u"), ("assistant", "a")], [("user", "u")], []):
+        for t in templates:
+            assert chat(t)(msgs) == _reference(t, msgs, False), (t, msgs)
+
+
 def test_chat_dict_call(chat):
     # Python's dict(base, k=v, ...) (Jinja's global dict): base's members
     # (a dict, an object of the tools, a message as a value; undefined

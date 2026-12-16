@@ -9786,6 +9786,9 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put(&o, "|", 1);
         if ((tok_cmp((long)(st->n - 0), 99L) > 0) ? ((void)tok_fail(&o), false) : (tok_cmp((long)(st->n - 0), 99L) > 0)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
         tok_put_v(&o, (tok_true(tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0)) ? tok_field(st, &o, tok_at(st, 0, st->n, 0L), 0) : ((void)tok_fail(&o), (struct tok_v){"", 0, 2})));
+        if (tok_cmp((long)(st->n - 0), 97L) > 0) {
+            return TOK_CHAT_ERROR;
+        }
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {
         v44 = (long)(st->n - 0);

@@ -1186,6 +1186,8 @@ class Analysis:
         """A list literal: of strings (none, undefined) kind slist, else
         list."""
         items = self._items(e.items, env)
+        if any(v.fails() for v in items):  # (each item evaluated: Jinja's error)
+            return FAILS
         if all(v.kinds and v.kinds <= {"str", "none", "undefined"} for v in items):
             return of("slist", err=any(v.err for v in items))
         # (an item a message, a list of them: 1; by an int their items)
@@ -1195,6 +1197,8 @@ class Analysis:
     def _expr_Dict(self, e: ir.Dict, env: Env) -> V:
         """A dict literal: a value as of the tools (json)."""
         items = self._items([x for _, x in e.items], env)
+        if any(v.fails() for v in items):  # (each value evaluated: Jinja's error)
+            return FAILS
         md = max([self._escape(*items), *(v.md for v in items)])
         md = min(md + 1, _MD_DEEP) if md else 0
         return replace(of("json", err=any(v.err for v in items)), md=md)

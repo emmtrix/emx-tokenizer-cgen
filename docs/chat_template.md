@@ -248,7 +248,9 @@ small the render returns `(size_t)-1`.
   (a string, an int, a bool, a value), the render failing where the failing
   one is taken (the other a message or the messages: not translated); so
   too the right operand of `and` / `or` that always fails (`c and 'a' < 1`):
-  the left, the render failing where Jinja evaluates the right one.
+  the left, the render failing where Jinja evaluates the right one; a list
+  or dict literal of an item that always fails (`[1, none + 1]`): Jinja's
+  error where it is evaluated.
 - **A message or none** (a variable set to both, `m if c else none`): its
   truth value, `is none` / `defined` / `mapping`, its attributes (of none
   undefined); narrowed to a message (`x and x.a`) a message.
@@ -858,6 +860,7 @@ with a case per feature:
 - unary - of a value surely not a number (Jinja's error where reached)
 - arithmetic, an order of values surely Python's TypeError (Jinja's error where reached)
 - and / or of a right operand that always fails (Jinja's error where evaluated)
+- a list or dict literal of an item that always fails (Jinja's error where evaluated)
 - a growing string appended with itself (ns.s + x + ns.s)
 - filters, a method, a slice and a for over a growing string
 - trim (of a + b: part by part; of another value Python's `str` of it, as
