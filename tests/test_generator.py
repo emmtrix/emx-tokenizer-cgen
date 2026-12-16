@@ -11077,6 +11077,33 @@ def test_chat_first_last_of_a_selection(chat):
             assert chat(t)(msgs) == ref, (t, msgs)
 
 
+def test_chat_percent_format(chat):
+    """``'...%s...' % x`` (``% (a, b, ...)``) of a constant format of %s and
+    %%: Python's, each argument its str (as ``~``)."""
+    from test_chat_differential import _reference
+    templates = [
+        "{% for m in messages %}{{ '<%s>' % m.role }}{{ '%s: %s%%' % (m.role, m.content) }}"
+        "{{ '[%s|%s|%s]' % (m.nope, none, loop.index) }}{% endfor %}",
+        "{{ '%s' % (messages | length) }}{{ '%s%s' % (true, 1.5) }}{{ 'a%%b' % () }}",
+        "{% for m in messages %}{{ ('%s=' % m.role) ~ ('%s' % [m.content]) | length }}{% endfor %}",
+        "{% set ns = namespace(s='') %}{% for m in messages %}{% set ns.s = ns.s + m.role %}"
+        "{{ '(%s)' % ns.s }}{% endfor %}",
+        "{% macro f(m) %}{{ m.role }}{% endmacro %}{% for m in messages %}"
+        "{{ '%s/%s' % (f(m), m.role) }}{% endfor %}"]
+    for msgs in ([("user", "ab"), ("assistant", "<x")], [("system", "")], []):
+        for t in templates:
+            assert chat(t)(msgs) == _reference(t, msgs, False), (t, msgs)
+    # Of other conversions, of a mapping key: not translated this way.
+    for t in ("{{ '%d' % (messages | length) }}", "{{ '%(a)s' % messages[0] }}"):
+        with pytest.raises(UnsupportedError):
+            chat(t)
+    # Of a wrong count: Python's TypeError.
+    # (of an argument not translated, its error or not: the same)
+    for t in ("{{ '%s %s' % (messages | length) }}", "{{ '%s' % (1, 2) }}",
+              "{{ '%s' % (messages[0].items(), 1) }}", "{{ '%s' % (messages[0].nope.x, 1) }}"):
+        assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == -2
+
+
 def test_chat_affix_of_a_tuple(chat):
     """``s.startswith(('a', 'b'))`` / ``endswith``: of a tuple of string
     constants Python's (one of them an affix), its operand a string, none,

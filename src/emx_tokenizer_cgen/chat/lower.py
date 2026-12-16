@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import copy
 import math
+import re
 from typing import cast
 
 from jinja2 import nodes
@@ -525,12 +526,53 @@ class Lowering:
             # Jinja writes a constant base as Python source, a negative one
             # without parentheses: "-2 ** x" is Python's -(2 ** x).
             return ir.Neg(ir.BinOp("pow", self.expr(nodes.Const(neg)), self.expr(node.right)))
+        if isinstance(node, nodes.Mod) and isinstance(node.left, nodes.Const) \
+                and type(node.left.value) is str \
+                and (e := self._percent(node.left.value, node.right)) is not None:
+            return e
         if isinstance(node, nodes.BinExpr) and type(node) in _BINOPS:
             return ir.BinOp(_BINOPS[type(node)], self.expr(node.left), self.expr(node.right))
         method = getattr(self, f"_expr_{type(node).__name__}", None)
         e = method(node) if method else ir.Unsupported(f"expression {type(node).__name__}")
         if isinstance(e, ir.Unsupported) and not e.jinja:
             e.jinja = type(node).__name__
+        return e
+
+    def _percent(self, fmt: str, right: nodes.Expr) -> ir.Expr | None:
+        """``fmt % right`` of a format of ``%s`` and ``%%`` only: Python's,
+        its text with each argument's str (as ``~``), *right* a tuple of
+        them (evaluated first, in order) or one (of one ``%s``); of a wrong
+        count Python's TypeError (a sure one: [args] - 0). Else None (the
+        operator)."""
+        pieces = re.split(r"%(.)", fmt, flags=re.DOTALL)  # (text, spec, text, ...)
+        specs = pieces[1::2]
+        if any(c not in "s%" for c in specs) or "%" in pieces[-1]:
+            return None
+        n = specs.count("s")
+        if isinstance(right, nodes.Tuple):
+            args = [self.expr(x) for x in right.items]
+        elif n == 0:
+            return None  # (of a mapping its text, else Python's TypeError)
+        else:
+            args = [self.expr(right)]
+        if len(args) != n:  # (the arguments evaluated, then the error)
+            return ir.BinOp("sub", ir.List(args), ir.Const(0))
+        parts: list[ir.Expr] = []
+        text = pieces[0]
+        it = iter(args)
+        for c, after in zip(specs, pieces[2::2]):
+            if c == "%":
+                text += "%" + after
+                continue
+            if text:
+                parts.append(ir.Const(text))
+            parts.append(ir.Filter("string", next(it), of_concat=True))
+            text = after
+        if text or not parts:
+            parts.append(ir.Const(text))
+        e = parts[0]
+        for p in parts[1:]:
+            e = ir.BinOp("add", e, p)
         return e
 
     def _expr_Const(self, node: nodes.Const) -> ir.Expr:
