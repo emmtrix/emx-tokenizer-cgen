@@ -795,7 +795,11 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   value; the render fails); content parts; a
   message or none (not narrowed) written, compared, as a value, its
   methods, and its tests and attributes but of a variable.
-- **Strings:** other string methods; `split` / `rsplit` / `splitlines` /
+- **Strings:** a string with a lone surrogate (Python's, not UTF-8: a
+  literal's escape `'\ud800'`, the template's text, a special token of the
+  config) where the C gets it (not where folded away: `| length`, a branch
+  never taken, a token not read); other string methods; `split` / `rsplit` /
+  `splitlines` /
   `partition` / `rpartition` but indexed, in a `for`, the operand of a
   filter or of `join`, an item of a list, sliced, reversed where iterated,
   `x in` them (e.g. a namespace attribute set to them), of a

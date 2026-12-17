@@ -195,6 +195,13 @@ def _select_test(node: nodes.For) -> tuple[nodes.Expr, nodes.Expr] | None:
     return f.node, test
 
 
+def _surrogate(s: str) -> bool:
+    """Whether *s* has a lone surrogate (Python's, not UTF-8: an output of
+    it a value, the C translation refuses it where reached, see
+    translate)."""
+    return any(0xD800 <= ord(c) <= 0xDFFF for c in s)
+
+
 class Lowering:
     def __init__(self, config: dict | None, tools: bool = True):
         """*tools*: ``tools`` the caller's (:class:`~.ir.Tools`), else none."""
@@ -356,9 +363,10 @@ class Lowering:
     def _stmt_Output(self, node: nodes.Output) -> list[ir.Stmt]:
         out: list[ir.Stmt] = []
         for child in node.nodes:
-            if isinstance(child, nodes.TemplateData):
-                out.append(ir.Text(child.data.encode("utf-8")))
-            elif isinstance(child, nodes.Const) and isinstance(child.value, str):
+            if isinstance(child, nodes.TemplateData):  # (as a constant: see below)
+                child = nodes.Const(child.data, lineno=child.lineno)
+            if isinstance(child, nodes.Const) and isinstance(child.value, str) \
+                    and not _surrogate(child.value):
                 out.append(ir.Text(child.value.encode("utf-8")))
             elif isinstance(child, nodes.Call) and isinstance(child.node, nodes.Name) \
                     and self._maybe_defined(child.node.name):

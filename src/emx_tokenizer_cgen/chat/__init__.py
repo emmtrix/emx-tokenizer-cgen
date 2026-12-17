@@ -95,7 +95,17 @@ def _either(tool_use: str, default: str) -> str:
 def translate(prefix: str, template: str, config: dict | None) -> str:
     """C code rendering *template* (Jinja) as transformers does, the
     special tokens from *config* (``tokenizer_config.json``).  Raises
-    :class:`TemplateUnsupported`."""
+    :class:`TemplateUnsupported`; of a string the C gets with a lone
+    surrogate (Python's, not UTF-8: an escape of a literal, the template's
+    text, a special token) too."""
+    try:
+        return _translate(prefix, template, config)
+    except UnicodeEncodeError as e:
+        raise TemplateUnsupported("a string with a lone surrogate (not UTF-8)") from e
+
+
+def _translate(prefix: str, template: str, config: dict | None) -> str:
+    """See translate."""
     try:
         ast = _ENV.parse(template)
     except jinja2.TemplateSyntaxError as e:
