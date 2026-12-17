@@ -837,7 +837,7 @@ class Lowering:
         if node.name == "truncate":
             return self._truncate(node, args[0], args[1])
         # count: Jinja's length (the same filter function)
-        name = "length" if node.name == "count" else node.name
+        name = {"count": "length", "e": "escape"}.get(node.name, node.name)
         return ir.Filter(name, self._operand(node), *args)
 
     def _truncate(self, node: nodes.Filter, args: list[ir.Expr],

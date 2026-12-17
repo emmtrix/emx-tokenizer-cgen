@@ -3187,6 +3187,42 @@ static struct P_v P_jslice(struct P_out *o, struct P_v v, long a, int ha, long b
 }
 """)
 
+_helper("hesc", ("alloc",), r"""
+/* markupsafe's escape of the string v (Jinja's escape filter): & < > " '
+ * as &amp; &lt; &gt; &#34; &#39;, in scratch (none of them: v itself). */
+static struct P_v P_hesc(struct P_out *o, struct P_v v)
+{
+    static const char *const ents[] = {"&amp;", "&lt;", "&gt;", "&#34;", "&#39;"};
+    struct P_v r = {"", 0, 2};
+    size_t i, n = 0;
+    const char *e;
+    char *s;
+    int k;
+    for (i = 0; i < v.n; i++) {
+        k = v.p[i] == '&' ? 0 : v.p[i] == '<' ? 1 : v.p[i] == '>' ? 2
+            : v.p[i] == '"' ? 3 : v.p[i] == '\'' ? 4 : -1;
+        n += k < 0 ? 1 : k == 1 || k == 2 ? 4 : 5;
+    }
+    if (n == v.n)
+        return v;
+    s = P_alloc(o, n);
+    if (s == NULL)
+        return r;
+    r.p = s;
+    r.n = n;
+    for (i = 0; i < v.n; i++) {
+        k = v.p[i] == '&' ? 0 : v.p[i] == '<' ? 1 : v.p[i] == '>' ? 2
+            : v.p[i] == '"' ? 3 : v.p[i] == '\'' ? 4 : -1;
+        if (k < 0)
+            *s++ = v.p[i];
+        else
+            for (e = ents[k]; *e; e++)
+                *s++ = *e;
+    }
+    return r;
+}
+""")
+
 _helper("jrev", ("jslice",), r"""
 /* Jinja's v | reverse (not iterated) of a value of the tools: of a string
  * its code points last to first (P_jslice); of another value (a list, an

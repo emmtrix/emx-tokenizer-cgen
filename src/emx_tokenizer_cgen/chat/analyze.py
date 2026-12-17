@@ -36,6 +36,7 @@ from dataclasses import dataclass, field, fields, replace
 from typing import Any
 
 from jinja2.filters import do_float, do_indent, do_int, do_round, do_wordcount
+from markupsafe import escape as _markup_escape
 
 from . import case, class_data, ir, jsonrt
 from .domain import (
@@ -196,9 +197,13 @@ class Analysis:
         if v.md:
             raise TemplateUnsupported(f"{what} of a message as a value")
 
-    def _repr(self, v: V, what: str) -> None:
-        """*what* of *v* is Python's str of it: of a list or dict Python's
-        repr, all keys of a message in it (see _whole)."""
+    def _repr(self, v: V, what: str, items: bool = False) -> None:
+        """*what* of *v* is Python's str of it (*items*: of its items): of a
+        list or dict Python's repr, all keys of a message in it (see
+        _whole); of a container maybe of a Markup (its repr Markup('...'))
+        not translated."""
+        if v.msafe > items and v.kinds - {"str", "undefined", "none", "bool", "int", "float"}:
+            raise TemplateUnsupported(f"{what} of a container of a Markup")
         if v.kinds - {"str", "undefined", "none", "bool", "int"}:
             self._whole(v, what)
 
@@ -216,18 +221,44 @@ class Analysis:
         path = _path(e, self._field)
         if path in env and not v.fails():  # a test's outcome known here (evaluated: no fail)
             v = replace(v.restrict(env[path]), err=False)
-        if isinstance(e, ir.Filter) and e.name == "safe":  # (whatever its operand)
+        if isinstance(e, ir.Filter) and e.name in _MARKUP:  # (whatever its operand)
             self.any_safe = True
             v = replace(v, safe=True)
         elif self.any_safe and not v.safe \
                 and any(self.last.get(x, TOP).safe for x in _value_children(e)):
             v = self._of_safe(e, v)
+        if self.any_safe and v.kinds - {"str", "undefined", "none", "bool", "int", "float"}:
+            v = replace(v, msafe=max(v.msafe, self._msafe(e)))
         self.last[e] = v
         if self.captures:
             self.captures[-1].append(v)
         old = self.values.get(e)
         self.values[e] = v if old is None else old.join(v)
         return v
+
+    def _msafe(self, e: ir.Expr) -> int:
+        """V.msafe of *e*, a container: of its operands' (see
+        _value_children), a literal's one deeper (of an item maybe a Markup
+        1), an item's, a key's one less; else theirs (of an operand maybe a
+        Markup 1, not of a conditional's, and / or's: a value passed on; of
+        items(), dictsort, batch, groupby, a pair's or a group's one more)."""
+        if isinstance(e, ir.Filter) and (e.name in _NO_MARKUP or e.name in _MARKUP):
+            return 0  # (a string, a number: no container)
+        ws = [w for w in map(self.last.get, _value_children(e)) if w is not None]
+        inner = max((w.msafe for w in ws), default=0)
+        marked = any(w.safe for w in ws)
+        if isinstance(e, (ir.List, ir.Dict, ir.DictOf)):
+            return max(inner + 1 if inner else 0, 1 if marked else 0)
+        if isinstance(e, ir.Getattr) or isinstance(e, ir.Getitem) \
+                and not isinstance(e.key, ir.Slice) \
+                or isinstance(e, ir.Filter) and e.name in ("first", "last", "min", "max") \
+                or isinstance(e, ir.Method) and e.name in ("get", "pop"):
+            return max(inner - 1, 0)
+        if not isinstance(e, (ir.CondExpr, ir.And, ir.Or, ir.Let)) and marked:
+            inner = max(inner, 1)
+        nests = isinstance(e, ir.Filter) and e.name in ("dictsort", "items", "batch", "groupby") \
+            or isinstance(e, ir.Method) and e.name == "items"
+        return inner + 1 if inner and nests else inner
 
     def _of_safe(self, e: ir.Expr, v: V) -> V:
         """*v*, the value of *e* of an operand it may be (see
@@ -323,7 +354,8 @@ class Analysis:
             # (an element, a key; of a list maybe undefined: [x])
             v = of("json", *(("undefined",) if kinds & {"slist", "list"} else ()))
             it = self.values.get(e.loop.iter, TOP)
-            return replace(v, md=it.md, safe=it.safe)  # (a list's Markup: an item)
+            # (a list's Markup: an item)
+            return replace(v, md=it.md, safe=it.safe, msafe=max(it.msafe - 1, 0))
         if _chars(kinds) or kinds == {"strs"}:
             return of("str")  # a character of the string, a split's piece
         return of("msg")  # a message of the for over the messages: in range
@@ -866,7 +898,7 @@ class Analysis:
             # undefined; of another value Python's str, as | string) between
             # the items (of a list of strings; of a string its characters,
             # of a dict its keys; of none fails).
-            self._repr(a, "filter join")
+            self._repr(a, "filter join", items=True)
             for x in args:
                 self._repr(x, "separator of join")
             return of("str", err=a.err or a.kinds != {"slist"} or any(
@@ -1008,6 +1040,21 @@ class Analysis:
             if not a.kinds <= {"str", "undefined", "none", "bool", "int", "float"}:
                 self._repr(a, "filter wordcount")
             return interval(0, 2**31 - 1, err=True)
+        if e.name in ("escape", "forceescape") and not e.args and not e.kwargs and a.kinds:
+            # Jinja's escape (markupsafe's): of a Markup itself, else (and
+            # forceescape's) a Markup of its str (see the string filter)
+            # with & < > " ' escaped.
+            if e.name == "escape" and markup_filter(e.operand):
+                return a
+            if e.name == "escape" and a.safe:  # (maybe a Markup: maybe escaped)
+                raise TemplateUnsupported("filter escape of a safe string")
+            if a.kinds <= {"str", "undefined", "none", "bool", "int", "float"}:
+                if a.exact():
+                    text = "" if a.kinds == {"undefined"} else str(a.value)
+                    return of("str", value=str(_markup_escape(text)), err=a.err)
+                return of("str", err=a.err)
+            self._repr(a, f"filter {e.name}")
+            return of("str", err=True)
         if e.name in ("string", "safe") and not e.args and not e.kwargs and a.kinds \
                 and a.kinds <= {"str", "undefined", "none", "bool", "int", "float"}:
             # Jinja's string of it: Python's str (undefined: ""); safe's a
@@ -1648,6 +1695,8 @@ def _md_key(md: int) -> int:
     return md if md == _MD_DEEP else max(md - 1, 0)
 
 
+# Filters whose value is a Markup (whatever their operand's)
+_MARKUP = frozenset({"safe", "escape", "forceescape"})
 _NO_MARKUP = frozenset({"length", "join", "tojson", "int", "float", "replace",
                         "wordcount"})
 
@@ -2557,3 +2606,8 @@ def _comparable(op: str, a: V, b: V) -> bool:
             or b.kinds <= {"msg", "undefined"} and a.kinds <= {"str", "int", "bool", "none",
                                                                "undefined"}
     return False
+
+
+def markup_filter(e: ir.Expr) -> bool:
+    """*e* a Markup (a filter of _MARKUP's) whatever its operand."""
+    return isinstance(e, ir.Filter) and e.name in _MARKUP and not e.args and not e.kwargs
