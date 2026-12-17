@@ -6566,6 +6566,20 @@ static struct tok_v tok_jslice(struct tok_out *o, struct tok_v v, long a, int ha
     return r;
 }
 
+/* Jinja's v | reverse (not iterated) of a value of the tools: of a string
+ * its code points last to first (tok_jslice); of another value (a list, an
+ * object: Jinja's reversed iterator, as a string its address; a number,
+ * none, undefined: Python's error) the error flag. */
+static struct tok_v tok_jrev(struct tok_out *o, struct tok_v v)
+{
+    struct tok_v r = {"", 0, 2};
+    if (v.k != 2) {
+        o->err = true;
+        return r;
+    }
+    return tok_jslice(o, v, 0L, 0, 0L, 0, -1L, 1);
+}
+
 /* Python's min of ints a, b: the first of equal ones. */
 static long tok_imin(long a, long b)
 {
@@ -9645,6 +9659,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_digit(v27, 100UL));
         tok_put_v(&o, tok_digit(v27, 10UL));
         tok_put_v(&o, tok_digit(v27, 1UL));
+        tok_put_v(&o, tok_jrev(&o, tok_jget(&o, tok_jget(&o, tok_jidx(&o, tv, 0L), "function", 8), "name", 4)));
         tok_jput(&o, tok_jget(&o, tok_jminmax(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_jget(&o, tok_jidx(&o, tv, 0L), "function", 8), tok_jget(&o, tok_jidx(&o, tv, -1L), "function", 8)}), 2, 4), 0, false, (const struct tok_mpart[]){{"name", 4, 0L, 0u}}, 1), "name", 4));
         tok_jput(&o, tok_jminmax(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){tok_jget(&o, tok_jget(&o, tok_jidx(&o, tv, 0L), "function", 8), "name", 4), (struct tok_v){"X", 1, 2}}), 2, 4), 1, true, (const struct tok_mpart *)0, 0));
         tok_jput(&o, tok_jminmax(&o, tok_jmapattr(&o, tv, (const struct tok_mpart[]){{"function", 8, 0L, 0u}, {"name", 4, 0L, 0u}}, 2, (struct tok_v){0, 0, 0}, false), 0, false, (const struct tok_mpart *)0, 0));

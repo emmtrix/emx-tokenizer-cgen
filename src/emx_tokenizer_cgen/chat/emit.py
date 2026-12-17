@@ -1421,13 +1421,17 @@ class _Compiler:
             return _T("jv", f"{self.p}_junpack(&o, {loop['item']}, {e.key.value}, "
                             f"{loop['unpack']})")
         kinds = self.values.get(e.obj, TOP).kinds
-        if e.of_filter == "reverse_str" or e.of_filter == "reverse" and "str" in kinds \
+        if e.of_filter in ("reverse_str", "reverse_jstr") \
+                or e.of_filter == "reverse" and "str" in kinds \
                 and reversible_str(kinds):  # of a string its code points last to first
             # (also iterated: of a filter that iterates it, see lower._operand)
-            if not reversible_str(kinds):  # (see analyze)
+            if not reversible_str(kinds, e.of_filter == "reverse_jstr"):  # (see analyze)
                 raise TemplateUnsupported("filter reverse of " + " and ".join(sorted(kinds)))
             obj = self.jexpr(e.obj)
             obj = self._one(obj)  # (a + b of strings: one, in scratch)
+            if obj.kind == "jv":  # (of a value of the tools not a string: the error flag)
+                self.helpers.add("jrev")
+                return _T("str", f"{self.p}_jrev(&o, {obj.c})")
             if obj.kind != "str":
                 raise TemplateUnsupported(f"filter reverse of {obj.kind}")
             self.helpers.add("jslice")  # (of none, undefined the error flag)

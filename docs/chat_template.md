@@ -541,9 +541,14 @@ small the render returns `(size_t)-1`.
   code points last to first (`value[::-1]`, also of `a + b`, then a string
   as any); of none the render fails (Python's error); of a value maybe
   undefined, undefined at the render (Jinja's reversed iterator, as a
-  string its address; also `| reverse | reverse`) the render fails; of
-  undefined alone and of anything else (the messages, a list, a value of
-  the tools: Jinja's iterator) not translated, but see below.  Invalid
+  string its address; also `| reverse | reverse`) the render fails;
+  printed or an operand of `~` (Jinja's str of it), of a value of the
+  tools (also a JSON field, an item of a list literal) a string's code
+  points last to first, else (a list, an object: Jinja's iterator, its
+  address; a number, none, undefined: Python's error) the render fails;
+  of undefined alone and of anything else (the messages, a list, a value
+  of the tools where the iterator is used: a test, `in`, a filter of it,
+  set) not translated, but see below.  Invalid
   UTF-8: its bytes kept, a code point a lead byte with the continuation
   bytes after it (continuation bytes first: one of their own; `length`
   counts lead bytes).
@@ -933,6 +938,7 @@ with a case per feature:
 - center of a string, of an int
 - wordcount of a string
 - truncate of a string
+- reverse of a string of the tools
 - a growing string appended with itself (ns.s + x + ns.s)
 - filters, a method, a slice and a for over a growing string
 - trim (of a + b: part by part; of another value Python's `str` of it, as

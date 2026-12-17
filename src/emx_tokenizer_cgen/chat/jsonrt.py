@@ -3187,6 +3187,22 @@ static struct P_v P_jslice(struct P_out *o, struct P_v v, long a, int ha, long b
 }
 """)
 
+_helper("jrev", ("jslice",), r"""
+/* Jinja's v | reverse (not iterated) of a value of the tools: of a string
+ * its code points last to first (P_jslice); of another value (a list, an
+ * object: Jinja's reversed iterator, as a string its address; a number,
+ * none, undefined: Python's error) the error flag. */
+static struct P_v P_jrev(struct P_out *o, struct P_v v)
+{
+    struct P_v r = {"", 0, 2};
+    if (v.k != 2) {
+        o->err = true;
+        return r;
+    }
+    return P_jslice(o, v, 0L, 0, 0L, 0, -1L, 1);
+}
+""")
+
 _helper("imin", (), r"""
 /* Python's min of ints a, b: the first of equal ones. */
 static long P_imin(long a, long b)
