@@ -330,7 +330,8 @@ small the render returns `(size_t)-1`.
 - **Tests `lower`, `upper`:** as Jinja's, Python's `str(x).islower()` /
   `isupper()` (as `(x | string).islower()`; of the messages not translated).
   **`sameas(none)`** (`true`, `false`): Python's identity, as `is none`
-  (`is true`, `is false`); `sameas` of another value not translated.
+  (`is true`, `is false`); `sameas` of another value, its keyword form
+  (`sameas(other=none)`) not translated.
 - **Floats:** the template's float constants where known at the translation
   (a variable of one, a macro's, an undefined variable's default): folded
   as Python's float (its `str`, written; `+ - * / // %`, unary `-`, `/` of

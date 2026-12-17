@@ -2087,6 +2087,16 @@ def test_chat_case_and_sameas_tests(chat):
             ref = _reference(template, msgs, False)
             assert render(msgs) == ref, (template, msgs)
         assert _reference(template, [("user", "hi"), ("assistant", "YO")], False) != -2
+    # Of values of the tools (their str: Python's repr of a dict, a list)
+    template = ("{% for t in tools %}{% for k in ['d', 'l', 'f', 'b', 'n', 's', 'z'] %}"
+                "{{ t[k] is lower }}{{ t[k] is upper }}{{ t[k] is sameas true }}"
+                "{{ t[k] is sameas false }}{{ t[k] is sameas none }}{% endfor %}|{% endfor %}")
+    render = chat(template)
+    tools = [{"d": {"k": "V"}, "l": ["a"], "f": 1.5, "b": True, "n": None, "s": "AB"},
+             {"d": {"K": 1}, "l": [], "f": 0.0, "b": False, "n": 1, "s": "ab"}]
+    for t in (tools, []):
+        ref = _reference(template, [], False, tools=t)
+        assert ref != -2 and render([], tools=t) == ref
     # (sameas of another value: Python's identity, not translated)
     with pytest.raises(UnsupportedError):
         chat("{{ 1 is sameas 1 }}")
