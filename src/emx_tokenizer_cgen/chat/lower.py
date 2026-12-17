@@ -382,8 +382,17 @@ class Lowering:
                     out.append(ir.Out(callee if isinstance(callee, ir.Unsupported)
                                       and child.node.name != "dict" else self.expr(child)))
             else:
-                out.append(ir.Out(self.expr(child)))
+                out.append(ir.Out(self._stringified(child)))
         return out
+
+    def _stringified(self, node: nodes.Expr) -> ir.Expr:
+        """*node* where Jinja takes its str (output, ``~``): of ``x |
+        reverse`` a value of the tools too (see ir.Getitem, P_jrev)."""
+        e = self.expr(node)
+        if isinstance(e, ir.Getitem) and e.of_filter == "reverse_str" \
+                and isinstance(node, nodes.Filter) and node.name == "reverse":
+            e.of_filter = "reverse_jstr"
+        return e
 
     def _stmt_Assign(self, node: nodes.Assign) -> list[ir.Stmt]:
         if isinstance(node.target, nodes.NSRef):
@@ -795,7 +804,7 @@ class Lowering:
         """``a ~ b ~ ...``: Jinja's ``"".join(str(x) ...)``, as
         ``(a | string) + (b | string) + ...`` (the fold drops a ``string``
         of a string)."""
-        parts = [ir.Filter("string", self.expr(n), of_concat=True) for n in node.nodes]
+        parts = [ir.Filter("string", self._stringified(n), of_concat=True) for n in node.nodes]
         e: ir.Expr = parts[0]
         for p in parts[1:]:
             e = ir.BinOp("add", e, p)

@@ -346,10 +346,10 @@ class Analysis:
     def _expr_Getitem(self, e: ir.Getitem, env: Env) -> V:
         obj = self.expr(e.obj, env)
         key = self.expr(e.key, env) if not isinstance(e.key, ir.Slice) else None
-        reverse_str = e.of_filter == "reverse_str" or e.of_filter == "reverse" \
+        reverse_str = e.of_filter in ("reverse_str", "reverse_jstr") or e.of_filter == "reverse" \
             and "str" in obj.kinds and reversible_str(obj.kinds)  # (iterated: its code points)
         if reverse_str:  # (x | reverse elsewhere, see ir.Getitem)
-            if not reversible_str(obj.kinds, e.of_filter == "reverse_str"):
+            if not reversible_str(obj.kinds, e.of_filter == "reverse_jstr"):
                 return TOP  # refused (see emit)
             if not obj.kinds & {"str", "json"}:  # (Python's reversed, list of None: its error)
                 return FAILS
@@ -2402,7 +2402,8 @@ def generator(e: ir.Expr) -> bool:
 def reversible_str(kinds: frozenset[str], tools: bool = False) -> bool:
     """x | reverse outside a for's iterable translated of a value of
     *kinds*: a string (maybe none, undefined; see Getitem.of_filter); with
-    *tools* (not iterated) a value of the tools too (see P_jrev)."""
+    *tools* (its str taken: "reverse_jstr") a value of the tools too (see
+    P_jrev)."""
     ok = {"str", "none", "undefined"} | ({"json"} if tools else set())
     return bool(kinds) and kinds <= ok and kinds != {"undefined"}
 

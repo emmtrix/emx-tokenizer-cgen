@@ -146,7 +146,9 @@ class Getitem(Expr):
     # iterable ``x | reverse`` (key ``[::-1]``), the same iterated only of
     # the messages, a list (of undefined: no items); "reverse_str": ``x |
     # reverse`` elsewhere, the same only of a string (of anything else
-    # Jinja's reversed iterator: its repr)
+    # Jinja's reversed iterator: its repr); "reverse_jstr": such one where
+    # Jinja takes its str (output, ``~``), of a value of the tools too (of
+    # a list, an object its iterator's repr, an address: the render fails)
     of_filter: str = ""
 
 
