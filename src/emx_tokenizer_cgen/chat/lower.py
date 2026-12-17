@@ -80,7 +80,7 @@ def _sets(body: list[nodes.Node]) -> list[str]:
     stack = list(reversed(body))
     while stack:
         node = stack.pop()
-        if isinstance(node, (nodes.For, nodes.Macro)):
+        if isinstance(node, (nodes.For, nodes.Macro, nodes.With)):  # (a scope of its own)
             continue
         if isinstance(node, nodes.CallBlock):  # (its body: a macro's, see _caller_call)
             stack.append(node.call)
@@ -440,6 +440,33 @@ class Lowering:
         sym = self._target(node.target.name)
         self._bind(node.target.name, "set")
         return [ir.Set(sym, ir.MacroCall(f"set block {node.target.name}", [], [], body))]
+
+    def _stmt_With(self, node: nodes.With) -> list[ir.Stmt]:
+        """``{% with a = x, ... %}body{% endwith %}``: the values evaluated in
+        order in this scope (Jinja's: ``b = a`` the outer a), the body in a
+        scope of its own (its sets end with it) seeing this one; as a macro
+        of the targets as parameters called in place."""
+        names = [t.name for t in node.targets if isinstance(t, nodes.Name)]
+        if len(names) < len(node.targets):
+            return [ir.UnsupportedStmt("with of a target other than a name")]
+        if len(set(names)) < len(names):
+            return [ir.UnsupportedStmt("with of a target twice")]
+        if "loop" in names:  # (Jinja's: in a for, its loop lost after it)
+            return [ir.UnsupportedStmt("with of a target loop")]
+        args = [self.expr(v) for v in node.values]
+        scope = _Scope({})
+        params = [ir.Sym(n, initial=a) for n, a in zip(names, args)]
+        scope.syms = dict(zip(names, params))
+        self.scopes.append(scope)
+        for n in _sets(node.body):
+            if n not in scope.syms:
+                scope.syms[n] = self._local(n, scope)
+        body = self.block(node.body)
+        self.scopes.pop()
+        if ir.leaves_loop(body):  # (a value: no way out of the loop from it)
+            return [ir.UnsupportedStmt("with leaving its loop")]
+        lead = next((i for i, a in enumerate(args) if not isinstance(a, ir.Const)), len(args))
+        return [ir.Out(ir.MacroCall("with", params, args, body, lead))]
 
     def _stmt_If(self, node: nodes.If) -> list[ir.Stmt]:
         outer = self.branch

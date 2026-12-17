@@ -88,6 +88,13 @@ small the render returns `(size_t)-1`.
   namespace attribute sets (also `set x = f(...)` of such a macro) runs in
   place, its output in the rest of the output buffer (too small: the render
   returns `(size_t)-1`), then in scratch.
+- **`with a = x, ...` ... `endwith`:** the values evaluated in order in
+  the scope around (`b = a`: the outer `a`), the body as a macro's of the
+  targets as parameters called there (its sets end with it); a target not
+  a name, twice or `loop`, a value `namespace(...)`, a value reading a namespace
+  attribute the body sets, values of macro calls setting namespace
+  attributes (but the first), a macro defined in the body, leaving its
+  loop (`break`, `continue`) not translated.
 
 ## Macros
 
@@ -884,7 +891,9 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   `add_generation_prompt`, with a default not a constant, defined in more
   than one branch, or calling one defined in an `if` inside the one of
   their definition or reading a template variable; `caller` but in a
-  call block's macro (see above); a macro
+  call block's macro (see above); a call of an argument reading a
+  namespace attribute the body (or a macro it calls) sets (Jinja's the
+  value at the call); a macro
   named like a global; a macro's name as a value after its definition in
   its block (`j is defined`, `if j`, `{{ j }}`: Jinja's Macro object;
   before it and after the block undefined, as Jinja's), in a macro calling
@@ -1016,6 +1025,7 @@ with a case per feature:
 - min / max of a list of ints
 - a macro defined in an if (also one calling itself)
 - a call block (`caller()` with arguments, in a for)
+- with in a for (its targets, a set of one in the body)
 - a growing string in a for over the tools
 - a growing string set again
 - a growing string a part of another

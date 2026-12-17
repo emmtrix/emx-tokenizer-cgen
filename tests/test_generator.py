@@ -2064,6 +2064,53 @@ def test_chat_message_or_none(chat):
                 assert chat(t)(msgs, agp) == _reference(t, msgs, agp), (t, msgs, agp)
 
 
+def test_chat_with(chat):
+    # {% with a = x, ... %}body{% endwith %}: the values in order seeing
+    # the scope around (b = a: the outer a), the body's sets its own.
+    from test_chat_differential import _reference
+
+    templates = [
+        "{% with a = 1 %}{{ a }}{% endwith %}{{ a is defined }}",
+        "{% set a = 'o' %}{% with a = 'i', b = a %}{{ a }}{{ b }}{% endwith %}{{ a }}",
+        "{% for m in messages %}{% with r = m.role, i = loop.index %}{{ i }}{{ r }}"
+        "{% set r = 'x' %}{{ r }}{% endwith %}{{ m.role }}{% endfor %}",
+        "{% set x = 1 %}{% with %}{% set x = 2 %}{{ x }}{% endwith %}{{ x }}",
+        "{% set ns = namespace(n=0) %}{% for m in messages %}{% with c = m.content %}"
+        "{% set ns.n = ns.n + c | length %}{% endwith %}{% endfor %}{{ ns.n }}",
+        "{% with c = messages[0].content %}{% if c == 'boom' %}{{ raise_exception('b') }}"
+        "{% endif %}{{ c }}{% endwith %}",
+        "{% with a = messages[5] %}{{ a is defined }}{% endwith %}{% with %}{% endwith %}",
+    ]
+    for template in templates:
+        render = chat(template)
+        for msgs in ([("user", "hi"), ("assistant", "yo")], [("system", "s")],
+                     [("user", "boom")]):
+            ref = _reference(template, msgs, False)
+            assert render(msgs) == ref, (template, msgs)
+        assert _reference(template, [("user", "hi"), ("assistant", "yo")], False) != -2
+    # A value reading a namespace attribute the body sets (also in a for, in a
+    # macro it calls; of a macro's argument too): Jinja's the value at the
+    # start, not translated.
+    for template in ["{% set ns = namespace(n=0) %}{% with a = ns.n %}{% set ns.n = 5 %}"
+                     "{{ a }}{% endwith %}",
+                     "{% set ns = namespace(n=0) %}{% for m in messages %}{% with a = ns.n %}"
+                     "{% set ns.n = ns.n + 1 %}{{ a }}{% endwith %}{% endfor %}",
+                     "{% set ns = namespace(n=0) %}{% macro g() %}{% set ns.n = 1 %}{% endmacro %}"
+                     "{% with a = ns.n + 1 %}{{ g() }}{{ a }}{% endwith %}",
+                     "{% set ns = namespace(n=0) %}{% macro f(a) %}{% set ns.n = 5 %}{{ a }}"
+                     "{% endmacro %}{{ f(ns.n) }}",
+                     "{% set ns = namespace(s='') %}{% macro f(a) %}{% for m in messages %}"
+                     "{% set ns.s = ns.s + m.role %}{% endfor %}[{{ a }}]"
+                     "{% endmacro %}{{ f(ns.s) }}",
+                     "{% with a, b = (1, 2) %}{{ a }}{% endwith %}",
+                     # (Jinja's: the for's loop lost after it)
+                     "{% for m in messages %}{% with loop = 1 %}{{ loop }}{% endwith %}"
+                     "{{ loop.index }}{% endfor %}",
+                     "{% for m in messages %}{% with %}{% break %}{% endwith %}{% endfor %}"]:
+        with pytest.raises(UnsupportedError):
+            chat(template)
+
+
 def test_chat_call_block(chat):
     # {% call f(...) %}body{% endcall %}: the output of macro f, its
     # caller(...) the body as a macro of the call's parameters (defaults,
