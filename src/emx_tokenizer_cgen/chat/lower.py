@@ -37,6 +37,7 @@ import string
 from typing import cast
 
 from jinja2 import nodes
+from jinja2.compiler import find_undeclared
 from jinja2.defaults import DEFAULT_POLICIES
 
 from . import ir
@@ -80,6 +81,9 @@ def _sets(body: list[nodes.Node]) -> list[str]:
     while stack:
         node = stack.pop()
         if isinstance(node, (nodes.For, nodes.Macro)):
+            continue
+        if isinstance(node, nodes.CallBlock):  # (its body: a macro's, see _caller_call)
+            stack.append(node.call)
             continue
         if isinstance(node, nodes.AssignBlock):  # (its body: a scope of its own)
             if isinstance(node.target, nodes.Name) and node.target.name not in names:
@@ -463,7 +467,15 @@ class Lowering:
             return [ir.UnsupportedStmt(f"call block of macro {name} maybe not defined")]
         if name in self.functions or self._recursive(name):
             return [ir.UnsupportedStmt(f"call block of macro {name} calling itself")]
-        if not any(n.name == "caller" for n in macro.find_all(nodes.Name)):
+        special = ("caller", "kwargs", "varargs")
+        if any(a.name in special for a in [*macro.args, *node.args]):
+            return [ir.UnsupportedStmt("call block of a parameter caller, kwargs or varargs")]
+        if find_undeclared(node.body, special):  # (the body's own: a macro's)
+            return [ir.UnsupportedStmt("call block reading caller, kwargs or varargs")]
+        reads = find_undeclared(macro.body, special)  # (Jinja's: read before a set)
+        if reads & {"kwargs", "varargs"}:  # (caller then one of the kwargs)
+            return [ir.UnsupportedStmt(f"call block of macro {name} reading kwargs or varargs")]
+        if "caller" not in reads:  # (Jinja's error: an unexpected argument)
             return [ir.Raise()]
         site = (list(self.scopes), list(self.expanding), list(self.tops), list(self.callers),
                 self.branch)
@@ -515,7 +527,7 @@ class Lowering:
         if ir.leaves_loop(body):  # (a macro's: no way out of the loop from it)
             return ir.Unsupported("call block leaving its loop")
         lead = next((i for i, a in enumerate(args) if not isinstance(a, ir.Const)), len(args))
-        return ir.MacroCall("caller", params, args, body, lead)
+        return ir.MacroCall("call block", params, args, body, lead)
 
     def _stmt_Macro(self, node: nodes.Macro) -> list[ir.Stmt]:
         """A definition: no output; its calls after it are expanded (one in

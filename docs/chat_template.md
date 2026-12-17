@@ -100,9 +100,10 @@ small the render returns `(size_t)-1`.
   of the call of `f`, its `caller(...)` (each call) the block's body as a
   macro of the block's parameters (defaults, keyword arguments) seeing the
   scope of the block (a `for`'s item, its sets its own).  Of a macro not
-  reading `caller` the render fails (Jinja's error); a `caller` in the
-  block's body, of a macro calling itself or maybe not defined, a
-  `caller` read but called not translated.
+  reading `caller` (Jinja's: before a `set` of it) the render fails
+  (Jinja's error); a `caller`, `kwargs` or `varargs` in the block's body
+  or as a parameter, a macro reading `kwargs` or `varargs`, calling
+  itself or maybe not defined, a `caller` read but called not translated.
 - **Called in an expression** (of an output, a `set`, an `if`; an `elif`'s
   where reached): evaluated first and captured before it, as a `set`
   block, where it is the operand of a filter, a test, an attribute, a

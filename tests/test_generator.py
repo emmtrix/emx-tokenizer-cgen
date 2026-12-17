@@ -2090,6 +2090,14 @@ def test_chat_call_block(chat):
         "{% call f() %}{{ messages[-1].role }}{% endcall %}",
         "{% macro f() %}x{% endmacro %}{% for m in messages %}{{ m.role }}"
         "{% if m.content == 'boom' %}{% call f() %}b{% endcall %}{% endif %}{% endfor %}",
+        # caller set before read: not Jinja's caller (the call fails)
+        "{% macro f() %}{% set caller = 'q' %}{{ caller }}{% endmacro %}"
+        "{% for m in messages %}{{ m.role }}{% if m.content == 'boom' %}"
+        "{% call f() %}x{% endcall %}{% endif %}{% endfor %}",
+        # a set in the block's body: its own (not the template's)
+        "{% if messages %}{% macro g() %}G{% endmacro %}{% endif %}"
+        "{% macro f() %}{{ caller() }}{% endmacro %}{% call f() %}{% set g = 1 %}{{ g }}"
+        "{% endcall %}{{ g() }}",
     ]
     for template in templates:
         render = chat(template)
@@ -2102,7 +2110,16 @@ def test_chat_call_block(chat):
                      "{% macro f() %}{{ caller() }}{% endmacro %}{{ f() }}",
                      "{% macro f() %}{{ caller(1) }}{% endmacro %}{% call f() %}x{% endcall %}",
                      "{% macro f(n) %}{% if n %}{{ f(n - 1) }}{% endif %}{{ caller() }}"
-                     "{% endmacro %}{% call f(2) %}x{% endcall %}"]:
+                     "{% endmacro %}{% call f(2) %}x{% endcall %}",
+                     # (Jinja's caller, kwargs as parameters, a caller in the body)
+                     "{% macro f(caller=none) %}[{% if caller %}A{% endif %}]{% endmacro %}"
+                     "{% call f() %}x{% endcall %}",
+                     "{% macro f() %}x{% if kwargs %}K{% endif %}{% endmacro %}"
+                     "{% call f() %}y{% endcall %}",
+                     "{% macro f() %}[{{ caller(1) }}]{% endmacro %}"
+                     "{% call(caller=2) f() %}{{ caller }}{% endcall %}",
+                     "{% macro f() %}[{{ caller() }}]{% endmacro %}"
+                     "{% call f() %}{{ kwargs }}{% endcall %}"]:
         with pytest.raises(UnsupportedError):
             chat(template)
 
