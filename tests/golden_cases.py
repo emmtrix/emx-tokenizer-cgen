@@ -467,6 +467,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " a call of a macro of statements as an argument never read (made, its text unread);"
         " a macro and a variable of one name (gs: bound in the order written);"
         " a call block (gc: caller(k) in a for);"
+        " with in a for (its targets, a set of one in the body);"
         " + of an operand of any kind (Python's + by the kinds at the render);"
         " | items as a value (a generator: no attributes but its methods, iterable);"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
@@ -778,6 +779,8 @@ _CHAT_TEMPLATE = """\
 {%- macro gs(a) %}[{{ a }}]{% endmacro %}{{ gs(2) }}
 {%- macro gc(k) %}({{ caller(k) }}){% endmacro %}{% for m in messages %}
 {%- call(i) gc(loop.index) %}{{ i }}{{ m.role }}{% endcall %}{% endfor %}
+{%- for m in messages %}{% with r = m.role, i = loop.index %}{% set r = r | upper %}
+{{- i }}{{ r }}{% endwith %}{% endfor %}
 {%- set gs = namespace(s='') %}{% for t in tools or [] %}{% set gs.s = gs.s + t.type %}
 {%- endfor %}{{ gs.s }}
 {%- if not tools %}{% set gs.s = 'none' %}{% endif %}{{ gs.s }}
