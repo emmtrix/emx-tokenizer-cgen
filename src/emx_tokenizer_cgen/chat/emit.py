@@ -1596,10 +1596,9 @@ class _Compiler:
                 return _T("str", f"{self.p}_{name}(&o, {obj.c}, {c_string(sep)}, {len(sep)}, "
                                  f"{k.c}, {obj.msplit}L)")
         if obj.kind == "str" and isinstance(arg, ir.Slice):  # code points a to b
-            if not absent(arg.step):
-                raise TemplateUnsupported("slice of a string with a step")
+            step = not absent(arg.step)  # (in steps: P_jslice)
             bounds = []
-            for x in (arg.start, arg.stop):
+            for x in (arg.start, arg.stop) + ((arg.step,) if step else ()):
                 if x is None or absent(x):
                     bounds += ["0L", "0"]
                     continue
@@ -1607,8 +1606,9 @@ class _Compiler:
                 if t.kind != "int":
                     raise TemplateUnsupported(f"slice of a string by {t.kind}")
                 bounds += [t.c, "1"]
-            self.helpers.add("slice")
-            return _T("str", f"{self.p}_slice(&o, {obj.c}, {', '.join(bounds)})")
+            name = "jslice" if step else "slice"
+            self.helpers.add(name)
+            return _T("str", f"{self.p}_{name}(&o, {obj.c}, {', '.join(bounds)})")
         if obj.kind == "str" and arg is not None and key is None:
             k = self.jexpr(arg)
             if k.kind == "jv":  # (a value: Jinja's getitem, see P_jmidx)

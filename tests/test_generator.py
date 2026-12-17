@@ -7872,8 +7872,7 @@ def test_chat_str_slice(chat):
     assert render(msgs) == _reference(template, msgs, False) == \
         "[<t>\u00e9x|ser|xyz|user1][<||<t>|a2]"
     assert render([("u", None)]) == -2  # '<t>' + none: Jinja's error
-    for template, reason in [("{{ messages[0].role[::2] }}", "slice of a string with a step"),
-                             ("{{ messages[0].role[messages[0].role:] }}",
+    for template, reason in [("{{ messages[0].role[messages[0].role:] }}",
                               "slice of a string by str"),
                              ("{% for m in messages %}{{ m.role[(1 if m.content else none):] }}"
                               "{% endfor %}", "slice of a string by str"),  # (a value)
@@ -7886,6 +7885,31 @@ def test_chat_str_slice(chat):
                               "m.role %}{{ c[1:] }}{% endfor %}", "slice of none")]:
         with pytest.raises(UnsupportedError, match=reason):
             chat(template)
+
+
+def test_chat_str_slice_step(chat):
+    # Jinja's slice of a string with a step (Python's: code points, UTF-8;
+    # a negative step backwards from the end); a step 0, of undefined Jinja's
+    # error; a step not an int refused.
+    from test_chat_differential import _reference
+
+    template = ("{% for m in messages %}[{{ m.role[::2] }}|{{ m.role[::-1] }}|"
+                "{{ m.content[1::2] }}|{{ m.content[-2::-2] }}|{{ m.role[5:0:-1] }}|"
+                "{{ m.role[::loop.index] }}|{{ m.role[::-(loop.index + 1)] }}|"
+                "{{ (m.role ~ m.content)[1:-1:3] }}|{{ m.role[:none:none] }}]{% endfor %}"
+                "{{ 'abc'[::-1] }}{% set k = 2 %}{{ 'abcde'[::k] }}")
+    render = chat(template)
+    for msgs in ([("a\u00e9\U0001f642xyz", "x\u00e9yz\u3000q"), ("b", ""), ("", "")],
+                 [("user", "\U0001f642\U0001f642\u00e9"), ("assistant", "abcdefgh")]):
+        ref = _reference(template, msgs, False)
+        assert ref != -2
+        assert render(msgs) == ref
+    render = chat("{% for m in messages %}{{ m.role[::loop.index0] }}{% endfor %}")
+    assert render([("user", "x")]) == -2  # a step 0: Python's error
+    render = chat("{% for m in messages %}{{ m.content[::-1] }}{% endfor %}")
+    assert render([("user", None)]) == -2  # undefined[::-1]
+    with pytest.raises(UnsupportedError, match="slice of a string by str"):
+        chat("{{ messages[0].role[::messages[0].role] }}")
 
 
 def test_chat_str_methods(chat):
