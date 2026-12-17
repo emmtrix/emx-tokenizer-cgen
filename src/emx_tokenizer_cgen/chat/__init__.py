@@ -111,9 +111,10 @@ def _translate(prefix: str, template: str, config: dict | None) -> str:
         # (Jinja compiles the template first: an error of its code
         # generator, e.g. a parameter caller without a default the body
         # reads, fails every render; a tree of its own, the compiler's
-        # optimizer changes its nodes)
-        _ENV.compile(template, raw=True)
-    except jinja2.TemplateSyntaxError as e:
+        # optimizer changes its nodes; Python's compile of the code too:
+        # its limits, e.g. 21 nested loops)
+        _ENV.compile(template)
+    except (jinja2.TemplateSyntaxError, SyntaxError, RecursionError) as e:
         raise TemplateUnsupported(f"syntax error: {e}") from e
     # The template's reads of the tools or of the JSON fields (tool_calls)
     # not translated: translated as if none were passed (tools none, the

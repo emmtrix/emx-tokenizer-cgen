@@ -121,12 +121,12 @@ small the render returns `(size_t)-1`.
 - **Template variables:** read (an attribute of a namespace set) as
   Jinja's: the top level's binding at the call (not a `for`'s around it;
   an `if`'s at the top level is one), a `set` in the macro starting from
-  it.  `caller`, `kwargs`, `varargs` read in a macro are its own (Jinja's
-  special parameters), never a template variable of the name: not
-  translated but `caller()` of a call block.
+  it.  `caller`, `kwargs`, `varargs` read in a macro before any `set` of
+  them are its own (Jinja's special parameters), never a template
+  variable of the name: not translated but `caller()` of a call block.
 - **A template Jinja cannot compile** (its code generator's error, e.g.
-  a parameter `caller` without a default the body reads): refused as a
-  syntax error (every render fails).
+  a parameter `caller` without a default the body reads, or Python's,
+  e.g. 21 nested loops): refused as a syntax error (every render fails).
 - **A name both a macro and a template variable** (at the top level):
   Jinja's one name, bound in the order written: called where the macro is
   bound (also in a macro called there), read where the variable is

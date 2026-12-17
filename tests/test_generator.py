@@ -2140,6 +2140,17 @@ def test_chat_macro_special_names(chat):
     # A parameter caller the body does not read as Jinja's caller: a parameter.
     render = chat("{% macro q(caller) %}x{% endmacro %}{{ q(1) }}{{ messages | length }}")
     assert render([("user", "a")]) == "x1"
+    # Set before read (Jinja's order, also in an if): a variable, the
+    # template's where not set.
+    from test_chat_differential import _reference
+
+    template = ("{% set kwargs = 7 %}{% macro q(x) %}{% if x %}{% set kwargs = 1 %}{% endif %}"
+                "{{ kwargs }}{% endmacro %}{{ q(0) }}{{ q(1) }}{{ messages | length }}")
+    render = chat(template)
+    assert render([("user", "a")]) == _reference(template, [("user", "a")], False) == "711"
+    # Python's limits of Jinja's code (21 nested blocks): Jinja cannot compile it.
+    with pytest.raises(UnsupportedError, match="syntax error"):
+        chat("{% for a in messages %}" * 21 + "x" + "{% endfor %}" * 21)
 
 
 def test_chat_macro_in_if(chat):

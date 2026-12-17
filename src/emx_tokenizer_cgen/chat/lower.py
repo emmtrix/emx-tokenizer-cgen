@@ -124,6 +124,8 @@ def _negative_base(node: nodes.Pow) -> int | float | None:
 
 
 _AFFIX_METHODS = ("startswith", "endswith")
+# Jinja's special names of a macro (its parameters where read before a set)
+_SPECIAL = ("caller", "kwargs", "varargs")
 
 
 class _Scope:
@@ -237,6 +239,10 @@ class Lowering:
         # per macro being expanded (as expanding): the call block it is the
         # call of and the lowering's state there (see _caller_call), else None
         self.callers: list[tuple[nodes.CallBlock, tuple] | None] = []
+        # per macro being expanded (as expanding): Jinja's special names
+        # its body reads before a set (its parameters caller, kwargs,
+        # varargs; the others its variables)
+        self.specials: list[set[str]] = []
         # per macro being lowered (innermost last): the template's top-level
         # scope its names resolve to (Jinja's: at the call), None for a
         # function's (one body for all calls: not translated)
@@ -285,7 +291,7 @@ class Lowering:
         if self.expanding and self.tops[-1] is not None and name in self.tops[-1].macros \
                 and self.tops[-1].bound.get(name) != "set":
             return as_value
-        if self.expanding and name in ("caller", "varargs", "kwargs"):
+        if self.expanding and name in self.specials[-1]:
             # (the macro's own, Jinja's special parameters: not the
             # template's variable of the name)
             return ir.Unsupported(f"macro {self.expanding[-1]} reading {name}")
@@ -469,7 +475,7 @@ class Lowering:
             return [ir.UnsupportedStmt(f"call block of macro {name} maybe not defined")]
         if name in self.functions or self._recursive(name):
             return [ir.UnsupportedStmt(f"call block of macro {name} calling itself")]
-        special = ("caller", "kwargs", "varargs")
+        special = _SPECIAL
         if any(a.name in special for a in [*macro.args, *node.args]):
             return [ir.UnsupportedStmt("call block of a parameter caller, kwargs or varargs")]
         if find_undeclared(node.body, special):  # (the body's own: a macro's)
@@ -480,7 +486,7 @@ class Lowering:
         if "caller" not in reads:  # (Jinja's error: an unexpected argument)
             return [ir.Raise()]
         site = (list(self.scopes), list(self.expanding), list(self.tops), list(self.callers),
-                self.branch)
+                list(self.specials), self.branch)
         return [ir.Out(self._macro_call(name, call, caller=(node, site)))]
 
     def _caller_here(self, node: nodes.Call) -> bool:
@@ -497,17 +503,18 @@ class Lowering:
         entry = self.callers[-1] if self.callers else None
         if entry is None:  # (Jinja's: undefined, called: its error)
             return ir.Unsupported(f"macro {self.expanding[-1]} reading caller")
-        block, (scopes, expanding, tops, callers, branch) = entry
+        block, (scopes, expanding, tops, callers, specials, branch) = entry
         names = [a.name for a in block.args]
         if node.dyn_args is not None or node.dyn_kwargs is not None or len(node.args) > len(names) \
                 or any(k.key not in names[len(node.args):] for k in node.kwargs):
             return ir.Unsupported("caller called with other arguments than its parameters")
         given = dict(zip(names, (self.expr(a) for a in node.args)))
         given.update((k.key, self.expr(k.value)) for k in node.kwargs)
-        saved = (self.scopes, self.expanding, self.tops, self.callers, self.branch)
+        saved = (self.scopes, self.expanding, self.tops, self.callers, self.specials, self.branch)
         scope = _Scope({})
         self.scopes = [*scopes, scope]
         self.expanding, self.tops, self.branch = list(expanding), list(tops), branch
+        self.specials = list(specials)
         self.callers = [*callers[:-1], None] if callers else []
         try:
             defaults = dict(zip(names[len(names) - len(block.defaults):], block.defaults))
@@ -525,7 +532,7 @@ class Lowering:
                                        and not isinstance(p.initial, ir.Undefined))]
             body = self.block(block.body)
         finally:
-            self.scopes, self.expanding, self.tops, self.callers, self.branch = saved
+            self.scopes, self.expanding, self.tops, self.callers, self.specials, self.branch = saved
         if ir.leaves_loop(body):  # (a macro's: no way out of the loop from it)
             return ir.Unsupported("call block leaving its loop")
         lead = next((i for i, a in enumerate(args) if not isinstance(a, ir.Const)), len(args))
@@ -1230,6 +1237,7 @@ class Lowering:
         self.expanding.append(name)
         self.tops.append(top)
         self.callers.append(caller)
+        self.specials.append(find_undeclared(macro.body, _SPECIAL))
         defaults = dict(zip(names[len(names) - len(macro.defaults):], macro.defaults))
         params = []
         for n in names:  # a default: evaluated in the macro (the parameters before it)
@@ -1249,6 +1257,7 @@ class Lowering:
         self.expanding.pop()
         self.tops.pop()
         self.callers.pop()
+        self.specials.pop()
         self.scopes = saved
         lead = next((i for i, a in enumerate(args) if not isinstance(a, ir.Const)), len(args))
         return ir.MacroCall(name, params, args, body, lead)
@@ -1302,6 +1311,7 @@ class Lowering:
             self.expanding.append(name)
             self.tops.append(None)
             self.callers.append(None)  # (a caller in it: not translated)
+            self.specials.append(find_undeclared(macro.body, _SPECIAL))
             for i, n in enumerate(names):
                 fn.params.append(ir.Sym(n, initial=ir.Param(fn, i)))
                 scope.syms[n] = fn.params[-1]
@@ -1313,6 +1323,7 @@ class Lowering:
                         self.expanding.pop()
                         self.tops.pop()
                         self.callers.pop()
+                        self.specials.pop()
                         self.scopes, self.branch = saved, branch
                         del self.functions[name]
                         return ir.Unsupported(f"macro {n} as a value")
@@ -1321,5 +1332,6 @@ class Lowering:
             self.expanding.pop()
             self.tops.pop()
             self.callers.pop()
+            self.specials.pop()
             self.scopes, self.branch = saved, branch
         return ir.FnCall(fn, args)
