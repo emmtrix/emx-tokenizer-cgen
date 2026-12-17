@@ -100,6 +100,16 @@ def translate(prefix: str, template: str, config: dict | None) -> str:
         ast = _ENV.parse(template)
     except jinja2.TemplateSyntaxError as e:
         raise TemplateUnsupported(f"syntax error: {e}") from e
+    # A string of the template with a lone surrogate (its text, an escape
+    # of a literal; a special token of the config: Python's, not UTF-8; the
+    # C's strings are): not translated.
+    strings = [node.data if isinstance(node, nodes.TemplateData) else node.value
+               for node in ast.find_all((nodes.Const, nodes.TemplateData))]
+    for var in SPECIAL_VARS:
+        token = (config or {}).get(var)
+        strings.append(token.get("content") if isinstance(token, dict) else token)
+    if any(isinstance(x, str) and any(0xD800 <= ord(c) <= 0xDFFF for c in x) for x in strings):
+        raise TemplateUnsupported("a string with a lone surrogate (not UTF-8)")
     # The template's reads of the tools or of the JSON fields (tool_calls)
     # not translated: translated as if none were passed (tools none, the
     # fields undefined), rendering with them fails.  Both kept first, then

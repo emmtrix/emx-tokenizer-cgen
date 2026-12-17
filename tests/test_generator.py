@@ -4942,6 +4942,23 @@ def test_chat_indent(chat):
             chat(t)
 
 
+def test_chat_lone_surrogate(chat):
+    """A string of the template with a lone surrogate (an escape of a
+    literal, its text): not UTF-8, not translated (not a crash)."""
+    for t in ("{{ '\\ud800' }}", "{{ messages[0].content ~ '\\udfff' }}",
+              "{{ '\\ud83d\\ude00' | length }}", "a\ud800b{{ messages | length }}",
+              "{% if messages[0].role == '\\ud800' %}x{% endif %}"):
+        with pytest.raises(UnsupportedError, match="surrogate"):
+            chat(t)
+    for config in ({"bos_token": "<s\ud800>"}, {"eos_token": {"content": "\udc00"}}):
+        with pytest.raises(UnsupportedError, match="surrogate"):
+            chat("{{ bos_token }}x", config=config)
+    # Another escape (a code point): as before.
+    t = "{{ '\\u00e4\\U0001f600' ~ messages[0].role }}"
+    from test_chat_differential import _reference
+    assert chat(t)([("user", "x")]) == _reference(t, [("user", "x")], False)
+
+
 def test_chat_round(chat):
     """Jinja's round (docs: round): of a constant folded; of an int itself,
     of a bool 1 / 0; of a float of the tools Python's (the decimal rounded
