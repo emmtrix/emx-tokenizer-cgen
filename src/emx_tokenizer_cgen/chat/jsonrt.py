@@ -3223,6 +3223,44 @@ static struct P_v P_hesc(struct P_out *o, struct P_v v)
 }
 """)
 
+_helper("urlq", ("alloc",), r"""
+/* Jinja's urlencode of the string v (urllib's quote of its bytes, "/"
+ * safe): a byte not an ASCII letter, digit, _ . - ~ / as %XX (upper case
+ * hex), in scratch (none of them: v itself). */
+static struct P_v P_urlq(struct P_out *o, struct P_v v)
+{
+    static const char hex[] = "0123456789ABCDEF";
+    struct P_v r = {"", 0, 2};
+    size_t i, n = 0;
+    unsigned char c;
+    char *s;
+    for (i = 0; i < v.n; i++) {
+        c = (unsigned char)v.p[i];
+        n += (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+             || c == '_' || c == '.' || c == '-' || c == '~' || c == '/' ? 1 : 3;
+    }
+    if (n == v.n)
+        return v;
+    s = P_alloc(o, n);
+    if (s == NULL)
+        return r;
+    r.p = s;
+    r.n = n;
+    for (i = 0; i < v.n; i++) {
+        c = (unsigned char)v.p[i];
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+            || c == '_' || c == '.' || c == '-' || c == '~' || c == '/') {
+            *s++ = (char)c;
+        } else {
+            *s++ = '%';
+            *s++ = hex[c >> 4];
+            *s++ = hex[c & 15];
+        }
+    }
+    return r;
+}
+""")
+
 _helper("jrev", ("jslice",), r"""
 /* Jinja's v | reverse (not iterated) of a value of the tools: of a string
  * its code points last to first (P_jslice); of another value (a list, an

@@ -36,6 +36,7 @@ from dataclasses import dataclass, field, fields, replace
 from typing import Any
 
 from jinja2.filters import do_float, do_indent, do_int, do_round, do_wordcount
+from jinja2.utils import url_quote as _url_quote
 from markupsafe import escape as _markup_escape
 
 from . import case, class_data, ir, jsonrt
@@ -1045,6 +1046,17 @@ class Analysis:
             if not a.kinds <= {"str", "undefined", "none", "bool", "int", "float"}:
                 self._repr(a, "filter wordcount")
             return interval(0, 2**31 - 1, err=True)
+        if e.name == "urlencode" and not e.args and not e.kwargs and a.kinds:
+            # Jinja's urlencode of a string, a number, a bool, none: its str
+            # quoted (urllib's, UTF-8; see P_urlq); of undefined "" (an
+            # iterable of no items); of a list, a dict, a value of the tools
+            # (a query string of its items) not translated.
+            if not a.kinds <= {"str", "undefined", "none", "bool", "int", "float"}:
+                return TOP  # (refused where translated: see emit)
+            if a.exact():
+                text = "" if a.kinds == {"undefined"} else str(a.value)
+                return of("str", value=_url_quote(text), err=a.err)
+            return of("str", err=a.err)
         if e.name in ("escape", "forceescape") and not e.args and not e.kwargs and a.kinds:
             # Jinja's escape (markupsafe's): of a Markup itself, else (and
             # forceescape's) a Markup of its str (see the string filter)
@@ -1703,7 +1715,7 @@ def _md_key(md: int) -> int:
 # Filters whose value is a Markup (whatever their operand's)
 _MARKUP = frozenset({"safe", "escape", "forceescape"})
 _NO_MARKUP = frozenset({"length", "join", "tojson", "int", "float", "replace",
-                        "wordcount"})
+                        "wordcount", "urlencode"})
 
 
 def _value_children(e: ir.Expr) -> list[ir.Expr]:

@@ -590,6 +590,7 @@ _CHAT_TEMPLATE = """\
 {%- for m in messages %}{{ (m.role ~ '\n\nx\n') | indent(2, blank=true) }}{% endfor %}
 {%- for m in messages %}[{{ m.role | center(11) }}{{ loop.index | center }}]{% endfor %}
 {%- for m in messages %}{{ (m.role ~ ' a_b, c\u00e4!') | wordcount }}{% endfor %}
+{%- for m in messages %}{{ (m.role ~ ' a/b?\u00e4') | urlencode }}{% endfor %}
 {%- for m in messages %}[{{ (m.role ~ ' says hello world') | truncate(12) }}]{% endfor %}
 {%- for m in messages %}[{{ ('<' ~ m.role ~ "&'") | e }}]{% endfor %}
 {%- endif %}

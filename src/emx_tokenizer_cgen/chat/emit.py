@@ -2377,6 +2377,16 @@ class _Compiler:
                 self.helpers.add("s")
                 return _T("str", f"{self.p}_s(&o, {t.c})")
             raise TemplateUnsupported(f"filter tojson of {t.kind}")
+        if e.name == "urlencode" and not e.args and not e.kwargs:  # (see analyze, P_urlq)
+            kinds = self.values.get(e.operand, TOP).kinds
+            if not kinds <= {"str", "undefined", "none", "bool", "int", "float"}:
+                # (of a list, a dict, a value: a query string of its items)
+                raise TemplateUnsupported(f"filter urlencode of {'/'.join(sorted(kinds))}")
+            t = self._one(self._string_filter(e.operand, "filter urlencode"))
+            if t.kind != "str":
+                raise TemplateUnsupported(f"filter urlencode of {_kind(t)}")
+            self.helpers.add("urlq")
+            return _T("str", f"{self.p}_urlq(&o, {t.c})", string=True)
         if e.name in ("escape", "forceescape") and not e.args and not e.kwargs:
             # (see analyze: of a Markup escape's the Markup)
             if e.name == "escape" and markup_filter(e.operand):

@@ -6600,6 +6600,42 @@ static struct tok_v tok_hesc(struct tok_out *o, struct tok_v v)
     return r;
 }
 
+/* Jinja's urlencode of the string v (urllib's quote of its bytes, "/"
+ * safe): a byte not an ASCII letter, digit, _ . - ~ / as %XX (upper case
+ * hex), in scratch (none of them: v itself). */
+static struct tok_v tok_urlq(struct tok_out *o, struct tok_v v)
+{
+    static const char hex[] = "0123456789ABCDEF";
+    struct tok_v r = {"", 0, 2};
+    size_t i, n = 0;
+    unsigned char c;
+    char *s;
+    for (i = 0; i < v.n; i++) {
+        c = (unsigned char)v.p[i];
+        n += (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+             || c == '_' || c == '.' || c == '-' || c == '~' || c == '/' ? 1 : 3;
+    }
+    if (n == v.n)
+        return v;
+    s = tok_alloc(o, n);
+    if (s == NULL)
+        return r;
+    r.p = s;
+    r.n = n;
+    for (i = 0; i < v.n; i++) {
+        c = (unsigned char)v.p[i];
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+            || c == '_' || c == '.' || c == '-' || c == '~' || c == '/') {
+            *s++ = (char)c;
+        } else {
+            *s++ = '%';
+            *s++ = hex[c >> 4];
+            *s++ = hex[c & 15];
+        }
+    }
+    return r;
+}
+
 /* Jinja's v | reverse (not iterated) of a value of the tools: of a string
  * its code points last to first (tok_jslice); of another value (a list, an
  * object: Jinja's reversed iterator, as a string its address; a number,
@@ -10042,6 +10078,10 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             tok_put_v(&o, tok_digit(v48, 100UL));
             tok_put_v(&o, tok_digit(v48, 10UL));
             tok_put_v(&o, tok_digit(v48, 1UL));
+        }
+        s0 = 0;
+        for (i0 = s0; i0 < st->n; i0++) {
+            tok_put_v(&o, tok_urlq(&o, tok_join(&o, (struct tok_v){(const char *)(const void *)(const struct tok_v[]){tok_string(tok_s(&o, tok_string(tok_field(st, &o, i0, 0)))), (struct tok_v){" a/b\?\303\244", 7, 2}}, 2, 4}, (struct tok_v){"", 0, 2})));
         }
         s0 = 0;
         for (i0 = s0; i0 < st->n; i0++) {
