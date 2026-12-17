@@ -4623,13 +4623,34 @@ def test_chat_reverse_filter_of_str(chat):
     assert chat(t)([("user", "ab")]) == _reference(t, [("user", "ab")], False) == "ba"
     assert "reversed object" in _reference(t, [("user", "")], False)
     assert chat(t)([("user", "")]) == -2
-    # (of a value of the tools: a list's reversed iterator, a string's
-    # reversal not known before the render)
     for template in ("{{ messages | reverse }}", "{{ foo | reverse }}",
-                     "{{ messages[0].role | reverse(1) }}",
-                     "{% for t in tools or [] %}{{ t.type | reverse }}{% endfor %}"):
+                     "{{ messages[0].role | reverse(1) }}"):
         with pytest.raises(UnsupportedError, match="reverse"):
             chat(template)
+
+
+def test_chat_reverse_tools_value(chat):
+    """x | reverse (not iterated) of a value of the tools: of a string its
+    code points last to first; of anything else (a list, an object: Jinja's
+    reversed iterator, its address; a number, none, undefined: Python's
+    error) the render fails."""
+    from test_chat_differential import _reference
+    tools = [{"s": "a b c", "u": "\u00e4\u00f6\U0001f600", "e": "", "q": "x\"y\\z\né",
+              "n": 12, "f": 1.5, "b": True, "z": None, "l": [1, 2, 3], "d": {"x": 1}}]
+    msgs = [("user", "a")]
+    for t in ("{{ tools[0].s | reverse }}", "{{ tools[0].u | reverse }}",
+              "{{ tools[0].e | reverse }}|", "{{ (tools[0].s | reverse) ~ '!' }}",
+              "{{ tools[0].s | reverse | reverse }}", "{{ tools[0].s | reverse | length }}",
+              "{% for t in tools %}{{ t.s | reverse | upper }}{% endfor %}",
+              "{{ (tools[0].s if tools else messages[0].role) | reverse }}",
+              "{{ (tools[0].s | reverse)[1:] }}", "{{ tools[0].q | reverse }}"):
+        ref = _reference(t, msgs, False, tools=tools)
+        assert ref != -2 and chat(t)(msgs, tools=tools) == ref, t
+    for k in ("n", "f", "b", "z", "l", "d", "nope"):
+        t = "{{ tools[0].%s | reverse }}" % k
+        ref = _reference(t, msgs, False, tools=tools)  # (of a list, a dict: its address)
+        assert ref == -2 or "reverse" in ref and "object at 0x" in ref, k
+        assert chat(t)(msgs, tools=tools) == -2, k
 
 
 def test_chat_reverse_filter_consumed(chat):

@@ -529,6 +529,7 @@ _CHAT_TEMPLATE = """\
     {{- [tools[-1].e, 1e-7, tools[-1].strict] | max }}{{ [tools[-1].e, 2] | min }}
     {{- tools[0].function.name | max }}{{ [tools[-1].function.name, 'Mo'] | min }}
     {{- [tools[-1].strict, tools[-1].function.n] | sum(start=messages | length) }}
+    {{- tools[0].function.name | reverse }}
     {{- ([tools[0].function, tools[-1].function] | min(attribute='name')).name }}
     {{- [tools[0].function.name, 'X'] | max(true) }}
     {{- tools | map(attribute='function.name') | min }}
