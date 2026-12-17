@@ -4968,6 +4968,16 @@ def test_chat_center(chat):
               "{{ messages[0].content.expandtabs(none) }}"):
         assert _reference(t, [("user", "a")], False) == -2
         assert chat(t)([("user", "a")]) == -2
+    # A width of the tools (an int at the render): not translated (the
+    # tools refused, rendering with them fails), not Jinja's error.
+    tools = [{"type": "function", "function": {"name": "f"}, "n": 5, "b": True}]
+    for t, m in (("{{ messages[0].content | center(tools[0].n) }}", "center"),
+                 ("{{ messages[0].content.ljust(tools[0].n) }}", "ljust"),
+                 ("{{ messages[0].content.zfill(tools[0].b) }}", "zfill"),
+                 ("{{ messages[0].content.expandtabs(tools[0].n) }}", "expandtabs")):
+        assert _reference(t, [("user", "a\tb")], False, tools=tools) != -2
+        assert f"tools not translated: method {m} with a" \
+            in generate(_BYTES, chat_template=t), t
     # Other arguments: not translated.
     for t in ("{{ messages[0].content | center(3, 4) }}",
               "{{ messages[0].content | center(fillchar='-') }}"):
