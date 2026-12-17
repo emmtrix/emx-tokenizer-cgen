@@ -469,6 +469,7 @@ CASES: dict[str, tuple[str, dict]] = {
         " a call block (gc: caller(k) in a for);"
         " with in a for (its targets, a set of one in the body);"
         " a filter block of two filters (a for in its body);"
+        " a set block with filters (trim | length of a for's output);"
         " + of an operand of any kind (Python's + by the kinds at the render);"
         " | items as a value (a generator: no attributes but its methods, iterable);"
         " folded: a variable of a constant, a test the C API rules out (a field is none)",
@@ -786,6 +787,8 @@ _CHAT_TEMPLATE = """\
 {{- i }}{{ r }}{% endwith %}{% endfor %}
 {%- filter replace('a', '4') | upper %}{% for m in messages %}{{ m.role }}{% endfor %}
 {%- endfilter %}
+{%- set sf | trim | length %} {% for m in messages %}{{ m.role }} {% endfor %}{% endset %}
+{{- sf + 1 }}
 {%- set gs = namespace(s='') %}{% for t in tools or [] %}{% set gs.s = gs.s + t.type %}
 {%- endfor %}{{ gs.s }}
 {%- if not tools %}{% set gs.s = 'none' %}{% endif %}{{ gs.s }}
