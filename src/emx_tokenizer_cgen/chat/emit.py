@@ -131,8 +131,8 @@ def _arg_calls(e: ir.Expr):
 
 def _named(name: str) -> str:
     """A macro call's name in a refusal: the set block (lowered to a call
-    of no arguments) as such."""
-    return name if name.startswith("set block ") else f"macro {name}"
+    of no arguments), a call block's body (its caller) as such."""
+    return name if name.startswith("set block ") or name == "call block" else f"macro {name}"
 
 
 def _method_codes(key: str) -> int:
