@@ -1957,8 +1957,10 @@ static bool tok_cls_isascii(struct tok_out *o, struct tok_v v)
 
 /* Jinja's wordcount of v: the count of Python's \w+ runs in it (\w:
  * str.isalnum's code points and "_", Unicode 15.1.0: ranges
- * f[i]..l[i]; a byte not of a code point not one).  Of a value not a string
- * (none, undefined) the error flag; a count beyond 2^31 - 1 the C's error.
+ * f[i]..l[i]; a byte not of a code point not one).  v Jinja's string of the
+ * operand (see emit: none "None", undefined ""); a v not a string only an
+ * error passed through (the error flag); a count beyond 2^31 - 1 the C's
+ * error.
  * Serial (rule 9): a step per code point. */
 static long tok_wcount(struct tok_out *o, struct tok_v v)
 {

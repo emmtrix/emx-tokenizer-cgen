@@ -1643,7 +1643,8 @@ def _md_key(md: int) -> int:
     return md if md == _MD_DEEP else max(md - 1, 0)
 
 
-_NO_MARKUP = frozenset({"length", "join", "tojson", "int", "float", "replace"})
+_NO_MARKUP = frozenset({"length", "join", "tojson", "int", "float", "replace",
+                        "wordcount"})
 
 
 def _value_children(e: ir.Expr) -> list[ir.Expr]:

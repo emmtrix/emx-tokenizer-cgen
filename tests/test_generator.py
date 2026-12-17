@@ -4994,7 +4994,8 @@ def test_chat_wordcount(chat):
         "{% for m in messages %}[{{ (m.role ~ ' ' ~ m.content) | wordcount + 1 }}]{% endfor %}",
         "{% for m in messages %}[{{ m.nope | wordcount }}{{ none | wordcount }}"
         "{{ loop.index | wordcount }}{{ 1.5 | wordcount }}]{% endfor %}",
-        "{% if messages[0].content | wordcount > 2 %}many{% else %}few{% endif %}"]
+        "{% if messages[0].content | wordcount > 2 %}many{% else %}few{% endif %}",
+        "{{ (messages[0].content | safe) | wordcount + 1 }}"]
     contents = ["", "a", "a b", "  a_b  c-d ", "foo.bar,baz!", "\u00e4\u00f6\u00fc x",
                 "\u0663\u00b2\u2167 \u0301a", "\U0001f600 x\U0001f600y", "a\tb\nc\u3000d",
                 "__ _ 9", "\u4e2d\u6587 \u65e5\u672c", "\u00bd \u2460 \u0e51"]
