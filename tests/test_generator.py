@@ -5132,6 +5132,19 @@ def test_chat_urlencode(chat):
         ref = _reference(template, msgs, False)
         assert ref != -2
         assert render(msgs) == ref
+    # Strings, bools known at the render: a + b with a part none, a
+    # namespace's growing string, a macro's output.
+    template = ("{% set ns = namespace(s='') %}{% set v = none %}"
+                "{% macro f(x) %}<{{ x }}>{% endmacro %}"
+                "{% for m in messages %}{% set ns.s = ns.s ~ m.role ~ ' ' %}"
+                "[{{ (m.role == 'user') | urlencode }}|{{ (v ~ m.role) | urlencode }}|"
+                "{{ ns.s | urlencode }}|{{ f(m.content) | urlencode }}]"
+                "{% endfor %}")
+    render = chat(template)
+    msgs = [("user", "a b"), ("x/\u00e9", "?")]
+    ref = _reference(template, msgs, False)
+    assert ref != -2
+    assert render(msgs) == ref
     for template in ["{{ messages | urlencode }}", "{{ messages[0] | urlencode }}",
                      "{{ ['a'] | urlencode }}", "{{ {'a': 1} | urlencode }}",
                      "{{ messages[0].role | urlencode('x') }}"]:
