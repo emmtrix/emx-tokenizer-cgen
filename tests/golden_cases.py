@@ -574,6 +574,8 @@ _CHAT_TEMPLATE = """\
 {{- '|' }}{{ (messages | length) ** 2 }}{{ (-2) ** (messages | length) }}
 {{- '|' }}{% for m in messages %}{{ loop.index is even }}{{ loop.index is divisibleby 3 }}
     {%- endfor %}
+{{- '|' }}{% for m in messages %}{{ m.content is lower }}{{ m.role is upper }}
+    {{- m.content is sameas none }}{% endfor %}
 {{- '|' }}{{ '=' * (messages | length) }}{{ 2 * messages[0].role }}
 {{- '|' }}{{ ['-'] * (messages | length) }}{{ (2 * [messages[0].role]) | join }}
 {{- '|' }}{% for t in tools or [] %}{{ -t.strict }}{{ 3 - -t.strict }}{% endfor %}
