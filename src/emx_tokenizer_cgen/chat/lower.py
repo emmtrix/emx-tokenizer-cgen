@@ -80,7 +80,8 @@ def _sets(body: list[nodes.Node]) -> list[str]:
     stack = list(reversed(body))
     while stack:
         node = stack.pop()
-        if isinstance(node, (nodes.For, nodes.Macro, nodes.With)):  # (a scope of its own)
+        if isinstance(node, (nodes.For, nodes.Macro, nodes.With, nodes.FilterBlock)):
+            # (a scope of its own)
             continue
         if isinstance(node, nodes.CallBlock):  # (its body: a macro's, see _caller_call)
             stack.append(node.call)
@@ -124,6 +125,11 @@ def _negative_base(node: nodes.Pow) -> int | float | None:
 
 
 _AFFIX_METHODS = ("startswith", "endswith")
+# Filters of a string always a string (Jinja's: of the output of a filter
+# block, see _stmt_FilterBlock)
+_STR_FILTERS = frozenset({"upper", "lower", "trim", "replace", "center", "indent", "title",
+                          "capitalize", "string", "escape", "e", "forceescape", "safe",
+                          "reverse", "join", "urlencode"})
 # Jinja's special names of a macro (its parameters where read before a set)
 _SPECIAL = ("caller", "kwargs", "varargs")
 
@@ -440,6 +446,37 @@ class Lowering:
         sym = self._target(node.target.name)
         self._bind(node.target.name, "set")
         return [ir.Set(sym, ir.MacroCall(f"set block {node.target.name}", [], [], body))]
+
+    def _stmt_FilterBlock(self, node: nodes.FilterBlock) -> list[ir.Stmt]:
+        """``{% filter f(...) | g %}body{% endfilter %}``: an output of the
+        filters of the body's output (Jinja's), the body as a set block's (a
+        macro without parameters called there, its sets its own)."""
+        scope = _Scope({})
+        self.scopes.append(scope)
+        scope.syms = {name: self._local(name, scope) for name in _sets(node.body)}
+        body = self.block(node.body)
+        self.scopes.pop()
+        if ir.leaves_loop(body):  # (Jinja's: the body's output dropped)
+            return [ir.UnsupportedStmt("filter block leaving its loop")]
+        if node.filter.name not in _STR_FILTERS:
+            # (Jinja's: written as is, the render's join of other than a
+            # string fails)
+            return [ir.UnsupportedStmt(f"filter block of filter {node.filter.name}")]
+        inner = node.filter
+        while isinstance(inner.node, nodes.Filter):
+            inner = inner.node
+        # (the body's output set first, as of a set block, to a name no
+        # template has, read by the innermost filter as its operand)
+        name = "filter block"
+        sym = ir.Sym(name, initial=ir.Undefined())
+        self.scopes.append(_Scope({name: sym}))
+        saved, inner.node = inner.node, nodes.Name(name, "load", lineno=node.lineno)
+        try:
+            out = self._stmt_Output(nodes.Output([node.filter], lineno=node.lineno))
+        finally:
+            inner.node = saved
+            self.scopes.pop()
+        return [ir.Set(sym, ir.MacroCall(name, [], [], body)), *out]
 
     def _stmt_With(self, node: nodes.With) -> list[ir.Stmt]:
         """``{% with a = x, ... %}body{% endwith %}``: the values evaluated in

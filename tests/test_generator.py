@@ -2102,6 +2102,38 @@ def test_chat_case_and_sameas_tests(chat):
         chat("{{ 1 is sameas 1 }}")
 
 
+def test_chat_filter_block(chat):
+    # {% filter f(...) | g %}body{% endfilter %}: the filters of the body's
+    # output (Jinja's), the body's sets its own.
+    from test_chat_differential import _reference
+
+    templates = [
+        "{% for m in messages %}{% filter upper %}{{ m.role }}:{{ m.content }}"
+        "{% endfilter %}|{% endfor %}",
+        "{% filter replace('a', 'b') | trim %}  {% for m in messages %}{{ m.role }}"
+        "{% endfor %}  {% endfilter %}",
+        "{% set x = 5 %}{% filter upper %}{% set x = 'q' %}{{ x }}{% endfilter %}{{ x }}",
+        "{% filter reverse | join('-') %}{{ messages[0].content }}{% endfilter %}",
+        "{% filter upper %}{% filter replace('s', 'z') %}{{ messages[-1].role }}"
+        "{% endfilter %}{% endfilter %}",
+        "{% macro f(a) %}<{{ a }}>{% endmacro %}{% filter center(12) %}{{ f(messages | length) }}"
+        "{% endfilter %}",
+    ]
+    for template in templates:
+        render = chat(template)
+        for msgs in ([("user", "hi"), ("assistant", "yo")], [("system", "s")],
+                     [("user", "boom")]):
+            ref = _reference(template, msgs, False)
+            assert render(msgs) == ref, (template, msgs)
+        assert _reference(template, [("user", "hi"), ("assistant", "yo")], False) != -2
+    # (leaving its loop: Jinja drops the body's output; not translated)
+    with pytest.raises(UnsupportedError):
+        chat("{% for m in messages %}{% filter upper %}a{% continue %}{% endfilter %}{% endfor %}")
+    # (a filter of other than a string: Jinja's join of the output fails)
+    with pytest.raises(UnsupportedError):
+        chat("{% filter length %}{{ messages[0].content }}{% endfilter %}")
+
+
 def test_chat_with(chat):
     # {% with a = x, ... %}body{% endwith %}: the values in order seeing
     # the scope around (b = a: the outer a), the body's sets its own.
