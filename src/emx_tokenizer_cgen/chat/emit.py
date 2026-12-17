@@ -109,6 +109,53 @@ _GENERATOR_METHODS = frozenset({"close", "send", "throw"})
 _GENERATOR_ATTRS = frozenset({"gi_running", "gi_suspended", "gi_yieldfrom"})
 
 
+def _root(sym: ir.Sym) -> ir.Sym:
+    """The symbol *sym* reads before a set: its outermost one, through a
+    parameter bound to a name (a macro's: call by name) that name's."""
+    seen = {sym}
+    while True:
+        nxt = sym.outer if sym.outer is not None \
+            else sym.initial.sym if isinstance(sym.initial, ir.Name) else None
+        if nxt is None or nxt in seen:
+            return sym
+        seen.add(nxt)
+        sym = nxt
+
+
+def _attrs_set(stmts: list[ir.Stmt], seen: set[ir.Macro] | None = None) -> set[ir.Sym | None]:
+    """The namespaces (their root symbols, None: not known) an attribute of
+    which *stmts* set: in them, in the macros they call."""
+    seen = set() if seen is None else seen
+    out: set[ir.Sym | None] = set()
+    for s in ir.walk_deep(stmts):
+        if isinstance(s, ir.SetAttr):
+            out.add(None if s.sym is None else _root(s.sym))
+        for x in ir.stmt_exprs(s):
+            for a in ir.exprs(x):
+                if isinstance(a, ir.FnCall) and a.macro not in seen:
+                    seen.add(a.macro)
+                    out |= _attrs_set(a.macro.body, seen)
+    return out
+
+
+def _attrs_read(e: ir.Expr, seen: set[ir.Sym] | None = None) -> set[ir.Sym]:
+    """The namespaces (root symbols) of which *e* reads an attribute (an
+    item, a method), also through a parameter (read where used)."""
+    seen = set() if seen is None else seen
+    out: set[ir.Sym] = set()
+    for x in ir.exprs(e):
+        if isinstance(x, (ir.Getattr, ir.Getitem, ir.Method)) and isinstance(x.obj, ir.Name):
+            out.add(_root(x.obj.sym))
+        if isinstance(x, ir.Name):
+            sym = x.sym
+            while sym.outer is not None:
+                sym = sym.outer
+            if sym.initial is not None and sym not in seen:
+                seen.add(sym)
+                out |= _attrs_read(sym.initial, seen)
+    return out
+
+
 def _arg_calls(e: ir.Expr):
     """The macro calls in *e* and in their arguments, not in their bodies
     (unlike ir.exprs)."""
@@ -1328,6 +1375,13 @@ class _Compiler:
             for x in _arg_calls(a):
                 if id(x) not in first and _acts(x):
                     raise TemplateUnsupported(f"{_named(e.name)} of an argument acting")
+        # (an argument reading a namespace attribute the body sets: Jinja's
+        # the value at the call, the body's read where used)
+        sets = _attrs_set(e.body)
+        if sets and any(_attrs_read(a) & sets or None in sets and _attrs_read(a)
+                        for a in e.args):
+            raise TemplateUnsupported(
+                f"{_named(e.name)} of an argument reading a namespace attribute it sets")
 
     def _macro_out(self, e: ir.MacroCall) -> None:
         """An output of a macro call alone (its body not one expression, see

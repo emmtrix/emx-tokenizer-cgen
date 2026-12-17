@@ -2088,7 +2088,21 @@ def test_chat_with(chat):
             ref = _reference(template, msgs, False)
             assert render(msgs) == ref, (template, msgs)
         assert _reference(template, [("user", "hi"), ("assistant", "yo")], False) != -2
-    for template in ["{% with a, b = (1, 2) %}{{ a }}{% endwith %}",
+    # A value reading a namespace attribute the body sets (also in a for, in a
+    # macro it calls; of a macro's argument too): Jinja's the value at the
+    # start, not translated.
+    for template in ["{% set ns = namespace(n=0) %}{% with a = ns.n %}{% set ns.n = 5 %}"
+                     "{{ a }}{% endwith %}",
+                     "{% set ns = namespace(n=0) %}{% for m in messages %}{% with a = ns.n %}"
+                     "{% set ns.n = ns.n + 1 %}{{ a }}{% endwith %}{% endfor %}",
+                     "{% set ns = namespace(n=0) %}{% macro g() %}{% set ns.n = 1 %}{% endmacro %}"
+                     "{% with a = ns.n + 1 %}{{ g() }}{{ a }}{% endwith %}",
+                     "{% set ns = namespace(n=0) %}{% macro f(a) %}{% set ns.n = 5 %}{{ a }}"
+                     "{% endmacro %}{{ f(ns.n) }}",
+                     "{% set ns = namespace(s='') %}{% macro f(a) %}{% for m in messages %}"
+                     "{% set ns.s = ns.s + m.role %}{% endfor %}[{{ a }}]"
+                     "{% endmacro %}{{ f(ns.s) }}",
+                     "{% with a, b = (1, 2) %}{{ a }}{% endwith %}",
                      "{% for m in messages %}{% with %}{% break %}{% endwith %}{% endfor %}"]:
         with pytest.raises(UnsupportedError):
             chat(template)
