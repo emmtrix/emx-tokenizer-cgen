@@ -5016,6 +5016,71 @@ def test_chat_wordcount(chat):
         chat(t)
 
 
+def test_chat_truncate(chat):
+    """Jinja's truncate (constant arguments; leeway the policy's 5 if not
+    given): the string if its length is at most length + leeway, else its
+    first length - len(end) code points (killwords false: up to its last
+    space, rsplit's) and end."""
+    from test_chat_differential import _reference
+    templates = [
+        "{% for m in messages %}[{{ m.content | truncate(9) }}]{% endfor %}",
+        "{% for m in messages %}[{{ m.content | truncate(9, true) }}]{% endfor %}",
+        "{% for m in messages %}[{{ m.content | truncate(11, false, '...', 0) }}]{% endfor %}",
+        "{% for m in messages %}[{{ m.content | truncate(4, end='\u00bb', leeway=1) }}]"
+        "{% endfor %}",
+        "{% for m in messages %}[{{ m.content | truncate(length=3, killwords=1, end='') }}]"
+        "{% endfor %}",
+        "{% for m in messages %}[{{ m.content | truncate }}]{% endfor %}",
+        "{% for m in messages %}[{{ (m.role ~ ':' ~ m.content) | truncate(8) | length }}]"
+        "{% endfor %}",
+        "{% for m in messages %}[{{ m.nope | truncate(3) }}]{% endfor %}"]
+    contents = ["", "abc", "foo bar baz qux", "foo  bar   baz", "abcdefghijklmno",
+                " leading space here", "\u00e4\u00f6\u00fc \u00e4\u00f6\u00fc \u00e4\u00f6\u00fc",
+                "\U0001f600 \U0001f600\U0001f600 \U0001f600 x", "a\tb c\nd e f g h",
+                "word " * 60, "x" * 300]
+    for t in templates:
+        for c in contents:
+            msgs = [("user", c), ("assistant", "k")]
+            ref = _reference(t, msgs, False)
+            assert ref != -2 and chat(t)(msgs) == ref, (t, c)
+    # The operand evaluated once (a long one cut where the output is near full)
+    t = "{% for m in messages %}{{ (m.role ~ m.content) | truncate(5) }}{% endfor %}"
+    msgs = [("user", "a" * 1300)]
+    assert chat(t)(msgs, cap=4096) == _reference(t, msgs, False) == "us..."
+    # A + of strings bound elsewhere (format) not joined: written as before
+    t = "{% for m in messages %}{{ '{0}-{0}'.format(m.content ~ m.role) }}{% endfor %}"
+    msgs = [("user", "a" * 450), ("assistant", "b" * 450), ("user", "c" * 360)]
+    ref = _reference(t, msgs, False)
+    assert ref != -2 and chat(t)(msgs, cap=4096) == ref
+    # Of a value of the tools, arguments not translated: the filter's refusal
+    # (the tools refused, Jinja's error too)
+    t = "{{ tools[0].s | truncate('x') }}"
+    tools = [{"s": "abc"}]
+    assert _reference(t, [("user", "a")], False, tools=tools) == -2
+    assert chat(t)([("user", "a")], tools=tools) == -2
+    # A bool argument: its int (as Jinja's)
+    for t in ("{% for m in messages %}[{{ m.content | truncate(true, end='') }}]{% endfor %}",
+              "{% for m in messages %}[{{ m.content | truncate(4, leeway=false) }}]"
+              "{% endfor %}"):
+        for c in ("", "ab cd ef", "abcdef"):
+            ref = _reference(t, [("user", c)], False)
+            assert ref != -2 and chat(t)([("user", c)]) == ref, (t, c)
+    # Of none, a number, a bool: Jinja's error (Python's len of it); a
+    # conditional of such a test fails too (neither branch evaluated).
+    for t in ("{{ none | truncate(3) }}", "{{ messages | length | truncate(3) }}",
+              "{{ 1.5 | length }}", "{{ true | length }}",
+              "{{ 'y' if (none | length) else 'x' }}"):
+        assert _reference(t, [("user", "a")], False) == -2
+        assert chat(t)([("user", "a")]) == -2
+    # Arguments not constants (or failing Jinja's asserts): not translated.
+    for t in ("{{ messages[0].content | truncate(messages | length) }}",
+              "{{ messages[0].content | truncate(2, end='...') }}",
+              "{{ messages[0].content | truncate(5, leeway=-1) }}",
+              "{{ messages[0].content | truncate(5, end=messages[0].role) }}"):
+        with pytest.raises(UnsupportedError):
+            chat(t)
+
+
 def test_chat_invalid_utf8_code_points(chat):
     """Of the string classes (isalpha, islower, wordcount, ...) a code point
     is UTF-8's (RFC 3629): an overlong form, a surrogate's, one beyond

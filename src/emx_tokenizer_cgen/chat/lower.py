@@ -36,6 +36,7 @@ import string
 from typing import cast
 
 from jinja2 import nodes
+from jinja2.defaults import DEFAULT_POLICIES
 
 from . import ir
 
@@ -824,9 +825,50 @@ class Lowering:
             given.update(args[1])
             return ir.Method("center", ir.Filter("string", self.expr(node.node)),
                              [given.get("width", ir.Const(80))])
+        if node.name == "truncate":
+            return self._truncate(node, args[0], args[1])
         # count: Jinja's length (the same filter function)
         name = "length" if node.name == "count" else node.name
         return ir.Filter(name, self._operand(node), *args)
+
+    def _truncate(self, node: nodes.Filter, args: list[ir.Expr],
+                  kwargs: dict[str, ir.Expr]) -> ir.Expr:
+        """``s | truncate(length, killwords, end, leeway)`` of constant
+        arguments (Jinja's do_truncate, no str of s): ``s if s | length <=
+        length + leeway else s[:length - len(end)] ~ end`` (killwords false:
+        the cut's ``rsplit(" ", 1)[0]``), s bound once (Let); leeway the
+        policy's if none (or not given).  Arguments failing Jinja's asserts
+        (length < len(end), leeway < 0) not translated."""
+        params = ("length", "killwords", "end", "leeway")
+        given: dict[str, ir.Expr] = dict(zip(params, args))
+        if len(args) > len(params) or any(k not in params or k in given for k in kwargs):
+            return ir.Filter(node.name, self._operand(node), args, kwargs)
+        given.update(kwargs)
+        if not all(isinstance(x, ir.Const) for x in given.values()):
+            return ir.Filter(node.name, self._operand(node), args, kwargs)
+        vals = {k: cast(ir.Const, x).value for k, x in given.items()}
+        length, end = vals.get("length", 255), vals.get("end", "...")
+        leeway = vals.get("leeway")
+        if leeway is None:
+            leeway = DEFAULT_POLICIES["truncate.leeway"]
+        if not isinstance(length, int) or not isinstance(end, str) \
+                or not isinstance(leeway, int):  # (a bool: its int, as Python's)
+            return ir.Filter(node.name, self._operand(node), args, kwargs)
+        length, leeway = int(length), int(leeway)
+        if length < len(end) or leeway < 0:
+            return ir.Filter(node.name, self._operand(node), args, kwargs)
+        assert node.node is not None
+        self.temps += 1
+        sym = ir.Sym(f"%truncate{self.temps}", initial=ir.Undefined())
+        cut = ir.Getitem(ir.Name(sym), ir.Slice(None, ir.Const(length - len(end)), None))
+        if not vals.get("killwords", False):
+            cut = ir.Getitem(ir.Method("rsplit", cut, [ir.Const(" "), ir.Const(1)]),
+                             ir.Const(0))
+        fits = ir.Compare(ir.Filter("length", ir.Name(sym)),
+                          [("lteq", ir.Const(length + leeway))])
+        return ir.Let(sym, self.expr(node.node),
+                      ir.CondExpr(fits, ir.Name(sym), ir.BinOp("add", cut, ir.Const(end))),
+                      joined=True)
 
     def _operand(self, node: nodes.Filter) -> ir.Expr:
         """The operand of filter *node*: of a filter that only iterates it

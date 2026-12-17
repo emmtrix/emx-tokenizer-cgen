@@ -2630,6 +2630,8 @@ class _Compiler:
         """*e*'s body with its temporary: C's ``(t = value, body)`` (the
         value evaluated once, where Jinja does)."""
         t = self.jexpr(e.value)
+        if t.kind == "cat" and e.joined:  # (its reads each a join: joined once)
+            t = self._one(t)
         v = f"struct {self.p}_v"
         ctypes = {"str": (v, "{0, 0, 0}"), "jv": (v, "{0, 0, 0}"), "bool": ("bool", "false"),
                   "int": ("long", "0"), "iu": ("long", "0"), "msg": ("size_t", "0")}
