@@ -404,7 +404,8 @@ small the render returns `(size_t)-1`.
   them) and other arguments not translated.
 - **`wordcount`:** Jinja's: of the value as a string (as `string`) the
   count of Python's `\w+` runs (`\w`: a code point of `str.isalnum`, Unicode 15.1
-  as `isalnum()`, or `_`; a byte not of a code point not one);
+  as `isalnum()`, or `_`; a byte not of a code point not one, see a
+  string not UTF-8);
   of a constant folded; of the messages, a message, a partition, a float
   built at render time and arguments not translated.
 - **`abs`:** Python's (of a constant folded): of an int built at render
@@ -601,10 +602,15 @@ error):
   case classes Lowercase, Uppercase, titlecase Lt; Unicode 15.1,
   `class_data`): a cased code point and none of another case (`istitle`:
   upper / title case only after one not cased, lower case only after a
-  cased one); of none, undefined Jinja's error.  Of these and `wordcount`
-  a string not UTF-8 (passed by the C API): a code point UTF-8's (RFC
-  3629), a byte of an overlong form, a surrogate's, one beyond U+10FFFF not
-  of one (in no class, not cased);
+  cased one); of none, undefined Jinja's error;
+- **A string not UTF-8** (passed by the C API): of the classes above
+  (`isspace()` ... `isascii()`, `islower()` / `isupper()` / `istitle()`),
+  `wordcount`, the case mappings (`upper`, `lower`, `title`, `capitalize`,
+  `swapcase`, ...) and `int` / `float` of a string a code point is
+  UTF-8's (RFC 3629): a byte of an overlong form, of a surrogate's, of one
+  beyond U+10FFFF, a byte 0xF8 or above not of one (in no class, not
+  cased, kept as it is, not a digit); `length`, slices, indexing and a
+  `for` over a string count lead bytes (see `reverse`);
 - `removeprefix` / `removesuffix` of a constant (positional): Python's,
   the string without it if it starts (ends) with it, else the string;
   of none, undefined Jinja's error;

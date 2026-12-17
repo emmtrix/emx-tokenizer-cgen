@@ -1253,7 +1253,9 @@ static struct {p}_v {p}_slice(struct {p}_out *o, struct {p}_v v, long a, int ha,
         helpers.append(f"""
 /* The character at *s (before e), *s past it, as Python's int and float
  * see it: ASCII as is, a space ' ', a decimal digit its ASCII digit, any
- * other '?' (UTF-8; a byte not of it alone; Unicode {num_data.UNICODE_VERSION}). */
+ * other '?' (UTF-8, RFC 3629: a byte not of a code point, of an overlong
+ * form, of a surrogate's, of one beyond U+10FFFF alone; Unicode
+ * {num_data.UNICODE_VERSION}). */
 static char {p}_numch(const char **s, const char *e)
 {{
     static const uint32_t sp[{len(spaces)}] = {{{", ".join(map(hex, spaces))}}};
@@ -1266,7 +1268,7 @@ static char {p}_numch(const char **s, const char *e)
     (*s)++;
     if (c < 0x80)
         return (char)c;
-    n = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
+    n = c >= 0xF8 ? 1 : c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
     if (n == 1 || n - 1 > e - *s)
         return '?';
     cp = c & (0x7Fu >> n);
@@ -1275,6 +1277,9 @@ static char {p}_numch(const char **s, const char *e)
             return '?';
         cp = cp << 6 | ((unsigned char)(*s)[i - 1] & 0x3F);
     }}
+    if (cp < (n == 2 ? 0x80u : n == 3 ? 0x800u : 0x10000u) || (cp >= 0xD800 && cp <= 0xDFFF)
+        || cp > 0x10FFFF)
+        return '?';
     *s += n - 1;
     /* Branchless binary searches (rule 9): the last entry <= cp. */
     a = sp;
