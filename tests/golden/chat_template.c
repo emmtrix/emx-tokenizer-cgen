@@ -9919,6 +9919,13 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         for (i0 = s0; i0 < st->n; i0++) {
             tok_put_v(&o, tok_indent(&o, tok_join(&o, (struct tok_v){(const char *)(const void *)(const struct tok_v[]){tok_s(&o, tok_string(tok_field(st, &o, i0, 0))), (struct tok_v){"\012\012x\012", 4, 2}}, 2, 4}, (struct tok_v){"", 0, 2}), (struct tok_v){"  ", 2, 2}, false, true));
         }
+        s0 = 0;
+        for (i0 = s0; i0 < st->n; i0++) {
+            tok_put(&o, "[", 1);
+            tok_put_v(&o, tok_pad(&o, tok_string(tok_field(st, &o, i0, 0)), 11L, " ", 1, 2));
+            tok_put_v(&o, tok_pad(&o, tok_join(&o, (struct tok_v){(const char *)(const void *)(const struct tok_v[]){tok_digit((long)(i0 - s0 + 1), 10000UL), tok_digit((long)(i0 - s0 + 1), 1000UL), tok_digit((long)(i0 - s0 + 1), 100UL), tok_digit((long)(i0 - s0 + 1), 10UL), tok_digit((long)(i0 - s0 + 1), 1UL)}, 5, 4}, (struct tok_v){"", 0, 2}), 80L, " ", 1, 2));
+            tok_put(&o, "]", 1);
+        }
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {
         v48 = (long)(st->n - 0);
