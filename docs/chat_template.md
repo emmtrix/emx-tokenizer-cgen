@@ -410,6 +410,11 @@ small the render returns `(size_t)-1`.
   none `None`, undefined empty) Python's `center(width)`, `width` 80 if
   not given (see the method); of the messages, a message (`string` of
   them) and other arguments not translated.
+- **`urlencode`:** Jinja's: of a string, a number, a bool, none its
+  string (as `string`) quoted as urllib's `quote` (of its UTF-8 bytes,
+  but ASCII letters and digits, `_ . - ~` and `/`, `%XX`); of undefined
+  `""`; of a list, a dict, the messages, a message, a value of the tools
+  (a query string of its items) and arguments not translated.
 - **`wordcount`:** Jinja's: of the value as a string (as `string`) the
   count of Python's `\w+` runs (`\w`: a code point of `str.isalnum`, Unicode 15.1
   as `isalnum()`, or `_`; a byte not of a code point not one, see a
@@ -945,6 +950,7 @@ with a case per feature:
 - indent of a string
 - center of a string, of an int
 - wordcount of a string
+- urlencode of a string
 - truncate of a string
 - reverse of a string of the tools
 - escape of a string

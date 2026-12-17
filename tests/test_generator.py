@@ -5113,6 +5113,34 @@ def test_chat_truncate(chat):
             chat(t)
 
 
+def test_chat_urlencode(chat):
+    # Jinja's urlencode of a string, a number, a bool, none: Python's str
+    # quoted (UTF-8; but letters, digits, _ . - ~ and / as %XX); of
+    # undefined "" (an iterable: no items); of a list, a dict, a value of
+    # the tools (maybe a container: a query string of its items) refused.
+    from test_chat_differential import _reference
+
+    template = ("{% for m in messages %}{% set c = m.content %}[{{ c | urlencode }}|"
+                "{{ (m.role ~ ' /' ~ loop.index) | urlencode }}|{{ m.role.zz | urlencode }}|"
+                "{{ (c | safe) | urlencode }}|{{ loop.index | urlencode }}|"
+                "{{ m.role | urlencode }}]{% endfor %}"
+                "{{ none | urlencode }}{{ 1.5 | urlencode }}{{ true | urlencode }}"
+                "{{ 'a b&c' | urlencode }}")
+    render = chat(template)
+    for msgs in ([("us er/\u00e9", "a b/c?&=\u00e9~_.-+%\U0001f642\n\t\"'<>#[]@!$()*,;:")],
+                 [("u", ""), ("assistant", "AZaz09")]):
+        ref = _reference(template, msgs, False)
+        assert ref != -2
+        assert render(msgs) == ref
+    for template in ["{{ messages | urlencode }}", "{{ messages[0] | urlencode }}",
+                     "{{ ['a'] | urlencode }}", "{{ {'a': 1} | urlencode }}",
+                     "{{ messages[0].role | urlencode('x') }}"]:
+        with pytest.raises(UnsupportedError):
+            chat(template)
+    t = "{% for t in tools %}{{ t.type | urlencode }}{% endfor %}"
+    assert "tools not translated: " in generate(_BYTES, chat_template=t)
+
+
 def test_chat_escape(chat):
     """Jinja's escape (e) / forceescape: a Markup of its str with & < > " '
     as &amp; &lt; &gt; &#34; &#39; (markupsafe's); escape of a Markup the
