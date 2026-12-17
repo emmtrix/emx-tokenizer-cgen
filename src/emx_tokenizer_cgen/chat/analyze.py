@@ -1974,19 +1974,21 @@ def json_separators(e: ir.Filter) -> tuple[str, str] | None:
 def indent_args(args: list[V], kwargs: dict[str, V]) -> tuple[str, bool, bool] | None:
     """Jinja's indent's indention, first, blank (do_indent(s, width=4,
     first=False, blank=False)) where its arguments are known constants: the
-    width an int (a bool too: " " times it; at most 4096) or a string,
-    first and blank any (their truth); else None."""
+    width an int (a bool too: " " times it; at most 4096) or a string
+    (without a surrogate), first and blank a scalar (their truth); not a
+    Markup (Jinja's: the lines escaped); else None."""
     names = ("width", "first", "blank")
     if len(args) > len(names) or not set(kwargs) <= set(names[len(args):]):
         return None
     given = dict(zip(names, args)) | kwargs
-    if any(x.err or not x.exact() for x in given.values()):
-        return None
+    scalar = {"int", "bool", "str", "none", "float"}
+    if any(x.err or not x.exact() or x.safe or not x.kinds <= scalar for x in given.values()):
+        return None  # (undefined, a Markup: Jinja escapes the lines; not translated)
     width = given["width"].value if "width" in given else 4
     if isinstance(width, int) and width <= 4096:
         indention = " " * width
-    elif isinstance(width, str):
-        indention = width
+    elif isinstance(width, str) and not any(0xD800 <= ord(c) <= 0xDFFF for c in width):
+        indention = width  # (UTF-8: no surrogate)
     else:
         return None
     return (indention, bool(given["first"].value) if "first" in given else False,

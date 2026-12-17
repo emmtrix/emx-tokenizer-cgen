@@ -4925,9 +4925,14 @@ def test_chat_indent(chat):
     for t in ("{{ messages[0].nope | indent }}", "{{ none | indent }}"):
         assert _reference(t, [("user", "a")], False) == -2
         assert chat(t)([("user", "a")]) == -2
-    # Arguments not constants (or a width not an int, a string): not translated.
+    # Arguments not constants (or a width not an int, a string; undefined;
+    # a Markup: Jinja escapes the lines): not translated.
     for t in ("{{ messages[0].content | indent(messages | length) }}",
-              "{{ messages[0].content | indent(1.5) }}"):
+              "{{ messages[0].content | indent(1.5) }}",
+              "{{ messages[0].content | indent(2, first=nope) }}",
+              "{{ 'a\\nb' | indent(2, blank=nope) }}",
+              "{{ messages[0].content | indent('> ' | safe) }}",
+              "{{ 'a<b\\nc' | indent('> ' | safe) }}"):
         with pytest.raises(UnsupportedError):
             chat(t)
 
