@@ -817,6 +817,13 @@ class Lowering:
                               "reverse_str")
         args = self._call_args(node)
         assert args is not None
+        if node.name == "center":  # Jinja's do_center: soft_str(value).center(width)
+            given = dict(zip(("width",), args[0]))
+            if len(args[0]) > 1 or any(k != "width" or k in given for k in args[1]):
+                return ir.Unsupported(f"filter {node.name} with other arguments")
+            given.update(args[1])
+            return ir.Method("center", ir.Filter("string", self.expr(node.node)),
+                             [given.get("width", ir.Const(80))])
         # count: Jinja's length (the same filter function)
         name = "length" if node.name == "count" else node.name
         return ir.Filter(name, self._operand(node), *args)

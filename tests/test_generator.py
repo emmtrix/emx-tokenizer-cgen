@@ -3941,12 +3941,12 @@ def test_chat_expandtabs(chat):
     for template, msgs in (("{{ messages[0].content.expandtabs() }}", [("u", None)]),
                            ("{{ messages[0].foo.expandtabs() }}", [("u", "a")])):
         assert _reference(template, msgs, False) == chat(template)(msgs) == -2, template
-    # not translated: a tabsize not an int (Python's TypeError), by keyword
-    assert _reference("{{ messages[0].content.expandtabs('2') }}", [("u", "a")], False) == -2
-    for template in ("{{ messages[0].content.expandtabs('2') }}",
-                     "{{ messages[0].content.expandtabs(tabsize=2) }}"):
-        with pytest.raises(UnsupportedError, match="expandtabs"):
-            chat(template)
+    # a tabsize never an int (Python's TypeError): Jinja's error
+    t = "{{ messages[0].content.expandtabs('2') }}"
+    assert _reference(t, [("u", "a")], False) == chat(t)([("u", "a")]) == -2
+    # not translated: by keyword
+    with pytest.raises(UnsupportedError, match="expandtabs"):
+        chat("{{ messages[0].content.expandtabs(tabsize=2) }}")
     # too wide for scratch: the render returns (size_t)-1
     t = "{{ messages[0].content.expandtabs(3000) }}"
     assert chat(t)([("u", "\t")], text_cap=100) == -1
@@ -4938,6 +4938,49 @@ def test_chat_indent(chat):
               "{{ 'a<b\\nc' | indent('> ' | safe) }}",
               "{{ messages[0].content | indent(4001, true) }}",
               "{{ messages[0].content | indent('" + "\u00e4" * 2001 + "') }}"):
+        with pytest.raises(UnsupportedError):
+            chat(t)
+
+
+def test_chat_center(chat):
+    """Jinja's center: of the value as a string (soft_str: none "None",
+    undefined "") Python's str.center(width), width 80 if not given."""
+    from test_chat_differential import _reference
+    templates = [
+        "{% for m in messages %}[{{ m.content | center }}]{% endfor %}",
+        "{% for m in messages %}[{{ m.content | center(7) }}]{% endfor %}",
+        "{% for m in messages %}[{{ m.content | center(width=messages | length * 3) }}]"
+        "{% endfor %}",
+        "{% for m in messages %}[{{ (m.content | center(6)) | length }}]{% endfor %}",
+        "{% for m in messages %}[{{ m.nope | center(4) }}|{{ none | center(6) }}]"
+        "{% endfor %}",
+        "{% for m in messages %}[{{ loop.index | center(5) }}{{ true | center(true) }}]"
+        "{% endfor %}"]
+    contents = ["", "a", "ab", "abc", "äö", "\U0001f600x", " \t", "abcdefghij"]
+    for t in templates:
+        for c in contents:
+            msgs = [("user", c), ("assistant", "k")]
+            ref = _reference(t, msgs, False)
+            assert ref != -2 and chat(t)(msgs) == ref, (t, c)
+    # A width not an int (Python's TypeError): Jinja's error.
+    for t in ("{{ messages[0].content | center('3') }}",
+              "{{ messages[0].content.ljust('3') }}",
+              "{{ messages[0].content.expandtabs(none) }}"):
+        assert _reference(t, [("user", "a")], False) == -2
+        assert chat(t)([("user", "a")]) == -2
+    # A width of the tools (an int at the render): not translated (the
+    # tools refused, rendering with them fails), not Jinja's error.
+    tools = [{"type": "function", "function": {"name": "f"}, "n": 5, "b": True}]
+    for t, m in (("{{ messages[0].content | center(tools[0].n) }}", "center"),
+                 ("{{ messages[0].content.ljust(tools[0].n) }}", "ljust"),
+                 ("{{ messages[0].content.zfill(tools[0].b) }}", "zfill"),
+                 ("{{ messages[0].content.expandtabs(tools[0].n) }}", "expandtabs")):
+        assert _reference(t, [("user", "a\tb")], False, tools=tools) != -2
+        assert f"tools not translated: method {m} with a" \
+            in generate(_BYTES, chat_template=t), t
+    # Other arguments: not translated.
+    for t in ("{{ messages[0].content | center(3, 4) }}",
+              "{{ messages[0].content | center(fillchar='-') }}"):
         with pytest.raises(UnsupportedError):
             chat(t)
 

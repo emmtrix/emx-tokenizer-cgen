@@ -1114,7 +1114,12 @@ class Analysis:
                     and sub not in a.value:
                 return FAILS
             err = err or not (a.exact() and isinstance(a.value, str))
-        if e.name in _PAD_METHODS:  # (a width not an int, a bool: Python's TypeError)
+        if e.name in _PAD_METHODS or (e.name == "expandtabs" and args):
+            # (a width, a tabsize never an int, a bool: Python's TypeError;
+            # a value of the tools maybe one)
+            if args[0].kinds and not args[0].kinds & {"int", "bool", "json"}:
+                return FAILS
+        if e.name in _PAD_METHODS:
             err = err or bool(args[0].kinds - {"int", "bool"})
             if not (args[0].exact() and isinstance(args[0].value, int)
                     and args[0].value <= LITERAL_MAX):

@@ -398,6 +398,10 @@ small the render returns `(size_t)-1`.
   empty one too; first: the first too) after the indention; of none,
   undefined Jinja's error; of another value (a value of the tools too) not
   translated.
+- **`center(width)`:** Jinja's: of the value as a string (as `string`:
+  none `None`, undefined empty) Python's `center(width)`, `width` 80 if
+  not given (see the method); of the messages, a message (`string` of
+  them) and other arguments not translated.
 - **`abs`:** Python's (of a constant folded): of an int built at render
   time an int, of a bool 0 / 1; of a number of the tools (also maybe an int
   or a bool built at render time) its decimal without its sign (a float
@@ -671,7 +675,9 @@ error):
   point): Python's padding to `width` code points (as wide or wider: the
   string itself; `center`'s extra one left where the margin and `width`
   are odd; `zfill`'s zeros after a leading `+` / `-`), in scratch (too
-  small: the render returns `(size_t)-1`); of none, undefined Jinja's error;
+  small: the render returns `(size_t)-1`); of none, undefined Jinja's error
+  (a width never an int or a bool too, also `expandtabs`'s; a width of
+  the tools not translated);
 - `expandtabs([tabsize])` (positional; an int or a bool, 8 if none
   given): Python's, a tab spaces up to the next column a multiple of
   `tabsize` (`tabsize` <= 0: the tab removed), the column in code points
@@ -900,6 +906,7 @@ with a case per feature:
 - int of a string with a default
 - float of a value of the tools with a default
 - indent of a string
+- center of a string, of an int
 - a growing string appended with itself (ns.s + x + ns.s)
 - filters, a method, a slice and a for over a growing string
 - trim (of a + b: part by part; of another value Python's `str` of it, as
