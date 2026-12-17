@@ -69,7 +69,7 @@ from .analyze import (
     unique_case,
     values_add,
 )
-from .domain import SCALARS, TOP, const
+from .domain import SCALARS, TOP
 from .fold import _acts
 from .ir import TemplateUnsupported
 from .runtime import LITERAL_MAX, c_string
@@ -2456,9 +2456,9 @@ class _Compiler:
         if e.name == "float" and len(e.args) + len(e.kwargs) <= 1 and set(e.kwargs) <= {"default"} \
                 and "json" in self.values.get(e.operand, TOP).kinds:  # (see P_jfloat)
             given = e.args[0] if e.args else e.kwargs.get("default")
-            dval = self.values.get(given, TOP) if given is not None else const(0.0)
-            if float_default(dval):
-                d = dval.value
+            dval = self.values.get(given, TOP) if given is not None else None
+            if dval is None or float_default(dval):
+                d = dval.value if dval is not None else 0.0
                 t = self.jexpr(e.operand)
                 text = repr(d)  # (Python's: a JSON number)
                 dv = f"(struct {self.p}_v){{{c_string(text.encode())}, {len(text)}, 3}}"
