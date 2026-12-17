@@ -5043,8 +5043,22 @@ def test_chat_truncate(chat):
             msgs = [("user", c), ("assistant", "k")]
             ref = _reference(t, msgs, False)
             assert ref != -2 and chat(t)(msgs) == ref, (t, c)
-    # Of none, an int: Jinja's error (Python's len of it).
-    for t in ("{{ none | truncate(3) }}", "{{ messages | length | truncate(3) }}"):
+    # The operand evaluated once (a long one cut where the output is near full)
+    t = "{% for m in messages %}{{ (m.role ~ m.content) | truncate(5) }}{% endfor %}"
+    msgs = [("user", "a" * 1300)]
+    assert chat(t)(msgs, cap=4096) == _reference(t, msgs, False) == "us..."
+    # A bool argument: its int (as Jinja's)
+    for t in ("{% for m in messages %}[{{ m.content | truncate(true, end='') }}]{% endfor %}",
+              "{% for m in messages %}[{{ m.content | truncate(4, leeway=false) }}]"
+              "{% endfor %}"):
+        for c in ("", "ab cd ef", "abcdef"):
+            ref = _reference(t, [("user", c)], False)
+            assert ref != -2 and chat(t)([("user", c)]) == ref, (t, c)
+    # Of none, a number, a bool: Jinja's error (Python's len of it); a
+    # conditional of such a test fails too (neither branch evaluated).
+    for t in ("{{ none | truncate(3) }}", "{{ messages | length | truncate(3) }}",
+              "{{ 1.5 | length }}", "{{ true | length }}",
+              "{{ 'y' if (none | length) else 'x' }}"):
         assert _reference(t, [("user", "a")], False) == -2
         assert chat(t)([("user", "a")]) == -2
     # Arguments not constants (or failing Jinja's asserts): not translated.

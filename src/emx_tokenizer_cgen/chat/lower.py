@@ -851,8 +851,11 @@ class Lowering:
         leeway = vals.get("leeway")
         if leeway is None:
             leeway = DEFAULT_POLICIES["truncate.leeway"]
-        if type(length) is not int or not isinstance(end, str) or type(leeway) is not int \
-                or length < len(end) or leeway < 0:
+        if not isinstance(length, int) or not isinstance(end, str) \
+                or not isinstance(leeway, int):  # (a bool: its int, as Python's)
+            return ir.Unsupported(f"filter {node.name} of arguments not translated")
+        length, leeway = int(length), int(leeway)
+        if length < len(end) or leeway < 0:
             return ir.Unsupported(f"filter {node.name} of arguments not translated")
         assert node.node is not None
         self.temps += 1
