@@ -5137,9 +5137,27 @@ def test_chat_escape(chat):
     t = "{{ tools[0].s | e }}|{{ tools[0].n | e }}|{{ tools[0].l | e }}|{{ tools[0].z | e }}"
     ref = _reference(t, [("user", "a")], False, tools=tools)
     assert ref != -2 and chat(t)([("user", "a")], tools=tools) == ref
-    # A Markup's + escapes the other operand: not translated
-    with pytest.raises(UnsupportedError):
-        chat("{{ (messages[0].content | e) + '<' }}")
+    # A list of Markups joined: their strings
+    t = "{% for m in messages %}{{ [m.content | e, '<'] | join(',') }}{% endfor %}"
+    msgs = [("user", "a<b"), ("assistant", "&")]
+    ref = _reference(t, msgs, False)
+    assert ref != -2 and chat(t)(msgs) == ref
+    # A conditional of a value of the tools and a Markup: no container of one
+    t = ("{% for m in messages %}{% for c in m.tool_calls %}{% set g = c.function.arguments %}"
+         "{% set g = g if g is string else g | tojson | e %}{{ g }}{% endfor %}{% endfor %}")
+    assert "container of a Markup" not in generate(_BYTES, chat_template=t)
+    # A Markup's + escapes the other operand; in a container its repr is
+    # Markup('...') (of safe's too): not translated
+    for t in ("{{ (messages[0].content | e) + '<' }}", "{{ [messages[0].content | e] }}",
+              "{{ [messages[0].content | e] | string }}",
+              "{{ [messages[0].content | e] | forceescape }}",
+              "{{ {'a': messages[0].content | e} }}",
+              "{{ [messages[0].content | e] + ['<'] }}", "{{ [messages[0].content | safe] }}",
+              "{{ 'x' ~ [messages[0].content | e] }}",
+              "{{ ([messages[0].content | e] if messages else none) }}"):
+        assert "Markup(" in str(_reference(t, msgs, False)) or "+" in t, t
+        with pytest.raises(UnsupportedError):
+            chat(t)
 
 
 def test_chat_invalid_utf8_code_points(chat):

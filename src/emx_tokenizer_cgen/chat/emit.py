@@ -2385,7 +2385,7 @@ class _Compiler:
             if t.kind != "str":
                 raise TemplateUnsupported(f"filter {e.name} of {_kind(t)}")
             self.helpers.add("hesc")
-            return _T("str", f"{self.p}_hesc(&o, {t.c})")
+            return _T("str", f"{self.p}_hesc(&o, {t.c})", string=True)
         if e.name in ("string", "safe") and not e.args and not e.kwargs:  # (safe: see analyze)
             return self._string_filter(e.operand, f"filter {e.name}")
         if e.name == "join" and len(e.args) <= 1 and not e.kwargs:

@@ -197,9 +197,14 @@ class Analysis:
         if v.md:
             raise TemplateUnsupported(f"{what} of a message as a value")
 
-    def _repr(self, v: V, what: str) -> None:
-        """*what* of *v* is Python's str of it: of a list or dict Python's
-        repr, all keys of a message in it (see _whole)."""
+    def _repr(self, v: V, what: str, items: bool = False) -> None:
+        """*what* of *v* is Python's str of it (*items*: of its items): of a
+        list or dict Python's repr, all keys of a message in it (see
+        _whole); of a container maybe of a Markup (its repr Markup('...'))
+        not translated."""
+        if v.msafe and v.kinds - {"str", "undefined", "none", "bool", "int", "float"} \
+                - ({"slist", "strs"} if items else set()):
+            raise TemplateUnsupported(f"{what} of a container of a Markup")
         if v.kinds - {"str", "undefined", "none", "bool", "int"}:
             self._whole(v, what)
 
@@ -223,6 +228,13 @@ class Analysis:
         elif self.any_safe and not v.safe \
                 and any(self.last.get(x, TOP).safe for x in _value_children(e)):
             v = self._of_safe(e, v)
+        # A container maybe of a Markup: one built of a value maybe one, or
+        # of such a container (a conditional, and / or passes on a value).
+        passes = isinstance(e, (ir.CondExpr, ir.And, ir.Or, ir.Let))
+        if self.any_safe and v.kinds - {"str", "undefined", "none", "bool", "int", "float"} \
+                and any(w.msafe or w.safe and not passes
+                        for w in map(self.last.get, _value_children(e)) if w is not None):
+            v = replace(v, msafe=True)
         self.last[e] = v
         if self.captures:
             self.captures[-1].append(v)
@@ -867,7 +879,7 @@ class Analysis:
             # undefined; of another value Python's str, as | string) between
             # the items (of a list of strings; of a string its characters,
             # of a dict its keys; of none fails).
-            self._repr(a, "filter join")
+            self._repr(a, "filter join", items=True)
             for x in args:
                 self._repr(x, "separator of join")
             return of("str", err=a.err or a.kinds != {"slist"} or any(

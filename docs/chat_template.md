@@ -383,7 +383,9 @@ small the render returns `(size_t)-1`.
   of the string of it (as `| string`; of a value of the tools Python's
   `str`) with `&`, `<`, `>`, `"`, `'` as `&amp;`, `&lt;`, `&gt;`, `&#34;`,
   `&#39;`; escape of `safe`'s, `escape`'s, `forceescape`'s Markup that
-  Markup; of a value maybe a Markup (else not) not translated.
+  Markup; of a value maybe a Markup (else not) not translated.  A list,
+  a dict maybe holding a Markup (of `safe`, `escape`) written, its string
+  taken (its repr `Markup('...')`): not translated.
 - **`trim`:** of `a + b` part by part; of another value Python's `str` of
   it (as `| string`).
 - **`upper`:** Python's `str.upper` of the string of it (as `| string`):

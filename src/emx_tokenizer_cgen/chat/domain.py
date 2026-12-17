@@ -74,6 +74,9 @@ class V:
     # Of kind strs (a split's pieces): it may have none (a split of
     # whitespace, str.split(); a separator's always has one).
     empty: bool = False
+    # A container (not a scalar) that may hold a Markup (its repr
+    # Markup('...'); see Analysis.expr, _repr).
+    msafe: bool = False
 
     def exact(self) -> bool:
         """One known scalar value (undefined counts as one)."""
@@ -94,7 +97,8 @@ class V:
         lo, hi = _hull(self, other)
         return V(self.kinds | other.kinds, value, self.err or other.err,
                  a if a == b else None, lo, hi, max(self.md, other.md),
-                 self.safe or other.safe, self.gen or other.gen, self.empty or other.empty)
+                 self.safe or other.safe, self.gen or other.gen, self.empty or other.empty,
+                 self.msafe or other.msafe)
 
     def widen(self, new: V) -> V:
         """The join with *new*, a bound that moved unbounded (a loop's
