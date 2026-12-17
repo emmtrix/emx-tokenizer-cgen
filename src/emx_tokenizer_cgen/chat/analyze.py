@@ -36,6 +36,7 @@ from dataclasses import dataclass, field, fields, replace
 from typing import Any
 
 from jinja2.filters import do_float, do_indent, do_int, do_round, do_wordcount
+from markupsafe import escape as _markup_escape
 
 from . import case, class_data, ir, jsonrt
 from .domain import (
@@ -216,7 +217,7 @@ class Analysis:
         path = _path(e, self._field)
         if path in env and not v.fails():  # a test's outcome known here (evaluated: no fail)
             v = replace(v.restrict(env[path]), err=False)
-        if isinstance(e, ir.Filter) and e.name == "safe":  # (whatever its operand)
+        if isinstance(e, ir.Filter) and e.name in _MARKUP:  # (whatever its operand)
             self.any_safe = True
             v = replace(v, safe=True)
         elif self.any_safe and not v.safe \
@@ -1008,6 +1009,21 @@ class Analysis:
             if not a.kinds <= {"str", "undefined", "none", "bool", "int", "float"}:
                 self._repr(a, "filter wordcount")
             return interval(0, 2**31 - 1, err=True)
+        if e.name in ("escape", "forceescape") and not e.args and not e.kwargs and a.kinds:
+            # Jinja's escape (markupsafe's): of a Markup itself, else (and
+            # forceescape's) a Markup of its str (see the string filter)
+            # with & < > " ' escaped.
+            if e.name == "escape" and markup_filter(e.operand):
+                return a
+            if e.name == "escape" and a.safe:  # (maybe a Markup: maybe escaped)
+                raise TemplateUnsupported("filter escape of a safe string")
+            if a.kinds <= {"str", "undefined", "none", "bool", "int", "float"}:
+                if a.exact():
+                    text = "" if a.kinds == {"undefined"} else str(a.value)
+                    return of("str", value=str(_markup_escape(text)), err=a.err)
+                return of("str", err=a.err)
+            self._repr(a, f"filter {e.name}")
+            return of("str", err=True)
         if e.name in ("string", "safe") and not e.args and not e.kwargs and a.kinds \
                 and a.kinds <= {"str", "undefined", "none", "bool", "int", "float"}:
             # Jinja's string of it: Python's str (undefined: ""); safe's a
@@ -1648,6 +1664,8 @@ def _md_key(md: int) -> int:
     return md if md == _MD_DEEP else max(md - 1, 0)
 
 
+# Filters whose value is a Markup (whatever their operand's)
+_MARKUP = frozenset({"safe", "escape", "forceescape"})
 _NO_MARKUP = frozenset({"length", "join", "tojson", "int", "float", "replace",
                         "wordcount"})
 
@@ -2557,3 +2575,8 @@ def _comparable(op: str, a: V, b: V) -> bool:
             or b.kinds <= {"msg", "undefined"} and a.kinds <= {"str", "int", "bool", "none",
                                                                "undefined"}
     return False
+
+
+def markup_filter(e: ir.Expr) -> bool:
+    """*e* a Markup (a filter of _MARKUP's) whatever its operand."""
+    return isinstance(e, ir.Filter) and e.name in _MARKUP and not e.args and not e.kwargs

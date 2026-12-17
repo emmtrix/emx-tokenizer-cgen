@@ -55,6 +55,7 @@ from .analyze import (
     json_separators,
     map_attribute,
     map_filter,
+    markup_filter,
     minmax_options,
     no_attribute,
     replace_args,
@@ -2376,6 +2377,15 @@ class _Compiler:
                 self.helpers.add("s")
                 return _T("str", f"{self.p}_s(&o, {t.c})")
             raise TemplateUnsupported(f"filter tojson of {t.kind}")
+        if e.name in ("escape", "forceescape") and not e.args and not e.kwargs:
+            # (see analyze: of a Markup escape's the Markup)
+            if e.name == "escape" and markup_filter(e.operand):
+                return self.expr(e.operand)
+            t = self._one(self._string_filter(e.operand, f"filter {e.name}"))
+            if t.kind != "str":
+                raise TemplateUnsupported(f"filter {e.name} of {_kind(t)}")
+            self.helpers.add("hesc")
+            return _T("str", f"{self.p}_hesc(&o, {t.c})")
         if e.name in ("string", "safe") and not e.args and not e.kwargs:  # (safe: see analyze)
             return self._string_filter(e.operand, f"filter {e.name}")
         if e.name == "join" and len(e.args) <= 1 and not e.kwargs:

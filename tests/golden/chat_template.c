@@ -6566,6 +6566,40 @@ static struct tok_v tok_jslice(struct tok_out *o, struct tok_v v, long a, int ha
     return r;
 }
 
+/* markupsafe's escape of the string v (Jinja's escape filter): & < > " '
+ * as &amp; &lt; &gt; &#34; &#39;, in scratch (none of them: v itself). */
+static struct tok_v tok_hesc(struct tok_out *o, struct tok_v v)
+{
+    static const char *const ents[] = {"&amp;", "&lt;", "&gt;", "&#34;", "&#39;"};
+    struct tok_v r = {"", 0, 2};
+    size_t i, n = 0;
+    const char *e;
+    char *s;
+    int k;
+    for (i = 0; i < v.n; i++) {
+        k = v.p[i] == '&' ? 0 : v.p[i] == '<' ? 1 : v.p[i] == '>' ? 2
+            : v.p[i] == '"' ? 3 : v.p[i] == '\'' ? 4 : -1;
+        n += k < 0 ? 1 : k == 1 || k == 2 ? 4 : 5;
+    }
+    if (n == v.n)
+        return v;
+    s = tok_alloc(o, n);
+    if (s == NULL)
+        return r;
+    r.p = s;
+    r.n = n;
+    for (i = 0; i < v.n; i++) {
+        k = v.p[i] == '&' ? 0 : v.p[i] == '<' ? 1 : v.p[i] == '>' ? 2
+            : v.p[i] == '"' ? 3 : v.p[i] == '\'' ? 4 : -1;
+        if (k < 0)
+            *s++ = v.p[i];
+        else
+            for (e = ents[k]; *e; e++)
+                *s++ = *e;
+    }
+    return r;
+}
+
 /* Jinja's v | reverse (not iterated) of a value of the tools: of a string
  * its code points last to first (tok_jslice); of another value (a list, an
  * object: Jinja's reversed iterator, as a string its address; a number,
@@ -10013,6 +10047,12 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         for (i0 = s0; i0 < st->n; i0++) {
             tok_put(&o, "[", 1);
             tok_put_v(&o, (v49 = tok_join(&o, (struct tok_v){(const char *)(const void *)(const struct tok_v[]){tok_s(&o, tok_string(tok_field(st, &o, i0, 0))), (struct tok_v){" says hello world", 17, 2}}, 2, 4}, (struct tok_v){"", 0, 2}), tok_join(&o, (struct tok_v){(const char *)(const void *)(const struct tok_v[]){((tok_cmp((long)tok_chars(&o, v49), 17L) <= 0) ? v49 : tok_s(&o, tok_rsplit(&o, tok_slice(&o, v49, 0L, 0, 9L, 1), " ", 1, 0L, 1L))), ((tok_cmp((long)tok_chars(&o, v49), 17L) <= 0) ? (struct tok_v){"", 0, 2} : (struct tok_v){"...", 3, 2})}, 2, 4}, (struct tok_v){"", 0, 2})));
+            tok_put(&o, "]", 1);
+        }
+        s0 = 0;
+        for (i0 = s0; i0 < st->n; i0++) {
+            tok_put(&o, "[", 1);
+            tok_put_v(&o, tok_hesc(&o, tok_join(&o, (struct tok_v){(const char *)(const void *)(const struct tok_v[]){(struct tok_v){"<", 1, 2}, tok_s(&o, tok_string(tok_field(st, &o, i0, 0))), (struct tok_v){"&'", 2, 2}}, 3, 4}, (struct tok_v){"", 0, 2})));
             tok_put(&o, "]", 1);
         }
     }

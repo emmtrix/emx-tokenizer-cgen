@@ -379,6 +379,11 @@ small the render returns `(size_t)-1`.
 - **`default` / `d`:** `x if x is defined else d`; with a constant
   `boolean` true `x if x else d`; d evaluated as Jinja does.
 - **`safe`:** a Markup of the string: written, `~`, compared, joined as it.
+- **`escape` / `e` / `forceescape`:** markupsafe's: a Markup (as `safe`'s)
+  of the string of it (as `| string`; of a value of the tools Python's
+  `str`) with `&`, `<`, `>`, `"`, `'` as `&amp;`, `&lt;`, `&gt;`, `&#34;`,
+  `&#39;`; escape of `safe`'s, `escape`'s, `forceescape`'s Markup that
+  Markup; of a value maybe a Markup (else not) not translated.
 - **`trim`:** of `a + b` part by part; of another value Python's `str` of
   it (as `| string`).
 - **`upper`:** Python's `str.upper` of the string of it (as `| string`):
@@ -939,6 +944,7 @@ with a case per feature:
 - wordcount of a string
 - truncate of a string
 - reverse of a string of the tools
+- escape of a string
 - a growing string appended with itself (ns.s + x + ns.s)
 - filters, a method, a slice and a for over a growing string
 - trim (of a + b: part by part; of another value Python's `str` of it, as

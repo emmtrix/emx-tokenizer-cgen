@@ -5113,6 +5113,35 @@ def test_chat_truncate(chat):
             chat(t)
 
 
+def test_chat_escape(chat):
+    """Jinja's escape (e) / forceescape: a Markup of its str with & < > " '
+    as &amp; &lt; &gt; &#34; &#39; (markupsafe's); escape of a Markup the
+    Markup itself."""
+    from test_chat_differential import _reference
+    templates = [
+        "{% for m in messages %}[{{ m.content | e }}|{{ m.content | escape | length }}|"
+        "{{ (m.content | e) ~ '<' }}|{{ m.content | forceescape }}]{% endfor %}",
+        "{% for m in messages %}[{{ m.content | e | e }}|{{ m.content | safe | e }}|"
+        "{{ m.content | safe | forceescape }}|{{ m.content | e | forceescape }}]{% endfor %}",
+        "{% for m in messages %}{{ loop.index | e }}{{ m.nope | e }}{% endfor %}"
+        "{{ none | e }}{{ true | escape }}{{ 1.5 | e }}{{ foo | e }}",
+        "{% for m in messages %}{% if (m.content | e) == m.content %}={% endif %}"
+        "{{ (m.content | e).upper() }}{{ ['<', m.content | e] | join('&') }}{% endfor %}"]
+    contents = ["", "abc", "a<b>&\"'c", "&amp;", "\u00e4<\U0001f600>", "<<>>&&\"\"''"]
+    for t in templates:
+        for c in contents:
+            msgs = [("user", c), ("assistant", "k&")]
+            ref = _reference(t, msgs, False)
+            assert ref != -2 and chat(t)(msgs) == ref, (t, c)
+    tools = [{"s": "x<y>&'\"", "n": 12, "l": ["<", 1], "z": None}]
+    t = "{{ tools[0].s | e }}|{{ tools[0].n | e }}|{{ tools[0].l | e }}|{{ tools[0].z | e }}"
+    ref = _reference(t, [("user", "a")], False, tools=tools)
+    assert ref != -2 and chat(t)([("user", "a")], tools=tools) == ref
+    # A Markup's + escapes the other operand: not translated
+    with pytest.raises(UnsupportedError):
+        chat("{{ (messages[0].content | e) + '<' }}")
+
+
 def test_chat_invalid_utf8_code_points(chat):
     """Of the string classes (isalpha, islower, wordcount, ...) a code point
     is UTF-8's (RFC 3629): an overlong form, a surrogate's, one beyond
