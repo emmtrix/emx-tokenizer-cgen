@@ -2126,8 +2126,15 @@ def test_chat_set_block_filter(chat):
         assert _reference(template, [("user", "hi"), ("assistant", "yo")], False) != -2
     # (an argument reading a name the body sets: Jinja's the body's, read
     # after it)
-    with pytest.raises(UnsupportedError):
-        chat("{% set x | replace('a', y) %}{% set y = 'q' %}ab{% endset %}{{ x }}")
+    for template in ["{% set x | replace('a', y) %}{% set y = 'q' %}ab{% endset %}{{ x }}",
+                     "{% set x | replace('a', y) %}{% macro y() %}{% endmacro %}ab{% endset %}"
+                     "{{ x }}",
+                     "{% filter replace('a', y) %}{% macro y() %}{% endmacro %}ab{% endfilter %}",
+                     # (Jinja's compiler fails: a name only the filter reads)
+                     "{% set x | replace('s', bos_token) %}{{ messages[0].role }}{% endset %}"
+                     "{{ x }}"]:
+        with pytest.raises(UnsupportedError):
+            chat(template)
 
 
 def test_chat_filter_block(chat):

@@ -97,6 +97,14 @@ def _sets(body: list[nodes.Node]) -> list[str]:
     return names
 
 
+def _reads_body_names(filt: nodes.Filter, body: list[nodes.Node]) -> bool:
+    """A filter of a block reads a name its body binds (a set, a macro
+    defined in it: Jinja's frame of the block, the filter read after it)."""
+    bound = set(_sets(body)) | {m.name for b in body for m in
+                                ([b] if isinstance(b, nodes.Macro) else b.find_all(nodes.Macro))}
+    return bool({n.name for n in filt.find_all(nodes.Name)} & bound)
+
+
 # Filters that only iterate their operand (Jinja: iter of it, its items in
 # order): of ``x | reverse`` the same as of x[::-1] iterated; not length,
 # last (Python's reversed of an iterator), tojson, string (its repr).
@@ -434,8 +442,7 @@ class Lowering:
         one.  ``{% set x | f(...) %}``: x the filters of it (of any kind)."""
         if not isinstance(node.target, nodes.Name):
             return [ir.UnsupportedStmt(f"set block of {type(node.target).__name__}")]
-        if node.filter is not None \
-                and {n.name for n in node.filter.find_all(nodes.Name)} & set(_sets(node.body)):
+        if node.filter is not None and _reads_body_names(node.filter, node.body):
             # (Jinja's: the arguments in the body's scope, after it)
             return [ir.UnsupportedStmt("set block of a filter argument reading a name it sets")]
         scope = _Scope({})
@@ -482,7 +489,7 @@ class Lowering:
         self.scopes.pop()
         if ir.leaves_loop(body):  # (Jinja's: the body's output dropped)
             return [ir.UnsupportedStmt("filter block leaving its loop")]
-        if {n.name for n in node.filter.find_all(nodes.Name)} & set(_sets(node.body)):
+        if _reads_body_names(node.filter, node.body):
             # (Jinja's: the arguments in the body's scope, after it; its
             # sets end with the body here)
             return [ir.UnsupportedStmt("filter block of an argument reading a name it sets")]

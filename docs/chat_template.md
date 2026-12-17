@@ -89,8 +89,9 @@ small the render returns `(size_t)-1`.
   place, its output in the rest of the output buffer (too small: the render
   returns `(size_t)-1`), then in scratch.  `set x | f(...) | g`: x the
   filters of the body's output (of any kind: `length`, `list`, ...); a
-  filter's argument reading a name the body sets (Jinja's: read after the
-  body, in its scope) not translated.
+  filter's argument reading a name the body sets or a macro it defines
+  (Jinja's: read after the body, in its scope) not translated; one read
+  only there (Jinja's compiler fails) refused as a syntax error.
 - **`with a = x, ...` ... `endwith`:** the values evaluated in order in
   the scope around (`b = a`: the outer `a`), the body as a macro's of the
   targets as parameters called there (its sets end with it); a target not
@@ -104,8 +105,8 @@ small the render returns `(size_t)-1`.
   `trim`, `replace`, `center`, `indent`, `title`, `capitalize`, `string`,
   `escape` / `e` / `forceescape`, `safe`, `reverse`, `join`, `urlencode`;
   of another Jinja's render fails where it is not a string: not
-  translated); an argument reading a name the body sets (Jinja's: read
-  after the body, in its scope), a macro defined in the body, leaving its
+  translated); an argument reading a name the body sets or a macro it
+  defines (Jinja's: read after the body, in its scope), a macro defined in the body, leaving its
   loop (`break`, `continue`) not translated.
 
 ## Macros
