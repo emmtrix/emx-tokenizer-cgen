@@ -285,6 +285,10 @@ class Lowering:
         if self.expanding and self.tops[-1] is not None and name in self.tops[-1].macros \
                 and self.tops[-1].bound.get(name) != "set":
             return as_value
+        if self.expanding and name in ("caller", "varargs", "kwargs"):
+            # (the macro's own, Jinja's special parameters: not the
+            # template's variable of the name)
+            return ir.Unsupported(f"macro {self.expanding[-1]} reading {name}")
         if self.expanding and name in self.template_names:
             top = self.tops[-1]
             if top is None:
@@ -292,8 +296,6 @@ class Lowering:
             e = top.own(name)
             assert e is not None  # (a name the template sets: a symbol of the top)
             return e
-        if self.expanding and name in ("caller", "varargs", "kwargs"):
-            return ir.Unsupported(f"macro {self.expanding[-1]} reading {name}")
         if name in self.globals:  # a node per use
             return copy.copy(self.globals[name])
         if name in ENV_GLOBALS:

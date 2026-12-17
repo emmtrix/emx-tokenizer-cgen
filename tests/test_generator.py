@@ -2124,6 +2124,24 @@ def test_chat_call_block(chat):
             chat(template)
 
 
+def test_chat_macro_special_names(chat):
+    # caller, kwargs, varargs read in a macro: its own (Jinja's special
+    # parameters), never a template variable of the name (refused: a
+    # caller not of a call block, kwargs {}, varargs ()); a template Jinja
+    # cannot compile (a parameter caller without a default the body reads)
+    # refused as a syntax error.
+    for template in ["{% set caller = 'T' %}{% macro q() %}{{ caller }}{% endmacro %}{{ q() }}",
+                     "{% set kwargs = 7 %}{% macro q() %}{{ kwargs }}{% endmacro %}{{ q() }}",
+                     "{% set varargs = 7 %}{% macro q() %}{{ varargs }}{% endmacro %}{{ q() }}"]:
+        with pytest.raises(UnsupportedError, match="reading"):
+            chat(template)
+    with pytest.raises(UnsupportedError, match="syntax error"):
+        chat("{% macro q(caller) %}{{ caller }}{% endmacro %}{{ q(1) }}")
+    # A parameter caller the body does not read as Jinja's caller: a parameter.
+    render = chat("{% macro q(caller) %}x{% endmacro %}{{ q(1) }}{{ messages | length }}")
+    assert render([("user", "a")]) == "x1"
+
+
 def test_chat_macro_in_if(chat):
     # A macro defined in an if (GLM 5: tool_to_json in {% if tools %}):
     # defined where that branch ran, so a call in the branch after it, also

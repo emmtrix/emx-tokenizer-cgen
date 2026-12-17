@@ -108,6 +108,11 @@ def _translate(prefix: str, template: str, config: dict | None) -> str:
     """See translate."""
     try:
         ast = _ENV.parse(template)
+        # (Jinja compiles the template first: an error of its code
+        # generator, e.g. a parameter caller without a default the body
+        # reads, fails every render; a tree of its own, the compiler's
+        # optimizer changes its nodes)
+        _ENV.compile(template, raw=True)
     except jinja2.TemplateSyntaxError as e:
         raise TemplateUnsupported(f"syntax error: {e}") from e
     # The template's reads of the tools or of the JSON fields (tool_calls)
