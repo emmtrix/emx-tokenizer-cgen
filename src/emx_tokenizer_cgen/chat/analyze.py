@@ -35,7 +35,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, fields, replace
 from typing import Any
 
-from jinja2.filters import do_float, do_int, do_round
+from jinja2.filters import do_float, do_indent, do_int, do_round
 
 from . import case, class_data, ir, jsonrt
 from .domain import (
@@ -821,6 +821,12 @@ class Analysis:
                 return of("json", err=True)
         if e.name == "float":
             return _float(a, args, kwargs)
+        if e.name == "indent" and "str" in a.kinds and a.kinds <= {"str", "none", "undefined"}:
+            opts = indent_args(args, kwargs)  # (else: not translated)
+            if opts is not None and a.exact() and isinstance(a.value, str):
+                return replace(const(do_indent(a.value, *opts)), err=a.err)
+            if opts is not None:
+                return of("str", err=a.err or a.kinds != {"str"})  # (see P_indent)
         if e.name == "round":
             return _round(a, args, kwargs)
         if e.name == "sum":
@@ -1963,6 +1969,32 @@ def json_separators(e: ir.Filter) -> tuple[str, str] | None:
         return None
     a, b = (i.value if isinstance(i, ir.Const) else None for i in x.items)
     return (a, b) if isinstance(a, str) and isinstance(b, str) else None
+
+
+def indent_args(args: list[V], kwargs: dict[str, V]) -> tuple[str, bool, bool] | None:
+    """Jinja's indent's indention, first, blank (do_indent(s, width=4,
+    first=False, blank=False)) where its arguments are known constants: the
+    width an int (a bool too: " " times it; at most LITERAL_MAX) or a
+    string (without a surrogate; of at most LITERAL_MAX bytes), first and
+    blank a scalar (their truth); not a Markup (Jinja's: the lines
+    escaped); else None."""
+    names = ("width", "first", "blank")
+    if len(args) > len(names) or not set(kwargs) <= set(names[len(args):]):
+        return None
+    given = dict(zip(names, args)) | kwargs
+    scalar = {"int", "bool", "str", "none", "float"}
+    if any(x.err or not x.exact() or x.safe or not x.kinds <= scalar for x in given.values()):
+        return None  # (undefined, a Markup: Jinja escapes the lines; not translated)
+    width = given["width"].value if "width" in given else 4
+    if isinstance(width, int) and width <= LITERAL_MAX:
+        indention = " " * width
+    elif isinstance(width, str) and not any(0xD800 <= ord(c) <= 0xDFFF for c in width) \
+            and len(width.encode()) <= LITERAL_MAX:
+        indention = width  # (UTF-8: no surrogate; one C literal)
+    else:
+        return None
+    return (indention, bool(given["first"].value) if "first" in given else False,
+            bool(given["blank"].value) if "blank" in given else False)
 
 
 def json_options(e: ir.Filter) -> bool | None:

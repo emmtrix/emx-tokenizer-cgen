@@ -560,7 +560,7 @@ static struct {p}_v {p}_part(struct {p}_out *o, struct {p}_v v, const char *s, s
     return u;
 }}
 """)
-    if used & {"lines", "nlines", "lpiece"}:
+    if used & {"lines", "nlines", "lpiece", "lline"}:
         helpers.append(f"""
 /* Of Python's str.splitlines: the line break at p[0, n) (n > 0): its
  * bytes, 0 if none (\\n, \\r, \\r\\n, \\v, \\f, \\x1c to \\x1e, U+0085,
@@ -591,7 +591,9 @@ static size_t {p}_lline(const char *p, size_t n, size_t i, bool keep, size_t *b)
     *b = keep ? i + k : i;
     return i + k;
 }}
-
+""")
+    if used & {"lines", "nlines", "lpiece"}:
+        helpers.append(f"""
 /* The count of the lines of Python's str.splitlines of v (none after the
  * last break, of "" none); of none, undefined Jinja's error (the error
  * flag, none).  Serial (rule 9): line by line. */

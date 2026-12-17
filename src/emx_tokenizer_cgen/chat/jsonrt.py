@@ -4116,6 +4116,69 @@ static long P_rcount(struct P_out *o, struct P_v v)
 }
 """)
 
+_helper("indent", ("alloc", "lline"), r"""
+/* d[n] = c where d is not NULL; n + 1, at most (size_t)-1 (beyond: P_alloc
+ * of it fails). */
+static size_t P_iput(char *d, size_t n, const char *p, size_t k)
+{
+    size_t j;
+    for (j = 0; d != NULL && j < k; j++)  /* Serial (rule 9): a copy */
+        d[n + j] = p[j];
+    return n <= (size_t)-1 - k ? n + k : (size_t)-1;
+}
+
+/* Jinja's indent of the string v (of none, undefined Jinja's error: the
+ * error flag): the lines of Python's splitlines of v and "\n" (those of v
+ * (see P_lline), then an empty one where v is empty or ends in a break but
+ * a lone "\r", one break with the "\n") joined by "\n", a line after the
+ * first (blank: an empty one too; first: the first too) after ind; in
+ * scratch.  Serial (rule 9): two passes, its length, then its text. */
+static struct P_v P_indent(struct P_out *o, struct P_v v, struct P_v ind, bool first,
+                           bool blank)
+{
+    struct P_v r = {"", 0, 2};
+    char *d = NULL;
+    size_t pass, i, a, b = 0, n = 0, k;
+    bool extra;
+    if (v.k != 2) {
+        o->err = true;
+        return r;
+    }
+    for (pass = 0; pass < 2; pass++) {
+        n = 0;
+        i = 0;
+        k = 0;
+        while (i < v.n) {  /* the lines of v */
+            a = i;
+            i = P_lline(v.p, v.n, i, false, &b);
+            if (k > 0)
+                n = P_iput(d, n, "\n", 1);
+            if (k == 0 ? first : blank || b > a)
+                n = P_iput(d, n, ind.p, ind.n);
+            n = P_iput(d, n, v.p + a, b - a);
+            k++;
+        }
+        extra = v.n == 0 || (b < v.n && !(v.n - b == 1 && v.p[b] == '\r'));
+        if (extra) {  /* the empty line */
+            if (k > 0)
+                n = P_iput(d, n, "\n", 1);
+            if (k == 0 ? first : blank)
+                n = P_iput(d, n, ind.p, ind.n);
+        }
+        if (pass == 0) {
+            if (n == 0)
+                return r;
+            d = P_alloc(o, n);
+            if (d == NULL)  /* (scratch full) */
+                return r;
+        }
+    }
+    r.p = d;
+    r.n = n;
+    return r;
+}
+""")
+
 _helper("replace", ("alloc",), r"""
 /* n + w, at most (size_t)-1 (beyond: P_alloc of it fails). */
 #define P_ADDSAT(n, w) ((n) <= (size_t)-1 - (w) ? (n) + (w) : (size_t)-1)
