@@ -364,8 +364,9 @@ small the render returns `(size_t)-1`.
     for (`messages = messages[:-1]`);
   - a string's `[k]` (its code point; out of range undefined; k as for
     `messages[k]`) and slice `[a:b]` (code points; int bounds; the slice
-    also of an `a + b` of strings); an attribute a string lacks is
-    undefined;
+    also of an `a + b` of strings), also with a step `[a:b:c]` (an int,
+    negative backwards, also iterated by a `for`; a step 0 fails the
+    render); an attribute a string lacks is undefined;
   - a list or tuple of constants (`[c, ...][i]`): i evaluated once (but a
     string of parts), Python's index of an int or a bool, else undefined;
     of ints, an index the analysis bounds to the list.
@@ -957,6 +958,7 @@ with a case per feature:
 - is mapping
 - [k] of a string (its code point; out of range undefined)
 - a string's slice [a:b] (code points; of int bounds)
+- a string's slice with a step ([::2], [::-1])
 - an attribute a string lacks (undefined)
 - tojson in an output (of a string, none, a bool; an operand of its a + b)
 - string (of a string, none, undefined, a bool)
