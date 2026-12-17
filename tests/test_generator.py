@@ -2064,6 +2064,34 @@ def test_chat_message_or_none(chat):
                 assert chat(t)(msgs, agp) == _reference(t, msgs, agp), (t, msgs, agp)
 
 
+def test_chat_case_and_sameas_tests(chat):
+    # is lower / is upper: Python's str(x).islower() / isupper() (Jinja's);
+    # is sameas none / true / false: Python's identity, as is none / true /
+    # false.
+    from test_chat_differential import _reference
+
+    templates = [
+        "{% for m in messages %}{{ m.role is lower }}{{ m.content is upper }}"
+        "{{ m.content is lower }}{% endfor %}",
+        "{{ 'AB1' is upper }}{{ 'ab1' is lower }}{{ '1' is lower }}{{ none is lower }}"
+        "{{ true is upper }}{{ 12 is lower }}{{ x is lower }}{{ 1.5 is lower }}",
+        "{{ '\u00c4\u00df' is upper }}{{ '\u00e4\u00df' is lower }}",
+        "{% for m in messages %}{{ m.content is sameas none }}{{ m.role is sameas true }}"
+        "{{ (m.role == 'user') is sameas false }}{{ x is sameas none }}{% endfor %}",
+        "{{ none is sameas none }}{{ true is sameas true }}{{ 1 is sameas true }}",
+    ]
+    for template in templates:
+        render = chat(template)
+        for msgs in ([("user", "hi"), ("assistant", "YO")], [("system", "\u00dc")],
+                     [("user", "Boom")]):
+            ref = _reference(template, msgs, False)
+            assert render(msgs) == ref, (template, msgs)
+        assert _reference(template, [("user", "hi"), ("assistant", "YO")], False) != -2
+    # (sameas of another value: Python's identity, not translated)
+    with pytest.raises(UnsupportedError):
+        chat("{{ 1 is sameas 1 }}")
+
+
 def test_chat_with(chat):
     # {% with a = x, ... %}body{% endwith %}: the values in order seeing
     # the scope around (b = a: the outer a), the body's sets its own.

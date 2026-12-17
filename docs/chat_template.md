@@ -327,6 +327,10 @@ small the render returns `(size_t)-1`.
   `x % 2 == 1`, `x % n == 0` (Python's `%`, as above: a negative value
   odd; `divisibleby(0)`: the render fails; of a value of the tools a float
   or a string, where Jinja's is false: the render fails).
+- **Tests `lower`, `upper`:** as Jinja's, Python's `str(x).islower()` /
+  `isupper()` (as `(x | string).islower()`; of the messages not translated).
+  **`sameas(none)`** (`true`, `false`): Python's identity, as `is none`
+  (`is true`, `is false`); `sameas` of another value not translated.
 - **Floats:** the template's float constants where known at the translation
   (a variable of one, a macro's, an undefined variable's default): folded
   as Python's float (its `str`, written; `+ - * / // %`, unary `-`, `/` of
@@ -958,6 +962,7 @@ with a case per feature:
 - %, // and unary - of ints
 - ** of ints
 - is even, is odd, is divisibleby of ints
+- is lower, is upper, is sameas none of a message's fields
 - * of a string and an int
 - * of a list and an int
 - unary - of a value of the tools

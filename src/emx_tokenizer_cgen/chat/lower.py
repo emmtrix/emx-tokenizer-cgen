@@ -921,6 +921,18 @@ class Lowering:
             n, r = (args_[0], 0) if mod == "num" else (nodes.Const(2), mod)
             return self.expr(nodes.Compare(nodes.Mod(node.node, n),
                                            [nodes.Operand("eq", nodes.Const(r))]))
+        if node.name in ("lower", "upper") and not node.args and not node.kwargs \
+                and node.dyn_args is None and node.dyn_kwargs is None:
+            # (Jinja's str(value).islower() / isupper())
+            return ir.Method(f"is{node.name}", ir.Filter("string", self.expr(node.node)))
+        if node.name == "sameas" and len(node.args) == 1 and not node.kwargs \
+                and node.dyn_args is None and node.dyn_kwargs is None \
+                and isinstance(node.args[0], nodes.Const) \
+                and (node.args[0].value is None or type(node.args[0].value) is bool):
+            # (Python's identity: of none, true, false Jinja's tests of them;
+            # of another value not translated)
+            name = {None: "none", True: "true", False: "false"}[node.args[0].value]
+            return ir.Test(name, self.expr(node.node))
         args = self._call_args(node)
         if args is None:
             return ir.Unsupported(f"test {node.name} with arguments")
