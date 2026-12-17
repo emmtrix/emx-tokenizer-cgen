@@ -842,10 +842,10 @@ class Lowering:
         params = ("length", "killwords", "end", "leeway")
         given: dict[str, ir.Expr] = dict(zip(params, args))
         if len(args) > len(params) or any(k not in params or k in given for k in kwargs):
-            return ir.Unsupported(f"filter {node.name} with other arguments")
+            return ir.Filter(node.name, self._operand(node), args, kwargs)
         given.update(kwargs)
         if not all(isinstance(x, ir.Const) for x in given.values()):
-            return ir.Unsupported(f"filter {node.name} of arguments not constants")
+            return ir.Filter(node.name, self._operand(node), args, kwargs)
         vals = {k: cast(ir.Const, x).value for k, x in given.items()}
         length, end = vals.get("length", 255), vals.get("end", "...")
         leeway = vals.get("leeway")
@@ -853,10 +853,10 @@ class Lowering:
             leeway = DEFAULT_POLICIES["truncate.leeway"]
         if not isinstance(length, int) or not isinstance(end, str) \
                 or not isinstance(leeway, int):  # (a bool: its int, as Python's)
-            return ir.Unsupported(f"filter {node.name} of arguments not translated")
+            return ir.Filter(node.name, self._operand(node), args, kwargs)
         length, leeway = int(length), int(leeway)
         if length < len(end) or leeway < 0:
-            return ir.Unsupported(f"filter {node.name} of arguments not translated")
+            return ir.Filter(node.name, self._operand(node), args, kwargs)
         assert node.node is not None
         self.temps += 1
         sym = ir.Sym(f"%truncate{self.temps}", initial=ir.Undefined())
@@ -867,7 +867,8 @@ class Lowering:
         fits = ir.Compare(ir.Filter("length", ir.Name(sym)),
                           [("lteq", ir.Const(length + leeway))])
         return ir.Let(sym, self.expr(node.node),
-                      ir.CondExpr(fits, ir.Name(sym), ir.BinOp("add", cut, ir.Const(end))))
+                      ir.CondExpr(fits, ir.Name(sym), ir.BinOp("add", cut, ir.Const(end))),
+                      joined=True)
 
     def _operand(self, node: nodes.Filter) -> ir.Expr:
         """The operand of filter *node*: of a filter that only iterates it

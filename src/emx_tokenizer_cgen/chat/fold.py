@@ -86,7 +86,7 @@ class Folding:
                     and (w := self.values.get(e.value)) is not None and not w.err \
                     and not _drops(e, e.value, body):
                 return body
-            new = ir.Let(e.sym, value, body)
+            new = ir.Let(e.sym, value, body, e.joined)
             self.values[new] = v
             return new
         if isinstance(e, (ir.And, ir.Or)):

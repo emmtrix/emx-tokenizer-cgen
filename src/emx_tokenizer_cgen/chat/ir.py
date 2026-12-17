@@ -231,6 +231,7 @@ class Let(Expr):
     sym: Sym
     value: Expr
     body: Expr
+    joined: bool = False  # (a + of strings joined once: of reads each joining it)
 
 
 @dataclass(eq=False)

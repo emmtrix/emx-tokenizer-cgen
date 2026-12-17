@@ -5047,6 +5047,17 @@ def test_chat_truncate(chat):
     t = "{% for m in messages %}{{ (m.role ~ m.content) | truncate(5) }}{% endfor %}"
     msgs = [("user", "a" * 1300)]
     assert chat(t)(msgs, cap=4096) == _reference(t, msgs, False) == "us..."
+    # A + of strings bound elsewhere (format) not joined: written as before
+    t = "{% for m in messages %}{{ '{0}-{0}'.format(m.content ~ m.role) }}{% endfor %}"
+    msgs = [("user", "a" * 450), ("assistant", "b" * 450), ("user", "c" * 360)]
+    ref = _reference(t, msgs, False)
+    assert ref != -2 and chat(t)(msgs, cap=4096) == ref
+    # Of a value of the tools, arguments not translated: the filter's refusal
+    # (the tools refused, Jinja's error too)
+    t = "{{ tools[0].s | truncate('x') }}"
+    tools = [{"s": "abc"}]
+    assert _reference(t, [("user", "a")], False, tools=tools) == -2
+    assert chat(t)([("user", "a")], tools=tools) == -2
     # A bool argument: its int (as Jinja's)
     for t in ("{% for m in messages %}[{{ m.content | truncate(true, end='') }}]{% endfor %}",
               "{% for m in messages %}[{{ m.content | truncate(4, leeway=false) }}]"
