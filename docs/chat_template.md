@@ -95,6 +95,15 @@ small the render returns `(size_t)-1`.
   attribute the body sets, values of macro calls setting namespace
   attributes (but the first), a macro defined in the body, leaving its
   loop (`break`, `continue`) not translated.
+- **`filter f(...) | g` ... `endfilter`:** the filters of the body's
+  output (the body as a `set` block's, its sets its own), written.  The
+  outermost filter one of a string's always a string (`upper`, `lower`,
+  `trim`, `replace`, `center`, `indent`, `title`, `capitalize`, `string`,
+  `escape` / `e` / `forceescape`, `safe`, `reverse`, `join`, `urlencode`;
+  of another Jinja's render fails where it is not a string: not
+  translated); an argument reading a name the body sets (Jinja's: read
+  after the body, in its scope), a macro defined in the body, leaving its
+  loop (`break`, `continue`) not translated.
 
 ## Macros
 
@@ -1032,6 +1041,7 @@ with a case per feature:
 - a macro defined in an if (also one calling itself)
 - a call block (`caller()` with arguments, in a for)
 - with in a for (its targets, a set of one in the body)
+- a filter block of two filters (a for in its body)
 - a growing string in a for over the tools
 - a growing string set again
 - a growing string a part of another
