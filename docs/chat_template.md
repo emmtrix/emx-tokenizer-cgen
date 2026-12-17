@@ -403,12 +403,15 @@ small the render returns `(size_t)-1`.
   `2.5` 2, `-2.5` -2, `1e-7` 0), of a bool 1 / 0, of a string or none as
   of a string, of a list or a dict 0 (d); of undefined Jinja's error; beyond
   32 bits (Python's ints are unbounded) the render fails.
-- **`float`** (no arguments): of a constant folded; of a value of the tools
-  (also maybe another value built at render time): of a float itself,
-  of an int below 10^16 of at most 15 significant digits its float (its
-  decimal and `.0`, exactly; `-0` 0.0), of a bool 1.0 / 0.0, of none, a
-  list or a dict 0.0; of undefined Jinja's error; of a string or a larger
-  int not translated, the render fails.
+- **`float`** (no arguments, or a default `float(d)` / `float(default=d)` of
+  a constant int d of 32 bits or a finite float d): of a constant folded; of
+  a value of the tools (also maybe another value built at render time): of
+  a float itself, of an int below 10^16 of at most 15 significant digits
+  its float (its decimal and `.0`, exactly; `-0` 0.0), of a bool 1.0 / 0.0,
+  of none, a list or a dict the default (0.0, or d itself, not as a float:
+  `float(7)` 7); of undefined Jinja's error; of a string (also with a
+  default) or a larger int not translated, the render fails; of a generator
+  (`map`, `select`) not translated.
 - **`round(precision, method)`:** of a constant folded (Jinja's: also
   `ceil` / `floor`); its arguments known, the method `common`, the
   precision at least 0: of an int itself, of a bool 1 / 0; of a float of
@@ -883,6 +886,7 @@ with a case per feature:
 - '%s' % x of a constant format of %s and %%
 - str.format of a constant format of {}, {0}, {name}
 - int of a string with a default
+- float of a value of the tools with a default
 - a growing string appended with itself (ns.s + x + ns.s)
 - filters, a method, a slice and a for over a growing string
 - trim (of a + b: part by part; of another value Python's `str` of it, as

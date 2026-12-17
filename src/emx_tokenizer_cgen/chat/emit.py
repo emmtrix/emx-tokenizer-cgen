@@ -48,6 +48,7 @@ from .analyze import (
     absent,
     attr_test,
     first_last,
+    float_default,
     generator,
     json_options,
     json_separators,
@@ -2452,11 +2453,17 @@ class _Compiler:
             if t.kind == "jv" and set(given) <= {"default"}:  # (see P_jtoint)
                 self.helpers |= {"toint", "jtoint"}  # (P_toint before: see runtime)
                 return _T("int", f"{self.p}_jtoint(&o, {t.c}, {d}L)")
-        if e.name == "float" and not e.args and not e.kwargs \
+        if e.name == "float" and len(e.args) + len(e.kwargs) <= 1 and set(e.kwargs) <= {"default"} \
                 and "json" in self.values.get(e.operand, TOP).kinds:  # (see P_jfloat)
-            t = self.jexpr(e.operand)
-            self.helpers.add("jfloat")
-            return _T("jv", f"{self.p}_jfloat(&o, {self._as_jv(t, 'filter float')})")
+            given = e.args[0] if e.args else e.kwargs.get("default")
+            dval = self.values.get(given, TOP) if given is not None else None
+            if dval is None or float_default(dval):
+                d = dval.value if dval is not None else 0.0
+                t = self.jexpr(e.operand)
+                text = repr(d)  # (Python's: a JSON number)
+                dv = f"(struct {self.p}_v){{{c_string(text.encode())}, {len(text)}, 3}}"
+                self.helpers.add("jfloat")
+                return _T("jv", f"{self.p}_jfloat(&o, {self._as_jv(t, 'filter float')}, {dv})")
         if e.name == "round" and len(e.args) <= 2 and set(e.kwargs) <= {"precision", "method"}:
             # Python's round (see analyze._round): its arguments known.
             given = dict(zip(("precision", "method"), e.args)) | e.kwargs

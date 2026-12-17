@@ -4990,17 +4990,17 @@ static struct tok_v tok_jabs(struct tok_out *o, struct tok_v v)
 /* Jinja's float of v (a template value of the tools): of a float itself;
  * of an int below 1e16 of at most 15 significant digits its float (exact:
  * its digits times 5^k below 2^53), its text and ".0" (in scratch; -0
- * 0.0); of a bool 1.0 / 0.0; of none, a list, a dict the default 0.0; of
- * undefined Jinja's error; of a string, a larger int not translated (the
- * error flag). */
-static struct tok_v tok_jfloat(struct tok_out *o, struct tok_v v)
+ * 0.0); of a bool 1.0 / 0.0; of none, a list, a dict the default d (a
+ * number, itself); of undefined Jinja's error; of a string, a larger int
+ * not translated (the error flag). */
+static struct tok_v tok_jfloat(struct tok_out *o, struct tok_v v, struct tok_v d)
 {
     struct tok_v r = {"0.0", 3, 3};
     struct tok_num m;
     char *s;
     size_t i;
     if (v.k == 1 || v.k >= 4 || (v.k == 3 && tok_jcont(v) != 0))
-        return r;
+        return d;
     if (v.k == 3 && (v.p[0] == 't' || v.p[0] == 'f')) {
         r.p = v.p[0] == 't' ? "1.0" : "0.0";
         return r;
@@ -9501,8 +9501,10 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put_v(&o, tok_digit(v25, 100UL));
         tok_put_v(&o, tok_digit(v25, 10UL));
         tok_put_v(&o, tok_digit(v25, 1UL));
-        tok_jput(&o, tok_jfloat(&o, tok_jget(&o, tok_jidx(&o, tv, -1L), "e", 1)));
-        if (tok_jtest(tok_jfloat(&o, tok_jget(&o, tok_jidx(&o, tv, -1L), "e", 1)), 6)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
+        tok_jput(&o, tok_jfloat(&o, tok_jget(&o, tok_jidx(&o, tv, -1L), "e", 1), (struct tok_v){"0.0", 3, 3}));
+        if (tok_jtest(tok_jfloat(&o, tok_jget(&o, tok_jidx(&o, tv, -1L), "e", 1), (struct tok_v){"0.0", 3, 3}), 6)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
+        tok_jput(&o, tok_jfloat(&o, tok_jget(&o, tok_jidx(&o, tv, -1L), "function", 8), (struct tok_v){"7", 1, 3}));
+        tok_jput(&o, tok_jfloat(&o, tok_jget(&o, tok_jidx(&o, tv, -1L), "e", 1), (struct tok_v){"-1.5", 4, 3}));
         tok_jput(&o, tok_jround(&o, tok_jget(&o, tok_jidx(&o, tv, -1L), "e", 1), 6L));
         tok_jput(&o, tok_jround(&o, tok_jget(&o, tok_jidx(&o, tv, -1L), "e", 1), 9L));
         v26 = (long)(st->n - 0);

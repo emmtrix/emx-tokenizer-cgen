@@ -1912,17 +1912,17 @@ _helper("jfloat", ("jdec", "jcont", "alloc"), r"""
 /* Jinja's float of v (a template value of the tools): of a float itself;
  * of an int below 1e16 of at most 15 significant digits its float (exact:
  * its digits times 5^k below 2^53), its text and ".0" (in scratch; -0
- * 0.0); of a bool 1.0 / 0.0; of none, a list, a dict the default 0.0; of
- * undefined Jinja's error; of a string, a larger int not translated (the
- * error flag). */
-static struct P_v P_jfloat(struct P_out *o, struct P_v v)
+ * 0.0); of a bool 1.0 / 0.0; of none, a list, a dict the default d (a
+ * number, itself); of undefined Jinja's error; of a string, a larger int
+ * not translated (the error flag). */
+static struct P_v P_jfloat(struct P_out *o, struct P_v v, struct P_v d)
 {
     struct P_v r = {"0.0", 3, 3};
     struct P_num m;
     char *s;
     size_t i;
     if (v.k == 1 || v.k >= 4 || (v.k == 3 && P_jcont(v) != 0))
-        return r;
+        return d;
     if (v.k == 3 && (v.p[0] == 't' || v.p[0] == 'f')) {
         r.p = v.p[0] == 't' ? "1.0" : "0.0";
         return r;
