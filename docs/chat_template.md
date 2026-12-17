@@ -91,7 +91,7 @@ small the render returns `(size_t)-1`.
 - **`with a = x, ...` ... `endwith`:** the values evaluated in order in
   the scope around (`b = a`: the outer `a`), the body as a macro's of the
   targets as parameters called there (its sets end with it); a target not
-  a name or twice, a value `namespace(...)`, a value reading a namespace
+  a name, twice or `loop`, a value `namespace(...)`, a value reading a namespace
   attribute the body sets, values of macro calls setting namespace
   attributes (but the first), a macro defined in the body, leaving its
   loop (`break`, `continue`) not translated.

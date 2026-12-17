@@ -2103,6 +2103,9 @@ def test_chat_with(chat):
                      "{% set ns.s = ns.s + m.role %}{% endfor %}[{{ a }}]"
                      "{% endmacro %}{{ f(ns.s) }}",
                      "{% with a, b = (1, 2) %}{{ a }}{% endwith %}",
+                     # (Jinja's: the for's loop lost after it)
+                     "{% for m in messages %}{% with loop = 1 %}{{ loop }}{% endwith %}"
+                     "{{ loop.index }}{% endfor %}",
                      "{% for m in messages %}{% with %}{% break %}{% endwith %}{% endfor %}"]:
         with pytest.raises(UnsupportedError):
             chat(template)

@@ -451,6 +451,8 @@ class Lowering:
             return [ir.UnsupportedStmt("with of a target other than a name")]
         if len(set(names)) < len(names):
             return [ir.UnsupportedStmt("with of a target twice")]
+        if "loop" in names:  # (Jinja's: in a for, its loop lost after it)
+            return [ir.UnsupportedStmt("with of a target loop")]
         args = [self.expr(v) for v in node.values]
         scope = _Scope({})
         params = [ir.Sym(n, initial=a) for n, a in zip(names, args)]
