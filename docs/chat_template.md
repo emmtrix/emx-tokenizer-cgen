@@ -402,6 +402,11 @@ small the render returns `(size_t)-1`.
   none `None`, undefined empty) Python's `center(width)`, `width` 80 if
   not given (see the method); of the messages, a message (`string` of
   them) and other arguments not translated.
+- **`wordcount`:** Jinja's: of the value as a string (as `string`) the
+  count of Python's `\w+` runs (`\w`: a code point of `str.isalnum`, Unicode 15.1
+  as `isalnum()`, or `_`; a byte not of a code point not one);
+  of a constant folded; of the messages, a message, a partition, a float
+  built at render time and arguments not translated.
 - **`abs`:** Python's (of a constant folded): of an int built at render
   time an int, of a bool 0 / 1; of a number of the tools (also maybe an int
   or a bool built at render time) its decimal without its sign (a float
@@ -907,6 +912,7 @@ with a case per feature:
 - float of a value of the tools with a default
 - indent of a string
 - center of a string, of an int
+- wordcount of a string
 - a growing string appended with itself (ns.s + x + ns.s)
 - filters, a method, a slice and a for over a growing string
 - trim (of a + b: part by part; of another value Python's `str` of it, as

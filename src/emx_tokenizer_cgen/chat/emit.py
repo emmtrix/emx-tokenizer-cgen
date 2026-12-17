@@ -2435,6 +2435,12 @@ class _Compiler:
                 return _T("str", f"{self.p}_indent(&o, {t.c}, {ind}, "
                                  f"{'true' if opts[1] else 'false'}, "
                                  f"{'true' if opts[2] else 'false'})", string=True)
+        if e.name == "wordcount" and not e.args and not e.kwargs:  # (see P_wcount)
+            t = self._one(self._string_filter(e.operand, "filter wordcount"))
+            if t.kind != "str":
+                raise TemplateUnsupported(f"filter wordcount of {t.kind}")
+            self.helpers.add("wcount")
+            return _T("int", f"{self.p}_wcount(&o, {t.c})")
         if e.name in ("upper", "lower", "capitalize", "title") and not e.args \
                 and not e.kwargs:
             t = self._string_filter(e.operand, f"filter {e.name}")  # (Python's str first)
