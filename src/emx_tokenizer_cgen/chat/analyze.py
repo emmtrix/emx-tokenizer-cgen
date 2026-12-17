@@ -1752,7 +1752,8 @@ def _int(a: V, args: list[V], kwargs: dict[str, V]) -> V:
     any value; failing, of its float; failing, the default): of a known
     value folded, of an int itself, of a bool 0 or 1, of a string (or
     none: 0), a value of the tools (also maybe an int, a bool) at run time
-    without arguments an int (beyond 32 bits, see emit: the C's error); of
+    without arguments or of a constant default of 32 bits an int (beyond 32
+    bits, see emit: the C's error); of
     undefined it fails (Jinja's Undefined has no int)."""
     params = ("default", "base")
     if len(args) > len(params) or not set(kwargs) <= set(params[len(args):]):
@@ -1773,8 +1774,8 @@ def _int(a: V, args: list[V], kwargs: dict[str, V]) -> V:
     # (a default: a constant int, at run time the default where no int is
     # read, see P_toint)
     d = given["default"].value if "default" in given else 0
-    if set(given) <= {"default"} and isinstance(d, int) and not isinstance(d, bool):
-        lo, hi = min(-(2**31 - 1), d), max(2**31 - 1, d)
+    lo, hi = -(2**31 - 1), 2**31 - 1
+    if set(given) <= {"default"} and type(d) is int and lo <= d <= hi:
         if "str" in a.kinds and a.kinds <= {"str", "none", "undefined"}:
             return interval(lo, hi, err=True)
         if "json" in a.kinds and a.kinds <= {"json", "str", "none", "undefined", "int", "bool"}:

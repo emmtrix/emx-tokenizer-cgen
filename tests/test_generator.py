@@ -11087,7 +11087,8 @@ def test_chat_int_default(chat):
         "{% for m in messages %}{{ m.content | int(7) }},{{ m.content | int(default=-3) + 1 }},"
         "{{ (m.content | int(0)) == 0 }};{% endfor %}",
         "{% for x in tools %}{{ x.v | int(9) }},{% endfor %}"]
-    contents = ["12", " -4 ", "1.5", "1e3", "x", "", "0", "000", "inf", "1_0", "-0.0", "0.0"]
+    contents = ["12", " -4 ", "1.5", "1e3", "x", "", "0", "000", "inf", "1_0", "-0.0", "0.0",
+                "  ", "-", "+", ".5", "5.", "-0.5", "nan", "1e", "1e400", "0x1", "1__0", "-00"]
     t = templates[0]
     for c in contents:
         msgs = [("user", c), ("assistant", "abc")]
@@ -11100,6 +11101,10 @@ def test_chat_int_default(chat):
     # Fails (expected): an int beyond 32 bits (the C's error).
     msgs = [("user", "9" * 12)]
     assert _reference(templates[0], msgs, False) != -2 and chat(templates[0])(msgs) == -2
+    # A default beyond 32 bits (as an int constant): not translated.
+    for d in ("2147483648", "-2147483648", "1099511627776"):
+        with pytest.raises(UnsupportedError):
+            chat("{% for m in messages %}{{ m.content | int(" + d + ") }}{% endfor %}")
 
 
 def test_chat_str_format(chat):

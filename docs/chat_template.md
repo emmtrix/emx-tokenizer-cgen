@@ -396,7 +396,7 @@ small the render returns `(size_t)-1`.
   stays a float: `-2.5` 2.5, `-0.0` 0.0); of a string, none, a list, a
   dict, undefined Python's error, the render fails.
 - **`int`** (no arguments, or a default `int(d)` / `int(default=d)` of a
-  constant int d): of a string (also `a ~ b`) or none Python's
+  constant int d of 32 bits): of a string (also `a ~ b`) or none Python's
   int of it, else of its float, else 0 (d); of a value of the tools (also in a
   list built at render time, also maybe an int or a bool built at render
   time): of a number its int (a float truncated toward 0, exactly:

@@ -2444,6 +2444,8 @@ class _Compiler:
             # (the default: a constant int, see analyze._int)
             given = dict(zip(("default", "base"), e.args)) | e.kwargs
             d = self.values.get(given["default"], TOP).value if "default" in given else 0
+            if type(d) is not int or abs(d) > 2**31 - 1:
+                raise TemplateUnsupported("filter int of a default not a constant of 32 bits")
             if t.kind == "str" and set(given) <= {"default"}:  # (or none)
                 self.helpers.add("toint")
                 return _T("int", f"{self.p}_toint(&o, {t.c}, {d}L)")
