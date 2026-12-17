@@ -4899,6 +4899,39 @@ def test_chat_float_default(chat):
             chat("{{ tools[0] | float(" + d + ") }}")
 
 
+def test_chat_indent(chat):
+    """Jinja's indent of a string (width an int or a string, first, blank
+    constants): Python's splitlines of it and "\\n" joined by "\\n", a line
+    after the first (blank: an empty one too; first: the first too) after
+    the indention; of none, undefined Jinja's error."""
+    from test_chat_differential import _reference
+    templates = [
+        "{% for m in messages %}[{{ m.content | indent }}]{% endfor %}",
+        "{% for m in messages %}[{{ m.content | indent(2, true) }}]{% endfor %}",
+        "{% for m in messages %}[{{ m.content | indent('> ', blank=true) }}]{% endfor %}",
+        "{% for m in messages %}[{{ m.content | indent(width=-1, first=1, blank=0) }}]"
+        "{% endfor %}",
+        "{% for m in messages %}[{{ (m.role ~ ':' ~ m.content) | indent(true, true, true) }}]"
+        "{% endfor %}",
+        "{% for m in messages %}[{{ (m.content | indent(3)) | length }}]{% endfor %}"]
+    contents = ["", "a", "a\nb", "a\n", "a\n\nb\n\n", "\n", "a\r", "a\r\n", "a\rb\r\nc",
+                "x\x0by\x0cz\x1c\u2028w\u0085", "\u00e4\n\u00f6 ", " \t\n  "]
+    for t in templates:
+        for c in contents:
+            msgs = [("user", c), ("assistant", "k")]
+            ref = _reference(t, msgs, False)
+            assert ref != -2 and chat(t)(msgs) == ref, (t, c)
+    # Of none, undefined: Jinja's error.
+    for t in ("{{ messages[0].nope | indent }}", "{{ none | indent }}"):
+        assert _reference(t, [("user", "a")], False) == -2
+        assert chat(t)([("user", "a")]) == -2
+    # Arguments not constants (or a width not an int, a string): not translated.
+    for t in ("{{ messages[0].content | indent(messages | length) }}",
+              "{{ messages[0].content | indent(1.5) }}"):
+        with pytest.raises(UnsupportedError):
+            chat(t)
+
+
 def test_chat_round(chat):
     """Jinja's round (docs: round): of a constant folded; of an int itself,
     of a bool 1 / 0; of a float of the tools Python's (the decimal rounded

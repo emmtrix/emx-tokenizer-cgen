@@ -50,6 +50,7 @@ from .analyze import (
     first_last,
     float_default,
     generator,
+    indent_args,
     json_options,
     json_separators,
     map_attribute,
@@ -2423,6 +2424,17 @@ class _Compiler:
             self.helpers.add("replace")
             return _T("str", f"{self.p}_replace(&o, {strs[0].c}, {strs[1].c}, {strs[2].c}, "
                              f"{count})", string=True)
+        if e.name == "indent":  # (see analyze.indent_args, P_indent)
+            opts = indent_args([self.values.get(x, TOP) for x in e.args],
+                               {k: self.values.get(x, TOP) for k, x in e.kwargs.items()})
+            t = self._one(self.expr(e.operand)) if opts is not None else None
+            if opts is not None and t is not None and t.kind == "str":
+                text = opts[0].encode()
+                ind = f"(struct {self.p}_v){{{c_string(text)}, {len(text)}, 2}}"
+                self.helpers.add("indent")
+                return _T("str", f"{self.p}_indent(&o, {t.c}, {ind}, "
+                                 f"{'true' if opts[1] else 'false'}, "
+                                 f"{'true' if opts[2] else 'false'})", string=True)
         if e.name in ("upper", "lower", "capitalize", "title") and not e.args \
                 and not e.kwargs:
             t = self._string_filter(e.operand, f"filter {e.name}")  # (Python's str first)

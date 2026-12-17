@@ -8133,6 +8133,67 @@ static struct tok_v tok_title(struct tok_out *o, struct tok_v v)
     return v;
 }
 
+/* d[n] = c where d is not NULL; n + 1, at most (size_t)-1 (beyond: tok_alloc
+ * of it fails). */
+static size_t tok_iput(char *d, size_t n, const char *p, size_t k)
+{
+    size_t j;
+    for (j = 0; d != NULL && j < k; j++)  /* Serial (rule 9): a copy */
+        d[n + j] = p[j];
+    return n <= (size_t)-1 - k ? n + k : (size_t)-1;
+}
+
+/* Jinja's indent of the string v (of none, undefined Jinja's error: the
+ * error flag): the lines of Python's splitlines of v and "\n" (those of v
+ * (see tok_lline), then an empty one where v is empty or ends in a break but
+ * a lone "\r", one break with the "\n") joined by "\n", a line after the
+ * first (blank: an empty one too; first: the first too) after ind; in
+ * scratch.  Serial (rule 9): two passes, its length, then its text. */
+static struct tok_v tok_indent(struct tok_out *o, struct tok_v v, struct tok_v ind, bool first,
+                           bool blank)
+{
+    struct tok_v r = {"", 0, 2};
+    char *d = NULL;
+    size_t pass, i, a, b = 0, n = 0, k;
+    bool extra;
+    if (v.k != 2) {
+        o->err = true;
+        return r;
+    }
+    for (pass = 0; pass < 2; pass++) {
+        n = 0;
+        i = 0;
+        k = 0;
+        while (i < v.n) {  /* the lines of v */
+            a = i;
+            i = tok_lline(v.p, v.n, i, false, &b);
+            if (k > 0)
+                n = tok_iput(d, n, "\n", 1);
+            if (k == 0 ? first : blank || b > a)
+                n = tok_iput(d, n, ind.p, ind.n);
+            n = tok_iput(d, n, v.p + a, b - a);
+            k++;
+        }
+        extra = v.n == 0 || (b < v.n && !(v.n - b == 1 && v.p[b] == '\r'));
+        if (extra) {  /* the empty line */
+            if (k > 0)
+                n = tok_iput(d, n, "\n", 1);
+            if (k == 0 ? first : blank)
+                n = tok_iput(d, n, ind.p, ind.n);
+        }
+        if (pass == 0) {
+            if (n == 0)
+                return r;
+            d = tok_alloc(o, n);
+            if (d == NULL)  /* (scratch full) */
+                return r;
+        }
+    }
+    r.p = d;
+    r.n = n;
+    return r;
+}
+
 /* n + w, at most (size_t)-1 (beyond: tok_alloc of it fails). */
 #define tok_ADDSAT(n, w) ((n) <= (size_t)-1 - (w) ? (n) + (w) : (size_t)-1)
 
@@ -9853,6 +9914,10 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             tok_put_v(&o, tok_digit(v47, 100UL));
             tok_put_v(&o, tok_digit(v47, 10UL));
             tok_put_v(&o, tok_digit(v47, 1UL));
+        }
+        s0 = 0;
+        for (i0 = s0; i0 < st->n; i0++) {
+            tok_put_v(&o, tok_indent(&o, tok_join(&o, (struct tok_v){(const char *)(const void *)(const struct tok_v[]){tok_s(&o, tok_string(tok_field(st, &o, i0, 0))), (struct tok_v){"\012\012x\012", 4, 2}}, 2, 4}, (struct tok_v){"", 0, 2}), (struct tok_v){"  ", 2, 2}, false, true));
         }
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {

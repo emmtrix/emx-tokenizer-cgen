@@ -390,6 +390,13 @@ small the render returns `(size_t)-1`.
   point's title case (e.g. `ǆ` to `ǅ`, `ß` to `Ss`), the rest as `lower`.
 - **`title`:** Jinja's: per word (split at whitespace, `-`, `(`, `{`, `[`,
   `<`) its first code point's `upper`, the rest's `lower` of it alone.
+- **`indent(width, first, blank)`** (arguments constants: the width an int
+  up to 4096 (a bool too) or a string): Jinja's of a string: the lines of
+  Python's `splitlines` of it and `"\n"` joined by `"\n"` (`\r\n`, `\r`,
+  `\v`, U+2028 ... each one `"\n"`), a line after the first (blank: an
+  empty one too; first: the first too) after the indention; of none,
+  undefined Jinja's error; of another value (a value of the tools too) not
+  translated.
 - **`abs`:** Python's (of a constant folded): of an int built at render
   time an int, of a bool 0 / 1; of a number of the tools (also maybe an int
   or a bool built at render time) its decimal without its sign (a float
@@ -887,6 +894,7 @@ with a case per feature:
 - str.format of a constant format of {}, {0}, {name}
 - int of a string with a default
 - float of a value of the tools with a default
+- indent of a string
 - a growing string appended with itself (ns.s + x + ns.s)
 - filters, a method, a slice and a for over a growing string
 - trim (of a + b: part by part; of another value Python's `str` of it, as
