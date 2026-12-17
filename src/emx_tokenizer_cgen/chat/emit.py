@@ -4180,6 +4180,8 @@ class _Compiler:
         it = self._narrow(it)
         if it.kind in ("acc", "segs"):  # (a growing string: its string here, as Jinja's)
             it = self._copied(it)
+        if rev and it.kind in ("str", "cat"):  # (a string reversed: its slice, P_jslice)
+            it, rev = self._narrow(self._viewed(s.iter)), False
         if rev and it.kind != "msgs":
             raise TemplateUnsupported(f"for over [::-1] of {it.kind}")
         if it.kind == "str" and it.known == 0:  # undefined: no items, not translated
