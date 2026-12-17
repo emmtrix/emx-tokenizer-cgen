@@ -408,6 +408,14 @@ small the render returns `(size_t)-1`.
   string not UTF-8);
   of a constant folded; of the messages, a message, a partition, a float
   built at render time and arguments not translated.
+- **`truncate(length, killwords, end, leeway)`** (arguments constants,
+  `length` and `leeway` ints, `end` a string; `leeway` Jinja's policy 5
+  if none): Jinja's of the value itself (no string of it): the value if
+  its `length` is at most `length + leeway`, else its first `length -
+  len(end)` code points (`killwords` false: up to its last space,
+  `rsplit(" ", 1)[0]`) and `end`; of undefined undefined, of none, a
+  number Jinja's error; arguments failing Jinja's asserts (`length <
+  len(end)`, `leeway < 0`) not translated.
 - **`abs`:** Python's (of a constant folded): of an int built at render
   time an int, of a bool 0 / 1; of a number of the tools (also maybe an int
   or a bool built at render time) its decimal without its sign (a float
@@ -922,6 +930,7 @@ with a case per feature:
 - indent of a string
 - center of a string, of an int
 - wordcount of a string
+- truncate of a string
 - a growing string appended with itself (ns.s + x + ns.s)
 - filters, a method, a slice and a for over a growing string
 - trim (of a + b: part by part; of another value Python's `str` of it, as

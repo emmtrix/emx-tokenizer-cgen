@@ -717,6 +717,8 @@ class Analysis:
 
     def _expr_CondExpr(self, e: ir.CondExpr, env: Env) -> V:
         test = self.expr(e.test, env)
+        if test.fails():  # (Jinja's error in the test: neither branch evaluated)
+            return FAILS
         t = test.truth()
         if t is not None and not test.err:  # one branch evaluated
             return self.expr(e.then if t else e.else_, self._narrow(env, e.test, t))
@@ -837,6 +839,8 @@ class Analysis:
             v = self._min_max(e, a, args, kwargs)
             if v is not None:
                 return v
+        if e.name == "length" and a.kinds and a.kinds <= {"none", "int", "float", "bool"}:
+            return FAILS  # (Python's len of it: TypeError)
         if e.name == "length" and a.kinds and a.kinds <= {"msgs", "sel"}:
             return interval(0, MAX_MESSAGES, a.err)
         if e.name == "length" and _chars(a.kinds) and not e.args and not e.kwargs:

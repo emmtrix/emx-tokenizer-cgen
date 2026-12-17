@@ -9992,6 +9992,13 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             tok_put_v(&o, tok_digit(v48, 10UL));
             tok_put_v(&o, tok_digit(v48, 1UL));
         }
+        s0 = 0;
+        for (i0 = s0; i0 < st->n; i0++) {
+            tok_put(&o, "[", 1);
+            tok_put_v(&o, ((tok_cmp((long)tok_chars(&o, tok_join(&o, (struct tok_v){(const char *)(const void *)(const struct tok_v[]){tok_s(&o, tok_string(tok_field(st, &o, i0, 0))), (struct tok_v){" says hello world", 17, 2}}, 2, 4}, (struct tok_v){"", 0, 2})), 17L) <= 0) ? tok_s(&o, tok_string(tok_field(st, &o, i0, 0))) : tok_s(&o, tok_rsplit(&o, tok_slice(&o, tok_join(&o, (struct tok_v){(const char *)(const void *)(const struct tok_v[]){tok_s(&o, tok_string(tok_field(st, &o, i0, 0))), (struct tok_v){" says hello world", 17, 2}}, 2, 4}, (struct tok_v){"", 0, 2}), 0L, 0, 9L, 1), " ", 1, 0L, 1L))));
+            tok_put_v(&o, ((tok_cmp((long)tok_chars(&o, tok_join(&o, (struct tok_v){(const char *)(const void *)(const struct tok_v[]){tok_s(&o, tok_string(tok_field(st, &o, i0, 0))), (struct tok_v){" says hello world", 17, 2}}, 2, 4}, (struct tok_v){"", 0, 2})), 17L) <= 0) ? (struct tok_v){" says hello world", 17, 2} : (struct tok_v){"...", 3, 2}));
+            tok_put(&o, "]", 1);
+        }
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {
         v49 = (long)(st->n - 0);
