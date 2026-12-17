@@ -1787,12 +1787,12 @@ def _float(a: V, args: list[V], kwargs: dict[str, V]) -> V:
     """Jinja's float (do_float: Python's float of the value, failing the
     default): of a known value folded; of a value of the tools (also maybe
     another value built at render time) without a default or of a constant
-    default (see _float_default) a value (see emit); else not translated (a
+    default (see float_default) a value (see emit); else not translated (a
     float known only at the render)."""
     if len(args) > 1 or not set(kwargs) <= {"default"} or "default" in kwargs and args:
         return FAILS  # (Python's TypeError of the call)
     given = dict(zip(("default",), args)) | kwargs
-    if not a.exact() and "json" in a.kinds and (not given or _float_default(given["default"])):
+    if not a.exact() and "json" in a.kinds and (not given or float_default(given["default"])):
         return of("json", err=True)  # (a value of the tools: see P_jfloat)
     if not a.exact() or a.kinds == {"undefined"} \
             or any(x.err or not x.exact() for x in given.values()):
@@ -1807,7 +1807,7 @@ def _float(a: V, args: list[V], kwargs: dict[str, V]) -> V:
     return replace(const(value), err=a.err)
 
 
-def _float_default(d: V) -> bool:
+def float_default(d: V) -> bool:
     """Whether *d* is a default of float at run time (see P_jfloat): a
     constant int of 32 bits or a finite float."""
     v = d.value

@@ -4886,8 +4886,15 @@ def test_chat_float_default(chat):
     assert chat("{{ tools[0].q | float(1) }}")([], tools='[{}]') == -2
     # Of a string, a larger int: the render fails (as without a default).
     assert chat("{{ tools[0] | float(5) }}")([], tools='["x"]') == -2
-    # Another default (a string, none, beyond 32 bits): not translated.
-    for d in ("'a'", "none", "2147483648"):
+    # Defaults at a float's ends: d itself (its repr), also as a value.
+    t = ("{% for x in tools %}{{ x | float(d) }},{{ [x | float(d)] | tojson }},"
+         "{{ (x | float(d)) is float }},{{ (x | float(d)) | round(3) }},{{ (x | float(d)) | abs }};"
+         "{% endfor %}")
+    for d in ("5e-324", "1.7976931348623157e+308", "1e+16", "-0.0", "-2147483647", "1e-07"):
+        ref = _reference(t.replace("(d)", "(" + d + ")"), [], False, tools=tools)
+        assert ref != -2 and chat(t.replace("(d)", "(" + d + ")"))([], tools=raw) == ref, d
+    # Another default (a string, none, a bool, beyond 32 bits): not translated.
+    for d in ("'a'", "none", "true", "false", "2147483648", "1e400"):
         with pytest.raises(UnsupportedError):
             chat("{{ tools[0] | float(" + d + ") }}")
 

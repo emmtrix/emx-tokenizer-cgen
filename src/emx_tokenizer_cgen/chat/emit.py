@@ -48,6 +48,7 @@ from .analyze import (
     absent,
     attr_test,
     first_last,
+    float_default,
     generator,
     json_options,
     json_separators,
@@ -68,7 +69,7 @@ from .analyze import (
     unique_case,
     values_add,
 )
-from .domain import SCALARS, TOP
+from .domain import SCALARS, TOP, const
 from .fold import _acts
 from .ir import TemplateUnsupported
 from .runtime import LITERAL_MAX, c_string
@@ -2455,9 +2456,9 @@ class _Compiler:
         if e.name == "float" and len(e.args) + len(e.kwargs) <= 1 and set(e.kwargs) <= {"default"} \
                 and "json" in self.values.get(e.operand, TOP).kinds:  # (see P_jfloat)
             given = e.args[0] if e.args else e.kwargs.get("default")
-            d = self.values.get(given, TOP).value if given is not None else 0.0
-            if type(d) is int and abs(d) <= 2**31 - 1 \
-                    or type(d) is float and math.isfinite(d):  # (see analyze._float_default)
+            dval = self.values.get(given, TOP) if given is not None else const(0.0)
+            if float_default(dval):
+                d = dval.value
                 t = self.jexpr(e.operand)
                 text = repr(d)  # (Python's: a JSON number)
                 dv = f"(struct {self.p}_v){{{c_string(text.encode())}, {len(text)}, 3}}"

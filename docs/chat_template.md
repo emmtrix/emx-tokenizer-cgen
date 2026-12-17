@@ -408,9 +408,10 @@ small the render returns `(size_t)-1`.
   a value of the tools (also maybe another value built at render time): of
   a float itself, of an int below 10^16 of at most 15 significant digits
   its float (its decimal and `.0`, exactly; `-0` 0.0), of a bool 1.0 / 0.0,
-  of none, a list or a dict 0.0 (d itself, not as a float: `7`); of
-  undefined Jinja's error; of a string or a larger int not translated, the
-  render fails.
+  of none, a list or a dict the default (0.0, or d itself, not as a float:
+  `float(7)` 7); of undefined Jinja's error; of a string (also with a
+  default) or a larger int not translated, the render fails; of a generator
+  (`map`, `select`) not translated.
 - **`round(precision, method)`:** of a constant folded (Jinja's: also
   `ceil` / `floor`); its arguments known, the method `common`, the
   precision at least 0: of an int itself, of a bool 1 / 0; of a float of
