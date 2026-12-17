@@ -523,6 +523,7 @@ _CHAT_TEMPLATE = """\
     {{- tools[-1].e | int }}{{ (tools[-1].e | int) + 1 }}
     {{- tools[-1].e | abs }}{{ (messages | length - 3) | abs }}
     {{- tools[-1].e | float }}{{ (tools[-1].e | float) is float }}
+    {{- tools[-1].function | float(7) }}{{ tools[-1].e | float(default=-1.5) }}
     {{- tools[-1].e | round(6) }}{{ tools[-1].e | round(9) }}{{ (messages | length) | round }}
     {{- tools[-1].e | round(7) }}
     {{- [tools[-1].e, 1e-7, tools[-1].strict] | max }}{{ [tools[-1].e, 2] | min }}

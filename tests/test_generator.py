@@ -4865,6 +4865,33 @@ def test_chat_float_of_value(chat):
     assert render([], tools="[123456789012345]", text_cap=16) == -1
 
 
+def test_chat_float_default(chat):
+    """``x | float(d)`` (``float(default=d)``) of a value of the tools, d a
+    constant int of 32 bits or a float: Jinja's float, d itself (not as a
+    float) where no float is read (none, a list, a dict)."""
+    from test_chat_differential import _reference
+
+    raw = '[2.5, -2, 0, true, null, [1], {"a": 1}, 7, -0.0, 1e-7]'
+    tools = json.loads(raw)
+    for t in ("{% for x in tools %}{{ x | float(7) }},{{ x | float(default=-1.5) }},"
+              "{{ (x | float(3)) is float }},{{ (x | float(2)) | int }};{% endfor %}",
+              "{% for x in tools %}{{ [x | float(0)] | tojson }}{% endfor %}",
+              "{{ (tools[4] if tools else [1]) | float(4) }}"
+              "{{ (tools[5] if tools else 1) | float(4) }}"):
+        ref = _reference(t, [], False, tools=tools)
+        assert ref != -2 and chat(t)([], tools=raw) == ref, t
+    assert chat("{{ tools[0] | float(5) }}")([], tools='[{}]') == "5"
+    # Of undefined: Jinja's error.
+    assert _reference("{{ tools[0].q | float(1) }}", [], False, tools=[{}]) == -2
+    assert chat("{{ tools[0].q | float(1) }}")([], tools='[{}]') == -2
+    # Of a string, a larger int: the render fails (as without a default).
+    assert chat("{{ tools[0] | float(5) }}")([], tools='["x"]') == -2
+    # Another default (a string, none, beyond 32 bits): not translated.
+    for d in ("'a'", "none", "2147483648"):
+        with pytest.raises(UnsupportedError):
+            chat("{{ tools[0] | float(" + d + ") }}")
+
+
 def test_chat_round(chat):
     """Jinja's round (docs: round): of a constant folded; of an int itself,
     of a bool 1 / 0; of a float of the tools Python's (the decimal rounded
