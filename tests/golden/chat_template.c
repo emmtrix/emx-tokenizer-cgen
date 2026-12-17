@@ -1883,9 +1883,10 @@ static long tok_sfind(struct tok_out *o, struct tok_v v, const char *s, size_t n
     return c;
 }
 
-/* The code point at s (before e) in *cp: its UTF-8 bytes, 0 of a byte not
- * starting one (a continuation byte, a lead byte the end cuts off or whose
- * next bytes do not continue it). */
+/* The code point at s (before e) in *cp: its UTF-8 bytes (RFC 3629), 0 of a
+ * byte not starting one (a continuation byte, a lead byte the end cuts off
+ * or whose next bytes do not continue it, an overlong form, a surrogate's,
+ * one beyond U+10FFFF). */
 static size_t tok_sdec(const unsigned char *s, const unsigned char *e, uint32_t *cp)
 {
     size_t m = *s < 0x80 ? 1 : *s >= 0xF8 ? 0 : *s >= 0xF0 ? 4 : *s >= 0xE0 ? 3
@@ -1898,6 +1899,9 @@ static size_t tok_sdec(const unsigned char *s, const unsigned char *e, uint32_t 
             return 0;
         *cp = *cp << 6 | (s[i] & 0x3Fu);
     }
+    if (*cp < (m == 1 ? 0u : m == 2 ? 0x80u : m == 3 ? 0x800u : 0x10000u)
+        || (*cp >= 0xD800 && *cp <= 0xDFFF) || *cp > 0x10FFFF)
+        return 0;
     return m;
 }
 
@@ -2232,7 +2236,9 @@ static struct tok_v tok_slice(struct tok_out *o, struct tok_v v, long a, int ha,
 
 /* The character at *s (before e), *s past it, as Python's int and float
  * see it: ASCII as is, a space ' ', a decimal digit its ASCII digit, any
- * other '?' (UTF-8; a byte not of it alone; Unicode 15.1.0). */
+ * other '?' (UTF-8, RFC 3629: a byte not of a code point, of an overlong
+ * form, of a surrogate's, of one beyond U+10FFFF alone; Unicode
+ * 15.1.0). */
 static char tok_numch(const char **s, const char *e)
 {
     static const uint32_t sp[19] = {0x85, 0xa0, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000};
@@ -2245,7 +2251,7 @@ static char tok_numch(const char **s, const char *e)
     (*s)++;
     if (c < 0x80)
         return (char)c;
-    n = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
+    n = c >= 0xF8 ? 1 : c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
     if (n == 1 || n - 1 > e - *s)
         return '?';
     cp = c & (0x7Fu >> n);
@@ -2254,6 +2260,9 @@ static char tok_numch(const char **s, const char *e)
             return '?';
         cp = cp << 6 | ((unsigned char)(*s)[i - 1] & 0x3F);
     }
+    if (cp < (n == 2 ? 0x80u : n == 3 ? 0x800u : 0x10000u) || (cp >= 0xD800 && cp <= 0xDFFF)
+        || cp > 0x10FFFF)
+        return '?';
     *s += n - 1;
     /* Branchless binary searches (rule 9): the last entry <= cp. */
     a = sp;
@@ -5275,17 +5284,18 @@ static size_t tok_upfind(const uint32_t *t, size_t n, unsigned long c)
     return base;
 }
 
-/* The code point at p (n > 0 bytes left) in *c, *k the bytes it takes;
- * false (*k 1) of a byte not starting one: a continuation byte, a lead byte
- * whose code point the end cuts off or a byte not continuing breaks (rule
- * 8: no read past the end). */
+/* The code point at p (n > 0 bytes left) in *c, *k the bytes it takes
+ * (UTF-8's, RFC 3629); false (*k 1) of a byte not starting one: a
+ * continuation byte, a byte 0xF8 or above, a lead byte whose code point the
+ * end cuts off or a byte not continuing breaks, an overlong form, a
+ * surrogate's, one beyond U+10FFFF (rule 8: no read past the end). */
 static bool tok_cpdec(const char *p, size_t n, unsigned long *c, size_t *k)
 {
     unsigned char x = (unsigned char)p[0];
     size_t i;
     *k = x < 0x80 ? 1 : x < 0xE0 ? 2 : x < 0xF0 ? 3 : 4;
     *c = *k == 1 ? x : *k == 2 ? x & 0x1FUL : *k == 3 ? x & 0x0FUL : x & 0x07UL;
-    if (*k > n || (x & 0xC0) == 0x80) {
+    if (*k > n || (x & 0xC0) == 0x80 || x >= 0xF8) {
         *k = 1;
         return false;
     }
@@ -5295,6 +5305,11 @@ static bool tok_cpdec(const char *p, size_t n, unsigned long *c, size_t *k)
             return false;
         }
         *c = *c << 6 | ((unsigned char)p[i] & 0x3FUL);
+    }
+    if (*k > 1 && (*c < (*k == 2 ? 0x80UL : *k == 3 ? 0x800UL : 0x10000UL)
+                   || (*c >= 0xD800 && *c <= 0xDFFF) || *c > 0x10FFFF)) {
+        *k = 1;
+        return false;
     }
     return true;
 }

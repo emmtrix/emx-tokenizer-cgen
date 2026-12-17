@@ -3595,17 +3595,18 @@ static size_t P_upfind(const uint32_t *t, size_t n, unsigned long c)
     return base;
 }
 
-/* The code point at p (n > 0 bytes left) in *c, *k the bytes it takes;
- * false (*k 1) of a byte not starting one: a continuation byte, a lead byte
- * whose code point the end cuts off or a byte not continuing breaks (rule
- * 8: no read past the end). */
+/* The code point at p (n > 0 bytes left) in *c, *k the bytes it takes
+ * (UTF-8's, RFC 3629); false (*k 1) of a byte not starting one: a
+ * continuation byte, a byte 0xF8 or above, a lead byte whose code point the
+ * end cuts off or a byte not continuing breaks, an overlong form, a
+ * surrogate's, one beyond U+10FFFF (rule 8: no read past the end). */
 static bool P_cpdec(const char *p, size_t n, unsigned long *c, size_t *k)
 {
     unsigned char x = (unsigned char)p[0];
     size_t i;
     *k = x < 0x80 ? 1 : x < 0xE0 ? 2 : x < 0xF0 ? 3 : 4;
     *c = *k == 1 ? x : *k == 2 ? x & 0x1FUL : *k == 3 ? x & 0x0FUL : x & 0x07UL;
-    if (*k > n || (x & 0xC0) == 0x80) {
+    if (*k > n || (x & 0xC0) == 0x80 || x >= 0xF8) {
         *k = 1;
         return false;
     }
@@ -3615,6 +3616,11 @@ static bool P_cpdec(const char *p, size_t n, unsigned long *c, size_t *k)
             return false;
         }
         *c = *c << 6 | ((unsigned char)p[i] & 0x3FUL);
+    }
+    if (*k > 1 && (*c < (*k == 2 ? 0x80UL : *k == 3 ? 0x800UL : 0x10000UL)
+                   || (*c >= 0xD800 && *c <= 0xDFFF) || *c > 0x10FFFF)) {
+        *k = 1;
+        return false;
     }
     return true;
 }

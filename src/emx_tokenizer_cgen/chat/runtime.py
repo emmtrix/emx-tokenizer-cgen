@@ -861,9 +861,10 @@ static long {p}_sfind(struct {p}_out *o, struct {p}_v v, const char *s, size_t n
 """)
     if used & {"sall", "scase", "wcount"}:
         helpers.append(f"""
-/* The code point at s (before e) in *cp: its UTF-8 bytes, 0 of a byte not
- * starting one (a continuation byte, a lead byte the end cuts off or whose
- * next bytes do not continue it). */
+/* The code point at s (before e) in *cp: its UTF-8 bytes (RFC 3629), 0 of a
+ * byte not starting one (a continuation byte, a lead byte the end cuts off
+ * or whose next bytes do not continue it, an overlong form, a surrogate's,
+ * one beyond U+10FFFF). */
 static size_t {p}_sdec(const unsigned char *s, const unsigned char *e, uint32_t *cp)
 {{
     size_t m = *s < 0x80 ? 1 : *s >= 0xF8 ? 0 : *s >= 0xF0 ? 4 : *s >= 0xE0 ? 3
@@ -876,6 +877,9 @@ static size_t {p}_sdec(const unsigned char *s, const unsigned char *e, uint32_t 
             return 0;
         *cp = *cp << 6 | (s[i] & 0x3Fu);
     }}
+    if (*cp < (m == 1 ? 0u : m == 2 ? 0x80u : m == 3 ? 0x800u : 0x10000u)
+        || (*cp >= 0xD800 && *cp <= 0xDFFF) || *cp > 0x10FFFF)
+        return 0;
     return m;
 }}
 
@@ -1249,7 +1253,9 @@ static struct {p}_v {p}_slice(struct {p}_out *o, struct {p}_v v, long a, int ha,
         helpers.append(f"""
 /* The character at *s (before e), *s past it, as Python's int and float
  * see it: ASCII as is, a space ' ', a decimal digit its ASCII digit, any
- * other '?' (UTF-8; a byte not of it alone; Unicode {num_data.UNICODE_VERSION}). */
+ * other '?' (UTF-8, RFC 3629: a byte not of a code point, of an overlong
+ * form, of a surrogate's, of one beyond U+10FFFF alone; Unicode
+ * {num_data.UNICODE_VERSION}). */
 static char {p}_numch(const char **s, const char *e)
 {{
     static const uint32_t sp[{len(spaces)}] = {{{", ".join(map(hex, spaces))}}};
@@ -1262,7 +1268,7 @@ static char {p}_numch(const char **s, const char *e)
     (*s)++;
     if (c < 0x80)
         return (char)c;
-    n = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
+    n = c >= 0xF8 ? 1 : c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
     if (n == 1 || n - 1 > e - *s)
         return '?';
     cp = c & (0x7Fu >> n);
@@ -1271,6 +1277,9 @@ static char {p}_numch(const char **s, const char *e)
             return '?';
         cp = cp << 6 | ((unsigned char)(*s)[i - 1] & 0x3F);
     }}
+    if (cp < (n == 2 ? 0x80u : n == 3 ? 0x800u : 0x10000u) || (cp >= 0xD800 && cp <= 0xDFFF)
+        || cp > 0x10FFFF)
+        return '?';
     *s += n - 1;
     /* Branchless binary searches (rule 9): the last entry <= cp. */
     a = sp;

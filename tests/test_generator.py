@@ -5016,6 +5016,48 @@ def test_chat_wordcount(chat):
         chat(t)
 
 
+def test_chat_invalid_utf8_code_points(chat):
+    """Of the string classes (isalpha, islower, wordcount, ...) a code point
+    is UTF-8's (RFC 3629): an overlong form, a surrogate's, one beyond
+    U+10FFFF not one (each byte of it not one)."""
+    t = ("{% for m in messages %}[{{ m.content | wordcount }}{{ m.content.isalpha() }}"
+         "{{ ('a' ~ m.content).islower() }}]{% endfor %}")
+    render = chat(t)
+    for content in (b"\xc1\x81", b"\xc1\xa1", b"\xe0\x81\x81", b"\xf0\x80\x81\x81",
+                    b"\xed\xa0\x80", b"\xf4\x90\x80\x80", b"\xc0\xb0"):
+        assert render([("u", content)]) == "[0FalseTrue]", content
+    # valid: as Python's
+    for content, ref in (("A", "[1TrueFalse]"), ("\u00e9", "[1TrueTrue]"),
+                         ("\U0010ffff", "[0FalseTrue]")):
+        assert render([("u", content.encode())]) == ref, content
+    # valid at the boundaries: as Jinja's
+    from test_chat_differential import _reference
+    t2 = ("{% for m in messages %}[{{ m.content | wordcount }}{{ m.content.isalpha() }}"
+          "{{ m.content.isascii() }}{{ m.content.istitle() }}{{ m.content | upper }}"
+          "{{ m.content | int(-1) }}]{% endfor %}")
+    for c in ("\u0080", "\u00aa", "\u0800", "\ud7ff", "\ue000", "\uffff", "\U00010000",
+              "\U0001d7ce", "\U0010ffff", "\u07ff\u0800x"):
+        ref = _reference(t2, [("user", c)], False)
+        assert ref != -2 and chat(t2)([("user", c)]) == ref, c
+    # a byte not of a code point: none of a word, of no class, not cased
+    render = chat("{% for m in messages %}[{{ m.content | wordcount }}"
+                  "{{ m.content.isascii() }}{{ ('A' ~ m.content).istitle() }}]{% endfor %}")
+    assert render([("u", b"a\xc1\x81b")]) == "[2FalseFalse]"  # (as "Aa?b")
+    assert render([("u", b"\xf5\x80\x80\x80")]) == "[0FalseTrue]"
+    assert render([("u", b"\xf8\x90\x80\x80")]) == "[0FalseTrue]"
+    # upper, lower, title, ...: such a byte kept as it is (not mapped)
+    render = chat("{% for m in messages %}{{ (m.content | upper) == m.content }}"
+                  "{{ m.content.lower() == m.content }}{{ m.content.title() == m.content }}"
+                  "{{ m.content.swapcase() == m.content }}{% endfor %}")
+    for content in (b"\xc1\xa1", b"\xc1\x81", b"\xf8\x90\x80\x80", b"\xfc\x80\x80\x80",
+                    b"\xed\xa0\x80", b"\xe0\x81\x81"):
+        assert render([("u", content)]) == "TrueTrueTrueTrue", content
+    # int: such a byte not a space, not a digit (Python's of "?")
+    render = chat("{% for m in messages %}[{{ m.content | int(-1) }}]{% endfor %}")
+    for content in (b"\xe0\x82\x857", b"7\xc1\xa0", b"\xf0\x80\x80\xb7"):
+        assert render([("u", content)]) == "[-1]", content
+
+
 def test_chat_lone_surrogate(chat):
     """A string with a lone surrogate (Python's, not UTF-8: an escape of a
     literal, the template's text, a special token of the config) where the
