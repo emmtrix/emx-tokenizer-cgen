@@ -861,9 +861,10 @@ static long {p}_sfind(struct {p}_out *o, struct {p}_v v, const char *s, size_t n
 """)
     if used & {"sall", "scase", "wcount"}:
         helpers.append(f"""
-/* The code point at s (before e) in *cp: its UTF-8 bytes, 0 of a byte not
- * starting one (a continuation byte, a lead byte the end cuts off or whose
- * next bytes do not continue it). */
+/* The code point at s (before e) in *cp: its UTF-8 bytes (RFC 3629), 0 of a
+ * byte not starting one (a continuation byte, a lead byte the end cuts off
+ * or whose next bytes do not continue it, an overlong form, a surrogate's,
+ * one beyond U+10FFFF). */
 static size_t {p}_sdec(const unsigned char *s, const unsigned char *e, uint32_t *cp)
 {{
     size_t m = *s < 0x80 ? 1 : *s >= 0xF8 ? 0 : *s >= 0xF0 ? 4 : *s >= 0xE0 ? 3
@@ -876,6 +877,9 @@ static size_t {p}_sdec(const unsigned char *s, const unsigned char *e, uint32_t 
             return 0;
         *cp = *cp << 6 | (s[i] & 0x3Fu);
     }}
+    if (*cp < (m == 1 ? 0u : m == 2 ? 0x80u : m == 3 ? 0x800u : 0x10000u)
+        || (*cp >= 0xD800 && *cp <= 0xDFFF) || *cp > 0x10FFFF)
+        return 0;
     return m;
 }}
 

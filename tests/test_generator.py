@@ -5016,6 +5016,22 @@ def test_chat_wordcount(chat):
         chat(t)
 
 
+def test_chat_invalid_utf8_code_points(chat):
+    """Of the string classes (isalpha, islower, wordcount, ...) a code point
+    is UTF-8's (RFC 3629): an overlong form, a surrogate's, one beyond
+    U+10FFFF not one (each byte of it not one)."""
+    t = ("{% for m in messages %}[{{ m.content | wordcount }}{{ m.content.isalpha() }}"
+         "{{ ('a' ~ m.content).islower() }}]{% endfor %}")
+    render = chat(t)
+    for content in (b"\xc1\x81", b"\xc1\xa1", b"\xe0\x81\x81", b"\xf0\x80\x81\x81",
+                    b"\xed\xa0\x80", b"\xf4\x90\x80\x80", b"\xc0\xb0"):
+        assert render([("u", content)]) == "[0FalseTrue]", content
+    # valid: as Python's
+    for content, ref in (("A", "[1TrueFalse]"), ("\u00e9", "[1TrueTrue]"),
+                         ("\U0010ffff", "[0FalseTrue]")):
+        assert render([("u", content.encode())]) == ref, content
+
+
 def test_chat_lone_surrogate(chat):
     """A string with a lone surrogate (Python's, not UTF-8: an escape of a
     literal, the template's text, a special token of the config) where the

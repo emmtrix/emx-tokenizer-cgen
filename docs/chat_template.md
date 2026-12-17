@@ -601,7 +601,10 @@ error):
   case classes Lowercase, Uppercase, titlecase Lt; Unicode 15.1,
   `class_data`): a cased code point and none of another case (`istitle`:
   upper / title case only after one not cased, lower case only after a
-  cased one); of none, undefined Jinja's error;
+  cased one); of none, undefined Jinja's error.  Of these and `wordcount`
+  a string not UTF-8 (passed by the C API): a code point UTF-8's (RFC
+  3629), a byte of an overlong form, a surrogate's, one beyond U+10FFFF not
+  of one (in no class, not cased);
 - `removeprefix` / `removesuffix` of a constant (positional): Python's,
   the string without it if it starts (ends) with it, else the string;
   of none, undefined Jinja's error;
