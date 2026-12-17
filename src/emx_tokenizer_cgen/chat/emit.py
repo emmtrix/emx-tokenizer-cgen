@@ -2441,12 +2441,17 @@ class _Compiler:
             t = self._one(t)  # (a string of parts: one, in scratch)
             if t.kind in ("int", "iu", "bool") and "json" in kinds:  # (as a value)
                 t = _T("jv", self._as_jv(t, "filter int"))
-            if t.kind == "str" and not e.args and not e.kwargs:  # (or none)
+            # (the default: a constant int, see analyze._int)
+            given = dict(zip(("default", "base"), e.args)) | e.kwargs
+            d = self.values.get(given["default"], TOP).value if "default" in given else 0
+            if type(d) is not int or abs(d) > 2**31 - 1:
+                raise TemplateUnsupported("filter int of a default not a constant of 32 bits")
+            if t.kind == "str" and set(given) <= {"default"}:  # (or none)
                 self.helpers.add("toint")
-                return _T("int", f"{self.p}_toint(&o, {t.c})")
-            if t.kind == "jv" and not e.args and not e.kwargs:  # (see P_jtoint)
+                return _T("int", f"{self.p}_toint(&o, {t.c}, {d}L)")
+            if t.kind == "jv" and set(given) <= {"default"}:  # (see P_jtoint)
                 self.helpers |= {"toint", "jtoint"}  # (P_toint before: see runtime)
-                return _T("int", f"{self.p}_jtoint(&o, {t.c})")
+                return _T("int", f"{self.p}_jtoint(&o, {t.c}, {d}L)")
         if e.name == "float" and not e.args and not e.kwargs \
                 and "json" in self.values.get(e.operand, TOP).kinds:  # (see P_jfloat)
             t = self.jexpr(e.operand)

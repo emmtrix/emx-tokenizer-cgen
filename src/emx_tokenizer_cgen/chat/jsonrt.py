@@ -1851,17 +1851,17 @@ _helper("jtoint", ("jdec", "jcont"), r"""
  * float truncated toward 0: of its decimal, exact, a float's decimal not
  * across an int from its value, see P_jvnum, emit's _num_text), of a bool
  * 1 or 0, of a string, none as of a string (P_toint), of a list, a dict
- * the default 0; of undefined Jinja's error (the error flag).  The error
+ * the default d; of undefined Jinja's error (the error flag).  The error
  * flag where it is not an int of 32 bits. */
-static long P_jtoint(struct P_out *o, struct P_v v)
+static long P_jtoint(struct P_out *o, struct P_v v, long d)
 {
     struct P_num m;
     long x = 0, c;
     size_t i;
     if (v.k == 1 || v.k == 2)
-        return P_toint(o, v);
+        return P_toint(o, v, d);
     if (v.k >= 4 || (v.k == 3 && P_jcont(v) != 0))
-        return 0;
+        return d;
     if (v.k != 3 || !P_jdec(v.p, v.n, &m) || m.x > 10)
         goto fail;
     /* Serial (rule 9): the digits of its int part, first first */

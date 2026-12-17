@@ -395,12 +395,13 @@ small the render returns `(size_t)-1`.
   or a bool built at render time) its decimal without its sign (a float
   stays a float: `-2.5` 2.5, `-0.0` 0.0); of a string, none, a list, a
   dict, undefined Python's error, the render fails.
-- **`int`** (no arguments): of a string (also `a ~ b`) or none Python's
-  int of it, else of its float, else 0; of a value of the tools (also in a
+- **`int`** (no arguments, or a default `int(d)` / `int(default=d)` of a
+  constant int d of 32 bits): of a string (also `a ~ b`) or none Python's
+  int of it, else of its float, else 0 (d); of a value of the tools (also in a
   list built at render time, also maybe an int or a bool built at render
   time): of a number its int (a float truncated toward 0, exactly:
   `2.5` 2, `-2.5` -2, `1e-7` 0), of a bool 1 / 0, of a string or none as
-  of a string, of a list or a dict 0; of undefined Jinja's error; beyond
+  of a string, of a list or a dict 0 (d); of undefined Jinja's error; beyond
   32 bits (Python's ints are unbounded) the render fails.
 - **`float`** (no arguments): of a constant folded; of a value of the tools
   (also maybe another value built at render time): of a float itself,
@@ -881,6 +882,7 @@ with a case per feature:
 - startswith / endswith of a tuple of strings
 - '%s' % x of a constant format of %s and %%
 - str.format of a constant format of {}, {0}, {name}
+- int of a string with a default
 - a growing string appended with itself (ns.s + x + ns.s)
 - filters, a method, a slice and a for over a growing string
 - trim (of a + b: part by part; of another value Python's `str` of it, as

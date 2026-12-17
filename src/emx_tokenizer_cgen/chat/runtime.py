@@ -1245,13 +1245,13 @@ static char {p}_numch(const char **s, const char *e)
 }}
 
 /* Jinja's int of string v: Python's int of it, else of its float, else
- * the default 0 (of none 0).  The error flag where that is not an int of
+ * the default d (of none d).  The error flag where that is not an int of
  * 32 bits ([-2^31 + 1, 2^31 - 1]; Python's are unbounded) and where the
  * float's rounding decides it (more than 15 significant digits and an
  * integer within 10^-6 above; the value about 1e308, the largest
  * float's).  Serial (rule 9): a scan for the syntax, one for the
  * digits. */
-static long {p}_toint(struct {p}_out *o, struct {p}_v v)
+static long {p}_toint(struct {p}_out *o, struct {p}_v v, long d)
 {{
     const char *s = v.p, *e = v.p + v.n, *t, *u, *m, *me;
     long k = 0, nd = 0, lead = -1, last = 0, x = 0, kk, i;
@@ -1259,9 +1259,11 @@ static long {p}_toint(struct {p}_out *o, struct {p}_v v)
     unsigned long n = 0;
     char c;
     if (v.k != 2) {{
-        if (v.k != 1)
+        if (v.k != 1) {{
             o->err = true;
-        return 0;
+            return 0;
+        }}
+        return d;
     }}
     for (; s < e; s = t) {{  /* white space */
         t = s;
@@ -1302,7 +1304,7 @@ static long {p}_toint(struct {p}_out *o, struct {p}_v v)
     }}
     me = s;
     if (nd == 0)
-        return 0;
+        return d;
     t = s;
     if (s < e && ((c = {p}_numch(&t, e)) == 'e' || c == 'E')) {{
         int eneg = 0;
@@ -1313,7 +1315,7 @@ static long {p}_toint(struct {p}_out *o, struct {p}_v v)
         }}
         t = s;
         if (s == e || (c = {p}_numch(&t, e)) < '0' || c > '9')
-            return 0;
+            return d;
         for (prev = 0; s < e; s = t) {{
             t = s;
             c = {p}_numch(&t, e);
@@ -1344,11 +1346,13 @@ static long {p}_toint(struct {p}_out *o, struct {p}_v v)
         if (c != ' ' && (c < '\\t' || c > '\\r'))
             break;
     }}
-    if (s != e || lead < 0)  /* not a number: the default; all zeros: 0 */
+    if (s != e)  /* not a number: the default */
+        return d;
+    if (lead < 0)  /* all zeros */
         return 0;
     kk = k + x;  /* the digits [lead, kk) the integer part */
     if (kk - lead > 309 && (fl || dot))  /* a float of 1e309 and more: inf, the default */
-        return 0;
+        return d;
     if (kk - lead > 10) {{  /* (a float about 1e308: inf or not) */
         o->err = true;
         return 0;
