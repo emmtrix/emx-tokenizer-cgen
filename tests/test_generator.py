@@ -5146,6 +5146,20 @@ def test_chat_escape(chat):
     t = ("{% for m in messages %}{% for c in m.tool_calls %}{% set g = c.function.arguments %}"
          "{% set g = g if g is string else g | tojson | e %}{{ g }}{% endfor %}{% endfor %}")
     assert "container of a Markup" not in generate(_BYTES, chat_template=t)
+    # An item of a container of Markups read (not the container's repr):
+    # translated
+    for t in ("{{ {'a': '<' | safe}.a }}",
+              "{% for k, v in {'a': '<' | safe}.items() %}{{ k }}{{ v }}{% endfor %}",
+              "{% for k, v in {'a': '<' | safe, 'b': 'x'} | dictsort %}{{ k }}{{ v }}{% endfor %}",
+              "{% set d = {'a': '<' | e} %}{{ d.a }}{{ d.a ~ 'x' }}{{ d | length }}",
+              "{{ ['<' | safe] | first }}{{ ['<' | e] | last | upper }}",
+              "{{ (['<' | safe] | first) ~ '&' }}",
+              "{% set l = ['<' | e, 'x'] %}{{ l | join(',') }}{{ l | length }}{{ l[0] }}",
+              "{{ (messages[0].content | safe).split() | join('|') }}",
+              "{{ (messages[0].content | e).splitlines() | join('|') }}",
+              "{% for x in [[messages[0].content | e]] %}{{ x[0] }}{% endfor %}"):
+        ref = _reference(t, msgs, False)
+        assert ref != -2 and chat(t)(msgs) == ref, t
     # A Markup's + escapes the other operand; in a container its repr is
     # Markup('...') (of safe's too): not translated
     for t in ("{{ (messages[0].content | e) + '<' }}", "{{ [messages[0].content | e] }}",
@@ -5154,7 +5168,11 @@ def test_chat_escape(chat):
               "{{ {'a': messages[0].content | e} }}",
               "{{ [messages[0].content | e] + ['<'] }}", "{{ [messages[0].content | safe] }}",
               "{{ 'x' ~ [messages[0].content | e] }}",
-              "{{ ([messages[0].content | e] if messages else none) }}"):
+              "{{ ([messages[0].content | e] if messages else none) }}",
+              "{{ [[messages[0].content | e]][0] }}", "{{ {'a': [messages[0].content | e]}.a }}",
+              "{% for x in [[messages[0].content | e]] %}{{ x }}{% endfor %}",
+              "{{ {'a': messages[0].content | e}.items() | list }}",
+              "{{ [[messages[0].content | e]] | join(',') }}"):
         assert "Markup(" in str(_reference(t, msgs, False)) or "+" in t, t
         with pytest.raises(UnsupportedError):
             chat(t)

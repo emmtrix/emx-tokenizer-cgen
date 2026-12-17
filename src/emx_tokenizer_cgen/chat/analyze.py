@@ -202,8 +202,7 @@ class Analysis:
         list or dict Python's repr, all keys of a message in it (see
         _whole); of a container maybe of a Markup (its repr Markup('...'))
         not translated."""
-        if v.msafe and v.kinds - {"str", "undefined", "none", "bool", "int", "float"} \
-                - ({"slist", "strs"} if items else set()):
+        if v.msafe > items and v.kinds - {"str", "undefined", "none", "bool", "int", "float"}:
             raise TemplateUnsupported(f"{what} of a container of a Markup")
         if v.kinds - {"str", "undefined", "none", "bool", "int"}:
             self._whole(v, what)
@@ -228,19 +227,38 @@ class Analysis:
         elif self.any_safe and not v.safe \
                 and any(self.last.get(x, TOP).safe for x in _value_children(e)):
             v = self._of_safe(e, v)
-        # A container maybe of a Markup: one built of a value maybe one, or
-        # of such a container (a conditional, and / or passes on a value).
-        passes = isinstance(e, (ir.CondExpr, ir.And, ir.Or, ir.Let))
-        if self.any_safe and v.kinds - {"str", "undefined", "none", "bool", "int", "float"} \
-                and any(w.msafe or w.safe and not passes
-                        for w in map(self.last.get, _value_children(e)) if w is not None):
-            v = replace(v, msafe=True)
+        if self.any_safe and v.kinds - {"str", "undefined", "none", "bool", "int", "float"}:
+            v = replace(v, msafe=max(v.msafe, self._msafe(e)))
         self.last[e] = v
         if self.captures:
             self.captures[-1].append(v)
         old = self.values.get(e)
         self.values[e] = v if old is None else old.join(v)
         return v
+
+    def _msafe(self, e: ir.Expr) -> int:
+        """V.msafe of *e*, a container: of its operands' (see
+        _value_children), a literal's one deeper (of an item maybe a Markup
+        1), an item's, a key's one less; else theirs (of an operand maybe a
+        Markup 1, not of a conditional's, and / or's: a value passed on; of
+        items(), dictsort, batch, groupby, a pair's or a group's one more)."""
+        if isinstance(e, ir.Filter) and (e.name in _NO_MARKUP or e.name in _MARKUP):
+            return 0  # (a string, a number: no container)
+        ws = [w for w in map(self.last.get, _value_children(e)) if w is not None]
+        inner = max((w.msafe for w in ws), default=0)
+        marked = any(w.safe for w in ws)
+        if isinstance(e, (ir.List, ir.Dict, ir.DictOf)):
+            return max(inner + 1 if inner else 0, 1 if marked else 0)
+        if isinstance(e, ir.Getattr) or isinstance(e, ir.Getitem) \
+                and not isinstance(e.key, ir.Slice) \
+                or isinstance(e, ir.Filter) and e.name in ("first", "last", "min", "max") \
+                or isinstance(e, ir.Method) and e.name in ("get", "pop"):
+            return max(inner - 1, 0)
+        if not isinstance(e, (ir.CondExpr, ir.And, ir.Or, ir.Let)) and marked:
+            inner = max(inner, 1)
+        nests = isinstance(e, ir.Filter) and e.name in ("dictsort", "items", "batch", "groupby") \
+            or isinstance(e, ir.Method) and e.name == "items"
+        return inner + 1 if inner and nests else inner
 
     def _of_safe(self, e: ir.Expr, v: V) -> V:
         """*v*, the value of *e* of an operand it may be (see
@@ -336,7 +354,8 @@ class Analysis:
             # (an element, a key; of a list maybe undefined: [x])
             v = of("json", *(("undefined",) if kinds & {"slist", "list"} else ()))
             it = self.values.get(e.loop.iter, TOP)
-            return replace(v, md=it.md, safe=it.safe)  # (a list's Markup: an item)
+            # (a list's Markup: an item)
+            return replace(v, md=it.md, safe=it.safe, msafe=max(it.msafe - 1, 0))
         if _chars(kinds) or kinds == {"strs"}:
             return of("str")  # a character of the string, a split's piece
         return of("msg")  # a message of the for over the messages: in range
