@@ -96,6 +96,13 @@ small the render returns `(size_t)-1`.
   arguments.
 - **Called as an output of its own:** also `for`s and a `set` in a branch,
   in place.
+- **Call blocks** (`{% call(x, y=1) f(a) %}...{% endcall %}`): the output
+  of the call of `f`, its `caller(...)` (each call) the block's body as a
+  macro of the block's parameters (defaults, keyword arguments) seeing the
+  scope of the block (a `for`'s item, its sets its own).  Of a macro not
+  reading `caller` the render fails (Jinja's error); a `caller` in the
+  block's body, of a macro calling itself or maybe not defined, a
+  `caller` read but called not translated.
 - **Called in an expression** (of an output, a `set`, an `if`; an `elif`'s
   where reached): evaluated first and captured before it, as a `set`
   block, where it is the operand of a filter, a test, an attribute, a
@@ -870,7 +877,8 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   growing string attribute; recursive ones reading the tools, the date or
   `add_generation_prompt`, with a default not a constant, defined in more
   than one branch, or calling one defined in an `if` inside the one of
-  their definition or reading a template variable; `caller`; a macro
+  their definition or reading a template variable; `caller` but in a
+  call block's macro (see above); a macro
   named like a global; a macro's name as a value after its definition in
   its block (`j is defined`, `if j`, `{{ j }}`: Jinja's Macro object;
   before it and after the block undefined, as Jinja's), in a macro calling
@@ -1001,6 +1009,7 @@ with a case per feature:
 - reasoning_content (set, left out)
 - min / max of a list of ints
 - a macro defined in an if (also one calling itself)
+- a call block (`caller()` with arguments, in a for)
 - a growing string in a for over the tools
 - a growing string set again
 - a growing string a part of another

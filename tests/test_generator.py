@@ -2064,6 +2064,49 @@ def test_chat_message_or_none(chat):
                 assert chat(t)(msgs, agp) == _reference(t, msgs, agp), (t, msgs, agp)
 
 
+def test_chat_call_block(chat):
+    # {% call f(...) %}body{% endcall %}: the output of macro f, its
+    # caller(...) the body as a macro of the call's parameters (defaults,
+    # keyword arguments) seeing the scope of the call (a for's item, its
+    # sets its own); called twice, twice.  Of a macro not reading caller
+    # Jinja's error.
+    from test_chat_differential import _reference
+
+    templates = [
+        "{% macro f() %}[{{ caller() }}]{% endmacro %}{% for m in messages %}"
+        "{% call f() %}{{ m.role }}:{{ m.content }}{% endcall %}{% endfor %}",
+        "{% macro f(a) %}{{ caller(a, 2) }}{{ caller(y=a) }}{% endmacro %}"
+        "{% for m in messages %}{% call(x, y=5, z=m.role) f(loop.index) %}"
+        "{{ x }}{{ y }}{{ z }}|{% endcall %}{% endfor %}",
+        "{% macro f() %}{% set x = 1 %}{{ caller() }}{{ x }}{% endmacro %}{% set x = 9 %}"
+        "{% call f() %}{{ x }}{% set x = 4 %}{{ x }}{% endcall %}{{ x }}",
+        "{% macro f() %}{{ caller() }}{{ caller() }}{% endmacro %}"
+        "{% set ns = namespace(i=0) %}{% call f() %}{% set ns.i = ns.i + 1 %}{{ ns.i }}"
+        "{% endcall %}{{ ns.i }}",
+        "{% macro g(t) %}<{{ t }}>{% endmacro %}{% macro f() %}{{ g(caller() | trim) }}"
+        "{% endmacro %}{% for m in messages %}{% call f() %} {{ m.content }} {% endcall %}"
+        "{% endfor %}",
+        "{% macro f() %}{% if messages | length > 1 %}{{ caller() }}{% endif %}{% endmacro %}"
+        "{% call f() %}{{ messages[-1].role }}{% endcall %}",
+        "{% macro f() %}x{% endmacro %}{% for m in messages %}{{ m.role }}"
+        "{% if m.content == 'boom' %}{% call f() %}b{% endcall %}{% endif %}{% endfor %}",
+    ]
+    for template in templates:
+        render = chat(template)
+        for msgs in ([("user", "hi"), ("assistant", "yo")], [("system", "s")],
+                     [("user", "boom")]):
+            ref = _reference(template, msgs, False)
+            assert render(msgs) == ref, (template, msgs)
+        assert _reference(template, [("user", "hi"), ("assistant", "yo")], False) != -2
+    for template in ["{% call g() %}x{% endcall %}",
+                     "{% macro f() %}{{ caller() }}{% endmacro %}{{ f() }}",
+                     "{% macro f() %}{{ caller(1) }}{% endmacro %}{% call f() %}x{% endcall %}",
+                     "{% macro f(n) %}{% if n %}{{ f(n - 1) }}{% endif %}{{ caller() }}"
+                     "{% endmacro %}{% call f(2) %}x{% endcall %}"]:
+        with pytest.raises(UnsupportedError):
+            chat(template)
+
+
 def test_chat_macro_in_if(chat):
     # A macro defined in an if (GLM 5: tool_to_json in {% if tools %}):
     # defined where that branch ran, so a call in the branch after it, also
