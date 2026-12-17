@@ -4921,6 +4921,9 @@ def test_chat_indent(chat):
             msgs = [("user", c), ("assistant", "k")]
             ref = _reference(t, msgs, False)
             assert ref != -2 and chat(t)(msgs) == ref, (t, c)
+    # An indention of a C literal's most (LITERAL_MAX bytes).
+    t = "{% for m in messages %}{{ m.content | indent(4000, true) }}{% endfor %}"
+    assert chat(t)([("user", "a\\nb")]) == _reference(t, [("user", "a\\nb")], False)
     # Of none, undefined: Jinja's error.
     for t in ("{{ messages[0].nope | indent }}", "{{ none | indent }}"):
         assert _reference(t, [("user", "a")], False) == -2
@@ -4932,7 +4935,9 @@ def test_chat_indent(chat):
               "{{ messages[0].content | indent(2, first=nope) }}",
               "{{ 'a\\nb' | indent(2, blank=nope) }}",
               "{{ messages[0].content | indent('> ' | safe) }}",
-              "{{ 'a<b\\nc' | indent('> ' | safe) }}"):
+              "{{ 'a<b\\nc' | indent('> ' | safe) }}",
+              "{{ messages[0].content | indent(4001, true) }}",
+              "{{ messages[0].content | indent('" + "\u00e4" * 2001 + "') }}"):
         with pytest.raises(UnsupportedError):
             chat(t)
 

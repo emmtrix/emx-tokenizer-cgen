@@ -391,8 +391,8 @@ small the render returns `(size_t)-1`.
 - **`title`:** Jinja's: per word (split at whitespace, `-`, `(`, `{`, `[`,
   `<`) its first code point's `upper`, the rest's `lower` of it alone.
 - **`indent(width, first, blank)`** (arguments scalar constants, not a
-  Markup (Jinja escapes the lines then): the width an int up to 4096 (a
-  bool too) or a string): Jinja's of a string: the lines of
+  Markup (Jinja escapes the lines then): the width an int up to 4000 (a
+  bool too) or a string of up to 4000 bytes): Jinja's of a string: the lines of
   Python's `splitlines` of it and `"\n"` joined by `"\n"` (`\r\n`, `\r`,
   `\v`, U+2028 ... each one `"\n"`), a line after the first (blank: an
   empty one too; first: the first too) after the indention; of none,
