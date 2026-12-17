@@ -859,7 +859,7 @@ static long {p}_sfind(struct {p}_out *o, struct {p}_v v, const char *s, size_t n
     return c;
 }}
 """)
-    if used & {"sall", "scase"}:
+    if used & {"sall", "scase", "wcount"}:
         helpers.append(f"""
 /* The code point at s (before e) in *cp: its UTF-8 bytes, 0 of a byte not
  * starting one (a continuation byte, a lead byte the end cuts off or whose
@@ -930,6 +930,44 @@ static bool {p}_cls_{name}(struct {p}_out *o, struct {p}_v v)
     static const uint32_t f[{len(ranges)}] = {{{firsts}}};
     static const uint32_t l[{len(ranges)}] = {{{lasts}}};
     return {p}_sall(o, v, f, l, {len(ranges)}, {empty});
+}}
+""")
+    if "wcount" in used:
+        ranges = _merged([*class_data.CLASSES["isalnum"], (0x5F, 0x5F)])
+        firsts = ", ".join(f"0x{f:X}" for f, _ in ranges)
+        lasts = ", ".join(f"0x{la:X}" for _, la in ranges)
+        helpers.append(f"""
+/* Jinja's wordcount of v: the count of Python's \\w+ runs in it (\\w:
+ * str.isalnum's code points and "_", Unicode {class_data.UNICODE_VERSION}: ranges
+ * f[i]..l[i]; a byte not of a code point not one).  Of a value not a string
+ * (none, undefined) the error flag; a count beyond 2^31 - 1 the C's error.
+ * Serial (rule 9): a step per code point. */
+static long {p}_wcount(struct {p}_out *o, struct {p}_v v)
+{{
+    static const uint32_t f[{len(ranges)}] = {{{firsts}}};
+    static const uint32_t l[{len(ranges)}] = {{{lasts}}};
+    const unsigned char *s = (const unsigned char *)v.p, *e = s + v.n;
+    uint32_t cp = 0;
+    size_t m;
+    long c = 0;
+    bool in = false, w;
+    if (v.k != 2) {{
+        o->err = true;
+        return 0;
+    }}
+    for (; s < e; s += m ? m : 1) {{
+        m = {p}_sdec(s, e, &cp);
+        w = m != 0 && {p}_inr(f, l, {len(ranges)}, cp);
+        if (w && !in) {{
+            if (c == 0x7FFFFFFF) {{
+                o->err = true;
+                return 0;
+            }}
+            c++;
+        }}
+        in = w;
+    }}
+    return c;
 }}
 """)
     if "scase" in used:
@@ -2378,3 +2416,14 @@ size_t {p}_chat_render(struct {p}_chat *st, bool add_generation_prompt,
     return o.n <= cap ? o.n : (size_t)-1;
 }}
 """
+
+
+def _merged(ranges: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """Code point ranges sorted, the overlapping or adjacent ones joined."""
+    out: list[tuple[int, int]] = []
+    for f, la in sorted(ranges):
+        if out and f <= out[-1][1] + 1:
+            out[-1] = (out[-1][0], max(out[-1][1], la))
+        else:
+            out.append((f, la))
+    return out

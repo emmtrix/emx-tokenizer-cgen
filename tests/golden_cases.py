@@ -588,6 +588,7 @@ _CHAT_TEMPLATE = """\
 {%- for m in messages %}{{ m.role | int(-1) }}{{ ('7' ~ m.role) | int(default=5) }}{% endfor %}
 {%- for m in messages %}{{ (m.role ~ '\n\nx\n') | indent(2, blank=true) }}{% endfor %}
 {%- for m in messages %}[{{ m.role | center(11) }}{{ loop.index | center }}]{% endfor %}
+{%- for m in messages %}{{ (m.role ~ ' a_b, c\u00e4!') | wordcount }}{% endfor %}
 {%- endif %}
 {%- if messages | length > 1 %}{% set n2 = messages | length %}{% endif %}{{ n2 is defined }}
 {{- n2 is number }}{{ [n2 or 'none', n2 if n2 else false] | tojson }}{{ n2 or 0 }}

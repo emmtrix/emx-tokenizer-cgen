@@ -35,7 +35,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, fields, replace
 from typing import Any
 
-from jinja2.filters import do_float, do_indent, do_int, do_round
+from jinja2.filters import do_float, do_indent, do_int, do_round, do_wordcount
 
 from . import case, class_data, ir, jsonrt
 from .domain import (
@@ -994,6 +994,15 @@ class Analysis:
             # of a container its repr, see P_jsv; of a method an error)
             self._repr(a, f"filter {e.name}")
             return of("str", err=True)
+        if e.name == "wordcount" and not e.args and not e.kwargs and a.kinds:
+            # Jinja's wordcount of its string (of any value, see the string
+            # filter; beyond 2^31 - 1 the C's error, see P_wcount).
+            if a.kinds <= {"str", "undefined", "none", "bool", "int", "float"} and a.exact():
+                text = "" if a.kinds == {"undefined"} else str(a.value)
+                return replace(const(do_wordcount(text)), err=a.err)
+            if not a.kinds <= {"str", "undefined", "none", "bool", "int", "float"}:
+                self._repr(a, "filter wordcount")
+            return interval(0, 2**31 - 1, err=True)
         if e.name in ("string", "safe") and not e.args and not e.kwargs and a.kinds \
                 and a.kinds <= {"str", "undefined", "none", "bool", "int", "float"}:
             # Jinja's string of it: Python's str (undefined: ""); safe's a

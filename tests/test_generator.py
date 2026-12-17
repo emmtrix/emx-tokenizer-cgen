@@ -4985,6 +4985,36 @@ def test_chat_center(chat):
             chat(t)
 
 
+def test_chat_wordcount(chat):
+    """Jinja's wordcount: of the value as a string (soft_str) the count of
+    Python's \\w+ runs (\\w: str.isalnum's code points and "_")."""
+    from test_chat_differential import _reference
+    templates = [
+        "{% for m in messages %}[{{ m.content | wordcount }}]{% endfor %}",
+        "{% for m in messages %}[{{ (m.role ~ ' ' ~ m.content) | wordcount + 1 }}]{% endfor %}",
+        "{% for m in messages %}[{{ m.nope | wordcount }}{{ none | wordcount }}"
+        "{{ loop.index | wordcount }}{{ 1.5 | wordcount }}]{% endfor %}",
+        "{% if messages[0].content | wordcount > 2 %}many{% else %}few{% endif %}"]
+    contents = ["", "a", "a b", "  a_b  c-d ", "foo.bar,baz!", "\u00e4\u00f6\u00fc x",
+                "\u0663\u00b2\u2167 \u0301a", "\U0001f600 x\U0001f600y", "a\tb\nc\u3000d",
+                "__ _ 9", "\u4e2d\u6587 \u65e5\u672c", "\u00bd \u2460 \u0e51"]
+    for t in templates:
+        for c in contents:
+            msgs = [("user", c), ("assistant", "k")]
+            ref = _reference(t, msgs, False)
+            assert ref != -2 and chat(t)(msgs) == ref, (t, c)
+    # Of a value of the tools: Python's str of it.
+    tools = [{"type": "function", "function": {"name": "get_x", "d": "a b"}}]
+    t = "{{ tools[0].function | wordcount }}{{ tools[0].function.d | wordcount }}"
+    ref = _reference(t, [("user", "a")], False, tools=tools)
+    assert ref != -2 and chat(t)([("user", "a")], tools=tools) == ref
+    # Arguments: Jinja's error (wordcount takes none).
+    t = "{{ messages[0].content | wordcount(1) }}"
+    assert _reference(t, [("user", "a")], False) == -2
+    with pytest.raises(UnsupportedError):
+        chat(t)
+
+
 def test_chat_lone_surrogate(chat):
     """A string with a lone surrogate (Python's, not UTF-8: an escape of a
     literal, the template's text, a special token of the config) where the
