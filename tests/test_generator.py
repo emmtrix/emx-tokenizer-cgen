@@ -2129,6 +2129,14 @@ def test_chat_filter_block(chat):
     # (leaving its loop: Jinja drops the body's output; not translated)
     with pytest.raises(UnsupportedError):
         chat("{% for m in messages %}{% filter upper %}a{% continue %}{% endfilter %}{% endfor %}")
+    # (an argument reading a name the body sets: Jinja's the body's, read
+    # after it)
+    for template in ["{% set y = 'Z' %}{% filter replace('a', y) %}{% set y = 'b' %}aa"
+                     "{% endfilter %}",
+                     "{% for m in messages %}{% filter replace('a', y) %}{% set y = m.role %}a"
+                     "{% endfilter %}{% endfor %}"]:
+        with pytest.raises(UnsupportedError):
+            chat(template)
     # (a filter of other than a string: Jinja's join of the output fails)
     with pytest.raises(UnsupportedError):
         chat("{% filter length %}{{ messages[0].content }}{% endfilter %}")

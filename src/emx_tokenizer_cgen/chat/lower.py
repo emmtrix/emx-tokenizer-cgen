@@ -458,6 +458,10 @@ class Lowering:
         self.scopes.pop()
         if ir.leaves_loop(body):  # (Jinja's: the body's output dropped)
             return [ir.UnsupportedStmt("filter block leaving its loop")]
+        if {n.name for n in node.filter.find_all(nodes.Name)} & set(_sets(node.body)):
+            # (Jinja's: the arguments in the body's scope, after it; its
+            # sets end with the body here)
+            return [ir.UnsupportedStmt("filter block of an argument reading a name it sets")]
         if node.filter.name not in _STR_FILTERS:
             # (Jinja's: written as is, the render's join of other than a
             # string fails)

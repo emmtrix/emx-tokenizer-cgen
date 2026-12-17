@@ -99,8 +99,10 @@ small the render returns `(size_t)-1`.
   output (the body as a `set` block's, its sets its own), written.  The
   outermost filter one of a string's always a string (`upper`, `lower`,
   `trim`, `replace`, `center`, `indent`, `title`, `capitalize`, `string`,
-  `escape`, `safe`, `reverse`, `join`, `urlencode`; of another Jinja's
-  render fails where it is not a string: not translated); leaving its
+  `escape` / `e` / `forceescape`, `safe`, `reverse`, `join`, `urlencode`;
+  of another Jinja's render fails where it is not a string: not
+  translated); an argument reading a name the body sets (Jinja's: read
+  after the body, in its scope), a macro defined in the body, leaving its
   loop (`break`, `continue`) not translated.
 
 ## Macros
