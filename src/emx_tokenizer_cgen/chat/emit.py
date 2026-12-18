@@ -73,6 +73,7 @@ from .analyze import (
     test_values,
     unique_case,
     values_add,
+    xmlattr_args,
 )
 from .domain import SCALARS, TOP
 from .fold import _acts
@@ -2530,6 +2531,11 @@ class _Compiler:
                 raise TemplateUnsupported(f"filter urlencode of {_kind(t)}")
             self.helpers.add("urlq")
             return _T("str", f"{self.p}_urlq(&o, {t.c})", string=True)
+        if (space := xmlattr_args(e)) is not None:  # (see analyze, P_jxmlattr)
+            v = self._item_value(e.operand, "filter xmlattr")
+            self.helpers.add("jxmlattr")
+            return _T("str", f"{self.p}_jxmlattr(&o, {v}, {'true' if space else 'false'})",
+                      string=True)
         if e.name in ("escape", "forceescape") and not e.args and not e.kwargs:
             # (see analyze: of a Markup escape's the Markup)
             if e.name == "escape" and markup_filter(e.operand):

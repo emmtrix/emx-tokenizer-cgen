@@ -45,6 +45,7 @@ from .domain import (
     FAILS,
     MAX_MESSAGES,
     MAX_RANGE,
+    SCALARS,
     TOP,
     UNDEFINED,
     V,
@@ -1068,6 +1069,19 @@ class Analysis:
             return of("list", err=True)
         if e.name == "groupby" and a.kinds:
             raise TemplateUnsupported("filter groupby")
+        if e.name == "xmlattr" and a.kinds & {"msg", "msgs"} and a.kinds != TOP.kinds:
+            raise TemplateUnsupported("filter xmlattr of a message")  # (see _whole)
+        if xmlattr_args(e) is not None and a.kinds \
+                and (_jsonish(a) or a.kinds <= SCALARS):
+            # Jinja's xmlattr: per item of a dict (of another value Jinja's
+            # error, see P_jxmlattr) the key and Python's str of the value
+            # escaped (a Markup in it as is: not translated), a string.
+            if a.msafe:
+                raise TemplateUnsupported("filter xmlattr of a dict of a Markup")
+            self._repr(a, "filter xmlattr", items=True)
+            return of("str", err=True)
+        if e.name == "xmlattr" and a.kinds:
+            raise TemplateUnsupported("filter xmlattr")
         batch = batch_args(e)
         if e.name in ("batch", "slice") and a.kinds & {"msg", "msgs"} \
                 and a.kinds != TOP.kinds:
@@ -2392,6 +2406,19 @@ def batch_args(e: ir.Filter) -> tuple[int, ir.Expr | None] | None:
         return None
     fill = e.args[1] if len(e.args) == 2 else e.kwargs.get("fill_with")
     return n.value, None if absent(fill) else fill
+
+
+def xmlattr_args(e: ir.Filter) -> bool | None:
+    """Of ``x | xmlattr(autospace)`` (autospace, also as a keyword, absent
+    or a constant) its truth value (absent: true), else None."""
+    if e.name != "xmlattr" or len(e.args) + len(e.kwargs) > 1 or set(e.kwargs) - {"autospace"}:
+        return None
+    arg = e.args[0] if e.args else e.kwargs.get("autospace")
+    if arg is None:
+        return True
+    if not isinstance(arg, ir.Const) or isinstance(arg.value, (list, tuple, dict)):
+        return None
+    return bool(arg.value)
 
 
 def select_attribute(e: ir.Filter) -> list[str | int] | None:

@@ -78,8 +78,10 @@ def _reference(template: str, messages, agp: bool, tools=None):
     except (ValueError, OverflowError) as e:  # range's (step 0, more than MAX_RANGE), a
         # slice's step 0, str.index's (rindex's) of a string not in it, a
         # for's unpacking of an item with another count of elements, a bad
-        # format (a single brace, numbering mixed) of str.format
+        # format (a single brace, numbering mixed) of str.format, xmlattr's
+        # key of whitespace, /, >, =
         if "range" not in str(e) and "values to unpack" not in str(e) \
+                and not str(e).startswith("Invalid character in attribute name") \
                 and str(e) not in ("slice step cannot be zero", "substring not found") \
                 and not (".format(" in template
                          and ("format string" in str(e) or "format spec" in str(e)

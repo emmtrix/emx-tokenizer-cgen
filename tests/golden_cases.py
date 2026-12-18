@@ -611,6 +611,8 @@ _CHAT_TEMPLATE = """\
 {%- endfor %}{{ messages | map(attribute='role') | slice(2, '-') | list }}
 {%- for g in messages | map(attribute='role') | groupby(0) %}{{ g.grouper }}{{ g.list | length }}
 {%- endfor %}
+{{- '|' }}{% for m in messages %}<m{{ {'role': m.role, 'n': loop.index, 'x': none} | xmlattr }}>
+{%- endfor %}
 {%- endif %}
 {%- if messages | length > 1 %}{% set n2 = messages | length %}{% endif %}{{ n2 is defined }}
 {{- n2 is number }}{{ [n2 or 'none', n2 if n2 else false] | tojson }}{{ n2 or 0 }}
