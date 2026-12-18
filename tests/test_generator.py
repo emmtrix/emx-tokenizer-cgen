@@ -12252,7 +12252,8 @@ def test_chat_xmlattr(chat):
     skipped) the key and Python's str of the value escaped as markupsafe's,
     ``key="value"`` joined by a space, a space before (autospace, not empty);
     a key of whitespace, ``/``, ``>``, ``=`` or another operand: Jinja's
-    error (the render fails); a message, a Markup in it not translated."""
+    error (the render fails); a message, a Markup in it, a float known only
+    at the render not translated."""
     from test_chat_differential import _reference
     tools = [{"type": "function", "function": {"name": "f<&>", "x": [1, "a'b"], "n": None,
                                                "d": {"k": 1.5}, "b": True}}]
@@ -12281,7 +12282,8 @@ def test_chat_xmlattr(chat):
         assert chat(t)([], tools=tools) == -2, t
     for t in ("{{ messages[0] | xmlattr }}", "{{ {'a': messages[0]} | xmlattr }}",
               "{{ {'a': '<b>' | safe} | xmlattr }}", "{{ {'a': 1} | xmlattr(messages) }}",
-              "{{ {'a': 1} | xmlattr(true, 1) }}"):
+              "{{ {'a': 1} | xmlattr(true, 1) }}", "{{ {'a': messages[9]} | xmlattr }}",
+              "{{ (messages | length / 2) | xmlattr }}"):
         with pytest.raises(UnsupportedError, match="xmlattr"):
             chat(t)
 
