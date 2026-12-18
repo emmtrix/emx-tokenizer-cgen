@@ -4668,6 +4668,23 @@ class _Compiler:
         self.segments.setdefault(key, []).append(seg)
         return seg
 
+    def _expr_Range(self, e: ir.Range) -> _T:
+        """range(...) where only its items are taken (see lower._seq; a
+        for's: _range_for): Python's list of its ints (its arguments as of
+        _range_for), in scratch (P_jrange); Jinja's range object (see
+        ir.Range) not translated."""
+        if e.value:
+            raise TemplateUnsupported("range as a value (Jinja's range object: its repr, ==)")
+        args = [self._int(self._jint(self.jexpr(a)), a) for a in e.args]
+        if any(t.kind != "int" for t in args):
+            raise TemplateUnsupported(f"range of {', '.join(t.kind for t in args)}")
+        step = 1 if len(args) < 3 else self.values.get(e.args[2], TOP).value
+        if not isinstance(step, int):  # (as the analysis: a constant)
+            raise TemplateUnsupported("range of a step not known")
+        start, stop = ("0L", args[0].c) if len(args) == 1 else (args[0].c, args[1].c)
+        self.helpers.add("jrange")
+        return _T("jv", f"{self.p}_jrange(&o, {start}, {stop}, {int(step)}L)")
+
     def _range_for(self, s: ir.For, r: ir.Range) -> None:
         """A for over range(...) (its arguments ints: see P_jint of a value
         of the tools): per depth d the count s{d} (see P_range) and the

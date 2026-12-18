@@ -4811,6 +4811,35 @@ static struct P_v P_jsort(struct P_out *o, struct P_v v, bool rev, bool cs,
 }
 """)
 
+_helper("jrange", ("valloc", "jlong"), r"""
+/* Python's list of range(a, b, step) (step not 0; its ints, see P_jlong),
+ * in scratch; more than the sandbox's MAX_RANGE (100000) items: Jinja's
+ * error (the error flag) and none. */
+static struct P_v P_jrange(struct P_out *o, long a, long b, long step)
+{
+    struct P_v l = {0, 0, 4}, *items;
+    unsigned long n = 0, i;
+    if (step > 0 && a < b)
+        n = ((unsigned long)b - (unsigned long)a - 1) / (unsigned long)step + 1;
+    else if (step < 0 && a > b)
+        n = ((unsigned long)a - (unsigned long)b - 1) / (0UL - (unsigned long)step) + 1;
+    if (n > 100000UL) {
+        o->err = true;
+        return l;
+    }
+    if (n == 0)
+        return l;
+    items = P_valloc(o, n);
+    if (items == NULL)  /* (scratch full) */
+        return l;
+    for (i = 0; i < n; i++)
+        items[i] = P_jlong(o, (long)((unsigned long)a + i * (unsigned long)step));
+    l.p = (const char *)(const void *)items;
+    l.n = n;
+    return l;
+}
+""")
+
 # The filters map translates (see analyze.map_filter): of item s[i], the C
 # (of a string filter: of Python's str of it), the helpers it uses.
 MAP_FILTERS = {"upper": "P_upper(o, P_jsv(o, s[i]))", "lower": "P_lower(o, P_jsv(o, s[i]))",

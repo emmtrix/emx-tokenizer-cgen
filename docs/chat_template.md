@@ -47,6 +47,13 @@ small the render returns `(size_t)-1`.
   and `messages[::-1]`.
 - **`for` over `range(...)`:** ints, also values of the tools as Python's
   int; a constant step; more than 100000 items: the render fails.
+- **`range(...)` where only its items are taken** (`in`, `not in`, an
+  index, the operand of `list`, `join`, `sum`, `length`, `max`, `first`,
+  `reverse`, `sort`, ...): Python's list of its ints, its arguments as of
+  the `for` above; elsewhere (output, `==`, `string`, `~`, `tojson`, set to
+  a variable: Jinja's range object, its repr) not translated, but its
+  tests (`is sequence`, ...) and where the range fails (no int, a step 0:
+  the render fails).
 - **`for ... else`:** the else block where no iteration reached the end of
   the body (Jinja's iteration indicator: a `break`, a `continue` skip it;
   no items, none passing the test), of any `for` translated; its sets local
@@ -1049,6 +1056,7 @@ with a case per feature:
 - is iterable (undefined: iterable)
 - a variable set to a tuple, read for its items
 - map('length') of the messages' contents
+- range(...) as a list of its ints (index, in, join)
 - is sequence (as Jinja's: a string, undefined, the messages, a message, a
   list, a dict; not a loop)
 - is mapping

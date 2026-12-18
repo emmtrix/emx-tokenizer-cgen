@@ -12184,6 +12184,39 @@ def test_chat_map_length(chat):
             chat(t)
 
 
+def test_chat_range_value(chat):
+    """``range(...)`` where only its items are taken (``in``, an index, the
+    operand of ``list``, ``join``, ``sum``, ``length``, ...): Python's list
+    of its ints (outputs: jinja2's); elsewhere (output, ``==``, ``string``,
+    ``tojson``, ``set``: Jinja's range object) not translated."""
+    from test_chat_differential import _reference
+    templates = [
+        "{{ range(3) | list }}{{ range(1, 7, 2) | join(',') }}{{ range(5) | sum }}"
+        "{{ range(4, 0, -1) | list }}{{ range(0) | list }}{{ range(3, 1) | length }}",
+        "{{ range(messages | length) | list }}{{ range(messages | length + 2)[-1] }}"
+        "{{ (messages | length) in range(1, 3) }}{{ 2 not in range(0, 9, 2) }}",
+        "{% for m in messages %}{{ loop.index0 in range(1, 5, 2) }}"
+        "{{ range(loop.index) | join('-') }}{% endfor %}",
+        "{{ range(5) | reverse | join }}{{ range(5) | max }}{{ range(5) | first }}"
+        "{{ range(5) | last }}{{ range(5) | count }}"
+        "{{ range(3) | map('string') | join('+') if false else range(2) | sort | list }}",
+    ]
+    for msgs in ([], [("user", "ab"), ("assistant", "c")]):
+        for t in templates:
+            ref = _reference(t, msgs, False)
+            assert ref != -2, t
+            assert chat(t)(msgs) == ref, (t, msgs)
+    # (beyond MAX_RANGE items: Jinja's error, the render fails)
+    t = "{{ range(messages | length * 100001) | length }}"
+    for msgs in ([], [("user", "a")]):
+        assert chat(t)(msgs) == _reference(t, msgs, False)
+    for t in ("{{ range(3) }}", "{{ range(3) == [0, 1, 2] }}", "{{ range(3) | string }}",
+              "{% set r = range(3) %}{{ r | list }}", "{{ range(2) ~ 'x' }}",
+              "{{ range(3) | tojson }}"):
+        with pytest.raises(UnsupportedError, match="range"):
+            chat(t)
+
+
 def test_chat_tuple_variable(chat):
     """``{% set x = (a, b) %}`` read only for its items (``in``, a for, an
     index, ``join``, ``length``, ...): Jinja's tuple, the same as a list of

@@ -8839,6 +8839,33 @@ static struct tok_v tok_jsort(struct tok_out *o, struct tok_v v, bool rev, bool 
     return r;
 }
 
+/* Python's list of range(a, b, step) (step not 0; its ints, see tok_jlong),
+ * in scratch; more than the sandbox's MAX_RANGE (100000) items: Jinja's
+ * error (the error flag) and none. */
+static struct tok_v tok_jrange(struct tok_out *o, long a, long b, long step)
+{
+    struct tok_v l = {0, 0, 4}, *items;
+    unsigned long n = 0, i;
+    if (step > 0 && a < b)
+        n = ((unsigned long)b - (unsigned long)a - 1) / (unsigned long)step + 1;
+    else if (step < 0 && a > b)
+        n = ((unsigned long)a - (unsigned long)b - 1) / (0UL - (unsigned long)step) + 1;
+    if (n > 100000UL) {
+        o->err = true;
+        return l;
+    }
+    if (n == 0)
+        return l;
+    items = tok_valloc(o, n);
+    if (items == NULL)  /* (scratch full) */
+        return l;
+    for (i = 0; i < n; i++)
+        items[i] = tok_jlong(o, (long)((unsigned long)a + i * (unsigned long)step));
+    l.p = (const char *)(const void *)items;
+    l.n = n;
+    return l;
+}
+
 /* Jinja's map('upper') of v as a list, in scratch: upper of Python's str
  * of each item of Python's list of v (see tok_jlist); of v false (none, 0,
  * "", empty) an empty list, as Jinja's. */
@@ -10213,6 +10240,9 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         }
         tok_put_v(&o, tok_join(&o, v52, (struct tok_v){"/", 1, 2}));
         tok_put_v(&o, tok_join(&o, tok_jmap_length(&o, tok_jmapattr(&o, tok_msgsv(st, &o, 0, tok_mnames, 5), (const struct tok_mpart[]){{"content", 7, 0L, 0u}}, 1, (struct tok_v){0, 0, 0}, false)), (struct tok_v){".", 1, 2}));
+        tok_put_v(&o, tok_join(&o, tok_jrange(&o, 0L, (long)(st->n - 0), 1L), (struct tok_v){".", 1, 2}));
+        tok_jput(&o, tok_jidx(&o, tok_jrange(&o, 1L, 9L, 3L), -1L));
+        if (tok_jhasv(&o, (struct tok_v){"4", 1, 3}, tok_jrange(&o, 1L, 9L, 3L))) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {
         v54 = (long)(st->n - 0);
