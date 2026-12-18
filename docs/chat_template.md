@@ -647,7 +647,9 @@ small the render returns `(size_t)-1`.
   item (a later item's error not raised; of a generator of a generator not
   translated); of `length` / `count`, `last` (any generator: also `select`
   / `reject`, of the messages; Python's `len`, `reversed` of a generator)
-  the render fails where reached; of others (`| items` as a value) and as
+  the render fails where reached; its truth (`if`, `not`, a conditional's
+  test): true, also of no items, not iterated (its operand, its arguments
+  evaluated: their error the render's); of others (`| items` as a value) and as
   a `set` variable's value (Jinja's: iterated once, by its first use) not
   translated.
 - **`sort(reverse, case_sensitive, attribute)`** (constants, positional or
@@ -1174,6 +1176,7 @@ with a case per feature:
 - selectattr / select of a type test (mapping, number) of the messages, a
   list
 - select / reject of an order test (>, le) of a list
+- the truth of a generator of the tools (if, not)
 - rejectattr of a selection of the messages (a field it does not test)
 - for over selectattr, its test's argument evaluated once (a namespace attribute set in the body)
 - select / reject of a list (| join, a for over it)
