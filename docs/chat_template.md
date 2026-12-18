@@ -352,8 +352,9 @@ small the render returns `(size_t)-1`.
 - **`%`, `//`, unary `-`** of ints (`//`: Python's, toward minus
   infinity; `%`, `//` by 0: the render fails); `%`, `//` also of a value of
   the tools as for `*` (a string's `%` format, a float: the render fails;
-  but compared, `x % n == r`, `!=`, of a constant int r: of a string its
-  format a string, never equal, see the tests `even` ...),
+  but compared, `x % n == r`, `r == x % n`, `!=`, of a constant int, bool
+  r and n an int, a bool: of a string its format a string, never equal,
+  see the tests `even` ...; of another n the render fails),
   unary `-` too (of a string, none, a list, a dict, a float, an int beyond
   32 bits: the render fails); unary `-` of a value surely not a number (a
   string, none, undefined, a list, the messages, a message, a selection of

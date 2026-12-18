@@ -648,7 +648,8 @@ class Analysis:
                 and "json" in a.kinds | b.kinds:
             # Of values of the tools and ints: Python's int of an int, a
             # bool (a repetition of a string, a list, a string's % format,
-            # a float not translated: fails).
+            # a float not translated: fails; but compared with an int, a
+            # string's format a string, never equal: see emit's _mod_eq).
             return interval(-math.inf, math.inf, True)
         if e.op == "add" and values_add([a.kinds, b.kinds]):
             # Of values of the tools (or such a sum; maybe ints, bools,

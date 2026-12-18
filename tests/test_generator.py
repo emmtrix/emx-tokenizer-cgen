@@ -12426,7 +12426,8 @@ def test_chat_mod_test_of_a_string(chat):
     t = ("{% set g = tools[0].function %}{{ g.s is odd }}{{ g.s is not even }}"
          "{{ g.t is divisibleby 3 }}{{ g.n is odd }}{{ g.b is even }}{{ g.s % 2 == 0 }}"
          "{{ g.t % 3 != 1 }}{{ g.c is divisibleby 1114111 }}{{ g.s is divisibleby 0 }}"
-         "{% if g.s is odd %}O{% else %}E{% endif %}")
+         "{% if g.s is odd %}O{% else %}E{% endif %}{{ 0 == g.s % 2 }}{{ g.s % 2 != true }}"
+         "{{ 1 != g.n % 3 }}{{ g.b % 2 == true }}")
     ref = _reference(t, [], False, tools=tools)
     assert ref != -2
     assert chat(t)([], tools=tools) == ref
