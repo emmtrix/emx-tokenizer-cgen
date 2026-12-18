@@ -12184,6 +12184,48 @@ def test_chat_map_length(chat):
             chat(t)
 
 
+def test_chat_loop_changed(chat):
+    """``loop.changed(a, ...)``: true where its arguments differ from those
+    of the loop's last call (Jinja's LoopContext.changed: per for, each
+    run of it anew; calls anywhere in its body share it), where always
+    evaluated in its statement (outputs: jinja2's); elsewhere (a branch of
+    ``a if c else b``, the right of ``and`` / ``or``, an ``elif``, a
+    statement with a macro call) not translated."""
+    from test_chat_differential import _reference
+    templates = [
+        "{% for m in messages %}{% if loop.changed(m.role) %}[{{ m.role }}]{% endif %}"
+        "{{ m.content }}{% endfor %}",
+        "{% for m in messages %}{{ loop.changed(m.role) }}{{ loop.changed(m.role, 1) }}"
+        "{% endfor %}",
+        "{% for m in messages %}{% for c in m.content %}{{ loop.changed(c) | int }}"
+        "{% endfor %}|{% endfor %}",
+        "{% for m in messages %}{% set x = loop.changed(m.content | length > 1) %}"
+        "{{ x }}{% if not loop.changed(m.role) %}={% endif %}{% endfor %}",
+        "{% for m in messages %}{% if m.role == 'user' %}{{ loop.changed(m.role) }}"
+        "{% endif %}{% if loop.first %}{% continue %}{% endif %}{{ loop.changed(m.role) }}"
+        "{% endfor %}",
+        "{% for i in range(4) %}{{ loop.changed(i // 2) }}{% endfor %}",
+    ]
+    msgs3 = [("user", "ab"), ("user", "ab"), ("assistant", "c"), ("assistant", "cc"),
+             ("user", "d")]
+    for msgs in ([], [("user", "a")], msgs3):
+        for t in templates:
+            ref = _reference(t, msgs, False)
+            assert ref != -2, t
+            assert chat(t)(msgs) == ref, (t, msgs)
+    for t in ("{% for m in messages %}{{ 1 if m.role else loop.changed(m.role) }}{% endfor %}",
+              "{% for m in messages %}{{ m.role and loop.changed(m.role) }}{% endfor %}",
+              "{% for m in messages %}{% if m.role == 'x' %}{% elif loop.changed(m.role) %}"
+              "y{% endif %}{% endfor %}",
+              "{% macro f() %}x{% endmacro %}{% for m in messages %}{{ f() }}"
+              "{{ loop.changed(m.role) }}{% endfor %}"):
+        with pytest.raises(UnsupportedError, match="loop.changed"):
+            chat(t)
+    # (in a for's test ``loop`` is undefined: Jinja's error)
+    t = "{% for m in messages if loop.changed(m.role) %}{% endfor %}x"
+    assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == -2
+
+
 def test_chat_range_value(chat):
     """``range(...)`` where only its items are taken (``in``, an index, the
     operand of ``list``, ``join``, ``sum``, ``length``, ...): Python's list
