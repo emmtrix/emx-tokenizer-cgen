@@ -45,6 +45,7 @@ from jinja2.sandbox import modifies_known_mutable
 from . import ir, jsonrt, runtime
 from .analyze import (
     GENERATOR_TESTS,
+    MOD_TESTS,
     RUNTIME_TESTS,
     Values,
     absent,
@@ -61,6 +62,7 @@ from .analyze import (
     map_filter,
     markup_filter,
     minmax_options,
+    mod_test,
     no_attribute,
     replace_args,
     reversible,
@@ -2303,6 +2305,11 @@ class _Compiler:
             self.helpers.add("jselattr")
             return _T("jv", f"{p}_jselattr(&o, {t.c}, {self._mparts(parts)}, {len(parts)}, "
                             f"{RUNTIME_TESTS[bound[0]]}, {w}, {rej}, {lim})")
+        if (mod := mod_test(e)) is not None:  # (its divisor: w's n, see P_jselattr)
+            self.helpers.add("jselattr")
+            return _T("jv", f"{p}_jselattr(&o, {t.c}, {self._mparts(parts)}, {len(parts)}, "
+                            f"{MOD_TESTS[mod[0]]}, (struct {p}_v){{0, {abs(mod[1])}, 0}}, "
+                            f"{rej}, {lim})")
         test = test_values(e.args) or []
         if e.name in ("selectattr", "rejectattr"):  # (its first argument the attribute)
             test = test[1:]

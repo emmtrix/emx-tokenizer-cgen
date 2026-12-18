@@ -8684,7 +8684,9 @@ static struct tok_v tok_jmapattr(struct tok_out *o, struct tok_v v, const struct
  * bool's JSON text, kind 3; of in a list of them: Python's in); of w any
  * value: 8 == w, 9 != w (see tok_jeq), 10 in w (see tok_jhasv); 11 to 19
  * tok_jtest's type test test - 11 (mapping 0, ..., false 8); 20 to 23 >,
- * >=, <, <= w (Python's ordering, see tok_jcmpv); in scratch;
+ * >=, <, <= w (Python's ordering, see tok_jcmpv); 24 odd, 25 even, 26
+ * divisibleby w.n (Python's % of an int, a bool, see tok_jint: of another
+ * value, of w.n 0 the error flag); in scratch;
  * of v false (none, 0, "", empty) none; lim items at most (Jinja's
  * generator iterated up to the lim-th: no item after it tested). */
 static struct tok_v tok_jselattr(struct tok_out *o, struct tok_v v, const struct tok_mpart *pt,
@@ -8733,6 +8735,9 @@ static struct tok_v tok_jselattr(struct tok_out *o, struct tok_v v, const struct
         case 21: ok = tok_jcmpv(o, x, w) >= 0; break;
         case 22: ok = tok_jcmpv(o, x, w) < 0; break;
         case 23: ok = tok_jcmpv(o, x, w) <= 0; break;
+        case 24: ok = tok_mod(o, tok_jint(o, x), 2L) == 1; break;
+        case 25: ok = tok_mod(o, tok_jint(o, x), 2L) == 0; break;
+        case 26: ok = tok_mod(o, tok_jint(o, x), (long)w.n) == 0; break;
         default: ok = tok_jtest(x, test - 11); break;
         }
         if (ok != rej)
@@ -11440,6 +11445,8 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     if (!(true)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     tok_put(&o, "True", 4);
     tok_put(&o, "False", 5);
+    tok_jput(&o, tok_jselattr(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"1", 1, 3}, (struct tok_v){"2", 1, 3}, (struct tok_v){"3", 1, 3}, (struct tok_v){"6", 1, 3}}), 4, 4), (const struct tok_mpart *)0, 0, 24, (struct tok_v){0, 2, 0}, false, (size_t)-1));
+    tok_jput(&o, tok_jselattr(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"1", 1, 3}, (struct tok_v){"2", 1, 3}, (struct tok_v){"3", 1, 3}, (struct tok_v){"6", 1, 3}}), 4, 4), (const struct tok_mpart *)0, 0, 26, (struct tok_v){0, 3, 0}, true, (size_t)-1));
     tok_put_v(&o, tok_join(&o, tok_jmapattr(&o, tok_jselattr(&o, tok_jselattr(&o, tok_msgsv(st, &o, 0, tok_mnames, 5), (const struct tok_mpart[]){{"role", 4, 0L, 0u}}, 1, 1, (struct tok_v){"user", 4, 2}, false, (size_t)-1), (const struct tok_mpart[]){{"name", 4, 0L, 0u}}, 1, 0, (struct tok_v){0, 0, 1}, true, (size_t)-1), (const struct tok_mpart[]){{"content", 7, 0L, 0u}}, 1, (struct tok_v){0, 0, 0}, false), (struct tok_v){"|", 1, 2}));
     s0 = 0;
     for (i0 = s0; i0 < st->n; i0++) {

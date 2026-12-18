@@ -12348,6 +12348,38 @@ def test_chat_select_type_tests(chat):
         assert chat(t)([], tools=raw) == _reference(t, [], False, tools=json.loads(raw))
 
 
+def test_chat_select_mod_tests(chat):
+    """``x | select('odd')`` (even; divisibleby with a constant int; reject,
+    selectattr, rejectattr alike) of a value of the tools, a list literal:
+    Python's value % 2 == 1 (== 0, % n == 0) of its items (an int, a bool);
+    of another item (a string, none, a list), of n 0 Jinja's error."""
+    from test_chat_differential import _reference
+    tools = [{"type": "function", "function": {"name": "f", "x": [1, 2, 3, -4, 6, True, False],
+                                               "s": ["a"], "n": [1, None], "k": 2}},
+             {"type": "function", "function": {"name": "g", "k": 3}}]
+    templates = [
+        "{{ tools[0].function.x | select('odd') | list }}"
+        "{{ tools[0].function.x | reject('even') | list }}"
+        "{{ tools[0].function.x | select('divisibleby', 3) | list }}"
+        "{{ tools[0].function.x | reject('divisibleby', -2) | list }}",
+        "{{ [1, 2, 3, true] | select('odd') | list }}{{ [4, 5] | select('even') | first }}"
+        "{{ tools | selectattr('function.k', 'odd') | map(attribute='function.name') | list }}",
+        "{% for x in tools[0].function.x | select('divisibleby', 2) %}{{ x }},{% endfor %}"
+        "{{ tools[0].function.x | select('divisibleby', true) | list | length }}",
+    ]
+    for t in templates:
+        ref = _reference(t, [], False, tools=tools)
+        assert ref != -2, t
+        assert chat(t)([], tools=tools) == ref, t
+    # Python's error: of a string, none; of n 0 (an item tested).
+    for t in ("{{ tools[0].function.s | select('odd') | list }}",
+              "{{ tools[0].function.n | reject('even') | list }}",
+              "{{ tools[0].function.x | select('divisibleby', 0) | list }}",
+              "{{ tools | selectattr('function.name', 'even') | list }}"):
+        assert _reference(t, [], False, tools=tools) == -2, t
+        assert chat(t)([], tools=tools) == -2, t
+
+
 def test_chat_select_order_tests(chat):
     """``x | selectattr(name, test, arg)`` (rejectattr, select, reject
     alike) of the tests gt / > / greaterthan, ge / >=, lt / < / lessthan,

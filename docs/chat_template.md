@@ -737,7 +737,10 @@ small the render returns `(size_t)-1`.
   argument alike: Python's ordering of the attribute and the argument
   (strings by code point, case-sensitive; numbers, bools by value; lists
   by their first unequal items; a pair it cannot order, undefined among
-  them, the render fails). Of an argument maybe
+  them, the render fails). Of `odd`, `even`, `divisibleby` (its argument
+  a constant int, a bool) as of a value: Python's `%` of the attribute
+  (an int, a bool; another value, a divisor 0: the render fails; a
+  float not translated, the render fails). Of an argument maybe
   a message or holding one (also the messages, a selection of them), of a
   generator, of a message compared (by `select`, `reject`, an attribute
   holding one) with an argument not known a scalar (a string, a number,
@@ -1180,6 +1183,7 @@ with a case per feature:
 - selectattr / select of a type test (mapping, number) of the messages, a
   list
 - select / reject of an order test (>, le) of a list
+- select / reject of a remainder test (odd, divisibleby) of a list
 - the truth of a generator of the tools (if, not)
 - the tests of a generator (is iterable, is sequence)
 - rejectattr of a selection of the messages (a field it does not test)

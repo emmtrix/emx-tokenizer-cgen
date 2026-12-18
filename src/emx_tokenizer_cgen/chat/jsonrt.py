@@ -4637,7 +4637,7 @@ static struct P_v P_jmapattr(struct P_out *o, struct P_v v, const struct P_mpart
 """)
 
 _helper("jselattr", ("mpart", "jtrue", "jlist", "valloc", "jattr", "jidx", "jeq", "jeqc",
-                     "jhasv", "jtest", "jcmpv"), r"""
+                     "jhasv", "jtest", "jcmpv", "jint", "mod"), r"""
 /* Jinja's selectattr (rej: rejectattr) of v as a list: the items of
  * Python's list of v (see P_jlist) whose attribute (Jinja's getitem of each
  * of the np parts pt, see P_jmapattr; of undefined Jinja's error) passes
@@ -4646,7 +4646,9 @@ _helper("jselattr", ("mpart", "jtrue", "jlist", "valloc", "jattr", "jidx", "jeq"
  * bool's JSON text, kind 3; of in a list of them: Python's in); of w any
  * value: 8 == w, 9 != w (see P_jeq), 10 in w (see P_jhasv); 11 to 19
  * P_jtest's type test test - 11 (mapping 0, ..., false 8); 20 to 23 >,
- * >=, <, <= w (Python's ordering, see P_jcmpv); in scratch;
+ * >=, <, <= w (Python's ordering, see P_jcmpv); 24 odd, 25 even, 26
+ * divisibleby w.n (Python's % of an int, a bool, see P_jint: of another
+ * value, of w.n 0 the error flag); in scratch;
  * of v false (none, 0, "", empty) none; lim items at most (Jinja's
  * generator iterated up to the lim-th: no item after it tested). */
 static struct P_v P_jselattr(struct P_out *o, struct P_v v, const struct P_mpart *pt,
@@ -4695,6 +4697,9 @@ static struct P_v P_jselattr(struct P_out *o, struct P_v v, const struct P_mpart
         case 21: ok = P_jcmpv(o, x, w) >= 0; break;
         case 22: ok = P_jcmpv(o, x, w) < 0; break;
         case 23: ok = P_jcmpv(o, x, w) <= 0; break;
+        case 24: ok = P_mod(o, P_jint(o, x), 2L) == 1; break;
+        case 25: ok = P_mod(o, P_jint(o, x), 2L) == 0; break;
+        case 26: ok = P_mod(o, P_jint(o, x), (long)w.n) == 0; break;
         default: ok = P_jtest(x, test - 11); break;
         }
         if (ok != rej)
