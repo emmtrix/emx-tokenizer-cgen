@@ -4691,8 +4691,23 @@ fail:
 }
 """)
 
+_helper("jmodeq", ("jint", "mod", "jstrmod"), r"""
+/* Python's v % n == r of v (a template value of the tools) and the ints n,
+ * r: of a string false (its % format a string, see P_jstrmod: or its
+ * error); else the remainder of an int, a bool (see P_jint: of another
+ * value, of n 0 the error flag). */
+static bool P_jmodeq(struct P_out *o, struct P_v v, long n, long r)
+{
+    if (v.k == 2 || (v.k == 3 && v.n > 0 && v.p[0] == '"')) {
+        P_jstrmod(o, v, n);
+        return false;
+    }
+    return P_mod(o, P_jint(o, v), n) == r;
+}
+""")
+
 _helper("jselattr", ("mpart", "jtrue", "jlist", "valloc", "jattr", "jidx", "jeq", "jeqc",
-                     "jhasv", "jtest", "jcmpv", "jint", "mod", "jstrmod"), r"""
+                     "jhasv", "jtest", "jcmpv", "jmodeq"), r"""
 /* Jinja's selectattr (rej: rejectattr) of v as a list: the items of
  * Python's list of v (see P_jlist) whose attribute (Jinja's getitem of each
  * of the np parts pt, see P_jmapattr; of undefined Jinja's error) passes
@@ -4702,9 +4717,7 @@ _helper("jselattr", ("mpart", "jtrue", "jlist", "valloc", "jattr", "jidx", "jeq"
  * value: 8 == w, 9 != w (see P_jeq), 10 in w (see P_jhasv); 11 to 19
  * P_jtest's type test test - 11 (mapping 0, ..., false 8); 20 to 23 >,
  * >=, <, <= w (Python's ordering, see P_jcmpv); 24 odd, 25 even, 26
- * divisibleby (long)w.n (Python's % of an int, a bool, see P_jint, of w.n
- * 0 the error flag; of a string its format, see P_jstrmod: false; of
- * another value the error flag); in scratch;
+ * divisibleby (long)w.n (Python's %, see P_jmodeq); in scratch;
  * of v false (none, 0, "", empty) none; lim items at most (Jinja's
  * generator iterated up to the lim-th: no item after it tested). */
 static struct P_v P_jselattr(struct P_out *o, struct P_v v, const struct P_mpart *pt,
@@ -4713,7 +4726,6 @@ static struct P_v P_jselattr(struct P_out *o, struct P_v v, const struct P_mpart
     struct P_v l = {0, 0, 4}, *items, x;
     const struct P_v *s;
     size_t i, j, n = 0;
-    long d;
     bool ok;
     if (!P_jtrue(v))
         return l;
@@ -4754,14 +4766,8 @@ static struct P_v P_jselattr(struct P_out *o, struct P_v v, const struct P_mpart
         case 21: ok = P_jcmpv(o, x, w) >= 0; break;
         case 22: ok = P_jcmpv(o, x, w) < 0; break;
         case 23: ok = P_jcmpv(o, x, w) <= 0; break;
-        case 24: case 25: case 26:
-            d = test == 26 ? (long)w.n : 2L;
-            if (x.k == 2 || (x.k == 3 && x.n > 0 && x.p[0] == '"')) {
-                P_jstrmod(o, x, d);
-                ok = false;
-            } else {
-                ok = P_mod(o, P_jint(o, x), d) == (test == 24);
-            }
+        case 24: case 25: case 26:  /* (see P_jmodeq) */
+            ok = P_jmodeq(o, x, test == 26 ? (long)w.n : 2L, test == 24);
             break;
         default: ok = P_jtest(x, test - 11); break;
         }

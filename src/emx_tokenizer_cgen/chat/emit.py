@@ -967,6 +967,25 @@ class _Compiler:
         self.helpers.add("mod")
         return _T("int", f"{self.p}_mod(&o, {a.c}, {b.c})")
 
+    def _mod_eq(self, e: ir.BinOp, r: int, op: str) -> _T:
+        """Python's ``x % n == r`` (*op* "ne": ``!=``; also of Jinja's odd,
+        even, divisibleby) of x maybe a value of the tools, n an int (a
+        value of the tools: see P_jint), r an int: of a value of the tools
+        a string its % format (a string, never equal; or its error), see
+        P_jmodeq; else as of ``%`` (see _mod)."""
+        x = self.jexpr(e.left)
+        n = self._int(self._jint(self.jexpr(e.right)), e.right)
+        if x.kind == "jv" and n.kind == "int":
+            self.helpers.add("jmodeq")
+            c = f"{self.p}_jmodeq(&o, {x.c}, {n.c}, {r}L)"
+            return _T("bool", c if op == "eq" else f"!{c}")
+        a = self._int(self._jint(x), e.left)
+        if a.kind != "int" or n.kind != "int":
+            raise TemplateUnsupported(f"% of {a.kind} and {n.kind}")
+        self.helpers.add("mod")
+        return _T("bool", f"({self.p}_mod(&o, {a.c}, {n.c}) {'==' if op == 'eq' else '!='} "
+                          f"{r}L)")
+
     def _floordiv(self, e: ir.BinOp) -> _T:
         """``a // b`` of ints (an int and a value of the tools: see P_jint):
         Python's (toward minus infinity; it fits: an
@@ -3073,6 +3092,12 @@ class _Compiler:
                        else ir.Compare(e.left, [(op, x)]) for x in (cond.then, cond.else_)]
                 a, b = (self.truth(x) for x in per)
                 return _T("bool", f"({self.truth(cond.test)} ? {a} : {b})")
+        for mod, const in ((e.left, right), (right, e.left)):
+            if op in ("eq", "ne") and isinstance(mod, ir.BinOp) and mod.op == "mod" \
+                    and isinstance(const, ir.Const) and isinstance(const.value, int) \
+                    and abs(const.value) < 2**31 \
+                    and "json" in self.values.get(mod.left, TOP).kinds:  # (a bool an int)
+                return self._mod_eq(mod, int(const.value), op)
         if op in ("eq", "ne"):
             for const, other in ((right, e.left), (e.left, right)):
                 if isinstance(const, ir.Const) and type(const.value) is float \
