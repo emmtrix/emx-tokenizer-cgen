@@ -11728,11 +11728,15 @@ def test_chat_select_in(chat):
             ref = _reference(template, msgs, False, tools=tools)
             assert ref != -2, template
             assert chat(template)(msgs, tools=tools) == ref, (template, msgs)
-    # (in of a string: its substrings; of a list of a value not a constant)
+    # (in of a string: its substrings; of a list of a value not a constant:
+    # see test_chat_select_runtime_argument)
     for template in ["{{ messages | selectattr('role', 'in', 'user') | list | length }}",
-                     "{{ ['a'] | select('in', ['a', messages[0].role]) | list }}"]:
-        with pytest.raises(UnsupportedError):
-            chat(template)
+                     "{{ messages | selectattr('role', 'in', 'xuserx') | list | length }}",
+                     "{{ ['a', 'b'] | select('in', ['a', messages[0].role]) | list }}"]:
+        for msgs in ([("user", "hi")], [("system", "s"), ("user", "u")]):
+            ref = _reference(template, msgs, False, tools=tools)
+            assert ref != -2, template
+            assert chat(template)(msgs, tools=tools) == ref, (template, msgs)
 
 
 def test_chat_map_of_messages(chat):
@@ -12244,6 +12248,66 @@ def test_chat_groupby(chat):
               "{% endif %}{{ g }}{% endfor %}"):
         with pytest.raises(UnsupportedError, match="groupby"):
             chat(t)
+
+
+def test_chat_select_runtime_argument(chat):
+    """``x | selectattr(name, test, arg)`` (rejectattr, select, reject
+    alike) of the test equalto / eq / == / ne / != / in and an argument known
+    only at the render: Python's == of the attribute and it, Python's in
+    (outputs: jinja2's; its error the render's); of the messages as their
+    dicts; an argument holding a message not translated."""
+    from test_chat_differential import _reference
+    tools = [{"type": "function", "function": {"name": n, "x": [1, 2]}} for n in "abc"]
+    last = "(messages[-1].role if messages else 'user')"
+    templates = [
+        "{% set r = " + last + " %}{{ messages | selectattr('role', 'equalto', r) | list "
+        "| length }}{{ messages | rejectattr('role', '!=', r) | map(attribute='content') "
+        "| join(',') }}",
+        "{{ messages | rejectattr('role', 'in', ['system', " + last + "]) "
+        "| map(attribute='content') | join(',') }}",
+        "{% set names = ['b', messages | length | string, 'c'] %}"
+        "{{ tools | selectattr('function.name', 'in', names) | map(attribute='function.name')"
+        " | list }}{{ tools | rejectattr('function.x', 'eq', [1, messages | length]) | list "
+        "| length }}",
+        "{{ [1, 2, 3, 'a', 'u'] | select('in', messages | map(attribute='content') | list) "
+        "| list }}{{ ['a', 'ab', 'c', ''] | select('in', messages[0].content if messages "
+        "else 'xa') | list }}",
+        "{{ [1, 2, none] | select('ne', messages | length) | list }}"
+        "{{ [none, 1, 'a'] | reject('equalto', 'a' if messages else none) | list }}"
+        "{{ [1, 1.0, true, '1', 2] | select('==', messages | length - 1) | list }}"
+        "{{ [1, 1.5, 2.0] | reject('ne', 1.5) | list }}",
+        "{{ ['type', 'x', 1] | select('in', tools[0]) | list }}",
+        "{{ tools | map(attribute='function') | selectattr('x', 'in', [[1, 2], "
+        "messages | length]) | map(attribute='name') | join }}",
+        "{% for m in messages %}{{ messages | selectattr('content', 'eq', m.content) "
+        "| list | length }}{% endfor %}",
+    ]
+    for msgs in ([], [("user", "ab"), ("assistant", "a"), ("user", "u")]):
+        for t in templates:
+            ref = _reference(t, msgs, False, tools=tools)
+            assert ref != -2, (t, msgs)
+            assert chat(t)(msgs, tools=tools) == ref, (t, msgs)
+    for t in ("{{ [1] | select('in', messages | length) | list }}",
+              "{{ [[1]] | select('in', tools[0]) | list }}",
+              "{{ [1] | select('in', messages[0].content) | list }}",
+              "{{ tools | selectattr('function.name', 'in', messages | length) | list }}",
+              "{{ ['a'] | select('in', none) | list }}"):
+        msgs = [("user", "ab")]
+        assert _reference(t, msgs, False, tools=tools) == -2, t
+        assert chat(t)(msgs, tools=tools) == -2, t
+    for t in ("{{ [1] | select('equalto', messages[0]) | list }}",
+              "{{ [1] | select('in', [messages[0]]) | list }}",
+              "{{ (messages | selectattr('role', '==', " + last + ") | first).content }}",
+              # (a message's dict and another dict: see P_jeq)
+              "{{ messages | select('==', tools[0]) | list | length }}",
+              "{{ messages | reject('in', [tools[0], 1]) | list | length }}",
+              "{{ tools | select('in', messages | list) | list | length }}",
+              "{{ tools | rejectattr('function', 'in', messages | list) | list | length }}"):
+        with pytest.raises(UnsupportedError, match="message"):
+            chat(t)
+    # An argument not known as a value: not translated (its own reason).
+    with pytest.raises(UnsupportedError, match="key not a string constant"):
+        chat("{{ [1] | select('in', {1: 'a', 'b': messages | length}) | list }}")
 
 
 def test_chat_xmlattr(chat):

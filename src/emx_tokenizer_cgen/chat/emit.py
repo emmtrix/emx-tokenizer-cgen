@@ -44,6 +44,7 @@ from jinja2.sandbox import modifies_known_mutable
 
 from . import ir, jsonrt, runtime
 from .analyze import (
+    RUNTIME_TESTS,
     Values,
     absent,
     attr_test,
@@ -63,6 +64,7 @@ from .analyze import (
     replace_args,
     reversible,
     reversible_str,
+    runtime_test,
     select_attribute,
     sort_options,
     split_max,
@@ -2285,6 +2287,13 @@ class _Compiler:
         if t.kind not in ("jv", "str"):  # (a string: its characters; none: no items)
             raise TemplateUnsupported(f"filter {e.name} of {t.kind}")
         p = self.p
+        rej = 'true' if e.name in ('rejectattr', 'reject') else 'false'
+        lim = '(size_t)1' if head else '(size_t)-1'
+        if (bound := runtime_test(e)) is not None:  # (its argument a value: see analyze)
+            w = self._item_value(bound[1], f"argument of filter {e.name}")
+            self.helpers.add("jselattr")
+            return _T("jv", f"{p}_jselattr(&o, {t.c}, {self._mparts(parts)}, {len(parts)}, "
+                            f"{RUNTIME_TESTS[bound[0]]}, {w}, {rej}, {lim})")
         test = test_values(e.args) or []
         if e.name in ("selectattr", "rejectattr"):  # (its first argument the attribute)
             test = test[1:]
@@ -2298,9 +2307,7 @@ class _Compiler:
             w = self._constant_v(arg)
         self.helpers.add("jselattr")
         return _T("jv", f"{p}_jselattr(&o, {t.c}, {self._mparts(parts)}, {len(parts)}, "
-                        f"{self.SEL_TESTS[test_name]}, {w}, "
-                        f"{'true' if e.name in ('rejectattr', 'reject') else 'false'}, "
-                        f"{'(size_t)1' if head else '(size_t)-1'})")
+                        f"{self.SEL_TESTS[test_name]}, {w}, {rej}, {lim})")
 
     def _mparts(self, parts: list[str | int]) -> str:
         """The C array of an attribute path's parts (struct P_mpart; none:
