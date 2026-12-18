@@ -2308,7 +2308,7 @@ class _Compiler:
         if (mod := mod_test(e)) is not None:  # (its divisor: w's n, see P_jselattr)
             self.helpers.add("jselattr")
             return _T("jv", f"{p}_jselattr(&o, {t.c}, {self._mparts(parts)}, {len(parts)}, "
-                            f"{MOD_TESTS[mod[0]]}, (struct {p}_v){{0, {abs(mod[1])}, 0}}, "
+                            f"{MOD_TESTS[mod[0]]}, (struct {p}_v){{0, (size_t)({mod[1]}L), 0}}, "
                             f"{rej}, {lim})")
         test = test_values(e.args) or []
         if e.name in ("selectattr", "rejectattr"):  # (its first argument the attribute)

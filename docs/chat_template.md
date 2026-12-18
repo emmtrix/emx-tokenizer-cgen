@@ -738,9 +738,13 @@ small the render returns `(size_t)-1`.
   (strings by code point, case-sensitive; numbers, bools by value; lists
   by their first unequal items; a pair it cannot order, undefined among
   them, the render fails). Of `odd`, `even`, `divisibleby` (its argument
-  a constant int, a bool) as of a value: Python's `%` of the attribute
-  (an int, a bool; another value, a divisor 0: the render fails; a
-  float not translated, the render fails). Of an argument maybe
+  a constant int, a bool, within 32 bits) as of a value: Python's `%` of
+  the attribute: of an int, a bool its remainder (of a divisor 0 the
+  render fails; a float, an int beyond 32 bits not translated, the render
+  fails); of a string Python's `%` format of it (exactly one conversion,
+  a string: the test false; another format the render fails; a width, a
+  precision of more than 9 digits not translated, the render fails); of
+  another value the render fails. Of an argument maybe
   a message or holding one (also the messages, a selection of them), of a
   generator, of a message compared (by `select`, `reject`, an attribute
   holding one) with an argument not known a scalar (a string, a number,

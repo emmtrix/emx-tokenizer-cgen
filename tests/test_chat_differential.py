@@ -79,8 +79,11 @@ def _reference(template: str, messages, agp: bool, tools=None):
         # slice's step 0, str.index's (rindex's) of a string not in it, a
         # for's unpacking of an item with another count of elements, a bad
         # format (a single brace, numbering mixed) of str.format, xmlattr's
-        # key of whitespace, /, >, =
+        # key of whitespace, /, >, =, a bad % format (a string's: of odd,
+        # even, divisibleby)
         if "range" not in str(e) and "values to unpack" not in str(e) \
+                and str(e) != "incomplete format" \
+                and not str(e).startswith("unsupported format character") \
                 and not str(e).startswith("Invalid character in attribute name") \
                 and str(e) not in ("slice step cannot be zero", "substring not found") \
                 and not (".format(" in template

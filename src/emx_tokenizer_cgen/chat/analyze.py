@@ -2479,8 +2479,10 @@ def runtime_test(e: ir.Filter) -> tuple[str, ir.Expr] | None:
 
 # The tests of a remainder of a selection of a value (see P_jselattr:
 # their codes): Python's item % 2 == 1, % 2 == 0, % n == 0 (n a constant
-# int, a bool; of 0 Jinja's error) of an int, a bool (see P_jint: of
-# another item Python's error; a float not translated, the render fails).
+# int, a bool; of 0 Jinja's error) of an int, a bool (see P_jint: a
+# float, an int beyond 32 bits not translated, the render fails); of a
+# string its % format (see P_jstrmod: false, or Python's error); of
+# another item Python's error.
 MOD_TESTS = {"odd": 24, "even": 25, "divisibleby": 26}
 
 
