@@ -2237,19 +2237,21 @@ class _Compiler:
     def _batch(self, e: ir.Filter, head: bool = False) -> _T:
         """``x | batch(n, fill) | list`` (*e* the batch, see batch_args):
         lists of n items of Python's list of x (see P_jlist), the last
-        filled up with fill (where given), in scratch (P_jbatch); of *head*
-        all of x (not a generator, see _gen_source: its items built)."""
+        filled up with fill (where given), in scratch (P_jbatch; slice: n
+        lists, P_jcols); of *head* all of x (not a generator, see
+        _gen_source: its items built)."""
         batch = batch_args(e)
         assert batch is not None
         n, fill = batch
         t = self._gen_source(e, head)
         if t.kind not in ("jv", "str"):
-            raise TemplateUnsupported(f"filter batch of {t.kind}")
+            raise TemplateUnsupported(f"filter {e.name} of {t.kind}")
         p = self.p
         f = f"(struct {p}_v){{0, 0, 0}}, false" if fill is None \
-            else f"{self._item_value(fill, 'filter batch')}, true"
-        self.helpers.add("jbatch")
-        return _T("jv", f"{p}_jbatch(&o, {t.c}, {n}, {f})")
+            else f"{self._item_value(fill, f'filter {e.name}')}, true"
+        call = "jbatch" if e.name == "batch" else "jcols"
+        self.helpers.add(call)
+        return _T("jv", f"{p}_{call}(&o, {t.c}, {n}, {f})")
 
     def _mapped_attribute(self, e: ir.Filter, head: bool = False) -> _T:
         """``x | map(attribute=..., default=d) | list`` (*e* the map, see

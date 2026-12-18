@@ -3052,6 +3052,49 @@ static struct P_v P_jbatch(struct P_out *o, struct P_v v, size_t n, struct P_v f
 }
 """)
 
+_helper("jcols", ("jlist", "vitems", "valloc"), r"""
+/* Jinja's slice of v as a list (n from 1, a fill where has_fill): n lists of
+ * the items of Python's list of v (see P_jlist) in turn, the first len % n
+ * of them one item longer, each other one (with has_fill) one fill longer
+ * (Jinja's: also each of an even split).  In scratch. */
+static struct P_v P_jcols(struct P_out *o, struct P_v v, size_t n, struct P_v fill,
+                          bool has_fill)
+{
+    struct P_v l = P_jlist(o, v), r = {0, 0, 4}, *rows, *row;
+    const struct P_v *a;
+    size_t i, j, k, w, per, extra, start = 0;
+    if (l.k != 4)
+        return l;
+    a = P_vitems(l);
+    per = l.n / n;
+    extra = l.n % n;
+    rows = P_valloc(o, n);
+    if (rows == NULL)  /* (scratch full) */
+        return r;
+    for (i = 0; i < n; i++) {
+        k = per + (i < extra ? 1 : 0);
+        w = k + (has_fill && i >= extra ? 1 : 0);
+        rows[i].p = NULL;
+        rows[i].n = w;
+        rows[i].k = 4;
+        if (w == 0)
+            continue;
+        row = P_valloc(o, w);
+        if (row == NULL)
+            return r;
+        for (j = 0; j < k; j++)
+            row[j] = a[start + j];
+        if (w > k)
+            row[k] = fill;
+        start += k;
+        rows[i].p = (const char *)(const void *)row;
+    }
+    r.p = (const char *)(const void *)rows;
+    r.n = n;
+    return r;
+}
+""")
+
 _helper("jobj", ("jitems",), r"""
 /* v itself, Python's error unless an object, a dict (see P_jitems): v.keys()
  * where its keys are read as v's (in). */

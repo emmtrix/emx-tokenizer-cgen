@@ -6449,6 +6449,47 @@ static struct tok_v tok_jbatch(struct tok_out *o, struct tok_v v, size_t n, stru
     return r;
 }
 
+/* Jinja's slice of v as a list (n from 1, a fill where has_fill): n lists of
+ * the items of Python's list of v (see tok_jlist) in turn, the first len % n
+ * of them one item longer, each other one (with has_fill) one fill longer
+ * (Jinja's: also each of an even split).  In scratch. */
+static struct tok_v tok_jcols(struct tok_out *o, struct tok_v v, size_t n, struct tok_v fill,
+                          bool has_fill)
+{
+    struct tok_v l = tok_jlist(o, v), r = {0, 0, 4}, *rows, *row;
+    const struct tok_v *a;
+    size_t i, j, k, w, per, extra, start = 0;
+    if (l.k != 4)
+        return l;
+    a = tok_vitems(l);
+    per = l.n / n;
+    extra = l.n % n;
+    rows = tok_valloc(o, n);
+    if (rows == NULL)  /* (scratch full) */
+        return r;
+    for (i = 0; i < n; i++) {
+        k = per + (i < extra ? 1 : 0);
+        w = k + (has_fill && i >= extra ? 1 : 0);
+        rows[i].p = NULL;
+        rows[i].n = w;
+        rows[i].k = 4;
+        if (w == 0)
+            continue;
+        row = tok_valloc(o, w);
+        if (row == NULL)
+            return r;
+        for (j = 0; j < k; j++)
+            row[j] = a[start + j];
+        if (w > k)
+            row[k] = fill;
+        start += k;
+        rows[i].p = (const char *)(const void *)row;
+    }
+    r.p = (const char *)(const void *)rows;
+    r.n = n;
+    return r;
+}
+
 /* v itself, Python's error unless an object, a dict (see tok_jitems): v.keys()
  * where its keys are read as v's (in). */
 static struct tok_v tok_jobj(struct tok_out *o, struct tok_v v)
@@ -10296,6 +10337,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             tok_put_v(&o, tok_join(&o, t0, (struct tok_v){"+", 1, 2}));
             tok_put(&o, ";", 1);
         }
+        tok_jput(&o, tok_jcols(&o, tok_jmapattr(&o, tok_msgsv(st, &o, 0, tok_mnames, 5), (const struct tok_mpart[]){{"role", 4, 0L, 0u}}, 1, (struct tok_v){0, 0, 0}, false), 2, (struct tok_v){"-", 1, 2}, true));
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {
         v57 = (long)(st->n - 0);

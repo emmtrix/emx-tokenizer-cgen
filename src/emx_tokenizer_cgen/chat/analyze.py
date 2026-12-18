@@ -242,7 +242,8 @@ class Analysis:
         _value_children), a literal's one deeper (of an item maybe a Markup
         1), an item's, a key's one less; else theirs (of an operand maybe a
         Markup 1, not of a conditional's, and / or's: a value passed on; of
-        items(), dictsort, batch, groupby, a pair's or a group's one more)."""
+        items(), dictsort, batch, slice, groupby, a pair's or a group's one
+        more)."""
         if isinstance(e, ir.Filter) and (e.name in _NO_MARKUP or e.name in _MARKUP
                                          or map_filter(e) in ("length", "count")):
             return 0  # (a string, a number: no container; a list of ints)
@@ -258,7 +259,8 @@ class Analysis:
             return max(inner - 1, 0)
         if not isinstance(e, (ir.CondExpr, ir.And, ir.Or, ir.Let)) and marked:
             inner = max(inner, 1)
-        nests = isinstance(e, ir.Filter) and e.name in ("dictsort", "items", "batch", "groupby") \
+        nests = isinstance(e, ir.Filter) and e.name in ("dictsort", "items", "batch", "slice",
+                                                       "groupby") \
             or isinstance(e, ir.Method) and e.name == "items"
         return inner + 1 if inner and nests else inner
 
@@ -1056,26 +1058,29 @@ class Analysis:
             self._whole(a, "filter unique")
             return of("list", err=True)
         batch = batch_args(e)
-        if e.name == "batch" and a.kinds & {"msg", "msgs"} and a.kinds != TOP.kinds:
-            raise TemplateUnsupported("filter batch of the messages")  # (see _whole)
+        if e.name in ("batch", "slice") and a.kinds & {"msg", "msgs"} \
+                and a.kinds != TOP.kinds:
+            raise TemplateUnsupported(f"filter {e.name} of the messages")  # (see _whole)
         if batch is not None and a.kinds and (_jsonish(a) or _chars(a.kinds)):
             # Jinja's batch: lists of n items of Python's iteration of it
-            # (the last filled up with fill, where given); a generator,
+            # (the last filled up with fill, where given); slice: n lists of
+            # its items in turn (the first len % n one longer, the others
+            # filled up with fill, where given); a generator,
             # translated as a list only (see emit); a fill maybe none (no
             # fill) or undefined, a value of the tools, a message (see
             # _whole), maybe a Markup or holding one (its repr) not
             # translated.
-            self._whole(a, "filter batch")
+            self._whole(a, f"filter {e.name}")
             fill = None if batch[1] is None else self.last[batch[1]]
             if fill is not None and (fill.kinds & {"none", "undefined", "json", "msg", "msgs"}
                                      or fill.md or fill.safe or fill.msafe):
-                raise TemplateUnsupported("filter batch with a fill maybe none, a message "
-                                          "or a Markup")
+                raise TemplateUnsupported(f"filter {e.name} with a fill maybe none, a "
+                                          "message or a Markup")
             return of("list", err=True)
-        if e.name == "batch" and a.kinds:
+        if e.name in ("batch", "slice") and a.kinds:
             # (of another operand: a split's pieces, the messages, a value
             # of unknown kinds; other arguments)
-            raise TemplateUnsupported("filter batch")
+            raise TemplateUnsupported(f"filter {e.name}")
         if e.name in _STR_FILTERS and not e.args and not e.kwargs and a.kinds \
                 and a.kinds <= {"str", "undefined", "none", "bool", "int", "float"}:
             # Python's str.strip (str.upper, ...) of Jinja's string of it
@@ -2364,11 +2369,12 @@ def unique_case(e: ir.Filter) -> bool | None:
 
 
 def batch_args(e: ir.Filter) -> tuple[int, ir.Expr | None] | None:
-    """Of ``x | batch(n, fill)`` (n a constant int from 1 to 65536, the
-    items of a list at most; fill, also as fill_with, absent or the constant
-    none: None) n and fill, else None."""
-    if e.name != "batch" or not 1 <= len(e.args) <= 2 or set(e.kwargs) - {"fill_with"} \
-            or len(e.args) == 2 and e.kwargs:
+    """Of ``x | batch(n, fill)`` (``slice`` alike; n a constant int from 1
+    to 65536, the items of a list at most: of batch, its rows at most; of
+    slice n lists, see P_jcols; fill, also as fill_with, absent or the
+    constant none: None) n and fill, else None."""
+    if e.name not in ("batch", "slice") or not 1 <= len(e.args) <= 2 \
+            or set(e.kwargs) - {"fill_with"} or len(e.args) == 2 and e.kwargs:
         return None
     n = e.args[0]
     if not isinstance(n, ir.Const) or type(n.value) is not int or not 1 <= n.value <= 65536:
@@ -2553,7 +2559,7 @@ def _jsonish(v: V) -> bool:
 
 
 GENERATORS = frozenset({"map", "select", "reject", "selectattr", "rejectattr", "unique",
-                        "batch"})
+                        "batch", "slice"})
 
 
 def generator(e: ir.Expr) -> bool:

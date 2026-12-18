@@ -608,7 +608,7 @@ _CHAT_TEMPLATE = """\
 {{- range(messages | length) | join('.') }}{{ range(1, 9, 3)[-1] }}{{ 4 in range(1, 9, 3) }}
 {{- '|' }}{% for m in messages %}{% if loop.changed(m.role) %}{{ m.role[0] }}{% endif %}{% endfor %}
 {{- '|' }}{% for r in messages | map(attribute='role') | batch(2, '-') %}{{ r | join('+') }};
-{%- endfor %}
+{%- endfor %}{{ messages | map(attribute='role') | slice(2, '-') | list }}
 {%- endif %}
 {%- if messages | length > 1 %}{% set n2 = messages | length %}{% endif %}{{ n2 is defined }}
 {{- n2 is number }}{{ [n2 or 'none', n2 if n2 else false] | tojson }}{{ n2 or 0 }}

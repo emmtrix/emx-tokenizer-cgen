@@ -12184,6 +12184,47 @@ def test_chat_map_length(chat):
             chat(t)
 
 
+def test_chat_slice(chat):
+    """``x | slice(n[, fill])`` (n a constant int from 1; fill as batch's):
+    Jinja's generator of n lists of Python's list of x in turn, the first
+    len % n one item longer, each other one filled up with fill (outputs:
+    jinja2's); as batch, a generator: as a value only its list."""
+    from test_chat_differential import _reference
+    tools = [{"type": "function", "function": {"name": n, "x": [1, 2, 3]}} for n in "abcd"]
+    templates = [
+        "{{ [1, 2, 3, 4, 5] | slice(2) | list }}{{ 'abcde' | slice(3, '-') | list }}"
+        "{{ [1, 2, 3, 4] | slice(2, 0) | list }}{{ [1, 2] | slice(5) | list }}",
+        "{% for col in messages | map(attribute='role') | slice(2) %}{{ col | join('+') }};"
+        "{% endfor %}",
+        "{% for col in tools | slice(3, 'x') %}{% for t in col %}"
+        "{{ t.function.name if t.function is defined else t }}{% endfor %}|{% endfor %}",
+        "{{ tools[0].function.x | slice(1) | list }}{{ [] | slice(3) | list }}"
+        "{{ range(messages | length + 1) | slice(2, fill_with=1.5) | list | tojson }}",
+        "{{ (messages | map(attribute='content') | list | slice(4) | first) | length }}"
+        "{{ [1, 2, 3] | slice(2, none) | list }}{{ {'a': 1, 'b': 2} | slice(3) | list }}",
+    ]
+    for msgs in ([], [("user", "ab"), ("assistant", "c"), ("user", "")]):
+        for t in templates:
+            ref = _reference(t, msgs, False, tools=tools)
+            assert ref != -2, t
+            assert chat(t)(msgs, tools=tools) == ref, (t, msgs)
+    t = "{{ (tools[0].function.name if messages else none) | slice(2) | list }}"
+    for msgs in ([], [("user", "a")]):
+        assert chat(t)(msgs, tools=tools) \
+            == _reference(t, msgs, False, tools=tools)
+    for t in ("{{ [1] | slice(messages | length) | list }}", "{{ [1] | slice(0) | list }}",
+              "{{ [1] | slice(2, tools[0].function.name if messages else none) | list }}",
+              "{{ messages | slice(2) | list }}", "{{ [1] | slice(2) }}",
+              "{{ [1] | slice(2, '<b>' | safe) | list }}", "{{ [1] | slice(65537) | list }}",
+              "{% for r in 'a b c'.split() | slice(2) %}{{ r | join }}{% endfor %}",
+              "{% for c in ['<b>' | safe] | slice(1) %}{{ c }}{% endfor %}",
+              "{{ ['<b>' | safe] | slice(1) | first }}"):
+        with pytest.raises(UnsupportedError, match="slice|generator of a generator|Markup"):
+            chat(t)
+    # (n lists in scratch, also of a short list: scratch full, the render -1)
+    assert chat("{{ [1] | slice(65536) | list | length }}")([]) == -1
+
+
 def test_chat_batch(chat):
     """``x | batch(n[, fill])`` (n a constant int from 1; fill not maybe
     none, undefined or a value of the tools; the constant none: no fill):
