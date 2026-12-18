@@ -68,6 +68,7 @@ from .analyze import (
     string_method,
     stringish,
     sum_options,
+    test_values,
     unique_case,
     values_add,
 )
@@ -2115,7 +2116,28 @@ class _Compiler:
     # The tests of a selection (selectattr / rejectattr) of the messages:
     # their codes of sel_ok (None: the attribute's truth).
     SEL_TESTS = {None: 0, "equalto": 1, "eq": 1, "==": 1, "ne": 2, "!=": 2, "defined": 3,
-                 "undefined": 4, "none": 5, "string": 6}
+                 "undefined": 4, "none": 5, "string": 6, "in": 7}
+
+    def _constant_v(self, value: str | int | bool | None) -> str:
+        """The struct P_v of a constant of a selection's test: a string,
+        none, an int's or a bool's JSON text (kind 3, see P_jeqc)."""
+        p = self.p
+        if isinstance(value, str):
+            data = value.encode("utf-8")
+            return f"(struct {p}_v){{{c_string(data)}, {len(data)}, 2}}"
+        if value is None:
+            return f"(struct {p}_v){{0, 0, 1}}"
+        data = json.dumps(value).encode()
+        return f"(struct {p}_v){{{c_string(data)}, {len(data)}, 3}}"
+
+    def _constants(self, values: tuple) -> tuple[str, int]:
+        """The C array (struct P_v; empty: a null pointer) of the constants
+        *values* of the test in, their number."""
+        p = self.p
+        if not values:
+            return f"(const struct {p}_v *)0", 0
+        items = ", ".join(self._constant_v(x) for x in values)
+        return f"(const struct {p}_v[]){{{items}}}", len(values)
 
     def _selection(self, e: ir.Filter) -> _T:
         """``msgs | selectattr(name, test, arg)`` (rejectattr alike, ``|
@@ -2130,7 +2152,7 @@ class _Compiler:
             raise TemplateUnsupported(f"filter {e.name} of {t.kind}")
         if t.end is not None:
             raise TemplateUnsupported(f"filter {e.name} of a slice of the messages with an end")
-        name, *test = (x.value for x in e.args if isinstance(x, ir.Const))
+        name, *test = test_values(e.args) or [None]
         assert isinstance(name, str)  # (see attr_test)
         if "." in name or name.isdigit() or name in runtime.JSON_FIELDS \
                 or hasattr(dict, name) or "\0" in name:
@@ -2141,11 +2163,16 @@ class _Compiler:
         assert test_name is None or isinstance(test_name, str)  # (see attr_test)
         code = self.SEL_TESTS[test_name]
         arg = test[1] if len(test) > 1 else 0
+        f = self.fields.index(name) if name in self.fields else -1  # (-1: undefined)
+        rej = 'true' if e.name == 'rejectattr' else 'false'
+        if isinstance(arg, tuple):  # (in: the array of its constants, kind 3)
+            items, n = self._constants(arg)
+            return _T("sel", t.c, spec=f"{f}, {code}, 3, (const char *)(const void *){items}, "
+                                       f"{n}, {rej}")
         ak, data = (1, b"") if arg is None else (2, arg.encode()) if isinstance(arg, str) \
             else (0, b"")  # (an int, a bool: equal to no field's value)
-        f = self.fields.index(name) if name in self.fields else -1  # (-1: undefined)
         return _T("sel", t.c, spec=f"{f}, {code}, {ak}, {c_string(data)}, {len(data)}, "
-                                   f"{'true' if e.name == 'rejectattr' else 'false'}")
+                                   f"{rej}")
 
     def _gen_source(self, e: ir.Filter, head: bool) -> _T:
         """Python's list of the operand of the generator *e* (see _viewed;
@@ -2235,20 +2262,17 @@ class _Compiler:
         if t.kind not in ("jv", "str"):  # (a string: its characters; none: no items)
             raise TemplateUnsupported(f"filter {e.name} of {t.kind}")
         p = self.p
-        test = [x.value for x in e.args if isinstance(x, ir.Const)]
+        test = test_values(e.args) or []
         if e.name in ("selectattr", "rejectattr"):  # (its first argument the attribute)
             test = test[1:]
         test_name = test[0] if test else None
         assert test_name is None or isinstance(test_name, str)  # (see attr_test)
         arg = test[1] if len(test) > 1 else None
-        if isinstance(arg, str):
-            data = arg.encode("utf-8")
-            w = f"(struct {p}_v){{{c_string(data)}, {len(data)}, 2}}"
-        elif arg is None:
-            w = f"(struct {p}_v){{0, 0, 1}}"
-        else:  # (an int, a bool: its JSON text, see P_jeqc)
-            data = json.dumps(arg).encode()
-            w = f"(struct {p}_v){{{c_string(data)}, {len(data)}, 3}}"
+        if isinstance(arg, tuple):  # (in: the list of its constants)
+            items, n = self._constants(arg)
+            w = f"(struct {p}_v){{(const char *)(const void *){items}, {n}, 4}}"
+        else:
+            w = self._constant_v(arg)
         self.helpers.add("jselattr")
         return _T("jv", f"{p}_jselattr(&o, {t.c}, {self._mparts(parts)}, {len(parts)}, "
                         f"{self.SEL_TESTS[test_name]}, {w}, "

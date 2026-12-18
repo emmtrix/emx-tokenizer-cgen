@@ -2194,41 +2194,61 @@ def split_max(e: ir.Method) -> int | None:
 # Jinja's tests that never fail (of a string, none, undefined and the
 # constants), with their number of arguments (other counts: a TypeError).
 _SAFE_TESTS = {"equalto": 1, "eq": 1, "==": 1, "ne": 1, "!=": 1,
-               "defined": 0, "undefined": 0, "none": 0, "string": 0}
+               "defined": 0, "undefined": 0, "none": 0, "string": 0, "in": 1}
+_CONSTANT_TYPES = (str, int, bool, type(None))
+
+
+def test_values(args: list[ir.Expr]) -> list | None:
+    """The values of the constant arguments *args* of a selection (a list
+    literal of constants a tuple of their values), else None."""
+    values: list = []
+    for x in args:
+        if isinstance(x, ir.Const):
+            values.append(x.value)
+        elif isinstance(x, ir.List) and all(isinstance(y, ir.Const) for y in x.items):
+            values.append(tuple(y.value for y in x.items if isinstance(y, ir.Const)))
+        else:
+            return None
+    return values
 
 
 def attr_test(e: ir.Filter) -> bool:
     """*e* (selectattr / rejectattr) of a constant attribute name, a test
     that never fails and constant arguments."""
-    if e.kwargs or not e.args or not all(isinstance(x, ir.Const) for x in e.args):
+    values = test_values(e.args)
+    if e.kwargs or not values:
         return False
-    name, *test = (x.value for x in e.args if isinstance(x, ir.Const))
+    name, *test = values
     return type(name) is str and _safe_test(test)
 
 
 def item_test(e: ir.Filter) -> bool:
     """*e* (select / reject) of a test that never fails and constant
     arguments (none: its truth)."""
-    if e.name not in ("select", "reject") or e.kwargs \
-            or not all(isinstance(x, ir.Const) for x in e.args):
+    values = test_values(e.args)
+    if e.name not in ("select", "reject") or e.kwargs or values is None:
         return False
-    return _safe_test([x.value for x in e.args if isinstance(x, ir.Const)])
+    return _safe_test(values)
 
 
 def _safe_test(test: list) -> bool:
     """Whether *test* (a test's name and its arguments; none: the truth
-    value) never fails, its arguments constants of str, int, bool, none."""
+    value) never fails, its arguments constants of str, int, bool, none
+    (of in a tuple of them: Python's in of a list)."""
     if not test:
         return True  # its truth value
+    if test[0] == "in":
+        return len(test) == 2 and type(test[1]) is tuple \
+            and all(type(x) in _CONSTANT_TYPES for x in test[1])
     return _SAFE_TESTS.get(test[0]) == len(test) - 1 \
-        and all(type(x) in (str, int, bool, type(None)) for x in test[1:])
+        and all(type(x) in _CONSTANT_TYPES for x in test[1:])
 
 
 # The safe tests (_SAFE_TESTS) of undefined, of any constant argument
 # (None: no test, its truth).
 _OF_UNDEFINED: dict[str | None, bool] = {
     None: False, "equalto": False, "eq": False, "==": False, "ne": True, "!=": True,
-    "defined": False, "undefined": True, "none": False, "string": False}
+    "defined": False, "undefined": True, "none": False, "string": False, "in": False}
 
 
 def _of_chars(e: ir.Filter) -> bool | None:
@@ -2236,7 +2256,7 @@ def _of_chars(e: ir.Filter) -> bool | None:
     takes its characters: the attribute (not one of str's) undefined, the
     test of it Jinja's (equalto: false of every constant, its truth: false);
     None: not known so (an attribute of str, a path, an index)."""
-    name, *test = (x.value for x in e.args if isinstance(x, ir.Const))
+    name, *test = test_values(e.args) or [None]
     # (Jinja's attribute path: split at ".", a part of digits an index, the
     # character's own)
     if not isinstance(name, str) or "." in name or name.isdigit() or hasattr(str, name):

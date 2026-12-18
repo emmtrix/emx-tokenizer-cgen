@@ -632,8 +632,10 @@ small the render returns `(size_t)-1`.
 - **`dictsort`, `items`, `tojson`, `join`, `list`:** see the tools and the
   lists below.
 - **`selectattr` / `rejectattr`** of the messages (of a string field: a
-  test of `equalto`, `ne`, `defined`, `undefined`, `none`, `string` or its
-  truth) as a list (`| list`; of the generator itself `length` the render
+  test of `equalto`, `ne`, `defined`, `undefined`, `none`, `string`, `in`
+  of a list or tuple of constants (strings, ints, bools, none; Python's
+  `in`: `==` of each; `in` of a string not translated) or its truth) as
+  a list (`| list`; of the generator itself `length` the render
   fails, see A generator): indexed, its `length` and truth; its `first`
   (also of the generator), its `last` (of the generator Python's error):
   its message, of an empty one undefined; as the
@@ -1041,6 +1043,7 @@ with a case per feature:
   custom_tools in a branch folded away)
 - a set of selectattr of the messages never read (removed: it cannot fail)
 - a list of rejectattr of messages[1:] (its truth, length, [-1])
+- selectattr / select of the test in (a list of constants)
 - select / reject of a list (| join, a for over it)
 - map(attribute=) of the messages (| join)
 - map(attribute=) of a selection of the messages (| join)

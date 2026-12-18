@@ -142,6 +142,19 @@ _STR_FILTERS = frozenset({"upper", "lower", "trim", "replace", "center", "indent
 _SPECIAL = ("caller", "kwargs", "varargs")
 
 
+def _in_argument(node: nodes.Filter) -> int | None:
+    """The position of the argument of the test in of select / reject,
+    selectattr / rejectattr *node* (a tuple: as the list of its items, see
+    _Lowerer._seq), else None."""
+    if node.name not in ("select", "reject", "selectattr", "rejectattr"):
+        return None
+    k = 0 if node.name in ("select", "reject") else 1
+    test = node.args[k] if len(node.args) > k else None
+    if isinstance(test, nodes.Const) and test.value == "in" and len(node.args) == k + 2:
+        return k + 1
+    return None
+
+
 class _Scope:
     def __init__(self, syms: dict[str, ir.Sym], loop: ir.For | None = None,
                  target: str | None = None, targets: tuple[str, ...] = (),
@@ -960,7 +973,10 @@ class Lowering:
                           [(op.op, self._seq(op.expr) if op.op in ("in", "notin")
                             else self.expr(op.expr)) for op in node.ops])
 
-    def _call_args(self, node) -> tuple[list[ir.Expr], dict[str, ir.Expr]] | None:
+    def _call_args(self, node, seq: int | None = None
+                   ) -> tuple[list[ir.Expr], dict[str, ir.Expr]] | None:
+        """The arguments of call / filter *node* (positional argument *seq*
+        as of :meth:`_seq`)."""
         if node.dyn_args is not None or node.dyn_kwargs is not None:
             return None
         def kwarg(k: nodes.Keyword) -> ir.Expr:
@@ -968,7 +984,8 @@ class Lowering:
                     and k.key == "separators" and isinstance(k.value, nodes.Tuple):
                 return ir.List([self.expr(x) for x in k.value.items])  # (json.dumps: as a list)
             return self.expr(k.value)
-        return ([self.expr(a) for a in node.args], {k.key: kwarg(k) for k in node.kwargs})
+        return ([self._seq(a) if i == seq else self.expr(a) for i, a in enumerate(node.args)],
+                {k.key: kwarg(k) for k in node.kwargs})
 
     def _expr_Test(self, node: nodes.Test) -> ir.Expr:
         op = _COMPARE_TESTS.get(node.name)
@@ -1027,7 +1044,7 @@ class Lowering:
             # value[::-1] (see analyze, Getitem.of_filter)
             return ir.Getitem(self._seq(node.node), ir.Slice(None, None, ir.Const(-1)),
                               "reverse_str")
-        args = self._call_args(node)
+        args = self._call_args(node, _in_argument(node))
         assert args is not None
         if node.name == "center":  # Jinja's do_center: soft_str(value).center(width)
             given = dict(zip(("width",), args[0]))

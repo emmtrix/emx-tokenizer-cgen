@@ -4506,10 +4506,11 @@ _helper("jselattr", ("mpart", "jtrue", "jlist", "valloc", "jattr", "jidx", "jeq"
  * Python's list of v (see P_jlist) whose attribute (Jinja's getitem of each
  * of the np parts pt, see P_jmapattr; of undefined Jinja's error) passes
  * the test (rej: fails it): 0 its truth, 1 == w, 2 != w, 3 defined, 4
- * undefined, 5 none, 6 string (w: a string, none, or an int's or a bool's
- * JSON text, kind 3), in scratch; of v false (none, 0, "", empty) none;
- * lim items at most (Jinja's generator iterated up to the lim-th: no item
- * after it tested). */
+ * undefined, 5 none, 6 string, 7 in w (w: a string, none, or an int's or a
+ * bool's JSON text, kind 3; of in a list of them: Python's in), in
+ * scratch; of v false (none, 0, "", empty) none; lim items at most
+ * (Jinja's generator iterated up to the lim-th: no item after it
+ * tested). */
 static struct P_v P_jselattr(struct P_out *o, struct P_v v, const struct P_mpart *pt,
                              size_t np, int test, struct P_v w, bool rej, size_t lim)
 {
@@ -4542,6 +4543,13 @@ static struct P_v P_jselattr(struct P_out *o, struct P_v v, const struct P_mpart
         case 3: ok = x.k != 0; break;
         case 4: ok = x.k == 0; break;
         case 5: ok = x.k == 1; break;
+        case 7:
+            ok = false;
+            for (j = 0; !ok && j < w.n; j++) {
+                struct P_v c = ((const struct P_v *)(const void *)w.p)[j];
+                ok = c.k == 3 ? P_jeqc(x, c.p, c.n) : P_jeq(o, x, c);
+            }
+            break;
         default: ok = x.k == 2; break;
         }
         if (ok != rej)
