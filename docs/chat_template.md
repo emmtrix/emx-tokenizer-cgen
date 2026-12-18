@@ -579,6 +579,10 @@ small the render returns `(size_t)-1`.
   iteration of it (a list's, an array's items, an object's keys, a
   string's characters); of a false value (none, undefined, `0`, `""`) no
   items; an item a method: the render fails; in scratch.
+- **`map('length')` / `map('count')` as a `| list`:** as above, Jinja's
+  length of each item itself (an int: a string's code points, an array's,
+  an object's items); of an item without one (a number, none, a bool)
+  Python's error, the render fails; in scratch.
 - **`unique` as a `| list`:** Jinja's `do_unique` without `attribute`: an
   item is kept where no item before it had the same key (as Python's
   `set`: `1`, `1.0`, `True` one key); without `case_sensitive` (a
@@ -1040,6 +1044,7 @@ with a case per feature:
   `| string`)
 - is iterable (undefined: iterable)
 - a variable set to a tuple, read for its items
+- map('length') of the messages' contents
 - is sequence (as Jinja's: a string, undefined, the messages, a message, a
   list, a dict; not a loop)
 - is mapping

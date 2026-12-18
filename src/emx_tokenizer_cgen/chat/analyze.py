@@ -1014,11 +1014,12 @@ class Analysis:
             md = md if d is None else max(md, d.md, self._escape(d))
             return replace(of("list", err=True), md=md)
         if map_filter(e) is not None and a.kinds and (_jsonish(a) or _chars(a.kinds)):
-            # Jinja's map of a filter name: the filter of (Python's str of)
-            # each item of Python's iteration of it (as list; of it false
-            # no items: of none, undefined too; an item a method: Python's
-            # str of it fails, see P_jsv); a generator, translated as a list
-            # only (see emit).
+            # Jinja's map of a filter name: the filter of (Python's str of;
+            # length, count: Jinja's length of) each item of Python's
+            # iteration of it (as list; of it false no items: of none,
+            # undefined too; an item a method: Python's str of it fails,
+            # see P_jsv; of an item without a length Python's error, see
+            # P_jlen); a generator, translated as a list only (see emit).
             self._repr(a, "filter map")
             return of("list", err=a.err or bool(a.kinds & {"json", "list"}))
         if sort_options(e) is not None and a.kinds and (_jsonish(a) or _chars(a.kinds)):
@@ -2297,12 +2298,13 @@ _DYNAMIC = frozenset({"json", "slist", "list"})
 
 
 def map_filter(e: ir.Filter) -> str | None:
-    """The filter name of ``x | map(name)`` of a filter of a string the
-    translation maps (see _STR_FILTERS, its C per item jsonrt.MAP_FILTERS),
-    else None."""
+    """The filter name of ``x | map(name)`` of a filter of a string (see
+    _STR_FILTERS) or ``length`` / ``count`` the translation maps (its C per
+    item jsonrt.MAP_FILTERS), else None."""
     if e.name == "map" and len(e.args) == 1 and not e.kwargs \
             and isinstance(e.args[0], ir.Const) and isinstance(e.args[0].value, str) \
-            and e.args[0].value in _STR_FILTERS and e.args[0].value in jsonrt.MAP_FILTERS:
+            and (e.args[0].value in _STR_FILTERS or e.args[0].value in ("length", "count")) \
+            and e.args[0].value in jsonrt.MAP_FILTERS:
         return e.args[0].value
     return None
 
