@@ -2161,6 +2161,9 @@ def test_chat_macro_set_of_a_list(chat):
         "{% endmacro %}{% for m in messages %}{{ f() }}{{ f() }}{% endfor %}",
         "{% macro f() %}{% set x = tools[0].function %}{{ x.name }}{{ x }}{% endmacro %}"
         "{{ f() }}{% set y = f() %}{{ y | length }}",
+        # (a value of the tools read again, a call not evaluated first)
+        "{% macro f(a) %}{% set x = tools[0].function %}{{ a }}{{ x }}{% endmacro %}"
+        "{{ f('q') ~ f('r') }}{{ 'a' if messages | length > 2 else f('s') }}",
     ]
     tools = [{"type": "function", "function": {"name": "get", "description": "d"}}]
     many = [("user", "hello there"), ("assistant", "hi"), ("user", "more")]
@@ -2170,6 +2173,14 @@ def test_chat_macro_set_of_a_list(chat):
             ref = _reference(template, msgs, False, tools=tools)
             assert ref != -2
             assert render(msgs, tools=json.dumps(tools)) == ref, (template, msgs)
+    # (a list, a dict built in the body of a call not evaluated first: its
+    # value would be built at each read)
+    for call in ["{{ f('q') ~ f('r') }}", "{{ 'a' if messages else f('q') }}",
+                 "{{ [f('q'), f('r')] | join('|') }}"]:
+        for value in ["['z', a]", "{'k': a}", "messages | map(attribute='role') | list"]:
+            with pytest.raises(UnsupportedError):
+                chat("{% macro f(a) %}{% set x = " + value + " %}{{ a }}{{ x }}{% endmacro %}"
+                     + call)
 
 
 def test_chat_filter_block(chat):

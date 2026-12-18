@@ -1453,8 +1453,16 @@ class _Compiler:
                 pa, pb = pa + [empty] * (n - len(pa)), pb + [empty] * (n - len(pb))
                 parts += [_T("str", f"({c} ? {x.c} : {y.c})") for x, y in zip(pa, pb)]
             elif isinstance(s, ir.Set) and top and not isinstance(s.expr, ir.Namespace):
-                t = self.expr(s.expr)
-                if t.kind not in ("str", "cat", "int", "bool", "cond"):
+                if self._kept(s.expr) and (
+                        self.values[s.expr].kinds & {"slist", "list"}
+                        or any(isinstance(x, (ir.List, ir.Dict, ir.DictOf))
+                               for x in ir.exprs(s.expr))):
+                    # (of a call not evaluated first, see _as_parts: built at
+                    # each read)
+                    raise TemplateUnsupported(
+                        f"{_named(name)} set of a list, a dict in an expression")
+                t = self.jexpr(s.expr)  # (a value of the tools: kept, read again)
+                if t.kind not in ("str", "jv", "cat", "int", "bool", "cond"):
                     raise TemplateUnsupported(f"{_named(name)} set of {t.kind}")
                 if self.values.get(s.expr, TOP).err:
                     c = ", ".join(f"(void)({x.c})" for x in t.pieces()) if t.kind == "cat" \
