@@ -51,6 +51,7 @@ from .analyze import (
     first_last,
     float_default,
     generator,
+    groupby_args,
     indent_args,
     json_options,
     json_separators,
@@ -2335,6 +2336,23 @@ class _Compiler:
         return _T("jv", f"{self.p}_jsort(&o, {t.c}, {flags}, {self._mparts(parts)}, "
                         f"{len(parts)})")
 
+    def _groupby(self, e: ir.Filter) -> _T:
+        """``x | groupby(attribute, case_sensitive=c)`` (see groupby_args; a
+        for's iterable, see lower): Jinja's groups of Python's sorted of
+        Python's list of x by the attribute, as lists (grouper, list), in
+        scratch (P_jgroupby)."""
+        options = groupby_args(e)
+        if options is None:
+            raise TemplateUnsupported("filter groupby of other arguments")
+        parts, cs = options
+        t = self._viewed(e.operand)
+        t = self._one(t)  # (a string of parts: one)
+        if t.kind not in ("jv", "str"):
+            raise TemplateUnsupported(f"filter groupby of {t.kind}")
+        self.helpers.add("jgroupby")
+        return _T("jv", f"{self.p}_jgroupby(&o, {t.c}, {'true' if cs else 'false'}, "
+                        f"{self._mparts(parts)}, {len(parts)})")
+
     def _sum(self, e: ir.Filter) -> _T:
         """``x | sum(attribute, start)`` (see analyze._sum): start an int, of
         a list literal, a list built at the render (a generator: its list),
@@ -2442,6 +2460,8 @@ class _Compiler:
             return self._min_max(e)
         if e.name == "sort":
             return self._sort(e)
+        if e.name == "groupby":
+            return self._groupby(e)
         if e.name == "sum":
             return self._sum(e)
         if e.name in ("selectattr", "rejectattr", "list"):

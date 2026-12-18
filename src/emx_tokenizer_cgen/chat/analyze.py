@@ -1057,6 +1057,17 @@ class Analysis:
             # generator, translated as a list only (see emit).
             self._whole(a, "filter unique")
             return of("list", err=True)
+        if e.name == "groupby" and a.kinds & {"msg", "msgs"} and a.kinds != TOP.kinds:
+            raise TemplateUnsupported("filter groupby of the messages")  # (see _whole)
+        if groupby_args(e) is not None and a.kinds and (_jsonish(a) or _chars(a.kinds)):
+            # Jinja's groupby: Python's sorted of the items of its iteration
+            # by the attribute (without case_sensitive a string lowered;
+            # keys Python cannot order fail, see P_jgroupby), its groups
+            # (Python's tuples: iterated only, see lower)
+            self._whole(a, "filter groupby")
+            return of("list", err=True)
+        if e.name == "groupby" and a.kinds:
+            raise TemplateUnsupported("filter groupby")
         batch = batch_args(e)
         if e.name in ("batch", "slice") and a.kinds & {"msg", "msgs"} \
                 and a.kinds != TOP.kinds:
@@ -2454,6 +2465,32 @@ def sort_options(e: ir.Filter) -> tuple[bool, bool, list[str | int]] | None:
     if parts is None:
         return None
     return bool(values["reverse"]), bool(values["case_sensitive"]), parts
+
+
+def groupby_args(e: ir.Filter) -> tuple[list[str | int], bool] | None:
+    """Of ``x | groupby(attribute, default, case_sensitive)`` (constants,
+    positional or keywords; attribute a path without a comma, an int;
+    default none; case_sensitive its truth) the attribute's parts and
+    case_sensitive, else None."""
+    names = ("attribute", "default", "case_sensitive")
+    if e.name != "groupby" or not 1 <= len(e.args) + len(e.kwargs) \
+            or len(e.args) > len(names) or set(e.kwargs) - set(names) \
+            or set(e.kwargs) & set(names[:len(e.args)]):
+        return None
+    options = dict(zip(names, e.args, strict=False)) | e.kwargs
+    values = {}
+    for name in names:
+        c = options.get(name, ir.Const(None if name != "case_sensitive" else False))
+        if not isinstance(c, ir.Const) or type(c.value) not in (str, int, bool, type(None)):
+            return None
+        values[name] = c.value
+    if "attribute" not in options or values["attribute"] is None \
+            or values["default"] is not None:
+        return None
+    parts = _attribute_option(values["attribute"])
+    if parts is None:
+        return None
+    return parts, bool(values["case_sensitive"])
 
 
 def _attribute_option(attr: object) -> list[str | int] | None:

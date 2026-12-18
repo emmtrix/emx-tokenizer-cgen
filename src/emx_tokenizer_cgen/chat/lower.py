@@ -298,6 +298,11 @@ class Lowering:
         # function's (one body for all calls: not translated)
         self.tops: list[_Scope | None] = []
         self.functions: dict[str, ir.Macro] = {}  # the macros calling themselves
+        # Jinja's groupby: the filters translated (a for's iterable, see
+        # _stmt_For) and the fors whose target is a group (Python's tuple:
+        # only its grouper, list, items 0, 1 read; see _group)
+        self.group_iters: set[int] = set()
+        self.group_loops: set[int] = set()
         self.template_names: set[str] = set()  # the names the template sets
         self.macro_names: set[str] = set()  # the macros the template defines (anywhere)
         # the variables a set binds to a tuple literal (see _stmt_Assign),
@@ -760,6 +765,14 @@ class Lowering:
         names = [t.name for t in items if isinstance(t, nodes.Name)]
         targets = tuple(names) if len(names) == len(items) else ()
         seq = self._rows if targets else self._seq
+        group = select is None and isinstance(iter_, nodes.Filter) \
+            and iter_.name == "groupby" and not node.recursive \
+            and (target is not None or len(targets) == len(items) == 2) \
+            and not any(isinstance(a.node, nodes.Name) and a.node.name == "loop"
+                        and a.attr in ("previtem", "nextitem")
+                        for b in node.body for a in b.find_all(nodes.Getattr))
+        if group:  # (Jinja's groups: iterated only, see _group)
+            self.group_iters.add(id(iter_))
         if select is None and isinstance(iter_, nodes.Filter) and iter_.name == "reverse" \
                 and not iter_.args and not iter_.kwargs and iter_.node is not None \
                 and iter_.dyn_args is None and iter_.dyn_kwargs is None:
@@ -775,6 +788,8 @@ class Lowering:
                       tuple_target=not isinstance(node.target, nodes.Name),
                       selected=select is not None)
         loop.unpack = len(targets)
+        if group and target is not None:
+            self.group_loops.add(id(loop))
         if test is not None:  # of the target, else outside (its loop the outer one)
             self.scopes.append(_Scope(args, loop, target, targets, loopvar=False))
             loop.test = self._lazy(test)
@@ -937,7 +952,17 @@ class Lowering:
             return ir.Const(node.value)
         return ir.Unsupported(f"constant {type(node.value).__name__}")
 
+    def _group(self, node: nodes.Node) -> ir.Expr | None:
+        """Of *node* a name of a group of groupby (see _stmt_For) its item,
+        else None."""
+        if not isinstance(node, nodes.Name):
+            return None
+        e = self.name(node.name)
+        return e if isinstance(e, ir.Item) and id(e.loop) in self.group_loops else None
+
     def _expr_Name(self, node: nodes.Name) -> ir.Expr:
+        if self._group(node) is not None:  # (its repr, ==: a tuple's)
+            return ir.Unsupported("a group of filter groupby as a value (Python's tuple)")
         e = self.name(node.name)
         if isinstance(e, ir.Name):  # (see lower: a variable set to a tuple)
             self.value_reads.append(e.sym)
@@ -959,6 +984,8 @@ class Lowering:
             if args is None or args[1] or not 1 <= len(args[0]) <= 3:
                 return ir.Unsupported("range of other arguments")
             return ir.Range(args[0])
+        if isinstance(node, nodes.Name) and self._group(node) is not None:
+            return ir.Unsupported("a group of filter groupby iterated")
         if isinstance(node, nodes.Name):  # (not a value read: see lower)
             e = self.name(node.name)
             if isinstance(e, ir.Unsupported) and not e.jinja:
@@ -992,9 +1019,17 @@ class Lowering:
         return ir.Dict(items)
 
     def _expr_Getattr(self, node: nodes.Getattr) -> ir.Expr:
+        group = self._group(node.node)
+        if group is not None and node.attr in ("grouper", "list"):
+            # (Jinja's _GroupTuple: its fields items 0, 1)
+            return ir.Getitem(group, ir.Const(0 if node.attr == "grouper" else 1))
         return ir.Getattr(self.expr(node.node), node.attr)
 
     def _expr_Getitem(self, node: nodes.Getitem) -> ir.Expr:
+        group = self._group(node.node)
+        if group is not None and isinstance(node.arg, nodes.Const) \
+                and type(node.arg.value) is int and -2 <= node.arg.value <= 1:
+            return ir.Getitem(group, ir.Const(node.arg.value))
         items = node.node.items if isinstance(node.node, (nodes.List, nodes.Tuple)) else []
         if items and not isinstance(node.arg, nodes.Slice) \
                 and all(isinstance(x, nodes.Const) and type(x.value) in (str, int, bool, type(None))
@@ -1143,6 +1178,8 @@ class Lowering:
             return ir.Unsupported(f"filter {node.name}")
         if node.name in ("default", "d"):
             return self._default(node)
+        if node.name == "groupby" and id(node) not in self.group_iters:
+            return ir.Unsupported("filter groupby as a value (Python's tuples)")
         if node.name in ("first", "last") and not node.args and not node.kwargs:
             # Jinja's first / last item (undefined of none): of a sequence
             # its item 0 / -1 (see analyze, Getitem.of_filter)

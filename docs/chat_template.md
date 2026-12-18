@@ -619,6 +619,15 @@ small the render returns `(size_t)-1`.
   (Jinja's: also each one of an even split); of the operand none, a number
   the render fails; in scratch (`n` lists, also of a short operand: a
   large `n` the render -1); a generator (see below).
+- **`groupby(attribute, case_sensitive=c)`** (constants; `attribute` as
+  for `sort`) as a `for`'s iterable: `for g in x | groupby('a')` (`g`
+  read only as `g.grouper`, `g.list`, `g[0]`, `g[1]`) or `for k, l in x |
+  groupby('a')`: Jinja's `do_groupby`, Python's `sorted` of the items by
+  the attribute (without `c` a string's `str.lower`, stable), the runs of
+  equal keys its groups, a group's grouper its first item's attribute; of
+  two items or more keys Python cannot order (none, undefined, a list, a
+  dict, a string and a number) and of the operand none, a number the
+  render fails; in scratch.
 - **A generator** (`map`, `selectattr` / `rejectattr`, `select` /
   `reject`, `unique`, `batch`, `slice` of a value, also of another
   generator) as the operand of `map`, `selectattr` / `rejectattr`,
@@ -1021,7 +1030,11 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   `batch`, `slice` with `n` not a constant int from 1 to 65536, a
   `fill_with` maybe none, undefined, a value of the tools, a message, a
   Markup or holding one, of the messages, a split's pieces or another
-  operand than a list, a string, a dict, a value of the tools;
+  operand than a list, a string, a dict, a value of the tools; `groupby`
+  other than as a `for`'s iterable (Python's tuples: their repr), a group
+  as a value (output, `tojson`, iterated, `loop.previtem` / `nextitem`),
+  with a `default`, other arguments, of the messages, in a `for` of
+  another target or `recursive`;
   `sort` with an `attribute` of a comma or a negative int, arguments not
   constants or too many arguments.
 
@@ -1179,6 +1192,7 @@ with a case per feature:
 - loop.changed of a message's role in an `if`
 - batch of the messages' roles, filled up, joined per row
 - slice of the messages' roles in two lists, filled up
+- groupby of the messages' roles by their first character
 - for ... if ... else over the messages (none passing)
 - a namespace attribute not in its namespace() set in an if (undefined where
   not set)
