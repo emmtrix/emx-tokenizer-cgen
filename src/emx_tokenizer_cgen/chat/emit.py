@@ -2333,10 +2333,9 @@ class _Compiler:
             raise TemplateUnsupported(f"filter sum of {_jinja_type(e.operand)}")
         if v.md and parts:  # (of messages as values: their fields read not registered)
             raise TemplateUnsupported("filter sum of an attribute of a message as a value")
-        # (a generator its list; | items as a value: as jexpr, Python's
-        # error where reached)
-        t = self.jexpr(e.operand) if v.gen else self._viewed(e.operand, "filter sum")
-        t = self._as_jv(t, "filter sum")
+        # (a generator its list; | items as a value iterated not
+        # translated, see _viewed)
+        t = self._as_jv(self._viewed(e.operand, "filter sum"), "filter sum")
         self.helpers.add("jsum")
         return _T("int", f"{self.p}_jsum(&o, {t}, {sc}, {self._mparts(parts)}, {len(parts)})")
 

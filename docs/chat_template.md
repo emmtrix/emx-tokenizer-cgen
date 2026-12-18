@@ -519,7 +519,8 @@ small the render returns `(size_t)-1`.
   fails); of none, a string, a list, a dict, undefined Python's error, the
   render fails; else not translated.
 - **`sum(attribute, start)`** (attribute a constant, see `sort`; start
-  left out 0): of a list literal of known items, a known start folded
+  left out 0; of `| items` as a value, its pairs, not translated): of a
+  list literal of known items, a known start folded
   (Jinja's); start an int: of a list literal, a list built at the render
   (`ns.l + [x]`, a generator: its list; of messages as values with an
   attribute not translated; its floats, also constants of the template,
@@ -851,7 +852,9 @@ and the messages' JSON fields (`tool_calls`) are read in place:
   `gi_code`: the sandbox's) but its methods (`send`, `throw`, `close`;
   `gi_running`, `gi_suspended`, `gi_yieldfrom` not translated: the render
   fails), true, `iterable` (not `sequence`, `mapping`, `string`, `none`);
-  `length`, `tojson` fail (Python's error);
+  `length`, `count`, `tojson`, `last` fail (Python's error); iterated
+  (`sum`, `first`, `reverse`, `list`, `join`, `in`, a `for`, `min` /
+  `max`, ...; Jinja's: its pairs) not translated;
 - a string with escapes and a kept `tojson` are written to scratch; so is
   `tojson` of a string (also `a ~ b`, none, undefined: the render fails) as
   a value (a list's item, `a ~ b`, set), not written, and with

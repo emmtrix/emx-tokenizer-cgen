@@ -378,6 +378,12 @@ class Analysis:
 
     def _expr_Getitem(self, e: ir.Getitem, env: Env) -> V:
         obj = self.expr(e.obj, env)
+        if obj.gen and e.of_filter not in ("", "last"):
+            # | items as a value iterated by first, reverse (of a mapping
+            # its pairs; last: Python's reversed of it fails, the render
+            # by P_jgen's -2)
+            name = "first" if e.of_filter == "first" else "reverse"
+            raise TemplateUnsupported(f"a generator (| items as a value) iterated (filter {name})")
         key = self.expr(e.key, env) if not isinstance(e.key, ir.Slice) else None
         reverse_str = e.of_filter in ("reverse_str", "reverse_jstr") or e.of_filter == "reverse" \
             and "str" in obj.kinds and reversible_str(obj.kinds)  # (iterated: its code points)

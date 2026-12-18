@@ -1989,10 +1989,11 @@ def test_chat_sum_of_a_list_built(chat):
               "{% set l = messages | map(attribute='role') | list %}{{ l | sum }}",
               "{{ [{'a': 1}] | sum }}"):
         assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == -2, t
-    # (| items as a value: Python's error where reached, not elsewhere)
-    t = "{% set d = {'a': 1} %}{% if messages %}{{ (d | items) | sum }}{% endif %}x"
-    for msgs in ([], [("user", "a")]):
-        assert chat(t)(msgs) == _reference(t, msgs, False), msgs
+    # (| items as a value: its pairs iterated not translated, see
+    # test_chat_items_value; of an empty dict Jinja's 0)
+    for d in ("{'a': 1}", "{}"):
+        with pytest.raises(UnsupportedError, match="generator"):
+            chat("{% set d = " + d + " %}{% if messages %}{{ (d | items) | sum }}{% endif %}x")
     # Not translated, the render fails (as of a value of the tools): of
     # floats, of a sum beyond 32 bits.
     for t in ("{% set ns = namespace(l=[]) %}{% for m in messages %}"
@@ -12657,6 +12658,10 @@ def test_chat_items_value(chat):
                  "{% macro f(x) %}{{ x | list }}{% endmacro %}{{ f(g) }}",
                  # (also as an item of a list, a dict literal)
                  "{% set l = [g] %}{{ l[0] | list }}",
-                 "{% set d = {'a': g} %}{% for p in d.a %}{{ p[0] }}{% endfor %}"):
+                 "{% set d = {'a': g} %}{% for p in d.a %}{{ p[0] }}{% endfor %}",
+                 # (sum, first, reverse iterate it: of a mapping its pairs)
+                 "{{ g | sum }}", "{{ g | sum(attribute=1) }}", "{{ g | first }}",
+                 "{{ (g | first)[0] }}", "{{ g | reverse | list }}",
+                 "{% if messages | length > 5 %}{{ g | sum }}{% endif %}"):
         with pytest.raises(UnsupportedError, match="generator"):
             chat("{% set g = tools[0] | items %}" + body)
