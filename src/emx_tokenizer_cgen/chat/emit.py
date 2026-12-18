@@ -47,6 +47,7 @@ from .analyze import (
     Values,
     absent,
     attr_test,
+    batch_args,
     first_last,
     float_default,
     generator,
@@ -2233,6 +2234,23 @@ class _Compiler:
         return _T("jv", f"{self.p}_junique(&o, {self._gen_head(t, head)}, "
                         f"{'true' if cs else 'false'})")
 
+    def _batch(self, e: ir.Filter, head: bool = False) -> _T:
+        """``x | batch(n, fill) | list`` (*e* the batch, see batch_args):
+        lists of n items of Python's list of x (see P_jlist), the last
+        filled up with fill (where given), in scratch (P_jbatch); of *head*
+        all of x (not a generator, see _gen_source: its items built)."""
+        batch = batch_args(e)
+        assert batch is not None
+        n, fill = batch
+        t = self._gen_source(e, head)
+        if t.kind not in ("jv", "str"):
+            raise TemplateUnsupported(f"filter batch of {t.kind}")
+        p = self.p
+        f = f"(struct {p}_v){{0, 0, 0}}, false" if fill is None \
+            else f"{self._as_jv(self._as_value(self.jexpr(fill)), 'filter batch')}, true"
+        self.helpers.add("jbatch")
+        return _T("jv", f"{p}_jbatch(&o, {t.c}, {n}, {f})")
+
     def _mapped_attribute(self, e: ir.Filter, head: bool = False) -> _T:
         """``x | map(attribute=..., default=d) | list`` (*e* the map, see
         map_attribute): per item of Python's list of x (see P_jlist) Jinja's
@@ -2344,7 +2362,7 @@ class _Compiler:
         """Whether *e* is a generator _generated translates as its list."""
         return isinstance(e, ir.Filter) and (
             map_filter(e) is not None or map_attribute(e) is not None
-            or unique_case(e) is not None
+            or unique_case(e) is not None or batch_args(e) is not None
             or select_attribute(e) is not None and "list" in self.values.get(e, TOP).kinds)
 
     def _generated(self, e: ir.Expr, head: bool = False) -> _T | None:
@@ -2360,6 +2378,8 @@ class _Compiler:
             return self._mapped_attribute(e, head)
         if unique_case(e) is not None:
             return self._unique(e, head)
+        if batch_args(e) is not None:
+            return self._batch(e, head)
         return self._selected(e, head)
 
     def _min_max(self, e: ir.Filter) -> _T:

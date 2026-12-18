@@ -6416,6 +6416,39 @@ static struct tok_v tok_junique(struct tok_out *o, struct tok_v v, bool cs)
     return r;
 }
 
+/* Jinja's batch of v as a list (n from 1, a fill where has_fill): lists of n
+ * items of Python's list of v (see tok_jlist) in turn, the last one of the
+ * rest (with has_fill filled up with fill to n items).  In scratch. */
+static struct tok_v tok_jbatch(struct tok_out *o, struct tok_v v, size_t n, struct tok_v fill,
+                           bool has_fill)
+{
+    struct tok_v l = tok_jlist(o, v), r = {0, 0, 4}, *rows, *row;
+    const struct tok_v *a;
+    size_t i, j, m, k, w;
+    if (l.k != 4 || l.n == 0)
+        return l;
+    a = tok_vitems(l);
+    m = (l.n + n - 1) / n;
+    rows = tok_valloc(o, m);
+    if (rows == NULL)  /* (scratch full) */
+        return r;
+    for (i = 0; i < m; i++) {
+        k = l.n - i * n < n ? l.n - i * n : n;
+        w = has_fill ? n : k;
+        row = tok_valloc(o, w);
+        if (row == NULL)
+            return r;
+        for (j = 0; j < w; j++)
+            row[j] = j < k ? a[i * n + j] : fill;
+        rows[i].p = (const char *)(const void *)row;
+        rows[i].n = w;
+        rows[i].k = 4;
+    }
+    r.p = (const char *)(const void *)rows;
+    r.n = m;
+    return r;
+}
+
 /* v itself, Python's error unless an object, a dict (see tok_jitems): v.keys()
  * where its keys are read as v's (in). */
 static struct tok_v tok_jobj(struct tok_out *o, struct tok_v v)
@@ -10253,6 +10286,15 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             if (v56) {
                 tok_put_v(&o, tok_char(&o, tok_field(st, &o, i0, 0), 0L));
             }
+        }
+        tok_put(&o, "|", 1);
+        f0 = tok_jbatch(&o, tok_jmapattr(&o, tok_msgsv(st, &o, 0, tok_mnames, 5), (const struct tok_mpart[]){{"role", 4, 0L, 0u}}, 1, (struct tok_v){0, 0, 0}, false), 2, (struct tok_v){"-", 1, 2}, true);
+        s0 = tok_jfor(&o, f0);
+        for (i0 = 0, c0 = s0 ? tok_jfirst(f0) : 0; i0 < s0; i0++, c0 = tok_jnext(f0, c0)) {
+            t0 = tok_jitem(&o, f0, c0);
+            (void)t0;
+            tok_put_v(&o, tok_join(&o, t0, (struct tok_v){"+", 1, 2}));
+            tok_put(&o, ";", 1);
         }
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {

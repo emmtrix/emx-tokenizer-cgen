@@ -231,7 +231,7 @@ small the render returns `(size_t)-1`.
 - **Tuple literals** (`(a, b)`, `()`): where only their items are taken (a
   `for`'s iterable, the right of `in` / `not in`, the operand of `list`,
   `join`, `first`, `last`, `length` / `count`, `min`, `max`, `sum`,
-  `sort`, `unique`, `map`, `select`, `reject`, `selectattr`,
+  `sort`, `unique`, `batch`, `map`, `select`, `reject`, `selectattr`,
   `rejectattr`, `tojson`, `reverse`; indexed): as a list of their items
   (Python's, in order), translated where such a list is; elsewhere
   (output, `==`, `string`, `~`, a slice: a tuple's repr, Python's `==` not
@@ -608,10 +608,15 @@ small the render returns `(size_t)-1`.
   `set`: `1`, `1.0`, `True` one key); without `case_sensitive` (a
   constant) a string's key is its `str.lower`; an item a list or dict: the
   render fails.
+- **`batch(n, fill_with)`:** Jinja's `do_batch` (`n` a constant int from
+  1): lists of `n` items in turn (of a string its characters, of a dict
+  its keys), the last one of the rest, filled up to `n` with `fill_with`
+  where given (the constant `none`: not given); of the operand none, a
+  number the render fails; in scratch; a generator (see below).
 - **A generator** (`map`, `selectattr` / `rejectattr`, `select` /
-  `reject`, `unique` of a value, also of another generator) as the
-  operand of `map`, `selectattr` / `rejectattr`, `select` / `reject`,
-  `unique`, `sort`, `list`, `join`, `min` / `max`, of a
+  `reject`, `unique`, `batch` of a value, also of another generator) as
+  the operand of `map`, `selectattr` / `rejectattr`, `select` / `reject`,
+  `unique`, `batch`, `sort`, `list`, `join`, `min` / `max`, of a
   `for`: as its list (Jinja iterates it once: its items); of `in` (Jinja's
   stops at the first equal item: a later item's error not raised), of a
   `for` with `break` (Jinja's stops there; also a break of a nested for),
@@ -656,7 +661,8 @@ small the render returns `(size_t)-1`.
   counts lead bytes).
 - **`reverse`** as the operand of a filter that iterates it (`list`,
   `join`, `first`, `map`, `select` / `reject`, `selectattr` /
-  `rejectattr`, `sort`, `unique`, `min` / `max`, `sum`: `l | reverse |
+  `rejectattr`, `sort`, `unique`, `batch`, `min` / `max`, `sum`: `l |
+  reverse |
   join(',')`): as of `[::-1]` (Jinja iterates its reversed iterator), of a
   list, a split's pieces, of a string as above; of a value of the tools
   (maybe undefined, none) as for a `for` above; of the messages as their
@@ -1007,6 +1013,8 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   `for` of one target, also through a variable or a macro's argument) or
   an item of a list or dict literal, as a string (Jinja's: its address)
   the render fails; `unique` with `attribute` or other than as a `| list`;
+  `batch` with `n` not a constant int from 1, a `fill_with` maybe none,
+  undefined or a value of the tools, of the messages;
   `sort` with an `attribute` of a comma or a negative int, arguments not
   constants or too many arguments.
 
@@ -1162,6 +1170,7 @@ with a case per feature:
 - for over items() / | items of a string (the render fails)
 - loop.cycle of a constant and a message's field
 - loop.changed of a message's role in an `if`
+- batch of the messages' roles, filled up, joined per row
 - for ... if ... else over the messages (none passing)
 - a namespace attribute not in its namespace() set in an if (undefined where
   not set)

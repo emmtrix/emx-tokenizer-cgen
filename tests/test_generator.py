@@ -5813,13 +5813,13 @@ def test_chat_set_json_refused(chat):
     # A template whose reads of a JSON field are not translated: translated
     # as if it were never set (undefined); a message with it set makes the
     # render fail (as tools refused), left out (NULL) not.
-    # (batch: a stand-in for a read not translated)
+    # (xmlattr: a stand-in for a read not translated)
     render = chat("{% for m in messages %}{{ m.role }}{% if m.tool_calls is defined %}"
-                  "{{ m.tool_calls | batch(2) | list }}{% endif %}{% endfor %}")
+                  "{{ m.tool_calls | xmlattr }}{% endif %}{% endfor %}")
     assert render([("u", "a"), ("v", "b", {"tool_calls": None})]) == "uv"
     assert render([("u", "a"), ("v", "b", {"tool_calls": []})]) == -2
     src = generate(_BYTES, chat_template="{% if messages[0].tool_calls %}"
-                                         "{{ messages[0].tool_calls | batch(2) | list }}"
+                                         "{{ messages[0].tool_calls | xmlattr }}"
                                          "{% endif %}")
     assert "#define TOK_CHAT_JSON_REFUSED 1\n" in src
     assert "#define TOK_CHAT_JSON_FIELDS(X)\n" in src
@@ -5829,9 +5829,9 @@ def test_chat_set_json_refused(chat):
 
 def test_chat_set_json_refused_reset(tmp_path):
     # A refused JSON field set again, left out (NULL): the render renders
-    # (batch: a stand-in for a read not translated).
+    # (xmlattr: a stand-in for a read not translated).
     src = generate(_BYTES, chat_template="{% if messages[0].tool_calls %}"
-                                         "{{ messages[0].tool_calls | batch(2) | list }}"
+                                         "{{ messages[0].tool_calls | xmlattr }}"
                                          "{% endif %}x") + r"""
 #include <stdio.h>
 int main(void)
@@ -5948,9 +5948,9 @@ int main(void)
     ("{% for m in messages %}{% set add_generation_prompt = 1 %}{% set tools = 2 %}"
      "{{ add_generation_prompt + tools }}{% endfor %}",
      b"0 role,1 content,2 reasoning_content,|3 - 0 0 0 0 65536\n"),
-    # The tools' reads not translated (batch: a stand-in for a read not
+    # The tools' reads not translated (xmlattr: a stand-in for a read not
     # translated): tools passed are the render's error.
-    ("{% if tools %}{{ tools | batch(2) | list }}{% endif %}x",
+    ("{% if tools %}{{ tools | xmlattr }}{% endif %}x",
      b"0 role,1 content,2 reasoning_content,|3 - 0 0 0 1 65536\n"),
 ])
 def test_chat_macros(tmp_path, template, expected):
@@ -12181,6 +12181,45 @@ def test_chat_map_length(chat):
               "{{ messages | map('upper') | list }}",
               "{{ messages | rejectattr('role', 'equalto', 'x') | map('trim') | join }}"):
         with pytest.raises(UnsupportedError, match="message as a value"):
+            chat(t)
+
+
+def test_chat_batch(chat):
+    """``x | batch(n[, fill])`` (n a constant int from 1; fill not maybe
+    none, undefined or a value of the tools; the constant none: no fill):
+    Jinja's generator of lists of n items of Python's list of x, the last
+    filled up with fill (outputs: jinja2's); a generator: as a value only
+    its list (``| list``, a for, ``join``, ...); other arguments, a
+    message as a value not translated."""
+    from test_chat_differential import _reference
+    tools = [{"type": "function", "function": {"name": n, "x": [1, 2, 3]}} for n in "abc"]
+    templates = [
+        "{{ [1, 2, 3, 4, 5] | batch(2) | list }}{{ 'abcde' | batch(3, '-') | list }}",
+        "{% for row in messages | map(attribute='role') | batch(2) %}{{ row | join('+') }};"
+        "{% endfor %}",
+        "{% for row in tools | batch(2, 'x') %}{% for t in row %}"
+        "{{ t.function.name if t.function is defined else t }}{% endfor %}|{% endfor %}",
+        "{{ tools[0].function.x | batch(1) | list }}{{ [] | batch(3) | list }}"
+        "{{ range(messages | length + 1) | batch(2, fill_with=0) | list }}",
+        "{{ (messages | map(attribute='content') | list | batch(4) | first) | length }}"
+        "{{ [1, 2, 3] | batch(5) | list | tojson }}{{ [1, 2, 3] | batch(2, none) | list }}",
+    ]
+    for msgs in ([], [("user", "ab"), ("assistant", "c"), ("user", "")]):
+        for t in templates:
+            ref = _reference(t, msgs, False, tools=tools)
+            assert ref != -2, t
+            assert chat(t)(msgs, tools=tools) == ref, (t, msgs)
+    # (of none, an int: Python's error, the render fails)
+    t = "{{ (tools[0].function.name if messages else none) | batch(2) | list }}"
+    for msgs in ([], [("user", "a")]):
+        assert chat(t)(msgs, tools=tools) \
+            == _reference(t, msgs, False, tools=tools)
+    for t in ("{{ [1] | batch(messages | length) | list }}", "{{ [1] | batch(0) | list }}",
+              "{{ [1] | batch(2, tools[0].function.name if messages else none) | list }}",
+              "{{ messages | batch(2) | list }}",
+              "{{ messages | map(attribute='role') | batch(2) | first }}",
+              "{{ [1] | batch(2) }}", "{{ [1] | batch(2, x=1) | list }}"):
+        with pytest.raises(UnsupportedError, match="batch|generator of a generator"):
             chat(t)
 
 
