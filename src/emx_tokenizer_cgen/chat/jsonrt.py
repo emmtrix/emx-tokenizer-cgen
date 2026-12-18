@@ -4811,6 +4811,27 @@ static struct P_v P_jsort(struct P_out *o, struct P_v v, bool rev, bool cs,
 }
 """)
 
+_helper("jrange", ("valloc", "jlong", "range"), r"""
+/* Python's list of range(a, b, step) (step not 0; its ints, see P_jlong),
+ * in scratch (each item a P_v and its digits); more than the sandbox's
+ * MAX_RANGE items (see P_range): Jinja's error (the error flag) and none. */
+static struct P_v P_jrange(struct P_out *o, long a, long b, long step)
+{
+    struct P_v l = {0, 0, 4}, *items;
+    size_t n = P_range(o, a, b, step), i;
+    if (n == 0)
+        return l;
+    items = P_valloc(o, n);
+    if (items == NULL)  /* (scratch full) */
+        return l;
+    for (i = 0; i < n; i++)
+        items[i] = P_jlong(o, (long)((unsigned long)a + i * (unsigned long)step));
+    l.p = (const char *)(const void *)items;
+    l.n = n;
+    return l;
+}
+""")
+
 # The filters map translates (see analyze.map_filter): of item s[i], the C
 # (of a string filter: of Python's str of it), the helpers it uses.
 MAP_FILTERS = {"upper": "P_upper(o, P_jsv(o, s[i]))", "lower": "P_lower(o, P_jsv(o, s[i]))",

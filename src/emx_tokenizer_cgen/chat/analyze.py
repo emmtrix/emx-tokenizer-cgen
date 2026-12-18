@@ -319,6 +319,16 @@ class Analysis:
         return self.read(e.sym, env)
 
     def _expr_Range(self, e: ir.Range, env: Env) -> V:
+        """range(...) of a for's iterable (see _range): its items; elsewhere
+        (only its items taken, see lower._seq) the list of its ints; as a
+        value (see ir.Range) its kind range (its tests; elsewhere not
+        translated, see emit)."""
+        r = self._range(e, env)
+        if e.of_for or r.fails() or e.value:
+            return r
+        return of("list", err=r.err)
+
+    def _range(self, e: ir.Range, env: Env) -> V:
         """range(...): Python's of ints (bools 1 / 0, a value of the tools
         its int); its items' bounds (see the kind range), it fails of other
         arguments, a step 0, more than MAX_RANGE items."""

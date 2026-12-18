@@ -88,10 +88,14 @@ class Function(Expr):
 @dataclass(eq=False)
 class Range(Expr):
     """``range(stop)`` / ``range(start, stop[, step])`` (the sandbox's
-    safe_range: Python's range of at most MAX_RANGE items); only iterated
-    by a for."""
+    safe_range: Python's range of at most MAX_RANGE items); of *value*
+    Jinja's range object (output, ==, ...: translated only where it fails),
+    else only its items taken (*of_for*: a for's iterable, else the list of
+    its ints)."""
 
     args: list[Expr]
+    value: bool = False
+    of_for: bool = False
 
 
 @dataclass(eq=False)

@@ -749,6 +749,8 @@ class Lowering:
             it = ir.Getitem(seq(iter_.node), ir.Slice(None, None, ir.Const(-1)), "reverse")
         else:
             it = seq(iter_)
+            if isinstance(it, ir.Range):  # (its items' bounds: see analyze)
+                it.of_for = True
         loop = ir.For(iter=it,
                       filtered=node.recursive,
                       tuple_target=not isinstance(node.target, nodes.Name),
@@ -926,15 +928,26 @@ class Lowering:
         """*node* where only its items are taken (iterated, a member, the
         operand of a filter of _SEQ_FILTERS, indexed): a tuple literal as a
         list of its items (Python's, in order); elsewhere a tuple is not
-        translated (its repr, ==, not a list's)."""
+        translated (its repr, ==, not a list's); so is a range (ir.Range)."""
         if isinstance(node, nodes.Tuple):
             return ir.List([self.expr(x) for x in node.items])
+        if isinstance(node, nodes.Call) and self._is_range(node):
+            # (Python's range: its items those of the list of its ints)
+            args = self._call_args(node)
+            if args is None or args[1] or not 1 <= len(args[0]) <= 3:
+                return ir.Unsupported("range of other arguments")
+            return ir.Range(args[0])
         if isinstance(node, nodes.Name):  # (not a value read: see lower)
             e = self.name(node.name)
             if isinstance(e, ir.Unsupported) and not e.jinja:
                 e.jinja = "Name"
             return e
         return self.expr(node)
+
+    def _is_range(self, node: nodes.Call) -> bool:
+        """*node* a call of Jinja's global ``range``."""
+        return isinstance(node.node, nodes.Name) and node.node.name == "range" \
+            and isinstance(self.name("range"), ir.Function)
 
     def _rows(self, node: nodes.Node) -> ir.Expr:
         """*node* iterated by a for unpacking its items (a tuple of names):
@@ -1187,6 +1200,9 @@ class Lowering:
             return ir.Getitem(self._seq(inner.node), ir.Slice(None, None, ir.Const(-1)),
                               "reverse")
         assert node.node is not None
+        if node.name == "tojson" and isinstance(node.node, nodes.Call) \
+                and self._is_range(node.node):  # (a range object: not JSON)
+            return self.expr(node.node)
         return self._seq(node.node) if node.name in _SEQ_FILTERS else self.expr(node.node)
 
     def _default(self, node: nodes.Filter) -> ir.Expr:
@@ -1238,12 +1254,9 @@ class Lowering:
                 return ir.Unsupported("dict of other arguments")
             items = list(args[1].items())
             return ir.DictOf(args[0][0], items) if args[0] else ir.Dict(items)
-        if isinstance(node.node, nodes.Name) and node.node.name == "range" \
-                and isinstance(self.name("range"), ir.Function):
-            args = self._call_args(node)
-            if args is None or args[1] or not 1 <= len(args[0]) <= 3:
-                return ir.Unsupported("range of other arguments")
-            return ir.Range(args[0])
+        if self._is_range(node):  # (but of _seq: its items)
+            r = self._seq(node)
+            return ir.Range(r.args, value=True) if isinstance(r, ir.Range) else r
         if isinstance(node.node, nodes.Name) \
                 and isinstance(self.name(node.node.name), ir.Function):
             fmt = node.args[0] if len(node.args) == 1 else None
