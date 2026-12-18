@@ -1035,7 +1035,8 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   other than as a `for`'s iterable (Python's tuples: their repr), a group
   as a value (output, `tojson`, iterated, `loop.previtem` / `nextitem`),
   with a `default`, other arguments, of the messages, in a `for` of
-  another target, `recursive`, setting its target's name;
+  another target, `recursive`, binding its target's name in the body (`set`, a
+  `for`, `with`, a macro's or `call`'s parameter, even in their own scope);
   `sort` with an `attribute` of a comma or a negative int, arguments not
   constants or too many arguments.
 
