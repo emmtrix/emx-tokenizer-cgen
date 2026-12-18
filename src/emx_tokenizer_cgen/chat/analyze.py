@@ -2441,7 +2441,9 @@ def xmlattr_args(e: ir.Filter) -> bool | None:
 
 # The tests of a selection of an argument known only at the render
 # (runtime_test): Python's ==, !=, in (codes of P_jselattr).
-RUNTIME_TESTS = {"equalto": 8, "eq": 8, "==": 8, "ne": 9, "!=": 9, "in": 10}
+RUNTIME_TESTS = {"equalto": 8, "eq": 8, "==": 8, "ne": 9, "!=": 9, "in": 10,
+                 "gt": 20, ">": 20, "greaterthan": 20, "ge": 21, ">=": 21,
+                 "lt": 22, "<": 22, "lessthan": 22, "le": 23, "<=": 23}
 
 
 def runtime_test(e: ir.Filter) -> tuple[str, ir.Expr] | None:

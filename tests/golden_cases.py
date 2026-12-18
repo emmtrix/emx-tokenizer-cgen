@@ -809,6 +809,7 @@ _CHAT_TEMPLATE = """\
 {{- messages | map(attribute='role') | select('in', [messages[0].role, 'x']) | join(',') }}
 {{- messages | rejectattr('content', 'sequence') | list | length }}
 {{- [1, 1.5, true, {}, 'a'] | select('number') | list }}
+{{- [3, 1, 2] | reject('le', 1) | list }}{{ ['b', 'a'] | select('>', 'a') | list }}
 {{- messages | selectattr('role', 'equalto', 'user') | rejectattr('name')
     | map(attribute='content') | join('|') }}
 {%- set gsa = namespace(r='user') %}

@@ -12348,6 +12348,44 @@ def test_chat_select_type_tests(chat):
         assert chat(t)([], tools=raw) == _reference(t, [], False, tools=json.loads(raw))
 
 
+def test_chat_select_order_tests(chat):
+    """``x | selectattr(name, test, arg)`` (rejectattr, select, reject
+    alike) of the tests gt / > / greaterthan, ge / >=, lt / < / lessthan,
+    le / <=: Python's ordering of the attribute and the argument (a
+    constant or a value known only at the render); a pair Python cannot
+    order (a string and a number, none, undefined, a dict): the render
+    fails, as Jinja's error."""
+    from test_chat_differential import _reference
+    tools = [{"type": "function", "function": {"name": n, "i": i, "f": i / 2, "l": [i, "a"]}}
+             for i, n in enumerate("abcd")]
+    n = "(messages | length)"
+    templates = [
+        "{{ tools | selectattr('function.i', 'gt', 1) | map(attribute='function.name') | join }}"
+        "{{ tools | rejectattr('function.f', '>=', " + n + " - 1) | list | length }}"
+        "{{ tools | selectattr('function.l', '<', [2, 'b']) | list | length }}"
+        "{{ tools | selectattr('function.name', 'lessthan', 'c') | list | length }}",
+        "{{ [1, 2.5, true, 0, -3] | select('greaterthan', " + n + ") | list }}"
+        "{{ [1, 2.5, true, 0, -3] | reject('<=', 1.5) | list }}"
+        "{{ ['b', 'a', 'ab', ''] | select('>', 'a') | list }}{{ ['b', 'a'] | select('ge', 'b') "
+        "| list }}{{ [[1], [1, 2], []] | select('lt', [1, 1]) | list }}",
+        "{{ messages | selectattr('role', '>', 'b') | map(attribute='content') | join(',') }}"
+        "{{ messages | rejectattr('content', 'le', messages[-1].content if messages else 'x') "
+        "| list | length }}",
+    ]
+    for msgs in ([], [("user", "ab"), ("assistant", "b"), ("system", "a")]):
+        for t in templates:
+            ref = _reference(t, msgs, False, tools=tools)
+            assert ref != -2, (t, msgs)
+            assert chat(t)(msgs, tools=tools) == ref, (t, msgs)
+    for t in ("{{ [1, 'a'] | select('>', 0) | list }}", "{{ [none] | select('lt', 1) | list }}",
+              "{{ [{}] | select('<', {}) | list }}",
+              "{{ tools | selectattr('nope', '>', 1) | list }}",
+              "{{ messages | selectattr('content', '>', 1) | list | length }}"):
+        msgs = [("user", "ab")]
+        assert _reference(t, msgs, False, tools=tools) == -2, t
+        assert chat(t)(msgs, tools=tools) == -2, t
+
+
 def test_chat_xmlattr(chat):
     """``d | xmlattr(autospace)`` (autospace a constant): Jinja's attribute
     string of a dict, a dict of the tools: per item (none, undefined
