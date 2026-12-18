@@ -520,7 +520,9 @@ small the render returns `(size_t)-1`.
   render fails; else not translated.
 - **`sum(attribute, start)`** (attribute a constant, see `sort`; start
   left out 0): of a list literal of known items, a known start folded
-  (Jinja's); start an int: of a list literal, a value of the tools, a
+  (Jinja's); start an int: of a list literal, a list built at the render
+  (`ns.l + [x]`, `| list` of a generator; of messages as values with an
+  attribute not translated), a value of the tools, a
   string, undefined: Jinja's, Python's sum of Python's list of it (of each
   item's attribute) from start, left to right: of ints, bools an int; of an
   empty list, of undefined start itself; of items Python does not add (a
@@ -1011,6 +1013,7 @@ with a case per feature:
 - startswith / endswith of a tuple of strings
 - '%s' % x of a constant format of %s and %%
 - '%s' | format(a, b) (as % of a tuple)
+- sum of a list built at the render (a namespace's list of ints)
 - str.format of a constant format of {}, {0}, {name}
 - int of a string with a default
 - float of a value of the tools with a default

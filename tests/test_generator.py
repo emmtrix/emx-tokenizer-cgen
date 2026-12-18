@@ -1960,6 +1960,33 @@ def test_chat_sum(chat):
     assert chat(t)([], tools=r, text_cap=3) == -1
 
 
+def test_chat_sum_of_a_list_built(chat):
+    # sum of a list built at the render (a list set in a for, appended
+    # to, of strings; a selection of it; outputs: jinja2's): as of a value
+    # of the tools (see test_chat_sum).
+    from test_chat_differential import _reference
+    templates = [
+        "{% set ns = namespace(l=[]) %}{% for m in messages %}"
+        "{% set ns.l = ns.l + [m.content | length] %}{% endfor %}{{ ns.l | sum }}|"
+        "{{ ns.l | sum(start=-2) }}",
+        "{% set l = [messages | length, 2] + [messages[0].content | length] %}{{ l | sum }}",
+        "{% set ns = namespace(l=[]) %}{% for m in messages %}"
+        "{% set ns.l = ns.l + [loop.index, m.content | length] %}{% endfor %}"
+        "{{ ns.l | reject('equalto', 1) | list | sum }}|{{ (ns.l + [true]) | sum }}",
+        "{{ (messages | map(attribute='content') | select('none') | list) | sum(start=4) }}",
+    ]
+    for msgs in ([("user", "hello")], [("user", "ab"), ("assistant", "c"), ("user", "")]):
+        for t in templates:
+            ref = _reference(t, msgs, False)
+            assert ref != -2, t
+            assert chat(t)(msgs) == ref, (t, msgs)
+    # Python's error: items it does not add (strings, dicts).
+    for t in ("{{ messages | map(attribute='content') | list | sum }}",
+              "{% set l = messages | map(attribute='role') | list %}{{ l | sum }}",
+              "{{ [{'a': 1}] | sum }}"):
+        assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == -2, t
+
+
 def test_chat_recursive_macro_in_if(chat):
     # A macro calling itself defined in an if (Hermes 3's tool_use:
     # json_to_python_type): its function's body as in that branch (every
