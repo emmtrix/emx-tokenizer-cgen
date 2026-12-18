@@ -2443,8 +2443,8 @@ def _sum(e: ir.Filter, a: V, items: list[V] | None, args: list[V],
          kwargs: dict[str, V]) -> V:
     """Jinja's sum (do_sum: Python's sum of the items, of their attribute,
     from start): of a list literal of known items folded (its error
-    Python's); start an int: of a list literal, a value of the tools, a
-    string an int (see P_jsum: of ints, bools; within ours); of a call sum
+    Python's); start an int: of a list literal, a list built at the render,
+    a value of the tools, a string an int (see P_jsum: of ints, bools; within ours); of a call sum
     does not take Python's error; else not translated."""
     names = ("attribute", "start")
     if len(args) > len(names) or not set(kwargs) <= set(names) \
@@ -2470,7 +2470,10 @@ def _sum(e: ir.Filter, a: V, items: list[V] | None, args: list[V],
         return const(value)
     if st.kinds != {"int"}:
         return TOP
-    if items is None and not (a.kinds and a.kinds <= {"json", "str", "none", "undefined"}):
+    if items is None and not (a.kinds and a.kinds <= {"json", "str", "none", "undefined", "list",
+                                                         "slist"}):
+        return TOP  # (a list built at the render too, see emit)
+    if a.md and parts:  # (of messages as values their fields read: not translated)
         return TOP
     if items is not None and not parts and all(v.kinds in ({"int"}, {"bool"}) for v in items):
         lo = st.lo + sum(v.lo if v.kinds == {"int"} else 0 for v in items)

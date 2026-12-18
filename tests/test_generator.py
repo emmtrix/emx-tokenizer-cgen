@@ -1960,6 +1960,56 @@ def test_chat_sum(chat):
     assert chat(t)([], tools=r, text_cap=3) == -1
 
 
+def test_chat_sum_of_a_list_built(chat):
+    # sum of a list built at the render (a list set in a for, appended
+    # to, of strings; a selection of it; outputs: jinja2's): as of a value
+    # of the tools (see test_chat_sum).
+    from test_chat_differential import _reference
+    templates = [
+        "{% set ns = namespace(l=[]) %}{% for m in messages %}"
+        "{% set ns.l = ns.l + [m.content | length] %}{% endfor %}{{ ns.l | sum }}|"
+        "{{ ns.l | sum(start=-2) }}",
+        "{% set l = [messages | length, 2] + [messages[0].content | length] %}{{ l | sum }}",
+        "{% set ns = namespace(l=[]) %}{% for m in messages %}"
+        "{% set ns.l = ns.l + [loop.index, m.content | length] %}{% endfor %}"
+        "{{ ns.l | reject('equalto', 1) | list | sum }}|{{ (ns.l + [true]) | sum }}",
+        "{{ (messages | map(attribute='content') | select('none') | list) | sum(start=4) }}",
+        # (a generator: its list)
+        "{% set ns = namespace(l=[0]) %}{% for m in messages %}"
+        "{% set ns.l = ns.l + [loop.index, 2] %}{% endfor %}{{ ns.l | select | sum }}|"
+        "{{ ns.l | unique | sum }}|{{ ns.l | reject('equalto', 2) | sum(start=1) }}",
+    ]
+    for msgs in ([("user", "hello")], [("user", "ab"), ("assistant", "c"), ("user", "")]):
+        for t in templates:
+            ref = _reference(t, msgs, False)
+            assert ref != -2, t
+            assert chat(t)(msgs) == ref, (t, msgs)
+    # Python's error: items it does not add (strings, dicts).
+    for t in ("{{ messages | map(attribute='content') | list | sum }}",
+              "{% set l = messages | map(attribute='role') | list %}{{ l | sum }}",
+              "{{ [{'a': 1}] | sum }}"):
+        assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == -2, t
+    # (| items as a value: Python's error where reached, not elsewhere)
+    t = "{% set d = {'a': 1} %}{% if messages %}{{ (d | items) | sum }}{% endif %}x"
+    for msgs in ([], [("user", "a")]):
+        assert chat(t)(msgs) == _reference(t, msgs, False), msgs
+    # Not translated, the render fails (as of a value of the tools): of
+    # floats, of a sum beyond 32 bits.
+    for t in ("{% set ns = namespace(l=[]) %}{% for m in messages %}"
+              "{% set ns.l = ns.l + [0.5] %}{% endfor %}{{ ns.l | sum }}",
+              "{% set ns = namespace(l=[]) %}{% for m in messages %}"
+              "{% set ns.l = ns.l + [2147483647] %}{% endfor %}{{ ns.l | sum }}"):
+        assert _reference(t, [("user", "a"), ("user", "b")], False) != -2
+        assert chat(t)([("user", "a"), ("user", "b")]) == -2, t
+    # Not translated: an attribute of messages as values (the fields it
+    # reads).
+    for t in ("{% set l = [messages[0]] + [] %}{{ l | sum(attribute='content') }}",
+              "{% set ns = namespace(l=[]) %}{% for m in messages %}{% set ns.l = ns.l + [m] %}"
+              "{% endfor %}{{ ns.l | sum(attribute='role') }}"):
+        with pytest.raises(UnsupportedError, match="sum"):
+            chat(t)
+
+
 def test_chat_recursive_macro_in_if(chat):
     # A macro calling itself defined in an if (Hermes 3's tool_use:
     # json_to_python_type): its function's body as in that branch (every

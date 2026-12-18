@@ -2316,7 +2316,8 @@ class _Compiler:
 
     def _sum(self, e: ir.Filter) -> _T:
         """``x | sum(attribute, start)`` (see analyze._sum): start an int, of
-        a list literal, a value of the tools, a string: P_jsum (an int)."""
+        a list literal, a list built at the render (a generator: its list),
+        a value of the tools, a string: P_jsum (an int)."""
         options = sum_options(e)
         if options is None:
             raise TemplateUnsupported("filter sum of other arguments")
@@ -2326,11 +2327,16 @@ class _Compiler:
             if self.values.get(start, TOP).kinds != {"int"}:
                 raise TemplateUnsupported("filter sum with a start of another kind")
             sc = self.expr(start).c
-        kinds = self.values.get(e.operand, TOP).kinds
+        v = self.values.get(e.operand, TOP)
         if not isinstance(e.operand, ir.List) and not (
-                kinds and kinds <= {"json", "str", "none", "undefined"}):
+                v.kinds and v.kinds <= {"json", "str", "none", "undefined", "list", "slist"}):
             raise TemplateUnsupported(f"filter sum of {_jinja_type(e.operand)}")
-        t = self._as_jv(self.jexpr(e.operand), "filter sum")
+        if v.md and parts:  # (of messages as values: their fields read not registered)
+            raise TemplateUnsupported("filter sum of an attribute of a message as a value")
+        # (a generator its list; | items as a value: as jexpr, Python's
+        # error where reached)
+        t = self.jexpr(e.operand) if v.gen else self._viewed(e.operand, "filter sum")
+        t = self._as_jv(t, "filter sum")
         self.helpers.add("jsum")
         return _T("int", f"{self.p}_jsum(&o, {t}, {sc}, {self._mparts(parts)}, {len(parts)})")
 
