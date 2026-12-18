@@ -805,6 +805,13 @@ class Analysis:
             self.expr(x, env)
         if e.args or e.kwargs:  # (divisibleby 0, in of a non-container: fail)
             return of("bool", err=True)
+        if generator(e.operand) and e.name in GENERATOR_TESTS:
+            # Not iterated: its items' error none, its operand's, its arguments'
+            # the render's.
+            g = e.operand
+            assert isinstance(g, ir.Filter)
+            err = any(self.last[x].err for x in (g.operand, *g.args, *g.kwargs.values()))
+            return of("bool", value=GENERATOR_TESTS[e.name], err=err)
         t = a.test(e.name)
         return of("bool", value=ANY if t is None else t, err=a.err)
 
@@ -861,6 +868,10 @@ class Analysis:
         a = self.expr(e.operand, env)
         args = [self.expr(x, env) for x in e.args]
         kwargs = {k: self.expr(x, env) for k, x in e.kwargs.items()}
+        names = ("case_sensitive", "attribute")  # (Jinja's unique: its parameters)
+        if e.name == "unique" and (len(args) > len(names) or not set(kwargs) <= set(names)
+                                   or any(n in kwargs for n in names[:len(args)])):
+            return FAILS  # (Python's TypeError of the call: before its items)
         if e.name == "length" and not e.args and not e.kwargs \
                 and generator(e.operand):
             return FAILS  # (Python's len of a generator: its error)
@@ -2670,6 +2681,14 @@ def _jsonish(v: V) -> bool:
 
 GENERATORS = frozenset({"map", "select", "reject", "selectattr", "rejectattr", "unique",
                         "batch", "slice"})
+
+
+# The tests of a generator translated: Jinja's of a generator object (it
+# defined, iterable; not undefined, none, a string, a number, a mapping, a sequence,
+# callable, true, false).
+GENERATOR_TESTS = {"defined": True, "iterable": True, **dict.fromkeys(
+    ("undefined", "none", "string", "number", "integer", "float", "boolean", "mapping",
+     "sequence", "callable", "true", "false"), False)}
 
 
 def generator(e: ir.Expr) -> bool:

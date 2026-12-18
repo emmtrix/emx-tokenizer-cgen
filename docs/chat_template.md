@@ -607,7 +607,9 @@ small the render returns `(size_t)-1`.
   item is kept where no item before it had the same key (as Python's
   `set`: `1`, `1.0`, `True` one key); without `case_sensitive` (a
   constant) a string's key is its `str.lower`; an item a list or dict: the
-  render fails.
+  render fails; another argument (more than two, an unknown keyword, one
+  given twice): Python's error of the call, the render fails (also of its
+  truth, its tests: see a generator).
 - **`batch(n, fill_with)`:** Jinja's `do_batch` (`n` a constant int from
   1 to 65536): lists of `n` items in turn (of a string its characters, of a dict
   its keys), the last one of the rest, filled up to `n` with `fill_with`
@@ -649,9 +651,11 @@ small the render returns `(size_t)-1`.
   / `reject`, of the messages; Python's `len`, `reversed` of a generator)
   the render fails where reached; its truth (`if`, `not`, a conditional's
   test): true, also of no items, not iterated (its operand, its arguments
-  evaluated: their error the render's); of others (`| items` as a value) and as
-  a `set` variable's value (Jinja's: iterated once, by its first use) not
-  translated.
+  evaluated: their error the render's); its tests as well (`is defined`,
+  `is iterable` true; `is undefined`, `none`, `string`, `number`, `integer`, `float`,
+  `boolean`, `mapping`, `sequence`, `callable`, `true`, `false` false); of
+  others (`| items` as a value) and as a `set` variable's value (Jinja's:
+  iterated once, by its first use) not translated.
 - **`sort(reverse, case_sensitive, attribute)`** (constants, positional or
   as keywords): Jinja's `do_sort`, a stable sort over Python's iteration
   of it; `attribute` a path as for `map`; keys compared as Python does
@@ -1177,6 +1181,7 @@ with a case per feature:
   list
 - select / reject of an order test (>, le) of a list
 - the truth of a generator of the tools (if, not)
+- the tests of a generator (is iterable, is sequence)
 - rejectattr of a selection of the messages (a field it does not test)
 - for over selectattr, its test's argument evaluated once (a namespace attribute set in the body)
 - select / reject of a list (| join, a for over it)
