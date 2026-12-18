@@ -1072,6 +1072,10 @@ class Analysis:
                 raise TemplateUnsupported("filter batch with a fill maybe none, a message "
                                           "or a Markup")
             return of("list", err=True)
+        if e.name == "batch" and a.kinds:
+            # (of another operand: a split's pieces, the messages, a value
+            # of unknown kinds; other arguments)
+            raise TemplateUnsupported("filter batch")
         if e.name in _STR_FILTERS and not e.args and not e.kwargs and a.kinds \
                 and a.kinds <= {"str", "undefined", "none", "bool", "int", "float"}:
             # Python's str.strip (str.upper, ...) of Jinja's string of it

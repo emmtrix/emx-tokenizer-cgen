@@ -12223,7 +12223,10 @@ def test_chat_batch(chat):
               "{{ [0] | batch(2, ['<b>' | safe]) | list }}",
               "{% for m in messages %}{{ [0] | batch(2, m) | list }}{% endfor %}",
               "{{ [0] | batch(2, messages) | list }}",
-              "{{ [1] | batch(65537) | list }}", "{{ [1] | batch(2 ** 64) | list }}"):
+              "{{ [1] | batch(65537) | list }}", "{{ [1] | batch(2 ** 64) | list }}",
+              "{% set fn = tools[0].function %}{% for r in (['x'] | map('string')) | batch(2) %}"
+              "[{{ r | join(',') }}]{% endfor %}",
+              "{% for r in 'a b c'.split() | batch(2, 1) %}{{ r | join }}{% endfor %}"):
         with pytest.raises(UnsupportedError, match="batch|generator of a generator"):
             chat(t)
     with pytest.raises(UnsupportedError) as x:
