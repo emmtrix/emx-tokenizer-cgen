@@ -87,7 +87,11 @@ small the render returns `(size_t)-1`.
   parameters called there (its sets end with it).  A body of `for`s or
   namespace attribute sets (also `set x = f(...)` of such a macro) runs in
   place, its output in the rest of the output buffer (too small: the render
-  returns `(size_t)-1`), then in scratch.
+  returns `(size_t)-1`), then in scratch.  `set x | f(...) | g`: x the
+  filters of the body's output (of any kind: `length`, `list`, ...); a
+  filter's argument reading a name the body sets or a macro it defines
+  (Jinja's: read after the body, in its scope) not translated; one read
+  only there (Jinja's compiler fails) refused as a syntax error.
 - **`with a = x, ...` ... `endwith`:** the values evaluated in order in
   the scope around (`b = a`: the outer `a`), the body as a macro's of the
   targets as parameters called there (its sets end with it); a target not
@@ -101,8 +105,8 @@ small the render returns `(size_t)-1`.
   `trim`, `replace`, `center`, `indent`, `title`, `capitalize`, `string`,
   `escape` / `e` / `forceescape`, `safe`, `reverse`, `join`, `urlencode`;
   of another Jinja's render fails where it is not a string: not
-  translated); an argument reading a name the body sets (Jinja's: read
-  after the body, in its scope), a macro defined in the body, leaving its
+  translated); an argument reading a name the body sets or a macro it
+  defines (Jinja's: read after the body, in its scope), a macro defined in the body, leaving its
   loop (`break`, `continue`) not translated.
 
 ## Macros
@@ -917,7 +921,7 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   a macro, a `set` block starting as a macro's name (Jinja's Macro
   object) or a global not translated as a value (`range`, `dict`, ...)
   read where its `set` maybe did not run.
-- **Statements:** a `set` block with a filter; leaving its loop (`break`,
+- **Statements:** leaving its loop (`break`,
   `continue`) in a `set` block; a variable set to `a and b` / `a or b` of
   which only the truth value is known (of the messages and a bool) printed,
   compared or set again to another kind than a bool; a variable set to a
@@ -1042,6 +1046,7 @@ with a case per feature:
 - a call block (`caller()` with arguments, in a for)
 - with in a for (its targets, a set of one in the body)
 - a filter block of two filters (a for in its body)
+- a set block with filters (trim | length of a for's output)
 - a growing string in a for over the tools
 - a growing string set again
 - a growing string a part of another

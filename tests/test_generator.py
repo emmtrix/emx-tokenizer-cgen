@@ -2102,6 +2102,41 @@ def test_chat_case_and_sameas_tests(chat):
         chat("{{ 1 is sameas 1 }}")
 
 
+def test_chat_set_block_filter(chat):
+    # {% set x | f(...) | g %}body{% endset %}: x the filters of the body's
+    # output (of any kind: Jinja's value, not written).
+    from test_chat_differential import _reference
+
+    templates = [
+        "{% set x | trim %}  {% for m in messages %}{{ m.role }} {% endfor %} {% endset %}"
+        "[{{ x }}]",
+        "{% set x | length %}{{ messages[0].content }}{% endset %}{{ x + 1 }}",
+        "{% for m in messages %}{% set x | upper | replace('S', '$') %}{{ m.role }}"
+        "{% endset %}{{ x }}|{% endfor %}",
+        "{% set x | list %}{{ messages | length }}{% endset %}{{ x | length }}{{ x[0] }}",
+        "{% macro f() %}{% set x | title %}{{ messages[-1].content }}{% endset %}<{{ x }}>"
+        "{% endmacro %}{{ f() }}",
+    ]
+    for template in templates:
+        render = chat(template)
+        for msgs in ([("user", "hi"), ("assistant", "yo")], [("system", "s")],
+                     [("user", "boom")]):
+            ref = _reference(template, msgs, False)
+            assert render(msgs) == ref, (template, msgs)
+        assert _reference(template, [("user", "hi"), ("assistant", "yo")], False) != -2
+    # (an argument reading a name the body sets: Jinja's the body's, read
+    # after it)
+    for template in ["{% set x | replace('a', y) %}{% set y = 'q' %}ab{% endset %}{{ x }}",
+                     "{% set x | replace('a', y) %}{% macro y() %}{% endmacro %}ab{% endset %}"
+                     "{{ x }}",
+                     "{% filter replace('a', y) %}{% macro y() %}{% endmacro %}ab{% endfilter %}",
+                     # (Jinja's compiler fails: a name only the filter reads)
+                     "{% set x | replace('s', bos_token) %}{{ messages[0].role }}{% endset %}"
+                     "{{ x }}"]:
+        with pytest.raises(UnsupportedError):
+            chat(template)
+
+
 def test_chat_filter_block(chat):
     # {% filter f(...) | g %}body{% endfilter %}: the filters of the body's
     # output (Jinja's), the body's sets its own.
@@ -6846,7 +6881,7 @@ def test_chat_set_block(chat):
     # construct not translated): kept, so refused (not dropped)
     for template in ("{% for m in messages %}{% set b %}{% if m.role == 's' %}{% break %}"
                      "{% endif %}{% endset %}{{ m.role }}{% endfor %}",
-                     "{% set b %}{% set c | upper %}x{% endset %}{% endset %}y"):
+                     "{% set b %}{% with c, d = (1, 2) %}x{% endwith %}{% endset %}y"):
         with pytest.raises(UnsupportedError):
             generate(_BYTES, chat_template=template)
     # A break (continue) of the enclosing loop in it: not translated (the
