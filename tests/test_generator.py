@@ -12216,9 +12216,13 @@ def test_chat_slice(chat):
               "{{ [1] | slice(2, tools[0].function.name if messages else none) | list }}",
               "{{ messages | slice(2) | list }}", "{{ [1] | slice(2) }}",
               "{{ [1] | slice(2, '<b>' | safe) | list }}", "{{ [1] | slice(65537) | list }}",
-              "{% for r in 'a b c'.split() | slice(2) %}{{ r | join }}{% endfor %}"):
-        with pytest.raises(UnsupportedError, match="slice|generator of a generator"):
+              "{% for r in 'a b c'.split() | slice(2) %}{{ r | join }}{% endfor %}",
+              "{% for c in ['<b>' | safe] | slice(1) %}{{ c }}{% endfor %}",
+              "{{ ['<b>' | safe] | slice(1) | first }}"):
+        with pytest.raises(UnsupportedError, match="slice|generator of a generator|Markup"):
             chat(t)
+    # (n lists in scratch, also of a short list: scratch full, the render -1)
+    assert chat("{{ [1] | slice(65536) | list | length }}")([]) == -1
 
 
 def test_chat_batch(chat):

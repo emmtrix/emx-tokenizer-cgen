@@ -242,7 +242,8 @@ class Analysis:
         _value_children), a literal's one deeper (of an item maybe a Markup
         1), an item's, a key's one less; else theirs (of an operand maybe a
         Markup 1, not of a conditional's, and / or's: a value passed on; of
-        items(), dictsort, batch, groupby, a pair's or a group's one more)."""
+        items(), dictsort, batch, slice, groupby, a pair's or a group's one
+        more)."""
         if isinstance(e, ir.Filter) and (e.name in _NO_MARKUP or e.name in _MARKUP
                                          or map_filter(e) in ("length", "count")):
             return 0  # (a string, a number: no container; a list of ints)
@@ -258,7 +259,8 @@ class Analysis:
             return max(inner - 1, 0)
         if not isinstance(e, (ir.CondExpr, ir.And, ir.Or, ir.Let)) and marked:
             inner = max(inner, 1)
-        nests = isinstance(e, ir.Filter) and e.name in ("dictsort", "items", "batch", "groupby") \
+        nests = isinstance(e, ir.Filter) and e.name in ("dictsort", "items", "batch", "slice",
+                                                       "groupby") \
             or isinstance(e, ir.Method) and e.name == "items"
         return inner + 1 if inner and nests else inner
 
@@ -2368,8 +2370,9 @@ def unique_case(e: ir.Filter) -> bool | None:
 
 def batch_args(e: ir.Filter) -> tuple[int, ir.Expr | None] | None:
     """Of ``x | batch(n, fill)`` (``slice`` alike; n a constant int from 1
-    to 65536, the items of a list at most; fill, also as fill_with, absent
-    or the constant none: None) n and fill, else None."""
+    to 65536, the items of a list at most: of batch, its rows at most; of
+    slice n lists, see P_jcols; fill, also as fill_with, absent or the
+    constant none: None) n and fill, else None."""
     if e.name not in ("batch", "slice") or not 1 <= len(e.args) <= 2 \
             or set(e.kwargs) - {"fill_with"} or len(e.args) == 2 and e.kwargs:
         return None

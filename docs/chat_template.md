@@ -617,7 +617,8 @@ small the render returns `(size_t)-1`.
   `batch`): `n` lists of the items in turn, the first `len % n` of them
   one item longer, each other one with `fill_with` appended where given
   (Jinja's: also each one of an even split); of the operand none, a number
-  the render fails; in scratch; a generator (see below).
+  the render fails; in scratch (`n` lists, also of a short operand: a
+  large `n` the render -1); a generator (see below).
 - **A generator** (`map`, `selectattr` / `rejectattr`, `select` /
   `reject`, `unique`, `batch`, `slice` of a value, also of another
   generator) as the operand of `map`, `selectattr` / `rejectattr`,
