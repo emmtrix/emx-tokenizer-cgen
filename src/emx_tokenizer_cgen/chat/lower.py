@@ -299,9 +299,11 @@ class Lowering:
         self.functions: dict[str, ir.Macro] = {}  # the macros calling themselves
         self.template_names: set[str] = set()  # the names the template sets
         self.macro_names: set[str] = set()  # the macros the template defines (anywhere)
-        # the names a set binds to a tuple literal (anywhere): read only as
-        # of _seq (its items), see _stmt_Assign
-        self.tuple_names: set[str] = set()
+        # the variables a set binds to a tuple literal (see _stmt_Assign),
+        # the variables read as a value (not as of _seq: its items)
+        self.tuple_syms: set[ir.Sym] = set()
+        self.value_reads: list[ir.Sym] = []
+        self.copies: dict[ir.Sym, ir.Sym] = {}  # a variable set first to another's value
         self.branch: _Branch = ()  # the if branches lowered in (outermost first)
         # per macro definition in an if (its node's id): the symbol true once
         # it ran (Jinja's name bound; see _guarded_call)
@@ -313,11 +315,17 @@ class Lowering:
         top.syms = {name: self._local(name, top) for name in _sets(template.body)}
         self.template_names = set(top.syms)
         self.macro_names = {m.name for m in template.find_all(nodes.Macro)}
-        self.tuple_names = {a.target.name for a in template.find_all(nodes.Assign)
-                            if isinstance(a.target, nodes.Name)
-                            and isinstance(a.node, nodes.Tuple)}
+        self.tuple_syms, self.value_reads, self.copies = set(), [], {}
         self.scopes = [top]
-        return self.block(template.body)
+        stmts = self.block(template.body)
+        for sym in self.value_reads:
+            # (a variable before its first set: its outer one's value)
+            s: ir.Sym | None = sym
+            while s is not None and s not in self.tuple_syms:
+                s = s.outer if s.outer is not None else self.copies.get(s)
+            if s is not None:  # (anywhere: also in an if branch never taken)
+                raise ir.TemplateUnsupported(f"a variable set to a tuple ({sym.name}) as a value")
+        return stmts
 
     # --- names ---------------------------------------------------------
 
@@ -473,9 +481,12 @@ class Lowering:
             return [ir.UnsupportedStmt(f"set of {type(node.target).__name__}")]
         sym = self._target(node.target.name)
         # (before the name is bound: Jinja's order; a tuple as a list of its
-        # items: its name read only for them, see _expr_Name)
-        value = self._seq(node.node) if isinstance(node.node, nodes.Tuple) \
-            else self.expr(node.node)
+        # items: the variable read only for them, see lower)
+        if isinstance(node.node, nodes.Tuple):
+            value = self._seq(node.node)
+            self.tuple_syms.add(sym)
+        else:
+            value = self.expr(node.node)
         self._bind(node.target.name, "set")
         return [ir.Set(sym, value)]
 
@@ -772,6 +783,8 @@ class Lowering:
             else:
                 syms[name] = ir.Sym(name, initial=ir.Undefined())
                 inits.append(ir.Set(syms[name], e))
+                if isinstance(e, ir.Name):  # (see lower: a variable set to a tuple)
+                    self.copies[syms[name]] = e.sym
         self.scopes.append(_Scope(syms))
         orelse = self.block(node.else_)
         self.scopes.pop()
@@ -901,9 +914,10 @@ class Lowering:
         return ir.Unsupported(f"constant {type(node.value).__name__}")
 
     def _expr_Name(self, node: nodes.Name) -> ir.Expr:
-        if node.name in self.tuple_names:  # (but of _seq: its items)
-            return ir.Unsupported(f"a variable set to a tuple ({node.name}) as a value")
-        return self.name(node.name)
+        e = self.name(node.name)
+        if isinstance(e, ir.Name):  # (see lower: a variable set to a tuple)
+            self.value_reads.append(e.sym)
+        return e
 
     def _expr_List(self, node: nodes.List) -> ir.Expr:
         return ir.List([self.expr(x) for x in node.items])
@@ -915,8 +929,11 @@ class Lowering:
         translated (its repr, ==, not a list's)."""
         if isinstance(node, nodes.Tuple):
             return ir.List([self.expr(x) for x in node.items])
-        if isinstance(node, nodes.Name) and node.name in self.tuple_names:
-            return self.name(node.name)  # (a variable set to a tuple: its items)
+        if isinstance(node, nodes.Name):  # (not a value read: see lower)
+            e = self.name(node.name)
+            if isinstance(e, ir.Unsupported) and not e.jinja:
+                e.jinja = "Name"
+            return e
         return self.expr(node)
 
     def _rows(self, node: nodes.Node) -> ir.Expr:

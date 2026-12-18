@@ -12159,6 +12159,13 @@ def test_chat_tuple_variable(chat):
         "{% if messages %}{% set t = ('a',) %}{% else %}{% set t = ['b', 'c'] %}{% endif %}"
         "{{ t | join('+') }}",
         "{% set t = () %}{{ t | length }}{% for x in t %}x{% else %}e{% endfor %}",
+        # (another variable of the name: a macro's, a for's target, a
+        # macro's parameter)
+        "{% macro f() %}{% set r = (1,) %}{{ r | length }}{% endmacro %}{% set r = 'x' %}{{ r }}",
+        "{% macro f() %}{% set r = (1, 2) %}{{ r | sum }}{% endmacro %}{{ f() }}"
+        "{% set r = 'x' %}{{ r }}",
+        "{% set r = (1, 2) %}{% for r in ['a'] %}{{ r }}{% endfor %}{{ r | join }}",
+        "{% macro g(r) %}{{ r }}{% endmacro %}{% set r = (1,) %}{{ g('z') }}{{ r | length }}",
     ]
     for msgs in ([], [("user", "ab"), ("system", "s"), ("assistant", "<x")]):
         for t in templates:
@@ -12168,7 +12175,10 @@ def test_chat_tuple_variable(chat):
     for t in ("{% set t = (1, 2) %}{{ t }}", "{% set t = (1, 2) %}{{ t == [1, 2] }}",
               "{% set t = (1, 2) %}{% set u = t %}{{ u | length }}",
               "{% macro f(x) %}{{ x | length }}{% endmacro %}{% set t = (1,) %}{{ f(t) }}",
-              "{% set t = (1, 2) %}{{ t | string }}", "{% set t = ((1, 2),) %}{{ t | length }}"):
+              "{% set t = (1, 2) %}{{ t | string }}", "{% set t = ((1, 2),) %}{{ t | length }}",
+              "{% set t = (1, 2) %}{% for x in [] %}{% else %}{{ t }}{% set t = 1 %}{% endfor %}",
+              "{% set t = (1, 2) %}{% for x in [1] %}{{ t }}{% set t = 1 %}{% endfor %}",
+              "{% if false %}{% set t = (1,) %}{% endif %}{% set t = 'x' %}{{ t }}"):
         with pytest.raises(UnsupportedError, match="(?i)tuple"):
             chat(t)
 

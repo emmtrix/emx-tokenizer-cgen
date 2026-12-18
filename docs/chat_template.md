@@ -223,10 +223,11 @@ small the render returns `(size_t)-1`.
   translated; but the items of a `for` unpacking them (`for a, b in [(x,
   1), (y, 2)]`): as lists.  A variable `set` to a tuple literal (`{% set
   roles = ('user', 'assistant') %}`) as well: read where only its items
-  are taken (as above) a list of them; its name read elsewhere (output,
-  `==`, set to another name, a macro's argument, `is defined`, a test's
-  argument but `in` in a `for` over a selection) anywhere in the template
-  (also another variable of that name) not translated.
+  are taken (as above, also the test `in`: `x is in(t)`, a selection's) a
+  list of them; the variable read elsewhere (output, `==`, set to another
+  name, `with`, a macro's argument, `is defined`, other tests) anywhere in
+  the template (also where that `set` is in an `if` branch never taken)
+  not translated.
 - **Comparisons:** `==`, `!=`, `<`, `<=`, `>`, `>=`.
   - `in` / `not in` of a list or tuple of constants: `==` of each.
   - `in` / `not in` the messages (also a slice) of a number, a string, a
