@@ -645,6 +645,9 @@ small the render returns `(size_t)-1`.
   whose attribute (a path as for `map`; Jinja's getitem of each part, of
   undefined the render fails) passes the test (`equalto` as Python's
   `==`: `1 == True`); of a false value no items; in scratch.
+  Of a selection of the messages (`selectattr` / `rejectattr` of a
+  selection): as of a list of them as values (its dicts: the fields the
+  C API sets), the attribute a field of the messages.
 - **`select` / `reject`** (a test as for `selectattr`, of the item
   itself) of a list built at the render, a value of the tools, a split's
   pieces, a string's characters: as `selectattr` of a value above (a
@@ -1044,6 +1047,7 @@ with a case per feature:
 - a set of selectattr of the messages never read (removed: it cannot fail)
 - a list of rejectattr of messages[1:] (its truth, length, [-1])
 - selectattr / select of the test in (a list of constants)
+- rejectattr of a selection of the messages (a field it does not test)
 - select / reject of a list (| join, a for over it)
 - map(attribute=) of the messages (| join)
 - map(attribute=) of a selection of the messages (| join)
