@@ -1989,6 +1989,10 @@ def test_chat_sum_of_a_list_built(chat):
               "{% set l = messages | map(attribute='role') | list %}{{ l | sum }}",
               "{{ [{'a': 1}] | sum }}"):
         assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == -2, t
+    # (| items as a value: Python's error where reached, not elsewhere)
+    t = "{% set d = {'a': 1} %}{% if messages %}{{ (d | items) | sum }}{% endif %}x"
+    for msgs in ([], [("user", "a")]):
+        assert chat(t)(msgs) == _reference(t, msgs, False), msgs
     # Not translated, the render fails (as of a value of the tools): of
     # floats, of a sum beyond 32 bits.
     for t in ("{% set ns = namespace(l=[]) %}{% for m in messages %}"
