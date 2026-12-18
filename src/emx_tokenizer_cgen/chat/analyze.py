@@ -996,8 +996,8 @@ class Analysis:
             if (bound := runtime_test(e)) is not None:
                 # (its argument a value: compared as a whole, see P_jselattr)
                 w = self.last[bound[1]]
-                if w.kinds & {"msg", "msgs"} and w.kinds != TOP.kinds:
-                    # (a message's dict: the caller's keys)
+                if (w.kinds & {"msg", "msgs", "sel"} or w.md) and w.kinds != TOP.kinds:
+                    # (a message's dict: the caller's keys; also in a list)
                     raise TemplateUnsupported(f"filter {e.name} with an argument of a message")
                 self._whole(w, f"filter {e.name} with an argument")
                 if w.gen:

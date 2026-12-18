@@ -722,9 +722,10 @@ small the render returns `(size_t)-1`.
   attribute and the argument (evaluated once, at the call: of `in` of a
   string a substring, of a dict a key, of undefined false; a value Python
   cannot compare, hash or iterate the render fails); of an argument maybe
-  a message or holding one, of a generator, of a message compared (by
-  `select`, `reject`, an attribute holding one) with an argument maybe a
-  list or a dict not translated.
+  a message or holding one (also the messages, a selection of them), of a
+  generator, of a message compared (by `select`, `reject`, an attribute
+  holding one) with an argument not known a scalar (a string, a number,
+  none: also of a list of them, a dict) not translated.
   Of a selection of the messages written in place (`messages |
   selectattr(...) [| list] | selectattr(...)`; of one held in a
   variable, of a reversed one, of a slice with an end not translated): as

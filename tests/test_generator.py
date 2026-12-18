@@ -12300,7 +12300,9 @@ def test_chat_select_runtime_argument(chat):
               "{{ (messages | selectattr('role', '==', " + last + ") | first).content }}",
               # (a message's dict and another dict: see P_jeq)
               "{{ messages | select('==', tools[0]) | list | length }}",
-              "{{ messages | reject('in', [tools[0], 1]) | list | length }}"):
+              "{{ messages | reject('in', [tools[0], 1]) | list | length }}",
+              "{{ tools | select('in', messages | list) | list | length }}",
+              "{{ tools | rejectattr('function', 'in', messages | list) | list | length }}"):
         with pytest.raises(UnsupportedError, match="message"):
             chat(t)
     # An argument not known as a value: not translated (its own reason).
