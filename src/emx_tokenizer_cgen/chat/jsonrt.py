@@ -4769,8 +4769,7 @@ static long P_jsum(struct P_out *o, struct P_v v, long s, const struct P_mpart *
 }
 """)
 
-_helper("jsort", ("mpart", "jlist", "vitems", "valloc", "jattr", "jidx", "jdec", "jdcmp",
-                  "jeq", "lower", "jfor", "jfirst", "jnext", "jitem"), r"""
+_helper("skcmp1", ("jdec", "jdcmp", "jeq", "jfor", "jfirst", "jnext", "jitem"), r"""
 /* Python's order of two sort keys a, b (Python's list compare of [a] and
  * [b]: equal (==) 0, else a < b): strings by code point (UTF-8 bytes),
  * numbers and bools by value, none and none, undefined and undefined, two
@@ -4829,7 +4828,10 @@ static int P_skcmp(struct P_out *o, struct P_v a, struct P_v b)
     }
     return na == nb ? 0 : na < nb ? -1 : 1;
 }
+""")
 
+_helper("jsort", ("mpart", "jlist", "vitems", "valloc", "jattr", "jidx", "skcmp1",
+                  "jeq", "lower", "jfor", "jfirst", "jnext", "jitem"), r"""
 /* Jinja's sort of v: Python's sorted of Python's list of v (see P_jlist)
  * by the key of each item (Jinja's getitem of the np parts pt, see
  * P_jattr, P_jidx; without cs a string's key its lower, P_lower), stable,
@@ -4885,6 +4887,108 @@ static struct P_v P_jsort(struct P_out *o, struct P_v v, bool rev, bool cs,
     }
     r.p = (const char *)(const void *)it;
     r.n = l.n;
+    return r;
+}
+""")
+
+_helper("jgroupby", ("mpart", "jlist", "vitems", "valloc", "jattr", "jidx", "skcmp1",
+                      "jeq", "lower"), r"""
+/* Python's order of two keys of groupby a, b (Python's a < b, not of lists
+ * [a], [b] as P_skcmp1's): none, undefined, a dict, a method Python's error
+ * (the error flag; 0); two lists P_skcmp's (Python's list compare); else
+ * P_skcmp1's (a list and another: the error flag). */
+static int P_gkcmp(struct P_out *o, struct P_v a, struct P_v b)
+{
+    if (a.k <= 1 || b.k <= 1 || a.k >= 5 || b.k >= 5
+            || (a.k == 3 && a.p[0] == '{') || (b.k == 3 && b.p[0] == '{')) {
+        o->err = true;
+        return 0;
+    }
+    return P_skarr(a) && P_skarr(b) ? P_skcmp(o, a, b) : P_skcmp1(o, a, b);
+}
+
+/* Jinja's groupby of v (case sensitive cs): Python's sorted of Python's
+ * list of v (see P_jlist) by the key of each item (Jinja's getitem of the
+ * np parts pt, see P_jattr, P_jidx; without cs a string's key its lower),
+ * stable; keys Python cannot order (of two items or more, see P_gkcmp):
+ * Python's error.  The runs of equal keys (P_jeq) its groups, each a list
+ * (grouper, list): the attribute of its first item, its items.  In
+ * scratch.  Serial (rule 9): a merge sort as P_jsort's, then one pass. */
+static struct P_v P_jgroupby(struct P_out *o, struct P_v v, bool cs,
+                             const struct P_mpart *pt, size_t np)
+{
+    struct P_v l = P_jlist(o, v), r = {0, 0, 4}, x, *k, *it, *k2, *it2, *t, *rows, *row, *items;
+    const struct P_v *a;
+    size_t i, j, w, lo, mid, hi, p, q, m, g, start;
+    int c;
+    if (l.k != 4 || l.n == 0)
+        return l;
+    a = P_vitems(l);
+    k = P_valloc(o, l.n);
+    it = P_valloc(o, l.n);
+    k2 = P_valloc(o, l.n);
+    it2 = P_valloc(o, l.n);
+    if (k == NULL || it == NULL || k2 == NULL || it2 == NULL)  /* (scratch full) */
+        return r;
+    for (i = 0; i < l.n; i++) {
+        x = a[i];
+        for (j = 0; j < np; j++)
+            x = pt[j].k == NULL ? P_jidx(o, x, pt[j].i)
+                                : P_jattr(o, x, pt[j].k, pt[j].kn, true, pt[j].codes);
+        k[i] = !cs && x.k == 2 ? P_lower(o, x) : x;
+        it[i] = a[i];
+    }
+    for (w = 1; w < l.n; w *= 2) {
+        for (lo = 0; lo < l.n; lo += 2 * w) {
+            mid = lo + w < l.n ? lo + w : l.n;
+            hi = mid + w < l.n ? mid + w : l.n;
+            for (i = lo, p = lo, q = mid; i < hi; i++) {
+                c = p < mid && q < hi ? P_gkcmp(o, k[q], k[p]) : 0;
+                if (q == hi || (p < mid && c >= 0)) {  /* (stable) */
+                    k2[i] = k[p];
+                    it2[i] = it[p++];
+                } else {
+                    k2[i] = k[q];
+                    it2[i] = it[q++];
+                }
+            }
+        }
+        t = k;
+        k = k2;
+        k2 = t;
+        t = it;
+        it = it2;
+        it2 = t;
+    }
+    if (o->err)
+        return r;
+    for (m = 1, i = 1; i < l.n; i++)
+        m += !P_jeq(o, k[i], k[i - 1]);
+    rows = P_valloc(o, m);
+    if (rows == NULL)
+        return r;
+    for (g = 0, start = 0, i = 1; i <= l.n; i++) {
+        if (i < l.n && P_jeq(o, k[i], k[i - 1]))
+            continue;
+        row = P_valloc(o, 2);
+        if (row == NULL)
+            return r;
+        items = it + start;  /* (its items: a run of the sorted ones) */
+        x = items[0];
+        for (j = 0; j < np; j++)
+            x = pt[j].k == NULL ? P_jidx(o, x, pt[j].i)
+                                : P_jattr(o, x, pt[j].k, pt[j].kn, true, pt[j].codes);
+        row[0] = x;
+        row[1].p = (const char *)(const void *)items;
+        row[1].n = i - start;
+        row[1].k = 4;
+        rows[g].p = (const char *)(const void *)row;
+        rows[g].n = 2;
+        rows[g++].k = 4;
+        start = i;
+    }
+    r.p = (const char *)(const void *)rows;
+    r.n = m;
     return r;
 }
 """)

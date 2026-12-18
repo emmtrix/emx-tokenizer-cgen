@@ -12184,6 +12184,68 @@ def test_chat_map_length(chat):
             chat(t)
 
 
+def test_chat_groupby(chat):
+    """``for g in x | groupby(attribute, case_sensitive=c)`` (constants; g
+    used as g.grouper, g.list, g[0], g[1] only) and ``for k, l in x |
+    groupby(...)``: Jinja's groups of Python's sorted of x by the
+    attribute (without c a string's lower), the grouper of a group its
+    first item's attribute (outputs: jinja2's; keys Python cannot order,
+    two none, undefined, a list or a dict of more than one item: the render
+    fails); a group as a value (Python's tuple), other arguments, the
+    messages not translated."""
+    from test_chat_differential import _reference
+    tools = [{"type": "function", "function": {"name": n, "t": t, "k": k}}
+             for n, t, k in [("a", "x", 2), ("b", "Y", 1), ("c", "X", 2.0), ("d", "y", True)]]
+    templates = [
+        "{% for g in tools | groupby('function.t') %}{{ g.grouper }}:{{ g.list | length }}"
+        "{% for t in g.list %}{{ t.function.name }}{% endfor %};{% endfor %}",
+        "{% for g in tools | groupby('function.t', case_sensitive=true) %}{{ g[0] }}"
+        "{{ g[1] | map(attribute='function.name') | join }};{% endfor %}",
+        "{% for k, l in tools | groupby('function.k') %}{{ k }}={{ l | length }}"
+        "{% if loop.last %}.{% endif %};{% else %}none{% endfor %}",
+        "{% for k, l in messages | map(attribute='content') | groupby(0) %}{{ k }}{{ l }};"
+        "{% endfor %}",
+        "{% for g in [{'a': 'b'}, {'a': 'A'}, {'a': 'a'}] | groupby('a') %}{{ g.grouper }}"
+        "{{ g.list | tojson }}{% endfor %}{% for g in [] | groupby('a') %}x{% endfor %}",
+        "{% for g in ['ab', 'b', 'Ac'] | groupby(0) %}{{ g.grouper }}{{ g.list }}{% endfor %}",
+        "{% for g in [{'a': [2]}, {'a': [1, 'x']}, {'a': [1, 'x']}, {'a': []}] | groupby('a') %}"
+        "{{ g.grouper }}{{ g[-1] | length }}{{ g[-2] }};{% endfor %}",
+        "{% for g in tools | groupby('function.t') %}{% for t in g.list %}"
+        "{{ loop.previtem.function.name if loop.previtem }}{% endfor %};{% endfor %}",
+    ]
+    for msgs in ([], [("user", "ab"), ("assistant", "c"), ("user", "Ax")]):
+        for t in templates:
+            ref = _reference(t, msgs, False, tools=tools)
+            assert ref != -2, t
+            assert chat(t)(msgs, tools=tools) == ref, (t, msgs)
+    # (keys Python cannot order: the render fails; one item: not compared)
+    for t in ("{% for g in [{'a': 1}, {'b': 1}] | groupby('a') %}{{ g.grouper }}{% endfor %}",
+              "{% for g in [{'a': 1}, {'a': 'x'}] | groupby('a') %}{{ g.grouper }}{% endfor %}",
+              "{% for g in [{'a': none}, {'a': none}] | groupby('a') %}x{% endfor %}",
+              "{% for g in [{'a': {}}, {'a': {}}] | groupby('a') %}x{% endfor %}",
+              "{% for g in [{'b': 1}] | groupby('a') %}[{{ g.grouper }}]{% endfor %}",
+              "{% for g in (tools[0] if messages else none) | groupby('a') %}x{% endfor %}"):
+        ref = _reference(t, [], False)
+        assert chat(t)([]) == ref, t
+    for t in ("{{ tools | groupby('function.t') }}",
+              "{{ tools | groupby('function.t') | list }}",
+              "{% for g in tools | groupby('function.t') %}{{ g }}{% endfor %}",
+              "{% for g in tools | groupby('function.t') %}{{ g | tojson }}{% endfor %}",
+              "{% for g in tools | groupby('function.t') %}{{ loop.previtem }}{% endfor %}",
+              "{% for g in tools | groupby('function.t', 'd') %}{{ g[0] }}{% endfor %}",
+              "{% for g in tools | groupby(messages | length) %}{{ g[0] }}{% endfor %}",
+              "{% for k, l in messages | groupby('role') %}{{ k }}{% endfor %}",
+              "{% for a, b, c in tools | groupby('function.t') %}{{ a }}{% endfor %}",
+              "{% for g in tools | groupby('function.t') %}{{ g.grouper }}{% set g = 1 %}"
+              "{% endfor %}",
+              "{% for g in tools | groupby('function.t') %}{% for i in [1] %}{% set g = 1 %}"
+              "{% endfor %}{{ g.grouper }}{% endfor %}",
+              "{% for g in tools | groupby('function.t') %}{% if false %}{% set g = 1 %}"
+              "{% endif %}{{ g }}{% endfor %}"):
+        with pytest.raises(UnsupportedError, match="groupby"):
+            chat(t)
+
+
 def test_chat_slice(chat):
     """``x | slice(n[, fill])`` (n a constant int from 1; fill as batch's):
     Jinja's generator of n lists of Python's list of x in turn, the first
