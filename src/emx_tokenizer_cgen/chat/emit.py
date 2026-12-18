@@ -2719,7 +2719,7 @@ class _Compiler:
         if isinstance(e, (ir.And, ir.Or)):  # of its operands' (b evaluated where Jinja does)
             op = "&&" if isinstance(e, ir.And) else "||"
             return f"({self.truth(e.left)} {op} {self.truth(e.right)})"
-        if generator(e) and self.values.get(e, TOP).kinds != {"sel"}:
+        if generator(e):
             return self._generator_truth(e)
         t = self.jexpr(e)
         if t.kind == "jv":
@@ -2765,6 +2765,9 @@ class _Compiler:
                 parts.append(f"(void){self._generator_truth(x)}")
                 continue
             t = self._one(self.jexpr(x))  # (a string of parts: one)
+            if t.kind == "msgs":  # (its bounds)
+                parts.append(f"(void)({t.c}), (void)({self._end(t)})")
+                continue
             if t.kind not in ("jv", "str", "int", "iu", "bool", "msg", "msgn"):
                 raise TemplateUnsupported(f"truth value of filter {e.name} of {t.kind}")
             parts.append(f"(void)({t.c})")

@@ -12410,10 +12410,18 @@ def test_chat_generator_truth(chat):
             ref = _reference(t, msgs, False, tools=tools)
             assert ref != -2, (t, msgs)
             assert chat(t)(msgs, tools=tools) == ref, (t, msgs)
-    # Its operand's error: the render's (here undefined's attribute).
-    t = "{% if nope.x | map('upper') %}T{% endif %}"
-    assert _reference(t, [], False) == -2
-    assert chat(t)([]) == -2
+    # Its operand's, an argument's error: the render's (here undefined's
+    # attribute; of a selection of the messages, of a slice of them too).
+    for t in ("{% if nope.x | map('upper') %}T{% endif %}",
+              "{% if tools | map(attribute=messages[9].content) %}T{% endif %}",
+              "{% if messages[messages[0].content | int:] | selectattr('role') %}T{% endif %}",
+              "{% if messages[messages[0].content | int:] | select %}T{% endif %}"):
+        assert _reference(t, [], False, tools=tools) == -2, t
+        assert chat(t)([], tools=tools) == -2, t
+    t = "{% if messages[messages[0].content | int:] | select %}T{% endif %}"
+    msgs = [("user", "1"), ("user", "b")]
+    assert _reference(t, msgs, False) == "T"
+    assert chat(t)(msgs) == "T"
 
 
 def test_chat_xmlattr(chat):
