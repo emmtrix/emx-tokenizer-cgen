@@ -12218,9 +12218,17 @@ def test_chat_batch(chat):
               "{{ [1] | batch(2, tools[0].function.name if messages else none) | list }}",
               "{{ messages | batch(2) | list }}",
               "{{ messages | map(attribute='role') | batch(2) | first }}",
-              "{{ [1] | batch(2) }}", "{{ [1] | batch(2, x=1) | list }}"):
+              "{{ [1] | batch(2) }}", "{{ [1] | batch(2, x=1) | list }}",
+              "{{ [1] | batch(2, '<b>' | safe) | list }}",
+              "{{ [0] | batch(2, ['<b>' | safe]) | list }}",
+              "{% for m in messages %}{{ [0] | batch(2, m) | list }}{% endfor %}",
+              "{{ [0] | batch(2, messages) | list }}",
+              "{{ [1] | batch(65537) | list }}", "{{ [1] | batch(2 ** 64) | list }}"):
         with pytest.raises(UnsupportedError, match="batch|generator of a generator"):
             chat(t)
+    with pytest.raises(UnsupportedError) as x:
+        chat("{{ [1, 2, 3] | map('string') | batch(2) | list }}")
+    assert "messages" not in str(x.value)
 
 
 def test_chat_loop_changed(chat):

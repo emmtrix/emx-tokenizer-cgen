@@ -1056,16 +1056,21 @@ class Analysis:
             self._whole(a, "filter unique")
             return of("list", err=True)
         batch = batch_args(e)
-        if e.name == "batch" and a.kinds & {"msg", "msgs"}:
+        if e.name == "batch" and a.kinds & {"msg", "msgs"} and a.kinds != TOP.kinds:
             raise TemplateUnsupported("filter batch of the messages")  # (see _whole)
         if batch is not None and a.kinds and (_jsonish(a) or _chars(a.kinds)):
             # Jinja's batch: lists of n items of Python's iteration of it
             # (the last filled up with fill, where given); a generator,
             # translated as a list only (see emit); a fill maybe none (no
-            # fill) or undefined, a value of the tools not translated.
+            # fill) or undefined, a value of the tools, a message (see
+            # _whole), maybe a Markup or holding one (its repr) not
+            # translated.
             self._whole(a, "filter batch")
-            if batch[1] is not None and self.last[batch[1]].kinds & {"none", "undefined", "json"}:
-                raise TemplateUnsupported("filter batch with a fill maybe none")
+            fill = None if batch[1] is None else self.last[batch[1]]
+            if fill is not None and (fill.kinds & {"none", "undefined", "json", "msg", "msgs"}
+                                     or fill.md or fill.safe or fill.msafe):
+                raise TemplateUnsupported("filter batch with a fill maybe none, a message "
+                                          "or a Markup")
             return of("list", err=True)
         if e.name in _STR_FILTERS and not e.args and not e.kwargs and a.kinds \
                 and a.kinds <= {"str", "undefined", "none", "bool", "int", "float"}:
@@ -2355,13 +2360,14 @@ def unique_case(e: ir.Filter) -> bool | None:
 
 
 def batch_args(e: ir.Filter) -> tuple[int, ir.Expr | None] | None:
-    """Of ``x | batch(n, fill)`` (n a constant int from 1; fill, also as
-    fill_with, absent or the constant none: None) n and fill, else None."""
+    """Of ``x | batch(n, fill)`` (n a constant int from 1 to 65536, the
+    items of a list at most; fill, also as fill_with, absent or the constant
+    none: None) n and fill, else None."""
     if e.name != "batch" or not 1 <= len(e.args) <= 2 or set(e.kwargs) - {"fill_with"} \
             or len(e.args) == 2 and e.kwargs:
         return None
     n = e.args[0]
-    if not isinstance(n, ir.Const) or type(n.value) is not int or n.value < 1:
+    if not isinstance(n, ir.Const) or type(n.value) is not int or not 1 <= n.value <= 65536:
         return None
     fill = e.args[1] if len(e.args) == 2 else e.kwargs.get("fill_with")
     return n.value, None if absent(fill) else fill
