@@ -8705,7 +8705,7 @@ static struct tok_v tok_jselattr(struct tok_out *o, struct tok_v v, const struct
         l.n = 0;
         return l;
     }
-    for (i = 0; i < l.n && n < lim; i++) {
+    for (i = 0; i < l.n && n < lim && !o->err; i++) {  /* (Jinja's error: ends it) */
         x = s[i];
         for (j = 0; j < np; j++)
             x = pt[j].k == NULL ? tok_jidx(o, x, pt[j].i)

@@ -2440,7 +2440,8 @@ def xmlattr_args(e: ir.Filter) -> bool | None:
 
 
 # The tests of a selection of an argument known only at the render
-# (runtime_test): Python's ==, !=, in (codes of P_jselattr).
+# (runtime_test): Python's ==, !=, in, its ordering >, >=, <, <= (see
+# P_jcmpv: of a pair it cannot order the render fails; codes of P_jselattr).
 RUNTIME_TESTS = {"equalto": 8, "eq": 8, "==": 8, "ne": 9, "!=": 9, "in": 10,
                  "gt": 20, ">": 20, "greaterthan": 20, "ge": 21, ">=": 21,
                  "lt": 22, "<": 22, "lessthan": 22, "le": 23, "<=": 23}
@@ -2449,9 +2450,9 @@ RUNTIME_TESTS = {"equalto": 8, "eq": 8, "==": 8, "ne": 9, "!=": 9, "in": 10,
 def runtime_test(e: ir.Filter) -> tuple[str, ir.Expr] | None:
     """Of ``x | selectattr(name, test, arg)`` (rejectattr alike; select,
     reject without the name; name a constant string) of a test of
-    RUNTIME_TESTS and one argument, not one of constants (see attr_test,
-    item_test: a string, an int, a bool, none; of in a list of them), the
-    test's name and the argument, else None."""
+    RUNTIME_TESTS and one argument (of an order test any), not one of
+    constants (see attr_test, item_test: a string, an int, a bool, none;
+    of in a list of them), the test's name and the argument, else None."""
     k = 0 if e.name in ("select", "reject") else 1
     if e.name not in ("select", "reject", "selectattr", "rejectattr") or e.kwargs \
             or len(e.args) != k + 2:

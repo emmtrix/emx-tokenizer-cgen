@@ -128,6 +128,8 @@ _CHAT_DRIVER = r"""
 int main(int argc, char **argv)
 {
     static struct tok_chat_msg msgs[16];
+    /* (text: the golden template's scratch grows with its cases; full:
+     * the render's -1, exit 1) */
     static char text[32768], out[4096], buf[4096];
     struct tok_chat st;
     struct tok_date date;

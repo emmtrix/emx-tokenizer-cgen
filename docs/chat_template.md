@@ -728,9 +728,10 @@ small the render returns `(size_t)-1`.
   string a substring, of a dict a key, of undefined false; a value Python
   cannot compare, hash or iterate the render fails). Of `gt` / `>` /
   `greaterthan`, `ge` / `>=`, `lt` / `<` / `lessthan`, `le` / `<=` of any
-  argument alike: Python's ordering of the attribute and the argument (see
-  `sort`; a pair it cannot order, undefined among them, the render
-  fails). Of an argument maybe
+  argument alike: Python's ordering of the attribute and the argument
+  (strings by code point, case-sensitive; numbers, bools by value; lists
+  by their first unequal items; a pair it cannot order, undefined among
+  them, the render fails). Of an argument maybe
   a message or holding one (also the messages, a selection of them), of a
   generator, of a message compared (by `select`, `reject`, an attribute
   holding one) with an argument not known a scalar (a string, a number,

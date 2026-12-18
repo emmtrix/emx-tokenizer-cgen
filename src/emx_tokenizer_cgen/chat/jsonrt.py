@@ -4667,7 +4667,7 @@ static struct P_v P_jselattr(struct P_out *o, struct P_v v, const struct P_mpart
         l.n = 0;
         return l;
     }
-    for (i = 0; i < l.n && n < lim; i++) {
+    for (i = 0; i < l.n && n < lim && !o->err; i++) {  /* (Jinja's error: ends it) */
         x = s[i];
         for (j = 0; j < np; j++)
             x = pt[j].k == NULL ? P_jidx(o, x, pt[j].i)
