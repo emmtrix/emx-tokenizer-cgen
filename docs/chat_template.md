@@ -1014,8 +1014,8 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   the render fails; `unique` with `attribute` or other than as a `| list`;
   `batch` with `n` not a constant int from 1 to 65536, a `fill_with`
   maybe none, undefined, a value of the tools, a message, a Markup or
-  holding one, a float not a constant, of the messages, a split's pieces
-  or another operand than a list, a string, a dict, a value of the tools;
+  holding one, of the messages, a split's pieces or another operand than
+  a list, a string, a dict, a value of the tools;
   `sort` with an `attribute` of a comma or a negative int, arguments not
   constants or too many arguments.
 
