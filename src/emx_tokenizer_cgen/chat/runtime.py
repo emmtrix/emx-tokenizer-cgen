@@ -2009,7 +2009,9 @@ static size_t {p}_at(const struct {p}_chat *st, size_t start, size_t end, long k
         helpers.append(f"""
 /* Whether message i is an item of a selection (selectattr, rejectattr: rej)
  * of field f (-1: one the C API does not set, undefined): test t (0 its
- * truth, 1 equalto, 2 ne, 3 defined, 4 undefined, 5 none, 6 string, 7 in)
+ * truth, 1 equalto, 2 ne, 3 defined, 4 undefined, 5 none, 6 string, 7 in;
+ * 11 on the type tests of P_jtest: of a field iterable, sequence (12, 13)
+ * a string or undefined, no other)
  * of argument a (kind ak: 1 none, 2 the string a[0, an), 0 a value no field
  * equals, 3 (in) the an constants (struct {p}_v) at a: Python's in of their
  * list).  Serial (rule 9): a string compared byte by byte. */
@@ -2039,7 +2041,9 @@ static bool {p}_sel_ok(const struct {p}_chat *st, size_t i, int f, int t, int ak
                 r = s[q] == w->p[q];
         }}
         break;
-    default: r = k == 2; break;
+    case 6: r = k == 2; break;
+    case 12: case 13: r = k != 1; break;  /* (iterable, sequence) */
+    default: r = false; break;  /* (11 to 19: other type tests) */
     }}
     return r != rej;
 }}

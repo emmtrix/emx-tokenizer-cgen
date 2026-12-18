@@ -2121,7 +2121,10 @@ class _Compiler:
     # The tests of a selection (selectattr / rejectattr) of the messages:
     # their codes of sel_ok (None: the attribute's truth).
     SEL_TESTS = {None: 0, "equalto": 1, "eq": 1, "==": 1, "ne": 2, "!=": 2, "defined": 3,
-                 "undefined": 4, "none": 5, "string": 6, "in": 7}
+                 "undefined": 4, "none": 5, "string": 6, "in": 7, "mapping": 11,
+                 "iterable": 12, "sequence": 13, "number": 14, "boolean": 15, "integer": 16,
+                 "float": 17, "true": 18, "false": 19}  # (11 on: P_jtest's what + 11)
+    assert set(SEL_TESTS.values()) == {*range(8), *range(11, 20)}  # (see sel_ok)
 
     def _constant_v(self, value: str | int | bool | None) -> str:
         """The struct P_v of a constant of a selection's test: a string,
@@ -2153,6 +2156,11 @@ class _Compiler:
             if e.args or e.kwargs or t.kind not in ("msgs", "sel"):
                 raise TemplateUnsupported(f"filter list of {t.kind}")
             return _T(t.kind, t.c, spec=t.spec, listed=True, end=t.end, to=t.to)
+        if t.kind != "msgs" and attr_test(e) and self.values.get(e, TOP).kinds == {"sel"} \
+                and self.values[e].value == ():
+            # (of a string's characters, none, undefined: known empty, see
+            # analyze; no message from st->n on)
+            return _T("sel", "st->n", spec=f"-1, 3, 0, {c_string(b'')}, 0, false")
         if t.kind != "msgs" or not attr_test(e):
             raise TemplateUnsupported(f"filter {e.name} of {t.kind}")
         if t.end is not None:
@@ -3499,6 +3507,8 @@ class _Compiler:
                 self.emit(f"{c} = {t.c};")
                 t = _T(t.kind, c)
             self._put_parts(self._decimal(t, self._bounds(s.expr)).pieces())
+        elif t.kind == "sel" and t.listed and v is not None and v.value == ():
+            self._put(b"[]")  # (a list of a selection known empty: see analyze)
         else:
             raise TemplateUnsupported(f"output of {t.kind}")
 
