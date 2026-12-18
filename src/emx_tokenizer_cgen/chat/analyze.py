@@ -2297,7 +2297,9 @@ def split_max(e: ir.Method) -> int | None:
 # Jinja's tests that never fail (of a string, none, undefined and the
 # constants), with their number of arguments (other counts: a TypeError).
 _SAFE_TESTS = {"equalto": 1, "eq": 1, "==": 1, "ne": 1, "!=": 1,
-               "defined": 0, "undefined": 0, "none": 0, "string": 0, "in": 1}
+               "defined": 0, "undefined": 0, "none": 0, "string": 0, "in": 1,
+               "mapping": 0, "iterable": 0, "sequence": 0, "number": 0, "boolean": 0,
+               "integer": 0, "float": 0, "true": 0, "false": 0}
 _CONSTANT_TYPES = (str, int, bool, type(None))
 
 
@@ -2351,7 +2353,9 @@ def _safe_test(test: list) -> bool:
 # (None: no test, its truth).
 _OF_UNDEFINED: dict[str | None, bool] = {
     None: False, "equalto": False, "eq": False, "==": False, "ne": True, "!=": True,
-    "defined": False, "undefined": True, "none": False, "string": False, "in": False}
+    "defined": False, "undefined": True, "none": False, "string": False, "in": False,
+    "mapping": False, "iterable": True, "sequence": True, "number": False, "boolean": False,
+    "integer": False, "float": False, "true": False, "false": False}
 
 
 def _of_chars(e: ir.Filter) -> bool | None:

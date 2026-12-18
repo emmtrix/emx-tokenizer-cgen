@@ -12310,6 +12310,35 @@ def test_chat_select_runtime_argument(chat):
         chat("{{ [1] | select('in', {1: 'a', 'b': messages | length}) | list }}")
 
 
+def test_chat_select_type_tests(chat):
+    """``x | selectattr(name, test)`` (rejectattr, select, reject alike) of
+    the type tests number, integer, float, boolean, true, false, mapping,
+    iterable, sequence: Jinja's of each item's attribute (of undefined
+    iterable, sequence; of a bool a number), of the messages too (their
+    fields strings, none, undefined)."""
+    from test_chat_differential import _reference
+    tools = [{"type": "function", "function": {"name": "f", "x": [1, 2], "n": None, "i": 3,
+                                               "f": 1.5, "e": 1e3, "b": True, "c": False,
+                                               "d": {"k": 1}}}]
+    vals = "[1, 1.0, true, false, '1', none, [1], {}, nope, messages | length]"
+    templates = []
+    for test in ("number", "integer", "float", "boolean", "true", "false", "mapping",
+                 "iterable", "sequence"):
+        templates.append(
+            "{{ tools[0].function.values() | list | select('" + test + "') | list }}"
+            "{{ [tools[0].function, {'a': 1}, 'ab'] | selectattr('d', '" + test + "') "
+            "| list | length }}{{ " + vals + " | select('" + test + "') | list }}"
+            "{{ messages | selectattr('content', '" + test + "') | list | length }}"
+            "{{ messages | rejectattr('nope', '" + test + "') | map(attribute='role') "
+            "| join(',') }}{% for c in (messages[0].content if messages else 'ab') "
+            "| selectattr('x', '" + test + "') %}{{ c }}{% endfor %}")
+    for msgs in ([], [("user", "ab"), ("assistant", None)]):
+        for t in templates:
+            ref = _reference(t, msgs, False, tools=tools)
+            assert ref != -2, (t, msgs)
+            assert chat(t)(msgs, tools=tools) == ref, (t, msgs)
+
+
 def test_chat_xmlattr(chat):
     """``d | xmlattr(autospace)`` (autospace a constant): Jinja's attribute
     string of a dict, a dict of the tools: per item (none, undefined

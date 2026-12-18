@@ -2121,7 +2121,9 @@ class _Compiler:
     # The tests of a selection (selectattr / rejectattr) of the messages:
     # their codes of sel_ok (None: the attribute's truth).
     SEL_TESTS = {None: 0, "equalto": 1, "eq": 1, "==": 1, "ne": 2, "!=": 2, "defined": 3,
-                 "undefined": 4, "none": 5, "string": 6, "in": 7}
+                 "undefined": 4, "none": 5, "string": 6, "in": 7, "mapping": 11,
+                 "iterable": 12, "sequence": 13, "number": 14, "boolean": 15, "integer": 16,
+                 "float": 17, "true": 18, "false": 19}  # (11 on: P_jtest's what + 11)
 
     def _constant_v(self, value: str | int | bool | None) -> str:
         """The struct P_v of a constant of a selection's test: a string,

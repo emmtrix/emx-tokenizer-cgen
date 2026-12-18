@@ -705,7 +705,10 @@ small the render returns `(size_t)-1`.
 - **`selectattr` / `rejectattr`** of the messages (of a string field: a
   test of `equalto`, `ne`, `defined`, `undefined`, `none`, `string`, `in`
   of a list or tuple of constants (strings, ints, bools, none; Python's
-  `in`: `==` of each; other arguments: see below) or its truth) as
+  `in`: `==` of each; other arguments: see below), a type test (`number`,
+  `integer`, `float`, `boolean`, `true`, `false`, `mapping`, `iterable`,
+  `sequence`: Jinja's, of undefined `iterable`, `sequence` true) or its
+  truth) as
   a list (`| list`; of the generator itself `length` the render
   fails, see A generator): indexed, its `length` and truth; its `first`
   (also of the generator), its `last` (of the generator Python's error):
@@ -1161,6 +1164,8 @@ with a case per feature:
 - selectattr / select of the test in (a list of constants)
 - selectattr of the messages, select of a list with a test argument known
   only at the render
+- selectattr / select of a type test (mapping, number) of the messages, a
+  list
 - rejectattr of a selection of the messages (a field it does not test)
 - for over selectattr, its test's argument evaluated once (a namespace attribute set in the body)
 - select / reject of a list (| join, a for over it)
