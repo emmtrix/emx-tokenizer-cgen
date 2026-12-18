@@ -521,8 +521,9 @@ small the render returns `(size_t)-1`.
 - **`sum(attribute, start)`** (attribute a constant, see `sort`; start
   left out 0): of a list literal of known items, a known start folded
   (Jinja's); start an int: of a list literal, a list built at the render
-  (`ns.l + [x]`, `| list` of a generator; of messages as values with an
-  attribute not translated), a value of the tools, a
+  (`ns.l + [x]`, a generator: its list; of messages as values with an
+  attribute not translated; its floats, also constants of the template,
+  as below), a value of the tools, a
   string, undefined: Jinja's, Python's sum of Python's list of it (of each
   item's attribute) from start, left to right: of ints, bools an int; of an
   empty list, of undefined start itself; of items Python does not add (a

@@ -1974,6 +1974,10 @@ def test_chat_sum_of_a_list_built(chat):
         "{% set ns.l = ns.l + [loop.index, m.content | length] %}{% endfor %}"
         "{{ ns.l | reject('equalto', 1) | list | sum }}|{{ (ns.l + [true]) | sum }}",
         "{{ (messages | map(attribute='content') | select('none') | list) | sum(start=4) }}",
+        # (a generator: its list)
+        "{% set ns = namespace(l=[0]) %}{% for m in messages %}"
+        "{% set ns.l = ns.l + [loop.index, 2] %}{% endfor %}{{ ns.l | select | sum }}|"
+        "{{ ns.l | unique | sum }}|{{ ns.l | reject('equalto', 2) | sum(start=1) }}",
     ]
     for msgs in ([("user", "hello")], [("user", "ab"), ("assistant", "c"), ("user", "")]):
         for t in templates:
@@ -1985,6 +1989,21 @@ def test_chat_sum_of_a_list_built(chat):
               "{% set l = messages | map(attribute='role') | list %}{{ l | sum }}",
               "{{ [{'a': 1}] | sum }}"):
         assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == -2, t
+    # Not translated, the render fails (as of a value of the tools): of
+    # floats, of a sum beyond 32 bits.
+    for t in ("{% set ns = namespace(l=[]) %}{% for m in messages %}"
+              "{% set ns.l = ns.l + [0.5] %}{% endfor %}{{ ns.l | sum }}",
+              "{% set ns = namespace(l=[]) %}{% for m in messages %}"
+              "{% set ns.l = ns.l + [2147483647] %}{% endfor %}{{ ns.l | sum }}"):
+        assert _reference(t, [("user", "a"), ("user", "b")], False) != -2
+        assert chat(t)([("user", "a"), ("user", "b")]) == -2, t
+    # Not translated: an attribute of messages as values (the fields it
+    # reads).
+    for t in ("{% set l = [messages[0]] + [] %}{{ l | sum(attribute='content') }}",
+              "{% set ns = namespace(l=[]) %}{% for m in messages %}{% set ns.l = ns.l + [m] %}"
+              "{% endfor %}{{ ns.l | sum(attribute='role') }}"):
+        with pytest.raises(UnsupportedError, match="sum"):
+            chat(t)
 
 
 def test_chat_recursive_macro_in_if(chat):
