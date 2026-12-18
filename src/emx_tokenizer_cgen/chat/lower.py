@@ -34,6 +34,7 @@ import copy
 import math
 import re
 import string
+from collections.abc import Callable
 from typing import cast
 
 from jinja2 import nodes
@@ -196,12 +197,25 @@ _COMPARE_TESTS = {"eq": "eq", "equalto": "eq", "==": "eq", "ne": "ne", "!=": "ne
                   "in": "in"}
 
 
-def _select_test(node: nodes.For) -> tuple[nodes.Expr, nodes.Expr] | None:
+def _invariant(node: nodes.Expr, target: str) -> bool:
+    """*node* the same value wherever read in the test of a for of target
+    *target* as outside it, never failing: a constant, a name other than
+    the target (a set of the body local to it), a list, a tuple of such."""
+    if isinstance(node, (nodes.List, nodes.Tuple)):
+        return all(_invariant(item, target) for item in node.items)
+    return isinstance(node, nodes.Const) \
+        or isinstance(node, nodes.Name) and node.name != target
+
+
+def _select_test(node: nodes.For, hoist: Callable[[nodes.Expr], nodes.Expr] | None = None
+                 ) -> tuple[nodes.Expr, nodes.Expr] | None:
     """Of ``for x in s | selectattr(attr, test, args...) if t`` (a name x;
     rejectattr: not; args positional, attr a constant path as Jinja's
     make_attrgetter: getitem per part, of ASCII digits an int): the
     operand s and the test of x it is the same as (Jinja's select runs
-    first: ``<test of x[attr]> and t``), else None."""
+    first: ``<test of x[attr]> and t``), else None.  Jinja evaluates args
+    once, at the call: one not _invariant *hoist* (evaluated before the
+    for: of none, of an operand that may call, None)."""
     f = node.iter
     if not isinstance(f, nodes.Filter) or f.name not in ("selectattr", "rejectattr") \
             or f.node is None or not f.args or f.kwargs or f.dyn_args or f.dyn_kwargs \
@@ -220,7 +234,15 @@ def _select_test(node: nodes.For) -> tuple[nodes.Expr, nodes.Expr] | None:
         name = rest[0]
         if not isinstance(name, nodes.Const) or type(name.value) is not str:
             return None
-        test: nodes.Expr = nodes.Test(item, name.value, rest[1:], [], None, None)
+        args = list(rest[1:])
+        if name.value == "in":  # (of a tuple its items: Python's in, as of a list)
+            args = [nodes.List(a.items) if isinstance(a, nodes.Tuple) else a for a in args]
+        target = node.target.name
+        if not all(_invariant(a, target) for a in args):
+            if hoist is None or any(True for _ in f.node.find_all(nodes.Call)):
+                return None
+            args = [a if _invariant(a, target) else hoist(a) for a in args]
+        test: nodes.Expr = nodes.Test(item, name.value, args, [], None, None)
     else:
         test = item  # (its truth)
     if f.name == "rejectattr":
@@ -680,7 +702,18 @@ class Lowering:
 
     def _stmt_For(self, node: nodes.For) -> list[ir.Stmt]:
         iter_, test = node.iter, node.test
-        select = _select_test(node)
+        # (a selection's test arguments: evaluated once, before the for, see
+        # _select_test)
+        pre: list[ir.Stmt] = []
+        args: dict[str, ir.Sym] = {}
+
+        def hoist(arg: nodes.Expr) -> nodes.Expr:
+            self.temps += 1
+            sym = ir.Sym(f"%selarg{self.temps}", initial=ir.Undefined())
+            pre.append(ir.Set(sym, self.expr(arg)))
+            args[sym.name] = sym
+            return nodes.Name(sym.name, "load")
+        select = _select_test(node, hoist)
         if select is not None:  # (a for over a selection: a for ... if over its operand)
             iter_, test = select
         target = node.target.name if isinstance(node.target, nodes.Name) else None
@@ -702,7 +735,7 @@ class Lowering:
                       selected=select is not None)
         loop.unpack = len(targets)
         if test is not None:  # of the target, else outside (its loop the outer one)
-            self.scopes.append(_Scope({}, loop, target, targets, loopvar=False))
+            self.scopes.append(_Scope(args, loop, target, targets, loopvar=False))
             loop.test = self.expr(test)
             self.scopes.pop()
         scope = _Scope({}, loop, target, targets)
@@ -712,7 +745,7 @@ class Lowering:
         loop.body = self.block(node.body)
         self.scopes.pop()
         if not node.else_:
-            return [loop]
+            return [*pre, loop]
         # Jinja's else: where no iteration reached the end of the body (its
         # iteration indicator, a break, a continue skip it), in a scope of
         # its own (an inner frame: its sets local, starting with what the
@@ -733,7 +766,8 @@ class Lowering:
         self.scopes.append(_Scope(syms))
         orelse = self.block(node.else_)
         self.scopes.pop()
-        return [ir.Set(flag, ir.Const(True)), loop, ir.If([(ir.Name(flag), inits + orelse)], [])]
+        return [*pre, ir.Set(flag, ir.Const(True)), loop,
+                ir.If([(ir.Name(flag), inits + orelse)], [])]
 
     def _stmt_Break(self, node: nodes.Break) -> list[ir.Stmt]:
         return [ir.Break()]

@@ -59,6 +59,10 @@ small the render returns `(size_t)-1`.
   `for ... if` of the test of the item's `attr` (Jinja's getitem per part
   of the path).  Of none or a false value of the tools (`0`, `false`,
   `""`, `[]`) no items; of a template's int or bool not translated.
+  The test's arguments are evaluated once, before the first item (Jinja's
+  filter call; also over no items, an argument's error fails the render);
+  of `x` that may call (a method) with an argument other than a constant,
+  a name (not the target's), a list or tuple of them: not translated.
 - **`loop`:** `index`, `index0`, `first`, `last`, ...; of a `for` over the
   messages also `previtem` / `nextitem` (the message before / after,
   undefined at the first / last); of a `for ... if` `previtem` is the item
@@ -1050,6 +1054,7 @@ with a case per feature:
 - a list of rejectattr of messages[1:] (its truth, length, [-1])
 - selectattr / select of the test in (a list of constants)
 - rejectattr of a selection of the messages (a field it does not test)
+- for over selectattr, its test's argument evaluated once (a namespace attribute set in the body)
 - select / reject of a list (| join, a for over it)
 - map(attribute=) of the messages (| join)
 - map(attribute=) of a selection of the messages (| join)

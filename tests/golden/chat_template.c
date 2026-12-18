@@ -11011,6 +11011,12 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     tok_put_v(&o, tok_digit(v105, 1UL));
     tok_put_v(&o, tok_join(&o, tok_jselattr(&o, tok_jmapattr(&o, tok_msgsv(st, &o, 0, tok_mnames, 5), (const struct tok_mpart[]){{"role", 4, 0L, 0u}}, 1, (struct tok_v){0, 0, 0}, false), (const struct tok_mpart *)0, 0, 7, (struct tok_v){(const char *)(const void *)(const struct tok_v[]){(struct tok_v){"user", 4, 2}}, 1, 4}, true, (size_t)-1), (struct tok_v){",", 1, 2}));
     tok_put_v(&o, tok_join(&o, tok_jmapattr(&o, tok_jselattr(&o, tok_jselattr(&o, tok_msgsv(st, &o, 0, tok_mnames, 5), (const struct tok_mpart[]){{"role", 4, 0L, 0u}}, 1, 1, (struct tok_v){"user", 4, 2}, false, (size_t)-1), (const struct tok_mpart[]){{"name", 4, 0L, 0u}}, 1, 0, (struct tok_v){0, 0, 1}, true, (size_t)-1), (const struct tok_mpart[]){{"content", 7, 0L, 0u}}, 1, (struct tok_v){0, 0, 0}, false), (struct tok_v){"|", 1, 2}));
+    s0 = 0;
+    for (i0 = s0; i0 < st->n; i0++) {
+        if (!tok_eq(tok_field(st, &o, i0, 0), (struct tok_v){"user", 4, 2}))
+            continue;
+        tok_put_v(&o, tok_field(st, &o, i0, 0));
+    }
     v106 = tok_jmapattr(&o, tok_msgsv(st, &o, 0, tok_mnames, 5), (const struct tok_mpart[]){{"role", 4, 0L, 0u}}, 1, (struct tok_v){0, 0, 0}, false);
     tok_jput(&o, v106);
     tok_put_v(&o, tok_join(&o, v106, (struct tok_v){"/", 1, 2}));
