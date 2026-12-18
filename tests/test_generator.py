@@ -12206,10 +12206,13 @@ def test_chat_range_value(chat):
             ref = _reference(t, msgs, False)
             assert ref != -2, t
             assert chat(t)(msgs) == ref, (t, msgs)
-    # (beyond MAX_RANGE items: Jinja's error, the render fails)
+    # (beyond MAX_RANGE items: Jinja's error, the render fails; MAX_RANGE
+    # items in scratch: of a cap too small (the driver's 4096) -1)
     t = "{{ range(messages | length * 100001) | length }}"
     for msgs in ([], [("user", "a")]):
         assert chat(t)(msgs) == _reference(t, msgs, False)
+    t = "{{ range(messages | length * 100000) | length }}"
+    assert chat(t)([("user", "a")]) == -1
     for t in ("{{ range(3) }}", "{{ range(3) == [0, 1, 2] }}", "{{ range(3) | string }}",
               "{% set r = range(3) %}{{ r | list }}", "{{ range(2) ~ 'x' }}",
               "{{ range(3) | tojson }}"):

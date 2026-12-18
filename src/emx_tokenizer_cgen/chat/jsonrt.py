@@ -4811,22 +4811,14 @@ static struct P_v P_jsort(struct P_out *o, struct P_v v, bool rev, bool cs,
 }
 """)
 
-_helper("jrange", ("valloc", "jlong"), r"""
+_helper("jrange", ("valloc", "jlong", "range"), r"""
 /* Python's list of range(a, b, step) (step not 0; its ints, see P_jlong),
- * in scratch; more than the sandbox's MAX_RANGE (100000) items: Jinja's
- * error (the error flag) and none. */
+ * in scratch (each item a P_v and its digits); more than the sandbox's
+ * MAX_RANGE items (see P_range): Jinja's error (the error flag) and none. */
 static struct P_v P_jrange(struct P_out *o, long a, long b, long step)
 {
     struct P_v l = {0, 0, 4}, *items;
-    unsigned long n = 0, i;
-    if (step > 0 && a < b)
-        n = ((unsigned long)b - (unsigned long)a - 1) / (unsigned long)step + 1;
-    else if (step < 0 && a > b)
-        n = ((unsigned long)a - (unsigned long)b - 1) / (0UL - (unsigned long)step) + 1;
-    if (n > 100000UL) {
-        o->err = true;
-        return l;
-    }
+    size_t n = P_range(o, a, b, step), i;
     if (n == 0)
         return l;
     items = P_valloc(o, n);

@@ -749,6 +749,8 @@ class Lowering:
             it = ir.Getitem(seq(iter_.node), ir.Slice(None, None, ir.Const(-1)), "reverse")
         else:
             it = seq(iter_)
+            if isinstance(it, ir.Range):  # (its items' bounds: see analyze)
+                it.of_for = True
         loop = ir.For(iter=it,
                       filtered=node.recursive,
                       tuple_target=not isinstance(node.target, nodes.Name),

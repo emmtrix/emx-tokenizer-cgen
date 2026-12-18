@@ -8840,20 +8840,12 @@ static struct tok_v tok_jsort(struct tok_out *o, struct tok_v v, bool rev, bool 
 }
 
 /* Python's list of range(a, b, step) (step not 0; its ints, see tok_jlong),
- * in scratch; more than the sandbox's MAX_RANGE (100000) items: Jinja's
- * error (the error flag) and none. */
+ * in scratch (each item a tok_v and its digits); more than the sandbox's
+ * MAX_RANGE items (see tok_range): Jinja's error (the error flag) and none. */
 static struct tok_v tok_jrange(struct tok_out *o, long a, long b, long step)
 {
     struct tok_v l = {0, 0, 4}, *items;
-    unsigned long n = 0, i;
-    if (step > 0 && a < b)
-        n = ((unsigned long)b - (unsigned long)a - 1) / (unsigned long)step + 1;
-    else if (step < 0 && a > b)
-        n = ((unsigned long)a - (unsigned long)b - 1) / (0UL - (unsigned long)step) + 1;
-    if (n > 100000UL) {
-        o->err = true;
-        return l;
-    }
+    size_t n = tok_range(o, a, b, step), i;
     if (n == 0)
         return l;
     items = tok_valloc(o, n);

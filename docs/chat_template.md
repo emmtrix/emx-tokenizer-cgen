@@ -50,7 +50,8 @@ small the render returns `(size_t)-1`.
 - **`range(...)` where only its items are taken** (`in`, `not in`, an
   index, the operand of `list`, `join`, `sum`, `length`, `max`, `first`,
   `reverse`, `sort`, ...): Python's list of its ints, its arguments as of
-  the `for` above; elsewhere (output, `==`, `string`, `~`, `tojson`, set to
+  the `for` above, in scratch (each int a value and its digits: up to
+  100000 of them, also for its `length`, `in`); elsewhere (output, `==`, `string`, `~`, `tojson`, set to
   a variable: Jinja's range object, its repr) not translated, but its
   tests (`is sequence`, ...) and where the range fails (no int, a step 0:
   the render fails).

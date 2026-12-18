@@ -156,7 +156,6 @@ class Analysis:
         self.dead = 0  # analyzing statements that never run
         self.last: dict[ir.Expr, V] = {}  # per expression its value last evaluated
         self.any_safe = False  # a safe filter evaluated (see _of_safe)
-        self.range_iters: set[int] = set()  # (ids of the ir.Range iterated by a for)
         self.captures: list[list[V]] = []  # per macro call being analyzed: its values
         # The state after the body of the macro call analyzed last (None: it
         # fails): after a set of the call or an output of it (run in place,
@@ -325,7 +324,7 @@ class Analysis:
         value (see ir.Range) its kind range (its tests; elsewhere not
         translated, see emit)."""
         r = self._range(e, env)
-        if id(e) in self.range_iters or r.fails() or e.value:
+        if e.of_for or r.fails() or e.value:
             return r
         return of("list", err=r.err)
 
@@ -1563,8 +1562,6 @@ class Analysis:
         return env if out is None else out  # (neither: not reached, as before)
 
     def _stmt_For(self, s: ir.For, env: Env) -> Env | None:
-        if isinstance(s.iter, ir.Range):  # (of a for: its items' bounds)
-            self.range_iters.add(id(s.iter))
         it = self.expr(s.iter, env)
         if it.fails():
             return None
