@@ -987,21 +987,26 @@ class Analysis:
             # (as of map).
             if "json" in a.kinds:
                 self._whole(a, f"filter {e.name}")
-            if (bound := runtime_test(e)) is not None:
-                # (its argument a value: compared as a whole, see P_jselattr)
-                w = self.last[bound[1]]
-                if w.kinds & {"msg", "msgs"}:  # (a message's dict: the caller's keys)
-                    raise TemplateUnsupported(f"filter {e.name} with an argument of a message")
-                self._whole(w, f"filter {e.name} with an argument")
-                if w.gen:
-                    raise TemplateUnsupported(f"filter {e.name} with an argument of a "
-                                              "generator")
             md = max(a.md, self._escape(a), self._escape(of("msgs")) if _selection(a) else 0)
             key = md
             for part in select_attribute(e) or ():  # (by each part, see _md_key)
                 if key and isinstance(part, str) and not hasattr(dict, part):
                     self.value_keys.add(part)
                 key = _md_key(key) if isinstance(part, str) else key
+            if (bound := runtime_test(e)) is not None:
+                # (its argument a value: compared as a whole, see P_jselattr)
+                w = self.last[bound[1]]
+                if w.kinds & {"msg", "msgs"} and w.kinds != TOP.kinds:
+                    # (a message's dict: the caller's keys)
+                    raise TemplateUnsupported(f"filter {e.name} with an argument of a message")
+                self._whole(w, f"filter {e.name} with an argument")
+                if w.gen:
+                    raise TemplateUnsupported(f"filter {e.name} with an argument of a "
+                                              "generator")
+                if key and not w.kinds <= SCALARS:
+                    # (a message's dict and another dict, maybe in it: see P_jeq)
+                    raise TemplateUnsupported(f"filter {e.name} of a message with an argument "
+                                              "maybe a container")
             return replace(of("list", err=True), md=md)
         if e.name == "list" and not e.args and not e.kwargs and a.kinds <= {"sel", "msgs"} \
                 and a.kinds:

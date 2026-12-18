@@ -11730,7 +11730,7 @@ def test_chat_select_in(chat):
             assert chat(template)(msgs, tools=tools) == ref, (template, msgs)
     # (in of a string: its substrings; of a list of a value not a constant:
     # see test_chat_select_runtime_argument)
-    for template in ["{{ messages | selectattr('role', 'in', 'user') | list | length }}"
+    for template in ["{{ messages | selectattr('role', 'in', 'user') | list | length }}",
                      "{{ messages | selectattr('role', 'in', 'xuserx') | list | length }}",
                      "{{ ['a', 'b'] | select('in', ['a', messages[0].role]) | list }}"]:
         for msgs in ([("user", "hi")], [("system", "s"), ("user", "u")]):
@@ -12297,9 +12297,15 @@ def test_chat_select_runtime_argument(chat):
         assert chat(t)(msgs, tools=tools) == -2, t
     for t in ("{{ [1] | select('equalto', messages[0]) | list }}",
               "{{ [1] | select('in', [messages[0]]) | list }}",
-              "{{ (messages | selectattr('role', '==', " + last + ") | first).content }}"):
+              "{{ (messages | selectattr('role', '==', " + last + ") | first).content }}",
+              # (a message's dict and another dict: see P_jeq)
+              "{{ messages | select('==', tools[0]) | list | length }}",
+              "{{ messages | reject('in', [tools[0], 1]) | list | length }}"):
         with pytest.raises(UnsupportedError, match="message"):
             chat(t)
+    # An argument not known as a value: not translated (its own reason).
+    with pytest.raises(UnsupportedError, match="key not a string constant"):
+        chat("{{ [1] | select('in', {1: 'a', 'b': messages | length}) | list }}")
 
 
 def test_chat_xmlattr(chat):
