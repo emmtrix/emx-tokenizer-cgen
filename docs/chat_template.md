@@ -139,7 +139,9 @@ small the render returns `(size_t)-1`.
 - **Arguments:** a value of the tools is read as one (its output Python's
   `str`); a message argument that may fail is evaluated at the call.
 - **A `set` in the body** of a list, a dict, a value of the tools: the
-  value (`{% set x = ['a', 'b'] %}{{ x }}`: Jinja's `['a', 'b']`).
+  value, built once per call (`{% set x = ['a', 'b'] %}{{ x }}`: Jinja's
+  `['a', 'b']`; the body translated as statements, in place or captured
+  before the expression of the call).
 - **Template variables:** read (an attribute of a namespace set) as
   Jinja's: the top level's binding at the call (not a `for`'s around it;
   an `if`'s at the top level is one), a `set` in the macro starting from

@@ -2153,13 +2153,23 @@ def test_chat_macro_set_of_a_list(chat):
         "{% macro f() %}{% set x = {'a': 1} %}{{ x.a }}{% endmacro %}{{ f() }}",
         "{% macro f() %}{% if messages | length > 1 %}{% set x = ['a'] %}{% endif %}"
         "{{ x }}{% endmacro %}{{ f() }}",
+        # (read often: the list built once per call)
+        "{% macro g(v) %}[{{ v }}|{{ v | length }}]{% endmacro %}{% macro f() %}"
+        "{% set x = messages | map(attribute='role') | list %}{{ g(x) }}{% endmacro %}"
+        "{{ f() | trim }}",
+        "{% macro f() %}{% set x = messages | map(attribute='role') | list %}{{ x }}"
+        "{% endmacro %}{% for m in messages %}{{ f() }}{{ f() }}{% endfor %}",
+        "{% macro f() %}{% set x = tools[0].function %}{{ x.name }}{{ x }}{% endmacro %}"
+        "{{ f() }}{% set y = f() %}{{ y | length }}",
     ]
+    tools = [{"type": "function", "function": {"name": "get", "description": "d"}}]
+    many = [("user", "hello there"), ("assistant", "hi"), ("user", "more")]
     for template in templates:
         render = chat(template)
-        for msgs in ([("user", "hi"), ("assistant", "yo")], [("system", "s")]):
-            ref = _reference(template, msgs, False)
-            assert render(msgs) == ref, (template, msgs)
-        assert _reference(template, [("user", "hi"), ("assistant", "yo")], False) != -2
+        for msgs in ([("user", "hi"), ("assistant", "yo")], [("system", "s")], many):
+            ref = _reference(template, msgs, False, tools=tools)
+            assert ref != -2
+            assert render(msgs, tools=json.dumps(tools)) == ref, (template, msgs)
 
 
 def test_chat_filter_block(chat):
