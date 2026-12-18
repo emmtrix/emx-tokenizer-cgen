@@ -12415,6 +12415,27 @@ def test_chat_select_mod_tests(chat):
         assert chat(t)([], tools=tools) == -2, t
 
 
+def test_chat_mod_test_of_a_string(chat):
+    """``x is odd`` (even, divisibleby; ``x % n == r``, ``!=``) of a value
+    of the tools a string: Python's % format of it (exactly one conversion:
+    a string, never equal to an int; else its error); of an int, a bool
+    its remainder."""
+    from test_chat_differential import _reference
+    f = {"name": "f", "s": "%d", "t": "a%%b%s", "n": 7, "b": True, "c": "%c", "x": "a"}
+    tools = [{"type": "function", "function": f}]
+    t = ("{% set g = tools[0].function %}{{ g.s is odd }}{{ g.s is not even }}"
+         "{{ g.t is divisibleby 3 }}{{ g.n is odd }}{{ g.b is even }}{{ g.s % 2 == 0 }}"
+         "{{ g.t % 3 != 1 }}{{ g.c is divisibleby 1114111 }}{{ g.s is divisibleby 0 }}"
+         "{% if g.s is odd %}O{% else %}E{% endif %}")
+    ref = _reference(t, [], False, tools=tools)
+    assert ref != -2
+    assert chat(t)([], tools=tools) == ref
+    for t in ("{{ tools[0].function.x is odd }}", "{{ tools[0].function.c is divisibleby -2 }}",
+              "{{ tools[0].function.n is divisibleby 0 }}"):
+        assert _reference(t, [], False, tools=tools) == -2, t
+        assert chat(t)([], tools=tools) == -2, t
+
+
 def test_chat_select_order_tests(chat):
     """``x | selectattr(name, test, arg)`` (rejectattr, select, reject
     alike) of the tests gt / > / greaterthan, ge / >=, lt / < / lessthan,

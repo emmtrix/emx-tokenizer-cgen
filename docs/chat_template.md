@@ -351,7 +351,9 @@ small the render returns `(size_t)-1`.
   translated.
 - **`%`, `//`, unary `-`** of ints (`//`: Python's, toward minus
   infinity; `%`, `//` by 0: the render fails); `%`, `//` also of a value of
-  the tools as for `*` (a string's `%` format, a float: the render fails),
+  the tools as for `*` (a string's `%` format, a float: the render fails;
+  but compared, `x % n == r`, `!=`, of a constant int r: of a string its
+  format a string, never equal, see the tests `even` ...),
   unary `-` too (of a string, none, a list, a dict, a float, an int beyond
   32 bits: the render fails); unary `-` of a value surely not a number (a
   string, none, undefined, a list, the messages, a message, a selection of
@@ -371,8 +373,10 @@ small the render returns `(size_t)-1`.
   tools fails, `TOK_CHAT_TOOLS_REFUSED`).
 - **Tests `even`, `odd`, `divisibleby(n)`:** as Jinja's, `x % 2 == 0`,
   `x % 2 == 1`, `x % n == 0` (Python's `%`, as above: a negative value
-  odd; `divisibleby(0)`: the render fails; of a value of the tools a float
-  or a string, where Jinja's is false: the render fails).
+  odd; `divisibleby(0)`: the render fails; of a value of the tools a
+  string: Python's `%` format of it (exactly one conversion, a string:
+  false; another format the render fails; see `selectattr`), a float, an
+  int beyond 32 bits not translated: the render fails).
 - **Tests `lower`, `upper`:** as Jinja's, Python's `str(x).islower()` /
   `isupper()` (as `(x | string).islower()`; of the messages not translated).
   **`sameas(none)`** (`true`, `false`): Python's identity, as `is none`
@@ -1118,6 +1122,7 @@ with a case per feature:
 - %, // and unary - of ints
 - ** of ints
 - is even, is odd, is divisibleby of ints
+- is odd, % n == r of a string of the tools (its % format)
 - is lower, is upper, is sameas none of a message's fields
 - * of a string and an int
 - * of a list and an int

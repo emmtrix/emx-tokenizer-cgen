@@ -8729,6 +8729,19 @@ fail:
     o->err = true;
 }
 
+/* Python's v % n == r of v (a template value of the tools) and the ints n,
+ * r: of a string false (its % format a string, see tok_jstrmod: or its
+ * error); else the remainder of an int, a bool (see tok_jint: of another
+ * value, of n 0 the error flag). */
+static bool tok_jmodeq(struct tok_out *o, struct tok_v v, long n, long r)
+{
+    if (v.k == 2 || (v.k == 3 && v.n > 0 && v.p[0] == '"')) {
+        tok_jstrmod(o, v, n);
+        return false;
+    }
+    return tok_mod(o, tok_jint(o, v), n) == r;
+}
+
 /* Jinja's selectattr (rej: rejectattr) of v as a list: the items of
  * Python's list of v (see tok_jlist) whose attribute (Jinja's getitem of each
  * of the np parts pt, see tok_jmapattr; of undefined Jinja's error) passes
@@ -8738,9 +8751,7 @@ fail:
  * value: 8 == w, 9 != w (see tok_jeq), 10 in w (see tok_jhasv); 11 to 19
  * tok_jtest's type test test - 11 (mapping 0, ..., false 8); 20 to 23 >,
  * >=, <, <= w (Python's ordering, see tok_jcmpv); 24 odd, 25 even, 26
- * divisibleby (long)w.n (Python's % of an int, a bool, see tok_jint, of w.n
- * 0 the error flag; of a string its format, see tok_jstrmod: false; of
- * another value the error flag); in scratch;
+ * divisibleby (long)w.n (Python's %, see tok_jmodeq); in scratch;
  * of v false (none, 0, "", empty) none; lim items at most (Jinja's
  * generator iterated up to the lim-th: no item after it tested). */
 static struct tok_v tok_jselattr(struct tok_out *o, struct tok_v v, const struct tok_mpart *pt,
@@ -8749,7 +8760,6 @@ static struct tok_v tok_jselattr(struct tok_out *o, struct tok_v v, const struct
     struct tok_v l = {0, 0, 4}, *items, x;
     const struct tok_v *s;
     size_t i, j, n = 0;
-    long d;
     bool ok;
     if (!tok_jtrue(v))
         return l;
@@ -8790,14 +8800,8 @@ static struct tok_v tok_jselattr(struct tok_out *o, struct tok_v v, const struct
         case 21: ok = tok_jcmpv(o, x, w) >= 0; break;
         case 22: ok = tok_jcmpv(o, x, w) < 0; break;
         case 23: ok = tok_jcmpv(o, x, w) <= 0; break;
-        case 24: case 25: case 26:
-            d = test == 26 ? (long)w.n : 2L;
-            if (x.k == 2 || (x.k == 3 && x.n > 0 && x.p[0] == '"')) {
-                tok_jstrmod(o, x, d);
-                ok = false;
-            } else {
-                ok = tok_mod(o, tok_jint(o, x), d) == (test == 24);
-            }
+        case 24: case 25: case 26:  /* (see tok_jmodeq) */
+            ok = tok_jmodeq(o, x, test == 26 ? (long)w.n : 2L, test == 24);
             break;
         default: ok = tok_jtest(x, test - 11); break;
         }
@@ -11508,6 +11512,10 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     tok_put(&o, "False", 5);
     tok_jput(&o, tok_jselattr(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"1", 1, 3}, (struct tok_v){"2", 1, 3}, (struct tok_v){"3", 1, 3}, (struct tok_v){"6", 1, 3}}), 4, 4), (const struct tok_mpart *)0, 0, 24, (struct tok_v){0, (size_t)(2L), 0}, false, (size_t)-1));
     tok_jput(&o, tok_jselattr(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"1", 1, 3}, (struct tok_v){"2", 1, 3}, (struct tok_v){"3", 1, 3}, (struct tok_v){"6", 1, 3}}), 4, 4), (const struct tok_mpart *)0, 0, 26, (struct tok_v){0, (size_t)(3L), 0}, true, (size_t)-1));
+    if (tok_jtrue(tv)) {
+        if (tok_jmodeq(&o, tok_jget(&o, tok_jidx(&o, tv, -1L), "strict", 6), 2L, 1L)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
+        if (!tok_jmodeq(&o, tok_jget(&o, tok_jget(&o, tok_jidx(&o, tv, -1L), "function", 8), "n", 1), 2L, 0L)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
+    }
     tok_put_v(&o, tok_join(&o, tok_jmapattr(&o, tok_jselattr(&o, tok_jselattr(&o, tok_msgsv(st, &o, 0, tok_mnames, 5), (const struct tok_mpart[]){{"role", 4, 0L, 0u}}, 1, 1, (struct tok_v){"user", 4, 2}, false, (size_t)-1), (const struct tok_mpart[]){{"name", 4, 0L, 0u}}, 1, 0, (struct tok_v){0, 0, 1}, true, (size_t)-1), (const struct tok_mpart[]){{"content", 7, 0L, 0u}}, 1, (struct tok_v){0, 0, 0}, false), (struct tok_v){"|", 1, 2}));
     s0 = 0;
     for (i0 = s0; i0 < st->n; i0++) {

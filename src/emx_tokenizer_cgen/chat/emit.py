@@ -3073,6 +3073,19 @@ class _Compiler:
                        else ir.Compare(e.left, [(op, x)]) for x in (cond.then, cond.else_)]
                 a, b = (self.truth(x) for x in per)
                 return _T("bool", f"({self.truth(cond.test)} ? {a} : {b})")
+        if op in ("eq", "ne") and isinstance(e.left, ir.BinOp) and e.left.op == "mod" \
+                and isinstance(right, ir.Const) and type(right.value) is int \
+                and abs(right.value) < 2**31 \
+                and "json" in self.values.get(e.left.left, TOP).kinds:
+            # Python's x % n == r of a value of the tools (also of Jinja's
+            # odd, even, divisibleby): of a string its % format (a string,
+            # never equal; or its error), see P_jmodeq.
+            x = self.jexpr(e.left.left)
+            n = self._int(self._jint(self.jexpr(e.left.right)), e.left.right)
+            if x.kind == "jv" and n.kind == "int":
+                self.helpers.add("jmodeq")
+                c = f"{self.p}_jmodeq(&o, {x.c}, {n.c}, {right.value}L)"
+                return _T("bool", c if op == "eq" else f"!{c}")
         if op in ("eq", "ne"):
             for const, other in ((right, e.left), (e.left, right)):
                 if isinstance(const, ir.Const) and type(const.value) is float \

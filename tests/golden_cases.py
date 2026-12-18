@@ -814,6 +814,7 @@ _CHAT_TEMPLATE = """\
 {{- not (messages | map(attribute='role')) }}
 {{- tools | selectattr('type') is iterable }}{{ messages | map(attribute='role') is sequence }}
 {{- [1, 2, 3, 6] | select('odd') | list }}{{ [1, 2, 3, 6] | reject('divisibleby', 3) | list }}
+{%- if tools %}{{ tools[-1].strict is odd }}{{ tools[-1].function.n is not even }}{% endif %}
 {{- messages | selectattr('role', 'equalto', 'user') | rejectattr('name')
     | map(attribute='content') | join('|') }}
 {%- set gsa = namespace(r='user') %}
