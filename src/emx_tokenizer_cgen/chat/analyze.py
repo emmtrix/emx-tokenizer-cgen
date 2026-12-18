@@ -962,13 +962,16 @@ class Analysis:
             # only (see emit).  Of a message as a value (the messages too,
             # see mixed_names) its field read; of one (maybe a dict: its
             # keys iterated, the caller's) not translated (see _whole); of
-            # a selection of the messages its dicts (as of map).
+            # a selection of the messages (not one known empty) its dicts
+            # (as of map).
             if "json" in a.kinds:
                 self._whole(a, f"filter {e.name}")
-            md = max(a.md, self._escape(a), self._escape(of("msgs")) if "sel" in a.kinds else 0)
-            for part in select_attribute(e) or ():
-                if md and isinstance(part, str) and not hasattr(dict, part):
+            md = max(a.md, self._escape(a), self._escape(of("msgs")) if _selection(a) else 0)
+            key = md
+            for part in select_attribute(e) or ():  # (by each part, see _md_key)
+                if key and isinstance(part, str) and not hasattr(dict, part):
                     self.value_keys.add(part)
+                key = _md_key(key) if isinstance(part, str) else key
             return replace(of("list", err=True), md=md)
         if e.name == "list" and not e.args and not e.kwargs and a.kinds <= {"sel", "msgs"} \
                 and a.kinds:
@@ -996,7 +999,7 @@ class Analysis:
             # not translated (see _whole).
             if "json" in a.kinds:
                 self._whole(a, "filter map")
-            md = max(a.md, self._escape(a), self._escape(of("msgs")) if "sel" in a.kinds else 0)
+            md = max(a.md, self._escape(a), self._escape(of("msgs")) if _selection(a) else 0)
             for part in bound[0]:  # (an item's: by each part, see _md_key)
                 if md and isinstance(part, str) and not hasattr(dict, part):
                     self.value_keys.add(part)
@@ -1706,6 +1709,11 @@ _BINOPS = {"add": "+", "sub": "-", "mul": "*", "div": "/", "floordiv": "//", "mo
 # A message as a value held this deep or deeper (see V.md): its count of
 # dicts around it bounded (the analysis' fixpoint).
 _MD_DEEP = 4
+
+
+def _selection(v: V) -> bool:
+    """*v* maybe a selection of the messages (not one known empty)."""
+    return "sel" in v.kinds and not (v.kinds == {"sel"} and v.value == ())
 
 
 def _md_key(md: int) -> int:

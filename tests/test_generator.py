@@ -8513,6 +8513,19 @@ def test_chat_selection_of_a_selection(chat):
             ref = _reference(template, msgs, False)
             assert ref != -2, template
             assert render(msgs) == ref, (template, msgs)
+    # (the fields of the messages: an attribute path's first part only; of
+    # an empty selection (of a string) none)
+    from emx_tokenizer_cgen.chat import _ENV
+    from emx_tokenizer_cgen.chat.analyze import _analysis
+    from emx_tokenizer_cgen.chat.lower import Lowering
+
+    def analysis(template):
+        return _analysis(Lowering(None).lower(_ENV.parse(template)), ("role",))
+    a = analysis("{{ messages | selectattr('role', 'equalto', 'user')"
+                 " | selectattr('extra.k', 'equalto', 1) | list | length }}")
+    assert a.value_keys == {"extra"}
+    a = analysis("{{ ('abc' | selectattr('x')) | selectattr('yy') | list | length }}")
+    assert (a.msg_values, a.value_keys) == (False, set())
 
 
 def test_chat_message_equal(chat):
