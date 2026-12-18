@@ -1317,6 +1317,8 @@ class Analysis:
             return of("slist", err=any(v.err for v in items))
         # (an item a message, a list of them: 1; by an int their items)
         md = max([self._escape(*items), *(v.md for v in items)])
+        if md and e.kept:  # (a message as a value: of the iteration only)
+            raise TemplateUnsupported("loop.changed of a message as a value")
         return replace(of("list", err=any(v.err for v in items)), md=md)
 
     def _expr_Dict(self, e: ir.Dict, env: Env) -> V:

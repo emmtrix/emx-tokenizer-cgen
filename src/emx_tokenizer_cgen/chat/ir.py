@@ -259,9 +259,11 @@ class Filter(Expr):
 
 @dataclass(eq=False)
 class List(Expr):
-    """A list literal ``[a, ...]``."""
+    """A list literal ``[a, ...]`` (*kept*: kept from one iteration of a
+    for to the next, loop.changed's arguments)."""
 
     items: list[Expr]
+    kept: bool = False
 
 
 @dataclass(eq=False)

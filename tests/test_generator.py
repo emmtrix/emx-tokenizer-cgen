@@ -12205,6 +12205,11 @@ def test_chat_loop_changed(chat):
         "{% endif %}{% if loop.first %}{% continue %}{% endif %}{{ loop.changed(m.role) }}"
         "{% endfor %}",
         "{% for i in range(4) %}{{ loop.changed(i // 2) }}{% endfor %}",
+        # (a macro expanded twice, a caller called twice: each call anew)
+        "{% macro f() %}{% for m in messages %}{{ loop.changed(m.role) }}{% endfor %}|"
+        "{% endmacro %}{{ f() }}{{ f() }}",
+        "{% macro f() %}{{ caller() }}{{ caller() }}{% endmacro %}{% for m in messages %}"
+        "{% call f() %}{{ loop.changed(m.role) }}{% endcall %}{% endfor %}",
     ]
     msgs3 = [("user", "ab"), ("user", "ab"), ("assistant", "c"), ("assistant", "cc"),
              ("user", "d")]
@@ -12218,7 +12223,10 @@ def test_chat_loop_changed(chat):
               "{% for m in messages %}{% if m.role == 'x' %}{% elif loop.changed(m.role) %}"
               "y{% endif %}{% endfor %}",
               "{% macro f() %}x{% endmacro %}{% for m in messages %}{{ f() }}"
-              "{{ loop.changed(m.role) }}{% endfor %}"):
+              "{{ loop.changed(m.role) }}{% endfor %}",
+              # (a message as a value kept from one iteration to the next)
+              "{% for m in messages %}{{ loop.changed(m) }}{% endfor %}",
+              "{% for m in messages %}{{ loop.changed(1, [m]) }}{% endfor %}"):
         with pytest.raises(UnsupportedError, match="loop.changed"):
             chat(t)
     # (in a for's test ``loop`` is undefined: Jinja's error)

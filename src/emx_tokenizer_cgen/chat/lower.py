@@ -307,7 +307,9 @@ class Lowering:
         # loop.changed (see _changed): the statements its calls in the
         # statement being lowered add before it (None: not in a statement),
         # whether in a part not always evaluated, the macro calls made in
-        # it; per for its last arguments; per call its value
+        # it; per for its last arguments; per call its value (in the
+        # statement: lowered again the one call; a macro's body, a caller's
+        # lowered per call, each a statement of its own)
         self.hoisted: list[ir.Stmt] | None = None
         self.lazy = 0
         self.calls = 0
@@ -444,11 +446,11 @@ class Lowering:
         method = getattr(self, f"_stmt_{type(node).__name__}", None)
         if method is None:
             return [ir.UnsupportedStmt(f"statement {type(node).__name__}")]
-        saved = self.hoisted, self.lazy, self.calls
-        self.hoisted, self.lazy, self.calls = [], 0, 0
+        saved = self.hoisted, self.lazy, self.calls, self.changed_of
+        self.hoisted, self.lazy, self.calls, self.changed_of = [], 0, 0, {}
         out = method(node)
         hoisted, calls = self.hoisted, self.calls
-        self.hoisted, self.lazy, self.calls = saved
+        self.hoisted, self.lazy, self.calls, self.changed_of = saved
         if hoisted and calls:  # (its arguments evaluated before the macro's effects)
             return [ir.UnsupportedStmt("loop.changed in a statement calling a macro")]
         return hoisted + out
@@ -1432,7 +1434,7 @@ class Lowering:
         self.temps += 1
         args = ir.Sym(f"%chargs{self.temps}", initial=ir.Undefined())
         value = ir.Sym(f"%chval{self.temps}", initial=ir.Undefined())
-        self.hoisted += [ir.Set(args, ir.List([self.expr(a) for a in node.args])),
+        self.hoisted += [ir.Set(args, ir.List([self.expr(a) for a in node.args], kept=True)),
                          ir.Set(value, ir.Compare(ir.Name(args), [("ne", ir.Name(last))])),
                          ir.Set(last, ir.Name(args))]
         e = self.changed_of[id(node)] = ir.Name(value)

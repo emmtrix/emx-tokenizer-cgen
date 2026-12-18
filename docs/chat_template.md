@@ -89,8 +89,8 @@ small the render returns `(size_t)-1`.
   last; where always evaluated in its statement (in a `for`'s test `loop`
   is undefined: the render fails); in a branch of `a if c else b`, the
   right of `and` / `or`, an `elif`'s test, a statement calling a macro,
-  of keywords, of `*` / `**` arguments, of a recursive loop not
-  translated.
+  of a message as a value (also in a list), of keywords, of `*` / `**`
+  arguments, of a recursive loop not translated.
 - **`if` / `elif` / `else`:** a test narrows what the branches know of a
   variable or a message's field, also of `a if c else b` (a `get`: as of
   either branch where `c` holds), e.g. `is string` narrows the else to
