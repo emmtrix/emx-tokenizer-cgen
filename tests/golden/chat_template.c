@@ -10980,6 +10980,9 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     tok_put_v(&o, tok_digit(v104, 100UL));
     tok_put_v(&o, tok_digit(v104, 10UL));
     tok_put_v(&o, tok_digit(v104, 1UL));
+    tok_put_v(&o, ((void)(tok_jmapattr(&o, tok_msgsv(st, &o, 0, tok_mnames, 5), (const struct tok_mpart[]){{"role", 4, 0L, 0u}}, 1, (struct tok_v){0, 0, 0}, false)), (struct tok_v){"", 0, 2}));
+    tok_put_v(&o, tok_jsv(&o, tok_jmapattr(&o, tok_msgsv(st, &o, 0, tok_mnames, 5), (const struct tok_mpart[]){{"role", 4, 0L, 0u}}, 1, (struct tok_v){0, 0, 0}, false)));
+    tok_put_v(&o, tok_string(tok_join(&o, tok_jmapattr(&o, tok_msgsv(st, &o, 0, tok_mnames, 5), (const struct tok_mpart[]){{"role", 4, 0L, 0u}}, 1, (struct tok_v){0, 0, 0}, false), (struct tok_v){"/", 1, 2})));
     tok_cat(v105, 1, (const struct tok_v[]){(struct tok_v){"", 0, 2}}, 1);
     f0 = (tok_jtrue(tv) ? tv : (struct tok_v){0, 0, 4});
     s0 = tok_jfor(&o, f0);

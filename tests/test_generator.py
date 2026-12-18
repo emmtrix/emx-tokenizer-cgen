@@ -2137,6 +2137,31 @@ def test_chat_set_block_filter(chat):
             chat(template)
 
 
+def test_chat_macro_set_of_a_list(chat):
+    # {% set x = [...] %} in a macro's body: x the list (Jinja's), its str,
+    # items, filters where read.
+    from test_chat_differential import _reference
+
+    templates = [
+        "{% macro f() %}{% set x = ['a', 'b'] %}{{ x }}{% endmacro %}{{ f() }}",
+        "{% macro f() %}{% set x = 'ab' | list %}{{ x | length }}{% endmacro %}{{ f() }}",
+        "{% macro f() %}{% set x = [1, 2] %}{{ x[1] }}|{{ x | join('-') }}{% endmacro %}"
+        "{% for m in messages %}{{ f() }}{% endfor %}",
+        "{% macro f() %}{% set x = messages | map(attribute='role') | list %}"
+        "{{ x | join(',') }}{% endmacro %}{% set y = f() %}[{{ y }}]",
+        "{% macro f(a) %}{% set x = [a, a] %}{{ x }}{% endmacro %}{{ f(messages[0].content) }}",
+        "{% macro f() %}{% set x = {'a': 1} %}{{ x.a }}{% endmacro %}{{ f() }}",
+        "{% macro f() %}{% if messages | length > 1 %}{% set x = ['a'] %}{% endif %}"
+        "{{ x }}{% endmacro %}{{ f() }}",
+    ]
+    for template in templates:
+        render = chat(template)
+        for msgs in ([("user", "hi"), ("assistant", "yo")], [("system", "s")]):
+            ref = _reference(template, msgs, False)
+            assert render(msgs) == ref, (template, msgs)
+        assert _reference(template, [("user", "hi"), ("assistant", "yo")], False) != -2
+
+
 def test_chat_filter_block(chat):
     # {% filter f(...) | g %}body{% endfilter %}: the filters of the body's
     # output (Jinja's), the body's sets its own.

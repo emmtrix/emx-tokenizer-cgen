@@ -789,6 +789,8 @@ _CHAT_TEMPLATE = """\
 {%- endfilter %}
 {%- set sf | trim | length %} {% for m in messages %}{{ m.role }} {% endfor %}{% endset %}
 {{- sf + 1 }}
+{%- macro gls() %}{% set x = messages | map(attribute='role') | list %}{{ x }}
+{{- x | join('/') }}{% endmacro %}{{ gls() }}
 {%- set gs = namespace(s='') %}{% for t in tools or [] %}{% set gs.s = gs.s + t.type %}
 {%- endfor %}{{ gs.s }}
 {%- if not tools %}{% set gs.s = 'none' %}{% endif %}{{ gs.s }}

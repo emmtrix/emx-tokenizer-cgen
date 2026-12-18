@@ -1420,7 +1420,7 @@ class _Compiler:
     def _body_parts(self, name: str, stmts: list[ir.Stmt], top: bool = True) -> list[_T]:
         """The parts (kind str) of the output of *stmts* of macro *name*
         (*top*: its body, not a branch).  A ``set`` in the body binds the
-        symbol to the value's C expression (each read evaluates it: no
+        symbol to the value's C expression (a list, a dict kept as one) (each read evaluates it: no
         effect but the error flag; it may fail: evaluated here too)."""
         parts: list[_T] = []
         empty = _T("str", f"(struct {self.p}_v){{\"\", 0, 2}}")
@@ -1445,8 +1445,8 @@ class _Compiler:
                 pa, pb = pa + [empty] * (n - len(pa)), pb + [empty] * (n - len(pb))
                 parts += [_T("str", f"({c} ? {x.c} : {y.c})") for x, y in zip(pa, pb)]
             elif isinstance(s, ir.Set) and top and not isinstance(s.expr, ir.Namespace):
-                t = self.expr(s.expr)
-                if t.kind not in ("str", "cat", "int", "bool", "cond"):
+                t = self.jexpr(s.expr)  # (a list, a dict, a value of the tools: kept)
+                if t.kind not in ("str", "jv", "cat", "int", "bool", "cond"):
                     raise TemplateUnsupported(f"{_named(name)} set of {t.kind}")
                 if self.values.get(s.expr, TOP).err:
                     c = ", ".join(f"(void)({x.c})" for x in t.pieces()) if t.kind == "cat" \
