@@ -12208,6 +12208,10 @@ def test_chat_groupby(chat):
         "{% for g in [{'a': 'b'}, {'a': 'A'}, {'a': 'a'}] | groupby('a') %}{{ g.grouper }}"
         "{{ g.list | tojson }}{% endfor %}{% for g in [] | groupby('a') %}x{% endfor %}",
         "{% for g in ['ab', 'b', 'Ac'] | groupby(0) %}{{ g.grouper }}{{ g.list }}{% endfor %}",
+        "{% for g in [{'a': [2]}, {'a': [1, 'x']}, {'a': [1, 'x']}, {'a': []}] | groupby('a') %}"
+        "{{ g.grouper }}{{ g[-1] | length }}{{ g[-2] }};{% endfor %}",
+        "{% for g in tools | groupby('function.t') %}{% for t in g.list %}"
+        "{{ loop.previtem.function.name if loop.previtem }}{% endfor %};{% endfor %}",
     ]
     for msgs in ([], [("user", "ab"), ("assistant", "c"), ("user", "Ax")]):
         for t in templates:
@@ -12231,7 +12235,13 @@ def test_chat_groupby(chat):
               "{% for g in tools | groupby('function.t', 'd') %}{{ g[0] }}{% endfor %}",
               "{% for g in tools | groupby(messages | length) %}{{ g[0] }}{% endfor %}",
               "{% for k, l in messages | groupby('role') %}{{ k }}{% endfor %}",
-              "{% for a, b, c in tools | groupby('function.t') %}{{ a }}{% endfor %}"):
+              "{% for a, b, c in tools | groupby('function.t') %}{{ a }}{% endfor %}",
+              "{% for g in tools | groupby('function.t') %}{{ g.grouper }}{% set g = 1 %}"
+              "{% endfor %}",
+              "{% for g in tools | groupby('function.t') %}{% for i in [1] %}{% set g = 1 %}"
+              "{% endfor %}{{ g.grouper }}{% endfor %}",
+              "{% for g in tools | groupby('function.t') %}{% if false %}{% set g = 1 %}"
+              "{% endif %}{{ g }}{% endfor %}"):
         with pytest.raises(UnsupportedError, match="groupby"):
             chat(t)
 

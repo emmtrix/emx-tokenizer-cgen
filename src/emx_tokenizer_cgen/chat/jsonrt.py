@@ -4769,7 +4769,7 @@ static long P_jsum(struct P_out *o, struct P_v v, long s, const struct P_mpart *
 }
 """)
 
-_helper("skcmp1", ("jdec", "jdcmp", "jeq"), r"""
+_helper("skcmp1", ("jdec", "jdcmp", "jeq", "jfor", "jfirst", "jnext", "jitem"), r"""
 /* Python's order of two sort keys a, b (Python's list compare of [a] and
  * [b]: equal (==) 0, else a < b): strings by code point (UTF-8 bytes),
  * numbers and bools by value, none and none, undefined and undefined, two
@@ -4796,10 +4796,7 @@ static int P_skcmp1(struct P_out *o, struct P_v a, struct P_v b)
     o->err = true;
     return 0;
 }
-""")
 
-_helper("jsort", ("mpart", "jlist", "vitems", "valloc", "jattr", "jidx", "skcmp1",
-                  "jeq", "lower", "jfor", "jfirst", "jnext", "jitem"), r"""
 /* Whether v is an array, a list. */
 static bool P_skarr(struct P_v v)
 {
@@ -4831,7 +4828,10 @@ static int P_skcmp(struct P_out *o, struct P_v a, struct P_v b)
     }
     return na == nb ? 0 : na < nb ? -1 : 1;
 }
+""")
 
+_helper("jsort", ("mpart", "jlist", "vitems", "valloc", "jattr", "jidx", "skcmp1",
+                  "jeq", "lower", "jfor", "jfirst", "jnext", "jitem"), r"""
 /* Jinja's sort of v: Python's sorted of Python's list of v (see P_jlist)
  * by the key of each item (Jinja's getitem of the np parts pt, see
  * P_jattr, P_jidx; without cs a string's key its lower, P_lower), stable,
@@ -4894,17 +4894,17 @@ static struct P_v P_jsort(struct P_out *o, struct P_v v, bool rev, bool cs,
 _helper("jgroupby", ("mpart", "jlist", "vitems", "valloc", "jattr", "jidx", "skcmp1",
                       "jeq", "lower"), r"""
 /* Python's order of two keys of groupby a, b (Python's a < b, not of lists
- * as P_skcmp1's): none, undefined, a list, a dict Python's error (the error
- * flag; 0), else P_skcmp1's. */
+ * [a], [b] as P_skcmp1's): none, undefined, a dict, a method Python's error
+ * (the error flag; 0); two lists P_skcmp's (Python's list compare); else
+ * P_skcmp1's (a list and another: the error flag). */
 static int P_gkcmp(struct P_out *o, struct P_v a, struct P_v b)
 {
-    if (a.k <= 1 || b.k <= 1 || a.k >= 4 || b.k >= 4
-            || (a.k == 3 && (a.p[0] == '[' || a.p[0] == '{'))
-            || (b.k == 3 && (b.p[0] == '[' || b.p[0] == '{'))) {
+    if (a.k <= 1 || b.k <= 1 || a.k >= 5 || b.k >= 5
+            || (a.k == 3 && a.p[0] == '{') || (b.k == 3 && b.p[0] == '{')) {
         o->err = true;
         return 0;
     }
-    return P_skcmp1(o, a, b);
+    return P_skarr(a) && P_skarr(b) ? P_skcmp(o, a, b) : P_skcmp1(o, a, b);
 }
 
 /* Jinja's groupby of v (case sensitive cs): Python's sorted of Python's

@@ -117,6 +117,22 @@ _ITERATING = frozenset({"list", "join", "first", "map", "select", "reject", "sel
 _SEQ_FILTERS = _ITERATING | {"length", "count", "last", "tojson", "reverse"}
 
 
+def _reads_item(body: list[nodes.Node]) -> bool:
+    """*body* (a for's) reads the for's ``loop.previtem`` / ``nextitem``
+    (not of an inner for: its iterable, test, else only)."""
+    for node in body:
+        if isinstance(node, nodes.Getattr) and isinstance(node.node, nodes.Name) \
+                and node.node.name == "loop" and node.attr in ("previtem", "nextitem"):
+            return True
+        if isinstance(node, nodes.For):
+            if _reads_item([node.iter, *([node.test] if node.test else []), *node.else_]):
+                return True
+            continue
+        if _reads_item(list(node.iter_child_nodes())):
+            return True
+    return False
+
+
 def _negative_base(node: nodes.Pow) -> int | float | None:
     """Of ``a ** b`` not constant (Jinja's: then compiled) with a constant
     a (folded by Jinja) a negative number: -a, else None."""
@@ -768,9 +784,10 @@ class Lowering:
         group = select is None and isinstance(iter_, nodes.Filter) \
             and iter_.name == "groupby" and not node.recursive \
             and (target is not None or len(targets) == len(items) == 2) \
-            and not any(isinstance(a.node, nodes.Name) and a.node.name == "loop"
-                        and a.attr in ("previtem", "nextitem")
-                        for b in node.body for a in b.find_all(nodes.Getattr))
+            and not _reads_item(node.body) \
+            and not (target is not None and any(
+                n.name == target and n.ctx in ("store", "param")
+                for b in node.body for n in b.find_all(nodes.Name)))
         if group:  # (Jinja's groups: iterated only, see _group)
             self.group_iters.add(id(iter_))
         if select is None and isinstance(iter_, nodes.Filter) and iter_.name == "reverse" \
@@ -1027,9 +1044,10 @@ class Lowering:
 
     def _expr_Getitem(self, node: nodes.Getitem) -> ir.Expr:
         group = self._group(node.node)
-        if group is not None and isinstance(node.arg, nodes.Const) \
-                and type(node.arg.value) is int and -2 <= node.arg.value <= 1:
-            return ir.Getitem(group, ir.Const(node.arg.value))
+        arg, sign = (node.arg.node, -1) if isinstance(node.arg, nodes.Neg) else (node.arg, 1)
+        if group is not None and isinstance(arg, nodes.Const) and type(arg.value) is int \
+                and -2 <= sign * arg.value <= 1:
+            return ir.Getitem(group, ir.Const(sign * arg.value))
         items = node.node.items if isinstance(node.node, (nodes.List, nodes.Tuple)) else []
         if items and not isinstance(node.arg, nodes.Slice) \
                 and all(isinstance(x, nodes.Const) and type(x.value) in (str, int, bool, type(None))

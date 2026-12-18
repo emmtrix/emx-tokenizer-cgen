@@ -625,9 +625,10 @@ small the render returns `(size_t)-1`.
   groupby('a')`: Jinja's `do_groupby`, Python's `sorted` of the items by
   the attribute (without `c` a string's `str.lower`, stable), the runs of
   equal keys its groups, a group's grouper its first item's attribute; of
-  two items or more keys Python cannot order (none, undefined, a list, a
-  dict, a string and a number) and of the operand none, a number the
-  render fails; in scratch.
+  two items or more keys Python cannot order (none, undefined, a dict, a
+  string and a number, a list and another; two lists: Python's list
+  compare, of two unequal lists or dicts in them not translated) and of
+  the operand none, a number the render fails; in scratch.
 - **A generator** (`map`, `selectattr` / `rejectattr`, `select` /
   `reject`, `unique`, `batch`, `slice` of a value, also of another
   generator) as the operand of `map`, `selectattr` / `rejectattr`,
@@ -1034,7 +1035,7 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   other than as a `for`'s iterable (Python's tuples: their repr), a group
   as a value (output, `tojson`, iterated, `loop.previtem` / `nextitem`),
   with a `default`, other arguments, of the messages, in a `for` of
-  another target or `recursive`;
+  another target, `recursive`, setting its target's name;
   `sort` with an `attribute` of a comma or a negative int, arguments not
   constants or too many arguments.
 

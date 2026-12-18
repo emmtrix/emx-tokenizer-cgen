@@ -8914,17 +8914,17 @@ static struct tok_v tok_jsort(struct tok_out *o, struct tok_v v, bool rev, bool 
 }
 
 /* Python's order of two keys of groupby a, b (Python's a < b, not of lists
- * as tok_skcmp1's): none, undefined, a list, a dict Python's error (the error
- * flag; 0), else tok_skcmp1's. */
+ * [a], [b] as tok_skcmp1's): none, undefined, a dict, a method Python's error
+ * (the error flag; 0); two lists tok_skcmp's (Python's list compare); else
+ * tok_skcmp1's (a list and another: the error flag). */
 static int tok_gkcmp(struct tok_out *o, struct tok_v a, struct tok_v b)
 {
-    if (a.k <= 1 || b.k <= 1 || a.k >= 4 || b.k >= 4
-            || (a.k == 3 && (a.p[0] == '[' || a.p[0] == '{'))
-            || (b.k == 3 && (b.p[0] == '[' || b.p[0] == '{'))) {
+    if (a.k <= 1 || b.k <= 1 || a.k >= 5 || b.k >= 5
+            || (a.k == 3 && a.p[0] == '{') || (b.k == 3 && b.p[0] == '{')) {
         o->err = true;
         return 0;
     }
-    return tok_skcmp1(o, a, b);
+    return tok_skarr(a) && tok_skarr(b) ? tok_skcmp(o, a, b) : tok_skcmp1(o, a, b);
 }
 
 /* Jinja's groupby of v (case sensitive cs): Python's sorted of Python's
