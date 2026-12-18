@@ -718,7 +718,9 @@ small the render returns `(size_t)-1`.
   of the tools as a `| list`: the items of Python's iteration of it
   whose attribute (a path as for `map`; Jinja's getitem of each part, of
   undefined the render fails) passes the test (`equalto` as Python's
-  `==`: `1 == True`); of a false value no items; in scratch.
+  `==`: `1 == True`); of a false value no items; in scratch. Of a
+  string (none, undefined) and a test false of undefined (its characters
+  lack the attribute): no items, also as its `| list` put (`[]`).
   Of `equalto` / `eq` / `==`, `ne` / `!=`, `in` of another argument (one
   known only at the render, a float, `in` of a string): as of a value,
   also of the messages (as their dicts), Python's `==`, `!=`, `in` of the

@@ -2973,7 +2973,8 @@ static bool tok_sel_ok(const struct tok_chat *st, size_t i, int f, int t, int ak
         }
         break;
     case 6: r = k == 2; break;
-    default: r = (t == 12 || t == 13) && k != 1; break;
+    case 12: case 13: r = k != 1; break;  /* (iterable, sequence) */
+    default: r = false; break;  /* (11 to 19: other type tests) */
     }
     return r != rej;
 }
@@ -8681,8 +8682,8 @@ static struct tok_v tok_jmapattr(struct tok_out *o, struct tok_v v, const struct
  * the test (rej: fails it): 0 its truth, 1 == w, 2 != w, 3 defined, 4
  * undefined, 5 none, 6 string, 7 in w (w: a string, none, or an int's or a
  * bool's JSON text, kind 3; of in a list of them: Python's in); of w any
- * value: 8 == w, 9 != w (see tok_jeq), 10 in w (see tok_jhasv); 11 on the
- * test test - 11 of tok_jtest (mapping, ..., false); in scratch;
+ * value: 8 == w, 9 != w (see tok_jeq), 10 in w (see tok_jhasv); 11 to 19
+ * tok_jtest's type test test - 11 (mapping 0, ..., false 8); in scratch;
  * of v false (none, 0, "", empty) none; lim items at most (Jinja's
  * generator iterated up to the lim-th: no item after it tested). */
 static struct tok_v tok_jselattr(struct tok_out *o, struct tok_v v, const struct tok_mpart *pt,

@@ -4644,8 +4644,8 @@ _helper("jselattr", ("mpart", "jtrue", "jlist", "valloc", "jattr", "jidx", "jeq"
  * the test (rej: fails it): 0 its truth, 1 == w, 2 != w, 3 defined, 4
  * undefined, 5 none, 6 string, 7 in w (w: a string, none, or an int's or a
  * bool's JSON text, kind 3; of in a list of them: Python's in); of w any
- * value: 8 == w, 9 != w (see P_jeq), 10 in w (see P_jhasv); 11 on the
- * test test - 11 of P_jtest (mapping, ..., false); in scratch;
+ * value: 8 == w, 9 != w (see P_jeq), 10 in w (see P_jhasv); 11 to 19
+ * P_jtest's type test test - 11 (mapping 0, ..., false 8); in scratch;
  * of v false (none, 0, "", empty) none; lim items at most (Jinja's
  * generator iterated up to the lim-th: no item after it tested). */
 static struct P_v P_jselattr(struct P_out *o, struct P_v v, const struct P_mpart *pt,

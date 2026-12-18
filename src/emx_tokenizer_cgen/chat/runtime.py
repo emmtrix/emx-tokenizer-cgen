@@ -2042,7 +2042,8 @@ static bool {p}_sel_ok(const struct {p}_chat *st, size_t i, int f, int t, int ak
         }}
         break;
     case 6: r = k == 2; break;
-    default: r = (t == 12 || t == 13) && k != 1; break;
+    case 12: case 13: r = k != 1; break;  /* (iterable, sequence) */
+    default: r = false; break;  /* (11 to 19: other type tests) */
     }}
     return r != rej;
 }}

@@ -12331,12 +12331,21 @@ def test_chat_select_type_tests(chat):
             "{{ messages | selectattr('content', '" + test + "') | list | length }}"
             "{{ messages | rejectattr('nope', '" + test + "') | map(attribute='role') "
             "| join(',') }}{% for c in (messages[0].content if messages else 'ab') "
-            "| selectattr('x', '" + test + "') %}{{ c }}{% endfor %}")
+            "| selectattr('x', '" + test + "') %}{{ c }}{% endfor %}"
+            "{{ (messages[0].content if messages else 'ab') | selectattr('x', '" + test + "') "
+            "| list }}{{ 'ab' | rejectattr('x', '" + test + "') | list | length }}"
+            "{{ none | selectattr('x', '" + test + "') | list }}")
     for msgs in ([], [("user", "ab"), ("assistant", None)]):
         for t in templates:
             ref = _reference(t, msgs, False, tools=tools)
             assert ref != -2, (t, msgs)
             assert chat(t)(msgs, tools=tools) == ref, (t, msgs)
+    # JSON's number forms (as the C API's text): of a fraction or an
+    # exponent a float, else an int (also beyond 64 bits).
+    raw = '[{"e": 1e5, "E": 1E5, "z": -0, "fz": -0.0, "big": 123456789012345678901234567890}]'
+    for test in ("integer", "float", "number"):
+        t = "{{ tools[0].values() | list | select('" + test + "') | list | length }}"
+        assert chat(t)([], tools=raw) == _reference(t, [], False, tools=json.loads(raw))
 
 
 def test_chat_xmlattr(chat):
