@@ -937,10 +937,11 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   (`real`, `imag`, `numerator`, `is_integer`, ...: they differ by Python
   version), also in `selectattr` / `map` / `sort` / ...
   (`[0, 1] | selectattr('real')`, `range(3) | map(attribute='imag')`): of
-  an item of a list or a value of the tools the render fails, of an int
-  known at generation not translated; likewise of a string or a list an
-  attribute that is not one of its translated methods, of a generator one
-  that is not a method.
+  an item of a list or a value of the tools the render fails, of an int,
+  a float or a bool known at generation not translated; likewise of a
+  string or a list an attribute that is not one of its translated methods
+  (of a string literal not translated), of a generator one that is not a
+  method.
 - **Strings:** a string with a lone surrogate (Python's, not UTF-8: a
   literal's escape `'\ud800'`, the template's text, a special token of the
   config) where the C gets it (not where folded away: `| length`, a branch
