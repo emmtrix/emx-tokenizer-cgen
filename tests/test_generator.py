@@ -12203,6 +12203,8 @@ def test_chat_batch(chat):
         "{{ range(messages | length + 1) | batch(2, fill_with=0) | list }}",
         "{{ (messages | map(attribute='content') | list | batch(4) | first) | length }}"
         "{{ [1, 2, 3] | batch(5) | list | tojson }}{{ [1, 2, 3] | batch(2, none) | list }}",
+        "{% for r in [1, 2, 3] | batch(2, 1.5) %}[{{ r | join(',') }}]{% endfor %}"
+        "{{ [1, 2, 3] | batch(2, -0.25) | list | tojson }}",
     ]
     for msgs in ([], [("user", "ab"), ("assistant", "c"), ("user", "")]):
         for t in templates:

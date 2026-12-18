@@ -2247,7 +2247,7 @@ class _Compiler:
             raise TemplateUnsupported(f"filter batch of {t.kind}")
         p = self.p
         f = f"(struct {p}_v){{0, 0, 0}}, false" if fill is None \
-            else f"{self._as_jv(self._as_value(self.jexpr(fill)), 'filter batch')}, true"
+            else f"{self._item_value(fill, 'filter batch')}, true"
         self.helpers.add("jbatch")
         return _T("jv", f"{p}_jbatch(&o, {t.c}, {n}, {f})")
 
