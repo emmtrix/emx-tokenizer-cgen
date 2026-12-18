@@ -83,6 +83,14 @@ small the render returns `(size_t)-1`.
   messages, a split's pieces whose evaluation may fail not translated); of
   arguments of different kinds as `a if c else b`; of no arguments, of
   keywords, of `*` / `**` arguments not translated.
+  `changed(a, ...)`: whether its arguments differ (`!=` of the list of
+  them) from those of the loop's last call (none at the start of each run
+  of the `for`; calls anywhere in its body share them), they then the
+  last; where always evaluated in its statement (in a `for`'s test `loop`
+  is undefined: the render fails); in a branch of `a if c else b`, the
+  right of `and` / `or`, an `elif`'s test, a statement calling a macro,
+  of a message as a value (also in a list or a dict), of keywords, of
+  `*` / `**` arguments, of a recursive loop not translated.
 - **`if` / `elif` / `else`:** a test narrows what the branches know of a
   variable or a message's field, also of `a if c else b` (a `get`: as of
   either branch where `c` holds), e.g. `is string` narrows the else to
@@ -1153,6 +1161,7 @@ with a case per feature:
 - loop.previtem / loop.nextitem of a for over the tools
 - for over items() / | items of a string (the render fails)
 - loop.cycle of a constant and a message's field
+- loop.changed of a message's role in an `if`
 - for ... if ... else over the messages (none passing)
 - a namespace attribute not in its namespace() set in an if (undefined where
   not set)

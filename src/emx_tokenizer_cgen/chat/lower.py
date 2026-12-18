@@ -304,6 +304,17 @@ class Lowering:
         self.tuple_syms: set[ir.Sym] = set()
         self.value_reads: list[ir.Sym] = []
         self.copies: dict[ir.Sym, ir.Sym] = {}  # a variable set first to another's value
+        # loop.changed (see _changed): the statements its calls in the
+        # statement being lowered add before it (None: not in a statement),
+        # whether in a part not always evaluated, the macro calls made in
+        # it; per for its last arguments; per call its value (in the
+        # statement: lowered again the one call; a macro's body, a caller's
+        # lowered per call, each a statement of its own)
+        self.hoisted: list[ir.Stmt] | None = None
+        self.lazy = 0
+        self.calls = 0
+        self.changed_last: dict[int, ir.Sym] = {}
+        self.changed_of: dict[int, ir.Expr] = {}
         self.branch: _Branch = ()  # the if branches lowered in (outermost first)
         # per macro definition in an if (its node's id): the symbol true once
         # it ran (Jinja's name bound; see _guarded_call)
@@ -435,7 +446,14 @@ class Lowering:
         method = getattr(self, f"_stmt_{type(node).__name__}", None)
         if method is None:
             return [ir.UnsupportedStmt(f"statement {type(node).__name__}")]
-        return method(node)
+        saved = self.hoisted, self.lazy, self.calls, self.changed_of
+        self.hoisted, self.lazy, self.calls, self.changed_of = [], 0, 0, {}
+        out = method(node)
+        hoisted, calls = self.hoisted, self.calls
+        self.hoisted, self.lazy, self.calls, self.changed_of = saved
+        if hoisted and calls:  # (its arguments evaluated before the macro's effects)
+            return [ir.UnsupportedStmt("loop.changed in a statement calling a macro")]
+        return hoisted + out
 
     def _stmt_Scope(self, node: nodes.Scope) -> list[ir.Stmt]:
         return self.block(node.body)
@@ -592,7 +610,7 @@ class Lowering:
         branches = []
         for i, (test, body) in enumerate([(node.test, node.body),
                                           *((e.test, e.body) for e in node.elif_)]):
-            cond = self.expr(test)
+            cond = self.expr(test) if i == 0 else self._lazy(test)
             self.branch = (*outer, (id(node), i))
             branches.append((cond, self.block(body)))
             self.branch = outer
@@ -758,7 +776,7 @@ class Lowering:
         loop.unpack = len(targets)
         if test is not None:  # of the target, else outside (its loop the outer one)
             self.scopes.append(_Scope(args, loop, target, targets, loopvar=False))
-            loop.test = self.expr(test)
+            loop.test = self._lazy(test)
             self.scopes.pop()
         scope = _Scope({}, loop, target, targets)
         scope.syms = {name: self._local(name, scope) for name in _sets(node.body)}
@@ -766,6 +784,9 @@ class Lowering:
         self.scopes.append(scope)
         loop.body = self.block(node.body)
         self.scopes.pop()
+        last = self.changed_last.get(id(loop))
+        if last is not None:  # (a new LoopContext each run of the for)
+            pre.append(ir.Set(last, ir.Const(None)))
         if not node.else_:
             return [*pre, loop]
         # Jinja's else: where no iteration reached the end of the body (its
@@ -1021,14 +1042,24 @@ class Lowering:
         return ir.Not(self.expr(node.node))
 
     def _expr_And(self, node: nodes.And) -> ir.Expr:
-        return ir.And(self.expr(node.left), self.expr(node.right))
+        left = self.expr(node.left)
+        return ir.And(left, self._lazy(node.right))
 
     def _expr_Or(self, node: nodes.Or) -> ir.Expr:
-        return ir.Or(self.expr(node.left), self.expr(node.right))
+        left = self.expr(node.left)
+        return ir.Or(left, self._lazy(node.right))
 
     def _expr_CondExpr(self, node: nodes.CondExpr) -> ir.Expr:
-        else_ = ir.Undefined() if node.expr2 is None else self.expr(node.expr2)
-        return ir.CondExpr(self.expr(node.test), self.expr(node.expr1), else_)
+        else_ = ir.Undefined() if node.expr2 is None else self._lazy(node.expr2)
+        return ir.CondExpr(self.expr(node.test), self._lazy(node.expr1), else_)
+
+    def _lazy(self, node: nodes.Node) -> ir.Expr:
+        """*node* lowered where maybe not evaluated (see _changed)."""
+        self.lazy += 1
+        try:
+            return self.expr(node)
+        finally:
+            self.lazy -= 1
 
     def _expr_Compare(self, node: nodes.Compare) -> ir.Expr:
         if len(node.ops) == 1 and node.ops[0].op in ("in", "notin") \
@@ -1270,9 +1301,11 @@ class Lowering:
                     and 1 <= len(args[0]) <= 2:
                 return self._get(node.node.node, node.args)
             obj = self.expr(node.node.node) if args is not None \
-                or node.node.attr == "cycle" else None
+                or node.node.attr in ("cycle", "changed") else None
             if node.node.attr == "cycle" and isinstance(obj, ir.LoopVar):
                 return self._cycle(obj, node)
+            if node.node.attr == "changed" and isinstance(obj, ir.LoopVar):
+                return self._changed(obj, node)
             if args is not None and obj is not None and node.node.attr in _AFFIX_METHODS \
                     and len(node.args) == 1 and not node.kwargs \
                     and isinstance(node.args[0], nodes.Tuple):
@@ -1379,6 +1412,34 @@ class Lowering:
             body = ir.Let(sym, value, body)
         return body
 
+    def _changed(self, loop: ir.LoopVar, node: nodes.Call) -> ir.Expr:
+        """``loop.changed(a, ...)``: whether its arguments (a list of them)
+        differ from those of the loop's last call (Jinja's LoopContext:
+        none at its start), they then its last: statements before the
+        statement of the call (see stmt), where always evaluated in it
+        (else not translated: a branch of ``a if c else b``, the right of
+        ``and`` / ``or``, an ``elif``'s test, a for's test)."""
+        memo = self.changed_of.get(id(node))
+        if memo is not None:  # (lowered again: the one call)
+            return memo
+        if self.hoisted is None or self.lazy or node.kwargs or node.dyn_args is not None \
+                or node.dyn_kwargs is not None or loop.loop.filtered:
+            return ir.Unsupported("loop.changed where not always evaluated, of keywords, "
+                                  "of * / ** arguments or of a recursive loop")
+        last = self.changed_last.get(id(loop.loop))
+        if last is None:
+            self.temps += 1
+            last = self.changed_last[id(loop.loop)] = ir.Sym(
+                f"%changed{self.temps}", initial=ir.Const(None))
+        self.temps += 1
+        args = ir.Sym(f"%chargs{self.temps}", initial=ir.Undefined())
+        value = ir.Sym(f"%chval{self.temps}", initial=ir.Undefined())
+        self.hoisted += [ir.Set(args, ir.List([self.expr(a) for a in node.args], kept=True)),
+                         ir.Set(value, ir.Compare(ir.Name(args), [("ne", ir.Name(last))])),
+                         ir.Set(last, ir.Name(args))]
+        e = self.changed_of[id(node)] = ir.Name(value)
+        return e
+
     def _maybe_defined(self, name: str) -> bool:
         """Whether *name* is a macro (defined so far) whose definitions here
         maybe did not run: none in the branches of the call."""
@@ -1470,6 +1531,7 @@ class Lowering:
         self.specials.pop()
         self.scopes = saved
         lead = next((i for i, a in enumerate(args) if not isinstance(a, ir.Const)), len(args))
+        self.calls += 1
         return ir.MacroCall(name, params, args, body, lead)
 
     def _recursive(self, name: str) -> bool:
@@ -1544,4 +1606,5 @@ class Lowering:
             self.callers.pop()
             self.specials.pop()
             self.scopes, self.branch = saved, branch
+        self.calls += 1
         return ir.FnCall(fn, args)
