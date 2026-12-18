@@ -44,6 +44,7 @@ from jinja2.sandbox import modifies_known_mutable
 
 from . import ir, jsonrt, runtime
 from .analyze import (
+    GENERATOR_TESTS,
     RUNTIME_TESTS,
     Values,
     absent,
@@ -3345,6 +3346,9 @@ class _Compiler:
         if cond is not None:  # per branch
             a, b = (self.truth(ir.Test(e.name, x)) for x in (cond.then, cond.else_))
             return _T("bool", f"({self.truth(cond.test)} ? {a} : {b})")
+        if generator(e.operand) and e.name in GENERATOR_TESTS:  # (not iterated: evaluated)
+            value = "true" if GENERATOR_TESTS[e.name] else "false"
+            return _T("bool", f"({self._generator_truth(e.operand)} && {value})")
         t = self.jexpr(e.operand)
         if t.kind == "jv":
             return self._json_test(e.name, t)

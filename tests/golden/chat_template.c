@@ -11438,6 +11438,8 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         tok_put(&o, "G", 1);
     }
     if (!(true)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
+    if ((true) && true) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
+    if ((true) && false) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     tok_put_v(&o, tok_join(&o, tok_jmapattr(&o, tok_jselattr(&o, tok_jselattr(&o, tok_msgsv(st, &o, 0, tok_mnames, 5), (const struct tok_mpart[]){{"role", 4, 0L, 0u}}, 1, 1, (struct tok_v){"user", 4, 2}, false, (size_t)-1), (const struct tok_mpart[]){{"name", 4, 0L, 0u}}, 1, 0, (struct tok_v){0, 0, 1}, true, (size_t)-1), (const struct tok_mpart[]){{"content", 7, 0L, 0u}}, 1, (struct tok_v){0, 0, 0}, false), (struct tok_v){"|", 1, 2}));
     s0 = 0;
     for (i0 = s0; i0 < st->n; i0++) {

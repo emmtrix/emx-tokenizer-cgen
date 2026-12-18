@@ -805,6 +805,8 @@ class Analysis:
             self.expr(x, env)
         if e.args or e.kwargs:  # (divisibleby 0, in of a non-container: fail)
             return of("bool", err=True)
+        if generator(e.operand) and e.name in GENERATOR_TESTS:  # (not iterated)
+            return of("bool", value=GENERATOR_TESTS[e.name], err=a.err)
         t = a.test(e.name)
         return of("bool", value=ANY if t is None else t, err=a.err)
 
@@ -2670,6 +2672,14 @@ def _jsonish(v: V) -> bool:
 
 GENERATORS = frozenset({"map", "select", "reject", "selectattr", "rejectattr", "unique",
                         "batch", "slice"})
+
+
+# The tests of a generator translated: Jinja's of a generator object (it
+# defined, iterable; not none, a string, a number, a mapping, a sequence,
+# callable, true, false).
+GENERATOR_TESTS = {"defined": True, "iterable": True, **dict.fromkeys(
+    ("undefined", "none", "string", "number", "integer", "float", "boolean", "mapping",
+     "sequence", "callable", "true", "false"), False)}
 
 
 def generator(e: ir.Expr) -> bool:
