@@ -12446,7 +12446,10 @@ def test_chat_generator_tests(chat):
     for t in ("{% if messages[messages[0].content | int:] | selectattr('role') is defined %}"
               "T{% endif %}",
               "{{ tools | map(attribute=messages[9].content) is string }}",
-              "{{ nope.x | select is iterable }}"):
+              "{{ nope.x | select is iterable }}",
+              # (unique: Python's error of the call, not of its items)
+              "{{ [1] | unique(x=1) is iterable }}", "{% if tools | unique(1, 2, 3) %}T{% endif %}",
+              "{{ tools | unique(1, case_sensitive=2) is defined }}"):
         assert _reference(t, [], False, tools=tools) == -2, t
         assert chat(t)([], tools=tools) == -2, t
 

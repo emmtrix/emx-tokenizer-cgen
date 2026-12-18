@@ -868,6 +868,10 @@ class Analysis:
         a = self.expr(e.operand, env)
         args = [self.expr(x, env) for x in e.args]
         kwargs = {k: self.expr(x, env) for k, x in e.kwargs.items()}
+        names = ("case_sensitive", "attribute")  # (Jinja's unique: its parameters)
+        if e.name == "unique" and (len(args) > len(names) or not set(kwargs) <= set(names)
+                                   or any(n in kwargs for n in names[:len(args)])):
+            return FAILS  # (Python's TypeError of the call: before its items)
         if e.name == "length" and not e.args and not e.kwargs \
                 and generator(e.operand):
             return FAILS  # (Python's len of a generator: its error)

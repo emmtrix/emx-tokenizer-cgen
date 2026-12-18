@@ -607,7 +607,9 @@ small the render returns `(size_t)-1`.
   item is kept where no item before it had the same key (as Python's
   `set`: `1`, `1.0`, `True` one key); without `case_sensitive` (a
   constant) a string's key is its `str.lower`; an item a list or dict: the
-  render fails.
+  render fails; another argument (more than two, an unknown keyword, one
+  given twice): Python's error of the call, the render fails (also of its
+  truth, its tests: see a generator).
 - **`batch(n, fill_with)`:** Jinja's `do_batch` (`n` a constant int from
   1 to 65536): lists of `n` items in turn (of a string its characters, of a dict
   its keys), the last one of the rest, filled up to `n` with `fill_with`
