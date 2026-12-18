@@ -987,6 +987,15 @@ class Analysis:
             # (as of map).
             if "json" in a.kinds:
                 self._whole(a, f"filter {e.name}")
+            if (bound := runtime_test(e)) is not None:
+                # (its argument a value: compared as a whole, see P_jselattr)
+                w = self.last[bound[1]]
+                if w.kinds & {"msg", "msgs"}:  # (a message's dict: the caller's keys)
+                    raise TemplateUnsupported(f"filter {e.name} with an argument of a message")
+                self._whole(w, f"filter {e.name} with an argument")
+                if w.gen:
+                    raise TemplateUnsupported(f"filter {e.name} with an argument of a "
+                                              "generator")
             md = max(a.md, self._escape(a), self._escape(of("msgs")) if _selection(a) else 0)
             key = md
             for part in select_attribute(e) or ():  # (by each part, see _md_key)
@@ -2421,14 +2430,39 @@ def xmlattr_args(e: ir.Filter) -> bool | None:
     return bool(arg.value)
 
 
+# The tests of a selection of an argument known only at the render
+# (runtime_test): Python's ==, !=, in (codes of P_jselattr).
+RUNTIME_TESTS = {"equalto": 8, "eq": 8, "==": 8, "ne": 9, "!=": 9, "in": 10}
+
+
+def runtime_test(e: ir.Filter) -> tuple[str, ir.Expr] | None:
+    """Of ``x | selectattr(name, test, arg)`` (rejectattr alike; select,
+    reject without the name; name a constant string) of a test of
+    RUNTIME_TESTS and one argument, not one of constants (see attr_test,
+    item_test: a string, an int, a bool, none; of in a list of them), the
+    test's name and the argument, else None."""
+    k = 0 if e.name in ("select", "reject") else 1
+    if e.name not in ("select", "reject", "selectattr", "rejectattr") or e.kwargs \
+            or len(e.args) != k + 2:
+        return None
+    name, test, arg = (e.args[0] if k else None), e.args[k], e.args[k + 1]
+    if k and not (isinstance(name, ir.Const) and type(name.value) is str):
+        return None
+    if not isinstance(test, ir.Const) or not isinstance(test.value, str) \
+            or test.value not in RUNTIME_TESTS or (attr_test(e) if k else item_test(e)):
+        return None
+    return test.value, arg
+
+
 def select_attribute(e: ir.Filter) -> list[str | int] | None:
     """The attribute path's parts of ``x | selectattr(name, test, arg)``
-    (rejectattr alike; see attr_test, attribute_parts); of ``x |
-    select(test, arg)`` (reject alike, see item_test) none (the item
+    (rejectattr alike; see attr_test, runtime_test, attribute_parts); of
+    ``x | select(test, arg)`` (reject alike, see item_test) none (the item
     itself); else None."""
-    if item_test(e):
+    if item_test(e) or e.name in ("select", "reject") and runtime_test(e) is not None:
         return []
-    if e.name not in ("selectattr", "rejectattr") or not attr_test(e):
+    if e.name not in ("selectattr", "rejectattr") \
+            or not attr_test(e) and runtime_test(e) is None:
         return None
     name = e.args[0]
     assert isinstance(name, ir.Const) and isinstance(name.value, str)  # (see attr_test)

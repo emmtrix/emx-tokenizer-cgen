@@ -705,7 +705,7 @@ small the render returns `(size_t)-1`.
 - **`selectattr` / `rejectattr`** of the messages (of a string field: a
   test of `equalto`, `ne`, `defined`, `undefined`, `none`, `string`, `in`
   of a list or tuple of constants (strings, ints, bools, none; Python's
-  `in`: `==` of each; `in` of a string not translated) or its truth) as
+  `in`: `==` of each; other arguments: see below) or its truth) as
   a list (`| list`; of the generator itself `length` the render
   fails, see A generator): indexed, its `length` and truth; its `first`
   (also of the generator), its `last` (of the generator Python's error):
@@ -716,6 +716,13 @@ small the render returns `(size_t)-1`.
   whose attribute (a path as for `map`; Jinja's getitem of each part, of
   undefined the render fails) passes the test (`equalto` as Python's
   `==`: `1 == True`); of a false value no items; in scratch.
+  Of `equalto` / `eq` / `==`, `ne` / `!=`, `in` of another argument (one
+  known only at the render, a float, `in` of a string): as of a value,
+  also of the messages (as their dicts), Python's `==`, `!=`, `in` of the
+  attribute and the argument (evaluated once, at the call: of `in` of a
+  string a substring, of a dict a key, of undefined false; a value Python
+  cannot compare, hash or iterate the render fails); of an argument maybe
+  a message or holding one, of a generator not translated.
   Of a selection of the messages written in place (`messages |
   selectattr(...) [| list] | selectattr(...)`; of one held in a
   variable, of a reversed one, of a slice with an end not translated): as
@@ -1149,6 +1156,8 @@ with a case per feature:
 - a set of selectattr of the messages never read (removed: it cannot fail)
 - a list of rejectattr of messages[1:] (its truth, length, [-1])
 - selectattr / select of the test in (a list of constants)
+- selectattr of the messages, select of a list with a test argument known
+  only at the render
 - rejectattr of a selection of the messages (a field it does not test)
 - for over selectattr, its test's argument evaluated once (a namespace attribute set in the body)
 - select / reject of a list (| join, a for over it)
