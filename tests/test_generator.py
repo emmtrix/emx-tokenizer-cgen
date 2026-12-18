@@ -11601,6 +11601,33 @@ def test_chat_select_of_values(chat):
             assert chat(template)(msgs, tools=tools) == ref, template
 
 
+def test_chat_for_over_selection_arguments(chat):
+    # A for over selectattr / rejectattr of the messages: the test's
+    # arguments evaluated once, before the first item (Jinja's filter call),
+    # also over no messages; not per item (outputs: jinja2's).
+    from test_chat_differential import _reference
+    templates = [
+        "{% for m in messages | selectattr('role', 'in', [messages[0].role]) %}"
+        "{{ m.content }}{% endfor %}|",
+        "{% set ns = namespace(r='user') %}"
+        "{% for m in messages | selectattr('role', 'equalto', ns.r) %}{{ m.content }}"
+        "{% set ns.r = 'assistant' %}{% endfor %}|{{ ns.r }}",
+        "{% set ns = namespace(r=['user']) %}"
+        "{% for m in messages | rejectattr('role', 'in', ns.r) if m.content %}{{ m.content }}"
+        "{% set ns.r = ns.r + [m.role] %}{% endfor %}|",
+    ]
+    for template in templates:
+        render = chat(template)
+        for msgs in ([("user", "u"), ("assistant", "a"), ("user", "v"), ("tool", "t")],
+                     [("assistant", "a"), ("assistant", "b"), ("user", "u")]):
+            ref = _reference(template, msgs, False)
+            assert ref != -2, template
+            assert render(msgs) == ref, (template, msgs)
+    # (of no messages: messages[0] undefined, its role Jinja's error)
+    assert _reference(templates[0], [], False) == -2
+    assert chat(templates[0])([]) == -2
+
+
 def test_chat_select_in(chat):
     """The test in of a list (a tuple) of constants in select / reject,
     selectattr / rejectattr (of the messages, of values, of the tools):
