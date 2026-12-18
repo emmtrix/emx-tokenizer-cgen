@@ -12139,6 +12139,51 @@ def test_chat_format_filter(chat):
             chat(t)
 
 
+def test_chat_map_length(chat):
+    """``x | map('length')`` (``count`` alike): Jinja's length of each item
+    of Python's iteration of x (a string's code points, an array's, an
+    object's items), a list of ints (outputs: jinja2's); of an item
+    without a length (a number, none, a bool) Python's error."""
+    from test_chat_differential import _reference
+    tools = [{"type": "function", "function": {"name": "f\u00e4", "d": {"a": 1, "b": [1, 2]}}},
+             {"type": "function", "function": {"name": "", "d": []}}]
+    templates = [
+        "{{ messages | map(attribute='content') | map('length') | list }}"
+        "{{ messages | map(attribute='content') | map('count') | sum }}",
+        "{{ ['a', 'bb', ''] | map('length') | join(',') }}{{ 'xyz' | map('length') | list }}"
+        "{{ none | map('length') | list }}{{ [] | map('length') | list }}",
+        "{{ tools | map(attribute='function.name') | map('length') | list }}"
+        "{{ tools | map(attribute='function.d') | map('length') | max }}"
+        "{{ tools | map('length') | list }}",
+        "{% for n in messages | map(attribute='role') | map('length') %}{{ n + 1 }},{% endfor %}"
+        "{{ (messages | map(attribute='content') | map('length') | list | first) is number }}",
+        "{% set ns = namespace(l=[]) %}{% for m in messages %}{% set ns.l = ns.l + [m.role] %}"
+        "{% endfor %}{{ ns.l | map('length') | sum }}",
+    ]
+    for msgs in ([], [("user", "ab\u00e9"), ("assistant", "")]):
+        for t in templates:
+            ref = _reference(t, msgs, False, tools=tools)
+            assert ref != -2, t
+            assert chat(t)(msgs, tools=tools) == ref, (t, msgs)
+    # (an item without a length: Python's TypeError, the render fails)
+    for t in ("{{ [1, 2] | map('length') | list }}", "{{ [none] | map('count') | list }}",
+              "{{ tools | map(attribute='type') | map('length') | list }}"
+              "{{ (tools | map('length') | list)[0] + [1, 'a'] | map('length') | sum }}"):
+        assert chat(t)([("user", "a")], tools=tools) \
+            == _reference(t, [("user", "a")], False, tools=tools)
+    # (of a Markup item its length: no repr taken)
+    t = "{{ ['<a>' | safe, 'b'] | map('length') | list }}"
+    assert chat(t)([]) == _reference(t, [], False) == "[3, 1]"
+    # Of the messages, a selection (each a message as a value: all its
+    # keys, the C API's fields only) not translated, as of a string filter.
+    for t in ("{{ messages | map('length') | list }}", "{{ messages | map('count') | first }}",
+              "{{ messages | selectattr('role') | map('length') | list }}",
+              "{{ messages | map('upper') | list }}",
+              "{{ messages | rejectattr('role', 'equalto', 'x') | map('trim') | join }}"):
+        with pytest.raises(UnsupportedError, match="message as a value"):
+            chat(t)
+
+
 def test_chat_tuple_variable(chat):
     """``{% set x = (a, b) %}`` read only for its items (``in``, a for, an
     index, ``join``, ``length``, ...): Jinja's tuple, the same as a list of

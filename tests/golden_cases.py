@@ -604,6 +604,7 @@ _CHAT_TEMPLATE = """\
 {%- for m in messages %}[{{ ('<' ~ m.role ~ "&'") | e }}]{% endfor %}
 {%- set groles = ('system', 'user') %}{% for m in messages if m.role in groles %}
 {{- loop.index }}{{ groles[loop.index0 % 2] }}{% endfor %}{{ groles | join('/') }}
+{{- messages | map(attribute='content') | map('length') | join('.') }}
 {%- endif %}
 {%- if messages | length > 1 %}{% set n2 = messages | length %}{% endif %}{{ n2 is defined }}
 {{- n2 is number }}{{ [n2 or 'none', n2 if n2 else false] | tojson }}{{ n2 or 0 }}

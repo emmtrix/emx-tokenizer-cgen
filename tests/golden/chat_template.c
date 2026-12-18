@@ -8839,9 +8839,9 @@ static struct tok_v tok_jsort(struct tok_out *o, struct tok_v v, bool rev, bool 
     return r;
 }
 
-/* Jinja's map('upper') of v as a list: upper of Python's str of each item of
- * Python's list of v (see tok_jlist), in scratch; of v false (none, 0, "",
- * empty) an empty list, as Jinja's. */
+/* Jinja's map('upper') of v as a list, in scratch: upper of Python's str
+ * of each item of Python's list of v (see tok_jlist); of v false (none, 0,
+ * "", empty) an empty list, as Jinja's. */
 static struct tok_v tok_jmap_upper(struct tok_out *o, struct tok_v v)
 {
     struct tok_v l = {0, 0, 4}, *items;
@@ -8860,6 +8860,31 @@ static struct tok_v tok_jmap_upper(struct tok_out *o, struct tok_v v)
     }
     for (i = 0; i < l.n; i++)
         items[i] = tok_upper(o, tok_jsv(o, s[i]));
+    l.p = (const char *)(const void *)items;
+    return l;
+}
+
+/* Jinja's map('length') of v as a list, in scratch: Jinja's length (an int, see tok_jlen)
+ * of each item of Python's list of v (see tok_jlist); of v false (none, 0,
+ * "", empty) an empty list, as Jinja's. */
+static struct tok_v tok_jmap_length(struct tok_out *o, struct tok_v v)
+{
+    struct tok_v l = {0, 0, 4}, *items;
+    const struct tok_v *s;
+    size_t i;
+    if (!tok_jtrue(v))
+        return l;
+    l = tok_jlist(o, v);
+    s = (const struct tok_v *)(const void *)l.p;
+    if (l.n == 0)
+        return l;
+    items = tok_valloc(o, l.n);
+    if (items == NULL) {  /* (scratch full) */
+        l.n = 0;
+        return l;
+    }
+    for (i = 0; i < l.n; i++)
+        items[i] = tok_jlong(o, tok_jlen(o, s[i]));
     l.p = (const char *)(const void *)items;
     return l;
 }
@@ -10187,6 +10212,7 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             tok_jput(&o, tok_jidx(&o, v52, tok_mod(&o, (long)((p0 - 1)), 2L)));
         }
         tok_put_v(&o, tok_join(&o, v52, (struct tok_v){"/", 1, 2}));
+        tok_put_v(&o, tok_join(&o, tok_jmap_length(&o, tok_jmapattr(&o, tok_msgsv(st, &o, 0, tok_mnames, 5), (const struct tok_mpart[]){{"content", 7, 0L, 0u}}, 1, (struct tok_v){0, 0, 0}, false)), (struct tok_v){".", 1, 2}));
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {
         v54 = (long)(st->n - 0);
