@@ -634,8 +634,8 @@ small the render returns `(size_t)-1`.
   none or undefined `key="value"` of the key and Python's `str` of the
   value escaped as markupsafe's `escape`, joined by a space, a space before
   where `autospace` and not empty; of a key of ASCII whitespace, `/`, `>`,
-  `=` and of another operand (but a float known only at the render: not
-  translated) the render fails; in scratch.
+  `=` and of another operand (a list, a string, none, undefined, a bool,
+  an int, a value of the tools) the render fails; in scratch.
 - **A generator** (`map`, `selectattr` / `rejectattr`, `select` /
   `reject`, `unique`, `batch`, `slice` of a value, also of another
   generator) as the operand of `map`, `selectattr` / `rejectattr`,
@@ -1045,10 +1045,11 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   another target, `recursive`, binding its target's name in the body (`set`, a
   `for`, `with`, a macro's or `call`'s parameter, even in their own scope);
   `sort` with an `attribute` of a comma or a negative int, arguments not
-  constants or too many arguments; `xmlattr` of a message, of a float
-  known only at the render, of a dict of a message (also one maybe
-  undefined: skipped) or of a Markup (not escaped), with an `autospace`
-  not a constant.
+  constants or too many arguments; `xmlattr` of a message, of an operand
+  not translated as a value (a float or its `int` known only at the
+  render, a split's pieces, `range`, a tuple, `loop`, a namespace), of a
+  dict of a message (also one maybe undefined: skipped) or of a Markup
+  (not escaped), with an `autospace` not a constant.
 
 ## Golden example
 
