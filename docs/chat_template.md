@@ -138,6 +138,13 @@ small the render returns `(size_t)-1`.
   `f(x) | trim`, `f(x) ~ '.'`, `'\n' ~ f(x)`, `ns.l + [f(x)]`, `g(f(x))`.
 - **Arguments:** a value of the tools is read as one (its output Python's
   `str`); a message argument that may fail is evaluated at the call.
+- **A `set` in the body** of a list, a dict, a value of the tools: the
+  value, built once per call (`{% set x = ['a', 'b'] %}{{ x }}`: Jinja's
+  `['a', 'b']`; the body translated as statements: an output of the call
+  alone, a `set` of it, the call evaluated first in an expression (see
+  above)).  Of a call not evaluated first (`f(a) ~ f(b)`, `x if c else
+  f(a)`) a list or a dict built in the body not translated (a value of
+  the tools read in it is).
 - **Template variables:** read (an attribute of a namespace set) as
   Jinja's: the top level's binding at the call (not a `for`'s around it;
   an `if`'s at the top level is one), a `set` in the macro starting from
@@ -1047,6 +1054,7 @@ with a case per feature:
 - with in a for (its targets, a set of one in the body)
 - a filter block of two filters (a for in its body)
 - a set block with filters (trim | length of a for's output)
+- a list set in a macro's body (its str, its join)
 - a growing string in a for over the tools
 - a growing string set again
 - a growing string a part of another

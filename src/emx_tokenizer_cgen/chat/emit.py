@@ -510,36 +510,44 @@ class _Rope(Exception):
         self.name = name
 
 
-def _statements_call(e: ir.Expr, done: AbstractSet[int] = frozenset()) -> ir.MacroCall | None:
+def _never(e: ir.Expr) -> bool:
+    return False
+
+
+def _statements_call(e: ir.Expr, done: AbstractSet[int] = frozenset(),
+                     kept: Callable[[ir.Expr], bool] = _never) -> ir.MacroCall | None:
     """The call evaluated first in *e* (see ir.first_calls; but those of
     ids *done*, captured already) of a macro whose body is not one
-    expression (see _as_parts): captured before *e* (see
+    expression (see _as_parts, *kept*): captured before *e* (see
     _Compiler._hoist).  (A call before it of one expression: evaluated in
     place, an argument of the next one.)"""
     for call in ir.first_calls(e):
-        if id(call) not in done and not _as_parts(call.body):
+        if id(call) not in done and not _as_parts(call.body, kept=kept):
             return call
     return None
 
 
-def _as_parts(stmts: list[ir.Stmt], top: bool = True) -> bool:
+def _as_parts(stmts: list[ir.Stmt], top: bool = True,
+              kept: Callable[[ir.Expr], bool] = _never) -> bool:
     """Whether a macro body *stmts* is one expression (see
-    :meth:`_Compiler._body_parts`: texts, outputs, ifs, at its top sets)."""
+    :meth:`_Compiler._body_parts`: texts, outputs, ifs, at its top sets
+    but of values *kept* (a list: set once, a C variable; a set of the
+    expression its value at each read))."""
     for s in stmts:
         if isinstance(s, ir.If):
-            if not all(_as_parts(b, False) for _, b in s.branches) \
-                    or not _as_parts(s.orelse, False):
+            if not all(_as_parts(b, False, kept) for _, b in s.branches) \
+                    or not _as_parts(s.orelse, False, kept):
                 return False
-            if any(_statements_call(t) is not None for t, _ in s.branches):
+            if any(_statements_call(t, kept=kept) is not None for t, _ in s.branches):
                 return False  # (a test of a call of statements: see _Compiler._stmt_If)
         elif isinstance(s, ir.Set):
-            if not top or isinstance(s.expr, ir.Namespace):
+            if not top or isinstance(s.expr, ir.Namespace) or kept(s.expr):
                 return False
-            if _statements_call(s.expr) is not None:
+            if _statements_call(s.expr, kept=kept) is not None:
                 return False  # (a set block in it of statements: see _capture)
-        elif isinstance(s, ir.SetAttr) and _statements_call(s.expr) is not None:
+        elif isinstance(s, ir.SetAttr) and _statements_call(s.expr, kept=kept) is not None:
             return False
-        elif isinstance(s, ir.Out) and _statements_call(s.expr) is not None:
+        elif isinstance(s, ir.Out) and _statements_call(s.expr, kept=kept) is not None:
             return False  # (an output of a call of statements: in place)
         elif not isinstance(s, (ir.Text, ir.Out, ir.UnsupportedStmt)):
             return False
@@ -1445,8 +1453,16 @@ class _Compiler:
                 pa, pb = pa + [empty] * (n - len(pa)), pb + [empty] * (n - len(pb))
                 parts += [_T("str", f"({c} ? {x.c} : {y.c})") for x, y in zip(pa, pb)]
             elif isinstance(s, ir.Set) and top and not isinstance(s.expr, ir.Namespace):
-                t = self.expr(s.expr)
-                if t.kind not in ("str", "cat", "int", "bool", "cond"):
+                if self._kept(s.expr) and (
+                        self.values[s.expr].kinds & {"slist", "list"}
+                        or any(isinstance(x, (ir.List, ir.Dict, ir.DictOf))
+                               for x in ir.exprs(s.expr))):
+                    # (of a call not evaluated first, see _as_parts: built at
+                    # each read)
+                    raise TemplateUnsupported(
+                        f"{_named(name)} set of a list, a dict in an expression")
+                t = self.jexpr(s.expr)  # (a value of the tools: kept, read again)
+                if t.kind not in ("str", "jv", "cat", "int", "bool", "cond"):
                     raise TemplateUnsupported(f"{_named(name)} set of {t.kind}")
                 if self.values.get(s.expr, TOP).err:
                     c = ", ".join(f"(void)({x.c})" for x in t.pieces()) if t.kind == "cat" \
@@ -3349,7 +3365,7 @@ class _Compiler:
             if t.kind == "bool":
                 self._put_json(t)
                 return
-        if isinstance(s.expr, ir.MacroCall) and not _as_parts(s.expr.body):
+        if isinstance(s.expr, ir.MacroCall) and not _as_parts(s.expr.body, kept=self._kept):
             # (in place; a call of statements its first argument evaluates
             # first: captured before)
             if s.expr.args and self._hoist(s.expr.args[0], lambda: self._stmt_Out(s)):
@@ -3604,8 +3620,9 @@ class _Compiler:
         if self._hoist(s.branches[0][0], lambda: self._stmt_If(s)):
             return  # (the first test's call captured before the if)
         for i, (test, _) in enumerate(s.branches[1:], 1):
-            if _statements_call(test) is not None:  # (its call evaluated where reached:
-                # in the else of the tests before it)
+            if _statements_call(test, kept=self._kept) is not None:
+                # (its call evaluated where reached: in the else of the tests
+                # before it)
                 self._stmt_If(ir.If(s.branches[:i], [ir.If(s.branches[i:], s.orelse)]))
                 return
         else_ = s.orelse
@@ -3621,6 +3638,13 @@ class _Compiler:
         # the enclosing branch, if any).
         for sym in set.intersection(*sets) if else_ else set():
             self._set_here(sym)
+
+    def _kept(self, e: ir.Expr) -> bool:
+        """Whether *e* may be a list, a dict, a value of the tools: set in a
+        macro's body, its value kept in a C variable (built once; see
+        _as_parts)."""
+        v = self.values.get(e)
+        return v is not None and bool(v.kinds & {"slist", "list", "json"})
 
     def _stmt_Set(self, s: ir.Set) -> None:
         """``{% set name = value %}``: a C variable of the scope (a for
@@ -3640,7 +3664,7 @@ class _Compiler:
         of *e*) translated with the call its text, in the capture's
         scope.  (Jinja evaluates the call before anything else of *e*: its
         effects, an error, come first all the same.)"""
-        call = _statements_call(e, self.hoisted.keys())
+        call = _statements_call(e, self.hoisted.keys(), self._kept)
         if call is None:
             return False
         self.emit("{")
