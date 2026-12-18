@@ -5813,13 +5813,13 @@ def test_chat_set_json_refused(chat):
     # A template whose reads of a JSON field are not translated: translated
     # as if it were never set (undefined); a message with it set makes the
     # render fail (as tools refused), left out (NULL) not.
-    # (xmlattr: a stand-in for a read not translated)
+    # (pprint: a stand-in for a read not translated)
     render = chat("{% for m in messages %}{{ m.role }}{% if m.tool_calls is defined %}"
-                  "{{ m.tool_calls | xmlattr }}{% endif %}{% endfor %}")
+                  "{{ m.tool_calls | pprint }}{% endif %}{% endfor %}")
     assert render([("u", "a"), ("v", "b", {"tool_calls": None})]) == "uv"
     assert render([("u", "a"), ("v", "b", {"tool_calls": []})]) == -2
     src = generate(_BYTES, chat_template="{% if messages[0].tool_calls %}"
-                                         "{{ messages[0].tool_calls | xmlattr }}"
+                                         "{{ messages[0].tool_calls | pprint }}"
                                          "{% endif %}")
     assert "#define TOK_CHAT_JSON_REFUSED 1\n" in src
     assert "#define TOK_CHAT_JSON_FIELDS(X)\n" in src
@@ -5829,9 +5829,9 @@ def test_chat_set_json_refused(chat):
 
 def test_chat_set_json_refused_reset(tmp_path):
     # A refused JSON field set again, left out (NULL): the render renders
-    # (xmlattr: a stand-in for a read not translated).
+    # (pprint: a stand-in for a read not translated).
     src = generate(_BYTES, chat_template="{% if messages[0].tool_calls %}"
-                                         "{{ messages[0].tool_calls | xmlattr }}"
+                                         "{{ messages[0].tool_calls | pprint }}"
                                          "{% endif %}x") + r"""
 #include <stdio.h>
 int main(void)
@@ -5948,9 +5948,9 @@ int main(void)
     ("{% for m in messages %}{% set add_generation_prompt = 1 %}{% set tools = 2 %}"
      "{{ add_generation_prompt + tools }}{% endfor %}",
      b"0 role,1 content,2 reasoning_content,|3 - 0 0 0 0 65536\n"),
-    # The tools' reads not translated (xmlattr: a stand-in for a read not
+    # The tools' reads not translated (pprint: a stand-in for a read not
     # translated): tools passed are the render's error.
-    ("{% if tools %}{{ tools | xmlattr }}{% endif %}x",
+    ("{% if tools %}{{ tools | pprint }}{% endif %}x",
      b"0 role,1 content,2 reasoning_content,|3 - 0 0 0 1 65536\n"),
 ])
 def test_chat_macros(tmp_path, template, expected):
@@ -12243,6 +12243,46 @@ def test_chat_groupby(chat):
               "{% for g in tools | groupby('function.t') %}{% if false %}{% set g = 1 %}"
               "{% endif %}{{ g }}{% endfor %}"):
         with pytest.raises(UnsupportedError, match="groupby"):
+            chat(t)
+
+
+def test_chat_xmlattr(chat):
+    """``d | xmlattr(autospace)`` (autospace a constant): Jinja's attribute
+    string of a dict, a dict of the tools: per item (none, undefined
+    skipped) the key and Python's str of the value escaped as markupsafe's,
+    ``key="value"`` joined by a space, a space before (autospace, not empty);
+    a key of whitespace, ``/``, ``>``, ``=`` or another operand: Jinja's
+    error (the render fails); a message, a Markup in it not translated."""
+    from test_chat_differential import _reference
+    tools = [{"type": "function", "function": {"name": "f<&>", "x": [1, "a'b"], "n": None,
+                                               "d": {"k": 1.5}, "b": True}}]
+    templates = [
+        "<p{{ {'class': 'a\"b', 'id': messages | length, 'n': none, 'u': nope} | xmlattr }}>",
+        "<p{{ tools[0].function | xmlattr }}>|{{ tools[0].function | xmlattr(false) }}",
+        "[{{ {} | xmlattr }}]{{ {'a': none} | xmlattr }}{{ {'x-y': 1.0, 'z': [none]} | xmlattr }}",
+        "{% for m in messages %}<m{{ {'role': m.role, 'c': m.content} | xmlattr }}/>{% endfor %}",
+        "{{ dict(tools[0].function, extra='<') | xmlattr(autospace=0) }}",
+        "{{ {'a b': none, 'c': '\\u00e9\\U0001F600'} | xmlattr }}",
+    ]
+    for msgs in ([], [("user", "a&b"), ("assistant", "<c>")]):
+        for t in templates:
+            ref = _reference(t, msgs, False, tools=tools)
+            assert ref != -2, t
+            assert chat(t)(msgs, tools=tools) == ref, (t, msgs)
+    for t in ("{{ {'a b': 1} | xmlattr }}", "{{ {'a/': 1} | xmlattr }}",
+              "{{ {'a\\t': 1} | xmlattr }}", "{{ 'ab' | xmlattr }}", "{{ [1] | xmlattr }}",
+              "{{ nope | xmlattr }}", "{{ none | xmlattr }}", "{{ {'=': 1} | xmlattr }}",
+              "{{ 1.5 | xmlattr }}", "{{ tools[0] | xmlattr }}{{ tools | xmlattr }}"):
+        try:
+            ref = _reference(t, [], False, tools=tools)
+        except AttributeError:  # (Python's: items() of a string, a list)
+            ref = -2
+        assert ref == -2, t
+        assert chat(t)([], tools=tools) == -2, t
+    for t in ("{{ messages[0] | xmlattr }}", "{{ {'a': messages[0]} | xmlattr }}",
+              "{{ {'a': '<b>' | safe} | xmlattr }}", "{{ {'a': 1} | xmlattr(messages) }}",
+              "{{ {'a': 1} | xmlattr(true, 1) }}"):
+        with pytest.raises(UnsupportedError, match="xmlattr"):
             chat(t)
 
 

@@ -629,6 +629,12 @@ small the render returns `(size_t)-1`.
   string and a number, a list and another; two lists: Python's list
   compare, of two unequal lists or dicts in them not translated) and of
   the operand none, a number the render fails; in scratch.
+- **`xmlattr(autospace)`** (`autospace` absent or a constant) of a dict,
+  a dict of the tools: Jinja's `do_xmlattr`, per item but of the value
+  none or undefined `key="value"` of the key and Python's `str` of the
+  value escaped as markupsafe's `escape`, joined by a space, a space before
+  where `autospace` and not empty; of a key of ASCII whitespace, `/`, `>`,
+  `=` and of another operand the render fails; in scratch.
 - **A generator** (`map`, `selectattr` / `rejectattr`, `select` /
   `reject`, `unique`, `batch`, `slice` of a value, also of another
   generator) as the operand of `map`, `selectattr` / `rejectattr`,
@@ -1038,7 +1044,8 @@ Raises `UnsupportedError` at generation, or the render fails where noted:
   another target, `recursive`, binding its target's name in the body (`set`, a
   `for`, `with`, a macro's or `call`'s parameter, even in their own scope);
   `sort` with an `attribute` of a comma or a negative int, arguments not
-  constants or too many arguments.
+  constants or too many arguments; `xmlattr` of a message, of a dict of a
+  Markup (not escaped), with an `autospace` not a constant.
 
 ## Golden example
 
@@ -1195,6 +1202,7 @@ with a case per feature:
 - batch of the messages' roles, filled up, joined per row
 - slice of the messages' roles in two lists, filled up
 - groupby of the messages' roles by their first character
+- xmlattr of a dict of a message's role, the loop index and none
 - for ... if ... else over the messages (none passing)
 - a namespace attribute not in its namespace() set in an if (undefined where
   not set)

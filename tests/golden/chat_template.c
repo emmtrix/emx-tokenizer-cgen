@@ -6685,6 +6685,61 @@ static struct tok_v tok_hesc(struct tok_out *o, struct tok_v v)
     return r;
 }
 
+/* Jinja's xmlattr of v (space: autospace) as a string in scratch: of each
+ * member of an object, a dict (else Python's error, see tok_jitems: the error
+ * flag) but of the value none, undefined: the key (one of ASCII whitespace,
+ * '/', '>', '=': Jinja's error, the error flag) and Python's str of the
+ * value (see tok_jsv), escaped (see tok_hesc), as key="value", joined by a
+ * space; a space before (space, not empty). */
+static struct tok_v tok_jxmlattr(struct tok_out *o, struct tok_v v, bool space)
+{
+    struct tok_v r = {"", 0, 2}, key, val, *items;
+    size_t n = tok_jitems(o, v), m = 0, len, i, j;
+    const char *c;
+    char *s;
+    if (n == 0)
+        return r;
+    items = tok_valloc(o, 2 * n);
+    if (items == NULL)  /* (scratch full) */
+        return r;
+    for (i = 0, c = tok_jfirst(v); i < n; i++, c = tok_jnext(v, c)) {
+        val = tok_jmember(o, v, c);
+        if (val.k == 0 || val.k == 1)
+            continue;
+        key = tok_jitem(o, v, c);
+        for (j = 0; j < key.n; j++)
+            if (key.p[j] == ' ' || (key.p[j] >= '\t' && key.p[j] <= '\r')
+                    || key.p[j] == '/' || key.p[j] == '>' || key.p[j] == '=') {
+                o->err = true;
+                return r;
+            }
+        items[2 * m] = tok_hesc(o, key);
+        items[2 * m + 1] = tok_hesc(o, tok_jsv(o, val));
+        m++;
+    }
+    if (m == 0 || o->err)
+        return r;
+    for (len = space ? m : m - 1, i = 0; i < 2 * m; i += 2)  /* (the spaces) */
+        len += items[i].n + items[i + 1].n + 3;
+    s = tok_alloc(o, len);
+    if (s == NULL)
+        return r;
+    r.p = s;
+    r.n = len;
+    for (i = 0; i < 2 * m; i += 2) {
+        if (space || i > 0)
+            *s++ = ' ';
+        for (j = 0; j < items[i].n; j++)
+            *s++ = items[i].p[j];
+        *s++ = '=';
+        *s++ = '"';
+        for (j = 0; j < items[i + 1].n; j++)
+            *s++ = items[i + 1].p[j];
+        *s++ = '"';
+    }
+    return r;
+}
+
 /* Jinja's urlencode of the string v (urllib's quote of its bytes, "/"
  * safe): a byte not an ASCII letter, digit, _ . - ~ / as %XX (upper case
  * hex), in scratch (none of them: v itself). */
@@ -10456,6 +10511,13 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
             tok_put_v(&o, tok_digit(v57, 100UL));
             tok_put_v(&o, tok_digit(v57, 10UL));
             tok_put_v(&o, tok_digit(v57, 1UL));
+        }
+        tok_put(&o, "|", 1);
+        s0 = 0;
+        for (i0 = s0; i0 < st->n; i0++) {
+            tok_put(&o, "<m", 2);
+            tok_put_v(&o, tok_jxmlattr(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"role", 4, 2}, tok_field(st, &o, i0, 0), (struct tok_v){"n", 1, 2}, tok_jlong(&o, (long)(i0 - s0 + 1)), (struct tok_v){"x", 1, 2}, (struct tok_v){0, 0, 1}}), 3, 5), true));
+            tok_put(&o, ">", 1);
         }
     }
     if (tok_cmp((long)(st->n - 0), 1L) > 0) {

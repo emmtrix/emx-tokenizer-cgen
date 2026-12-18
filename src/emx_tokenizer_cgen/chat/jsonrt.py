@@ -3301,6 +3301,64 @@ static struct P_v P_hesc(struct P_out *o, struct P_v v)
 }
 """)
 
+_helper("jxmlattr", ("jitems", "jfirst", "jnext", "jitem", "jmember", "jsv", "hesc",
+                     "valloc", "alloc"), r"""
+/* Jinja's xmlattr of v (space: autospace) as a string in scratch: of each
+ * member of an object, a dict (else Python's error, see P_jitems: the error
+ * flag) but of the value none, undefined: the key (one of ASCII whitespace,
+ * '/', '>', '=': Jinja's error, the error flag) and Python's str of the
+ * value (see P_jsv), escaped (see P_hesc), as key="value", joined by a
+ * space; a space before (space, not empty). */
+static struct P_v P_jxmlattr(struct P_out *o, struct P_v v, bool space)
+{
+    struct P_v r = {"", 0, 2}, key, val, *items;
+    size_t n = P_jitems(o, v), m = 0, len, i, j;
+    const char *c;
+    char *s;
+    if (n == 0)
+        return r;
+    items = P_valloc(o, 2 * n);
+    if (items == NULL)  /* (scratch full) */
+        return r;
+    for (i = 0, c = P_jfirst(v); i < n; i++, c = P_jnext(v, c)) {
+        val = P_jmember(o, v, c);
+        if (val.k == 0 || val.k == 1)
+            continue;
+        key = P_jitem(o, v, c);
+        for (j = 0; j < key.n; j++)
+            if (key.p[j] == ' ' || (key.p[j] >= '\t' && key.p[j] <= '\r')
+                    || key.p[j] == '/' || key.p[j] == '>' || key.p[j] == '=') {
+                o->err = true;
+                return r;
+            }
+        items[2 * m] = P_hesc(o, key);
+        items[2 * m + 1] = P_hesc(o, P_jsv(o, val));
+        m++;
+    }
+    if (m == 0 || o->err)
+        return r;
+    for (len = space ? m : m - 1, i = 0; i < 2 * m; i += 2)  /* (the spaces) */
+        len += items[i].n + items[i + 1].n + 3;
+    s = P_alloc(o, len);
+    if (s == NULL)
+        return r;
+    r.p = s;
+    r.n = len;
+    for (i = 0; i < 2 * m; i += 2) {
+        if (space || i > 0)
+            *s++ = ' ';
+        for (j = 0; j < items[i].n; j++)
+            *s++ = items[i].p[j];
+        *s++ = '=';
+        *s++ = '"';
+        for (j = 0; j < items[i + 1].n; j++)
+            *s++ = items[i + 1].p[j];
+        *s++ = '"';
+    }
+    return r;
+}
+""")
+
 _helper("urlq", ("alloc",), r"""
 /* Jinja's urlencode of the string v (urllib's quote of its bytes, "/"
  * safe): a byte not an ASCII letter, digit, _ . - ~ / as %XX (upper case
