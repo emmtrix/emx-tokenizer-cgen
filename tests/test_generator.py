@@ -11582,6 +11582,16 @@ def test_chat_select_in(chat):
         "{{ tools | map(attribute='type') | select('in', ['function']) | list | length }}"
         "{{ tools | rejectattr('type', 'in', ['code_interpreter']) | map(attribute='type')"
         " | join(',') }}",
+        # (ints, bools: Python's ==; a field never equal to one)
+        "{{ [1, true, 0, false, 2] | select('in', [true]) | list | tojson }}"
+        "{{ [1, true, 0, false] | select('in', [0]) | list | tojson }}"
+        "{{ messages | selectattr('role', 'in', [1, true, none]) | list | length }}",
+        # (non-ASCII, a field the C API does not set, a selection's items)
+        "{% set s = messages | rejectattr('zz', 'in', ['a']) | list %}{{ s | length }}"
+        "{{ (messages | selectattr('content', 'in', ['h\u00e9', 'u', 'hi']) | first).role }}"
+        "{% for m in messages | selectattr('role', 'in', ['user', 'assistant']) %}"
+        "{{ loop.index }}{{ m.role }}{{ loop.last }}{% endfor %}"
+        "{{ (messages | selectattr('role', 'in', ['user']) | list)[-1].content }}",
     ]
     for template in templates:
         for msgs in ([("user", "hi")],

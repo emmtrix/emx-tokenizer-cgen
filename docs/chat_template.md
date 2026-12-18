@@ -634,7 +634,8 @@ small the render returns `(size_t)-1`.
 - **`selectattr` / `rejectattr`** of the messages (of a string field: a
   test of `equalto`, `ne`, `defined`, `undefined`, `none`, `string`, `in`
   of a list or tuple of constants (strings, ints, bools, none; Python's
-  `in`: `==` of each; `in` of a string not translated) or its truth) as a list (`| list`; of the generator itself `length` the render
+  `in`: `==` of each; `in` of a string not translated) or its truth) as
+  a list (`| list`; of the generator itself `length` the render
   fails, see A generator): indexed, its `length` and truth; its `first`
   (also of the generator), its `last` (of the generator Python's error):
   its message, of an empty one undefined; as the

@@ -2031,7 +2031,7 @@ static bool {p}_sel_ok(const struct {p}_chat *st, size_t i, int f, int t, int ak
     case 5: r = k == 1; break;
     case 7:
         r = false;
-        for (j = 0; !r && k != 0 && j < an; j++) {{
+        for (j = 0; !r && (k == 1 || k == 2) && j < an; j++) {{
             const struct {p}_v *w = (const struct {p}_v *)(const void *)a + j;
             size_t q;
             r = w->k == k && (k != 2 || w->n == n);
