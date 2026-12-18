@@ -2477,15 +2477,47 @@ def runtime_test(e: ir.Filter) -> tuple[str, ir.Expr] | None:
     return test.value, arg
 
 
+# The tests of a remainder of a selection of a value (see P_jselattr:
+# their codes): Python's item % 2 == 1, % 2 == 0, % n == 0 (n a constant
+# int, a bool; of 0 Jinja's error) of an int, a bool (see P_jint: a
+# float, an int beyond 32 bits not translated, the render fails); of a
+# string its % format (see P_jstrmod: false, or Python's error); of
+# another item Python's error.
+MOD_TESTS = {"odd": 24, "even": 25, "divisibleby": 26}
+
+
+def mod_test(e: ir.Filter) -> tuple[str, int] | None:
+    """Of ``x | selectattr(name, test[, n])`` (rejectattr alike; select,
+    reject without the name; name a constant string) of a test of
+    MOD_TESTS (n: of divisibleby, a constant int within 32 bits, else
+    none) the test's name and its divisor (odd, even: 2), else None."""
+    k = 0 if e.name in ("select", "reject") else 1
+    values = test_values(e.args)
+    if e.name not in ("select", "reject", "selectattr", "rejectattr") or e.kwargs \
+            or values is None or len(values) < k + 1:
+        return None
+    if k and type(values[0]) is not str:
+        return None
+    test, *args = values[k:]
+    if test not in MOD_TESTS:
+        return None
+    if test != "divisibleby":
+        return (test, 2) if not args else None
+    if len(args) != 1 or type(args[0]) not in (int, bool) or not -2**31 < args[0] < 2**31:
+        return None
+    return test, int(args[0])
+
+
 def select_attribute(e: ir.Filter) -> list[str | int] | None:
     """The attribute path's parts of ``x | selectattr(name, test, arg)``
     (rejectattr alike; see attr_test, runtime_test, attribute_parts); of
     ``x | select(test, arg)`` (reject alike, see item_test) none (the item
     itself); else None."""
-    if item_test(e) or e.name in ("select", "reject") and runtime_test(e) is not None:
+    if item_test(e) or e.name in ("select", "reject") \
+            and (runtime_test(e) is not None or mod_test(e) is not None):
         return []
     if e.name not in ("selectattr", "rejectattr") \
-            or not attr_test(e) and runtime_test(e) is None:
+            or not attr_test(e) and runtime_test(e) is None and mod_test(e) is None:
         return None
     name = e.args[0]
     assert isinstance(name, ir.Const) and isinstance(name.value, str)  # (see attr_test)

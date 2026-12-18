@@ -4636,8 +4636,63 @@ static struct P_v P_jmapattr(struct P_out *o, struct P_v v, const struct P_mpart
 }
 """)
 
+_helper("jstrmod", ("jstr",), r"""
+/* Python's s % n of the string s (kind 2; JSON text of one: decoded) and
+ * the int n: where it raises the error flag (else its result a string,
+ * never equal to an int).  Its format: "%%" or a conversion ("(" a key:
+ * of an int Python's TypeError; flags of "-+ #0", a width of digits, "."
+ * and digits, one of "h", "l", "L", a type of "diouxXeEfFgGcrsa"; "*" an
+ * argument more; "c" of n in [0, 0x10ffff]); exactly one conversion, else
+ * Python's TypeError, ValueError, OverflowError.  A width, a precision of
+ * more than 9 digits not translated (Python's string of it gigabytes;
+ * beyond its range its error): the error flag. */
+static bool P_jstrmod_in(char c, const char *set)
+{
+    for (; *set != '\0'; set++)
+        if (*set == c)
+            return true;
+    return false;
+}
+
+static void P_jstrmod(struct P_out *o, struct P_v s, long n)
+{
+    size_t i, k = 0, d;
+    if (s.k == 3)
+        s = P_jstr(o, s.p);
+    for (i = 0; i < s.n; i++) {
+        if (s.p[i] != '%')
+            continue;
+        if (++i < s.n && s.p[i] == '%')
+            continue;
+        while (i < s.n && P_jstrmod_in(s.p[i], "-+ #0"))
+            i++;
+        for (d = 0; i < s.n && s.p[i] >= '0' && s.p[i] <= '9'; d++)
+            i++;
+        if (d > 9)
+            goto fail;
+        if (i < s.n && s.p[i] == '.') {
+            for (d = 0, i++; i < s.n && s.p[i] >= '0' && s.p[i] <= '9'; d++)
+                i++;
+            if (d > 9)
+                goto fail;
+        }
+        if (i < s.n && P_jstrmod_in(s.p[i], "hlL"))
+            i++;
+        if (i >= s.n || !P_jstrmod_in(s.p[i], "diouxXeEfFgGcrsa"))
+            goto fail;  /* (also "(", "*": an argument more) */
+        if (s.p[i] == 'c' && (n < 0 || n > 0x10ffffL))
+            goto fail;
+        k++;
+    }
+    if (k == 1)
+        return;
+fail:
+    o->err = true;
+}
+""")
+
 _helper("jselattr", ("mpart", "jtrue", "jlist", "valloc", "jattr", "jidx", "jeq", "jeqc",
-                     "jhasv", "jtest", "jcmpv"), r"""
+                     "jhasv", "jtest", "jcmpv", "jint", "mod", "jstrmod"), r"""
 /* Jinja's selectattr (rej: rejectattr) of v as a list: the items of
  * Python's list of v (see P_jlist) whose attribute (Jinja's getitem of each
  * of the np parts pt, see P_jmapattr; of undefined Jinja's error) passes
@@ -4646,7 +4701,10 @@ _helper("jselattr", ("mpart", "jtrue", "jlist", "valloc", "jattr", "jidx", "jeq"
  * bool's JSON text, kind 3; of in a list of them: Python's in); of w any
  * value: 8 == w, 9 != w (see P_jeq), 10 in w (see P_jhasv); 11 to 19
  * P_jtest's type test test - 11 (mapping 0, ..., false 8); 20 to 23 >,
- * >=, <, <= w (Python's ordering, see P_jcmpv); in scratch;
+ * >=, <, <= w (Python's ordering, see P_jcmpv); 24 odd, 25 even, 26
+ * divisibleby (long)w.n (Python's % of an int, a bool, see P_jint, of w.n
+ * 0 the error flag; of a string its format, see P_jstrmod: false; of
+ * another value the error flag); in scratch;
  * of v false (none, 0, "", empty) none; lim items at most (Jinja's
  * generator iterated up to the lim-th: no item after it tested). */
 static struct P_v P_jselattr(struct P_out *o, struct P_v v, const struct P_mpart *pt,
@@ -4655,6 +4713,7 @@ static struct P_v P_jselattr(struct P_out *o, struct P_v v, const struct P_mpart
     struct P_v l = {0, 0, 4}, *items, x;
     const struct P_v *s;
     size_t i, j, n = 0;
+    long d;
     bool ok;
     if (!P_jtrue(v))
         return l;
@@ -4695,6 +4754,15 @@ static struct P_v P_jselattr(struct P_out *o, struct P_v v, const struct P_mpart
         case 21: ok = P_jcmpv(o, x, w) >= 0; break;
         case 22: ok = P_jcmpv(o, x, w) < 0; break;
         case 23: ok = P_jcmpv(o, x, w) <= 0; break;
+        case 24: case 25: case 26:
+            d = test == 26 ? (long)w.n : 2L;
+            if (x.k == 2 || (x.k == 3 && x.n > 0 && x.p[0] == '"')) {
+                P_jstrmod(o, x, d);
+                ok = false;
+            } else {
+                ok = P_mod(o, P_jint(o, x), d) == (test == 24);
+            }
+            break;
         default: ok = P_jtest(x, test - 11); break;
         }
         if (ok != rej)
