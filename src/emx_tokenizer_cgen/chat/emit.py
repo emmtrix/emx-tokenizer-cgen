@@ -2719,6 +2719,8 @@ class _Compiler:
         if isinstance(e, (ir.And, ir.Or)):  # of its operands' (b evaluated where Jinja does)
             op = "&&" if isinstance(e, ir.And) else "||"
             return f"({self.truth(e.left)} {op} {self.truth(e.right)})"
+        if generator(e) and self.values.get(e, TOP).kinds != {"sel"}:
+            return self._generator_truth(e)
         t = self.jexpr(e)
         if t.kind == "jv":
             self.helpers.add("jtrue")
@@ -2749,6 +2751,24 @@ class _Compiler:
         if t.kind in ("msg", "msgn"):  # a dict, not empty; undefined, none out of range
             return f"({t.c} < st->n)"
         raise TemplateUnsupported(f"truth value of {t.kind}")
+
+    def _generator_truth(self, e: ir.Expr) -> str:
+        """C condition, true: the truth of Jinja's generator *e* (see
+        generator; not iterated), its operand and arguments evaluated
+        where they may fail (their error the render's)."""
+        assert isinstance(e, ir.Filter)
+        parts = []
+        for x in (e.operand, *e.args, *e.kwargs.values()):
+            if not self.values.get(x, TOP).err:
+                continue
+            if generator(x):
+                parts.append(f"(void){self._generator_truth(x)}")
+                continue
+            t = self._one(self.jexpr(x))  # (a string of parts: one)
+            if t.kind not in ("jv", "str", "int", "iu", "bool", "msg", "msgn"):
+                raise TemplateUnsupported(f"truth value of filter {e.name} of {t.kind}")
+            parts.append(f"(void)({t.c})")
+        return f"({', '.join([*parts, 'true'])})"
 
     # Truth values known when translating are folded before (.fold).
     def _expr_Not(self, e: ir.Not) -> _T:

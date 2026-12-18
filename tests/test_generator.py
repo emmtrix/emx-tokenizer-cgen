@@ -12386,6 +12386,36 @@ def test_chat_select_order_tests(chat):
         assert chat(t)(msgs, tools=tools) == -2, t
 
 
+def test_chat_generator_truth(chat):
+    """The truth of a generator (map, select, reject, selectattr,
+    rejectattr, unique, batch, slice) not iterated: true (Jinja's generator
+    object), also of no items, of items whose test would fail; its operand
+    and arguments evaluated (their error the render's)."""
+    from test_chat_differential import _reference
+    tools = [{"type": "function", "function": {"name": "f", "x": [1, "a"]}}]
+    templates = [
+        "{% if tools | selectattr('x', 'eq', 1) %}T{% else %}F{% endif %}"
+        "{% if tools | map(attribute='nope') %}T{% endif %}"
+        "{{ not (tools | rejectattr('type')) }}{{ 'T' if [] | select else 'F' }}",
+        "{% if tools[0].function.x | select('>', 0) %}T{% endif %}"
+        "{% if [1, 'a'] | reject('lt', 'b') | map('upper') %}T{% endif %}"
+        "{% if tools | unique(attribute='type') %}U{% endif %}{% if [] | batch(2) %}B{% endif %}"
+        "{% if messages | map(attribute='role') %}M{% endif %}"
+        "{% if 'ab' | selectattr('x', 'none') %}S{% endif %}",
+        "{% for m in messages %}{% if m.content | select('eq', 'q') %}{{ m.role }}{% endif %}"
+        "{% endfor %}",
+    ]
+    for msgs in ([], [("user", "ab"), ("assistant", None)]):
+        for t in templates:
+            ref = _reference(t, msgs, False, tools=tools)
+            assert ref != -2, (t, msgs)
+            assert chat(t)(msgs, tools=tools) == ref, (t, msgs)
+    # Its operand's error: the render's (here undefined's attribute).
+    t = "{% if nope.x | map('upper') %}T{% endif %}"
+    assert _reference(t, [], False) == -2
+    assert chat(t)([]) == -2
+
+
 def test_chat_xmlattr(chat):
     """``d | xmlattr(autospace)`` (autospace a constant): Jinja's attribute
     string of a dict, a dict of the tools: per item (none, undefined

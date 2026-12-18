@@ -11434,6 +11434,10 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
     tok_jput(&o, tok_jselattr(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"1", 1, 3}, (struct tok_v){"1.5", 3, 3}, ((true) ? (struct tok_v){"true", 4, 3} : (struct tok_v){"false", 5, 3}), (struct tok_v){0, 0, 5}, (struct tok_v){"a", 1, 2}}), 5, 4), (const struct tok_mpart *)0, 0, 14, (struct tok_v){0, 0, 1}, false, (size_t)-1));
     tok_jput(&o, tok_jselattr(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"3", 1, 3}, (struct tok_v){"1", 1, 3}, (struct tok_v){"2", 1, 3}}), 3, 4), (const struct tok_mpart *)0, 0, 23, (struct tok_v){"1", 1, 3}, true, (size_t)-1));
     tok_jput(&o, tok_jselattr(&o, tok_list(&o, (tok_lit(&o), (const struct tok_v[]){(struct tok_v){"b", 1, 2}, (struct tok_v){"a", 1, 2}}), 2, 4), (const struct tok_mpart *)0, 0, 20, (struct tok_v){"a", 1, 2}, false, (size_t)-1));
+    if (true) {
+        tok_put(&o, "G", 1);
+    }
+    if (!(true)) tok_put(&o, "True", 4); else tok_put(&o, "False", 5);
     tok_put_v(&o, tok_join(&o, tok_jmapattr(&o, tok_jselattr(&o, tok_jselattr(&o, tok_msgsv(st, &o, 0, tok_mnames, 5), (const struct tok_mpart[]){{"role", 4, 0L, 0u}}, 1, 1, (struct tok_v){"user", 4, 2}, false, (size_t)-1), (const struct tok_mpart[]){{"name", 4, 0L, 0u}}, 1, 0, (struct tok_v){0, 0, 1}, true, (size_t)-1), (const struct tok_mpart[]){{"content", 7, 0L, 0u}}, 1, (struct tok_v){0, 0, 0}, false), (struct tok_v){"|", 1, 2}));
     s0 = 0;
     for (i0 = s0; i0 < st->n; i0++) {
