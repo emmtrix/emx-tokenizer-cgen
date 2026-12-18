@@ -1085,6 +1085,12 @@ class Lowering:
             # Jinja's do_format: soft_str(value) % args (of keywords a
             # mapping: not translated)
             return e
+        if node.name == "format" and node.args and node.kwargs:
+            # Jinja's FilterArgumentError, its operand, arguments evaluated
+            # first (as of a wrong count, see _percent)
+            evaluated = [self.expr(node.node), *(self.expr(a) for a in node.args),
+                         *(self.expr(k.value) for k in node.kwargs)]
+            return ir.BinOp("sub", ir.List(evaluated), ir.Const(0))
         args = self._call_args(node, _in_argument(node))
         assert args is not None
         if node.name == "center":  # Jinja's do_center: soft_str(value).center(width)

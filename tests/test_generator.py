@@ -12071,9 +12071,17 @@ def test_chat_format_filter(chat):
             assert chat(t)(msgs) == ref, (t, msgs)
     # Of a wrong count: Python's TypeError; of other conversions, of
     # keywords, of a format not a constant: not translated.
-    for t in ("{{ '%s %s' | format(1) }}", "{{ '%s' | format }}", "{{ '%s' | format(1, 2) }}"):
+    # (of one argument a dict, a list: a tuple of it, not % of it; of
+    # arguments and keywords both Jinja's FilterArgumentError, the arguments
+    # evaluated first)
+    for t in ("{{ '%s %s' | format(1) }}", "{{ '%s' | format }}", "{{ '%s' | format(1, 2) }}",
+              "{{ 'x' | format({'a': 1}) }}", "{{ 'x' | format([1]) }}",
+              "{{ '%s' | format(1, a=2) }}", "{{ 'x' | format(messages | length, a=2) }}"):
         assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == -2
-    for t in ("{{ '%d' | format(1) }}", "{{ '%(a)s' | format(a=1) }}",
+    t = "{{ '%s' | format({'a': 1}) }}{{ '%s' | format([1]) }}"
+    assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) != -2
+    for t in ("{{ '%d' | format(1) }}", "{{ '%(a)s' | format(a=1) }}", "{{ 'x' | format(a=2) }}",
+              "{% for m in messages %}{{ '%s' | format(m) }}{% endfor %}",
               "{{ messages[0].content | format(1) }}"):
         with pytest.raises(UnsupportedError):
             chat(t)

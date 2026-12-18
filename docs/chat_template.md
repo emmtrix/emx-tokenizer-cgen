@@ -391,8 +391,10 @@ small the render returns `(size_t)-1`.
   argument a message, a format without `%s` of one not a tuple: not
   translated.
 - **`'...' | format(a, ...)`** (Jinja's `'...' % (a, ...)`): as `%` of a
-  tuple of its arguments above; of keywords, of a format not a constant
-  not translated.
+  tuple of its arguments above (of one a dict, a list: a tuple of it); of
+  arguments and keywords both Jinja's error (FilterArgumentError, all
+  evaluated first); of keywords only (`%` of a mapping), of a format not a
+  constant not translated.
 - **`'...'.format(a, ..., k=v)` of a constant format of fields `{}`,
   `{0}`, `{name}`:** Python's, each field its argument's `str` (as `~`;
   the arguments evaluated first, once, in order); of a field without its
