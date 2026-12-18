@@ -110,7 +110,7 @@ def _reads_body_names(filt: nodes.Filter, body: list[nodes.Node]) -> bool:
 # order): of ``x | reverse`` the same as of x[::-1] iterated; not length,
 # last (Python's reversed of an iterator), tojson, string (its repr).
 _ITERATING = frozenset({"list", "join", "first", "map", "select", "reject", "selectattr",
-                        "rejectattr", "sort", "unique", "min", "max", "sum"})
+                        "rejectattr", "sort", "unique", "min", "max", "sum", "batch"})
 # Filters whose result is the same of a tuple as of a list of its items
 # (its repr not taken): a tuple literal their operand lowered as a list.
 _SEQ_FILTERS = _ITERATING | {"length", "count", "last", "tojson", "reverse"}

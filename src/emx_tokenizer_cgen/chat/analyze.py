@@ -1055,6 +1055,27 @@ class Analysis:
             # generator, translated as a list only (see emit).
             self._whole(a, "filter unique")
             return of("list", err=True)
+        batch = batch_args(e)
+        if e.name == "batch" and a.kinds & {"msg", "msgs"} and a.kinds != TOP.kinds:
+            raise TemplateUnsupported("filter batch of the messages")  # (see _whole)
+        if batch is not None and a.kinds and (_jsonish(a) or _chars(a.kinds)):
+            # Jinja's batch: lists of n items of Python's iteration of it
+            # (the last filled up with fill, where given); a generator,
+            # translated as a list only (see emit); a fill maybe none (no
+            # fill) or undefined, a value of the tools, a message (see
+            # _whole), maybe a Markup or holding one (its repr) not
+            # translated.
+            self._whole(a, "filter batch")
+            fill = None if batch[1] is None else self.last[batch[1]]
+            if fill is not None and (fill.kinds & {"none", "undefined", "json", "msg", "msgs"}
+                                     or fill.md or fill.safe or fill.msafe):
+                raise TemplateUnsupported("filter batch with a fill maybe none, a message "
+                                          "or a Markup")
+            return of("list", err=True)
+        if e.name == "batch" and a.kinds:
+            # (of another operand: a split's pieces, the messages, a value
+            # of unknown kinds; other arguments)
+            raise TemplateUnsupported("filter batch")
         if e.name in _STR_FILTERS and not e.args and not e.kwargs and a.kinds \
                 and a.kinds <= {"str", "undefined", "none", "bool", "int", "float"}:
             # Python's str.strip (str.upper, ...) of Jinja's string of it
@@ -2342,6 +2363,20 @@ def unique_case(e: ir.Filter) -> bool | None:
     return bool(c.value)
 
 
+def batch_args(e: ir.Filter) -> tuple[int, ir.Expr | None] | None:
+    """Of ``x | batch(n, fill)`` (n a constant int from 1 to 65536, the
+    items of a list at most; fill, also as fill_with, absent or the constant
+    none: None) n and fill, else None."""
+    if e.name != "batch" or not 1 <= len(e.args) <= 2 or set(e.kwargs) - {"fill_with"} \
+            or len(e.args) == 2 and e.kwargs:
+        return None
+    n = e.args[0]
+    if not isinstance(n, ir.Const) or type(n.value) is not int or not 1 <= n.value <= 65536:
+        return None
+    fill = e.args[1] if len(e.args) == 2 else e.kwargs.get("fill_with")
+    return n.value, None if absent(fill) else fill
+
+
 def select_attribute(e: ir.Filter) -> list[str | int] | None:
     """The attribute path's parts of ``x | selectattr(name, test, arg)``
     (rejectattr alike; see attr_test, attribute_parts); of ``x |
@@ -2517,7 +2552,8 @@ def _jsonish(v: V) -> bool:
     return bool(v.kinds & _DYNAMIC) and v.kinds <= _DYNAMIC | {"none", "undefined"}
 
 
-GENERATORS = frozenset({"map", "select", "reject", "selectattr", "rejectattr", "unique"})
+GENERATORS = frozenset({"map", "select", "reject", "selectattr", "rejectattr", "unique",
+                        "batch"})
 
 
 def generator(e: ir.Expr) -> bool:

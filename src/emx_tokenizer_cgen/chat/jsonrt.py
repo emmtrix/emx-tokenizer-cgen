@@ -3017,6 +3017,41 @@ static struct P_v P_junique(struct P_out *o, struct P_v v, bool cs)
 }
 """)
 
+_helper("jbatch", ("jlist", "vitems", "valloc"), r"""
+/* Jinja's batch of v as a list (n from 1, a fill where has_fill): lists of n
+ * items of Python's list of v (see P_jlist) in turn, the last one of the
+ * rest (with has_fill filled up with fill to n items).  In scratch. */
+static struct P_v P_jbatch(struct P_out *o, struct P_v v, size_t n, struct P_v fill,
+                           bool has_fill)
+{
+    struct P_v l = P_jlist(o, v), r = {0, 0, 4}, *rows, *row;
+    const struct P_v *a;
+    size_t i, j, m, k, w;
+    if (l.k != 4 || l.n == 0)
+        return l;
+    a = P_vitems(l);
+    m = (l.n + n - 1) / n;
+    rows = P_valloc(o, m);
+    if (rows == NULL)  /* (scratch full) */
+        return r;
+    for (i = 0; i < m; i++) {
+        k = l.n - i * n < n ? l.n - i * n : n;
+        w = has_fill ? n : k;
+        row = P_valloc(o, w);
+        if (row == NULL)
+            return r;
+        for (j = 0; j < w; j++)
+            row[j] = j < k ? a[i * n + j] : fill;
+        rows[i].p = (const char *)(const void *)row;
+        rows[i].n = w;
+        rows[i].k = 4;
+    }
+    r.p = (const char *)(const void *)rows;
+    r.n = m;
+    return r;
+}
+""")
+
 _helper("jobj", ("jitems",), r"""
 /* v itself, Python's error unless an object, a dict (see P_jitems): v.keys()
  * where its keys are read as v's (in). */
