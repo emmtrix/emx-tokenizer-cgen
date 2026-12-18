@@ -8490,6 +8490,44 @@ def test_chat_selectattr(chat):
         chat("{% set u = messages | rejectattr('role', 'none', 1) | list %}x")
 
 
+def test_chat_selection_of_a_selection(chat):
+    # selectattr / rejectattr of a selection of the messages (its dicts as
+    # values): the field the second test reads is a field of the messages
+    # (outputs: jinja2's).
+    from test_chat_differential import _reference
+    templates = [
+        "{{ messages | selectattr('role', 'equalto', 'user')"
+        " | selectattr('name', 'equalto', 'N') | list | length }}"
+        "{{ messages | selectattr('role', 'equalto', 'user') | selectattr('name') | list"
+        " | length }}",
+        "{{ messages | rejectattr('role', 'equalto', 'system') | rejectattr('name', 'in', ['N'])"
+        " | map(attribute='role') | join(',') }}",
+        "{{ messages[1:] | selectattr('role', 'in', ['user', 'assistant'])"
+        " | selectattr('name', 'in', [none, 'N']) | map(attribute='content') | join(',') }}",
+    ]
+    for template in templates:
+        render = chat(template)
+        for msgs in ([("user", "hi")],
+                     [("system", "s"), ("user", "u", {"name": "N"}), ("assistant", "a")],
+                     [("user", "u", {"name": "M"}), ("user", "v", {"name": "N"})]):
+            ref = _reference(template, msgs, False)
+            assert ref != -2, template
+            assert render(msgs) == ref, (template, msgs)
+    # (the fields of the messages: an attribute path's first part only; of
+    # an empty selection (of a string) none)
+    from emx_tokenizer_cgen.chat import _ENV
+    from emx_tokenizer_cgen.chat.analyze import _analysis
+    from emx_tokenizer_cgen.chat.lower import Lowering
+
+    def analysis(template):
+        return _analysis(Lowering(None).lower(_ENV.parse(template)), ("role",))
+    a = analysis("{{ messages | selectattr('role', 'equalto', 'user')"
+                 " | selectattr('extra.k', 'equalto', 1) | list | length }}")
+    assert a.value_keys == {"extra"}
+    a = analysis("{{ ('abc' | selectattr('x')) | selectattr('yy') | list | length }}")
+    assert (a.msg_values, a.value_keys) == (False, set())
+
+
 def test_chat_message_equal(chat):
     # A message == a message (dicts): the same one equal, undefined only to
     # undefined; two of them differing in a field the template reads not
