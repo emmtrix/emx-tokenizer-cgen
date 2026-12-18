@@ -4082,7 +4082,8 @@ def test_chat_tuple_literal(chat):
     """A tuple literal (a for's iterable, the right of in / not in, the
     operand of a filter iterating it, length, last, tojson; indexed): as a
     list of its items (Python's, the same items in order); else (output,
-    ==, string, ~, set) not translated (its repr not a list's; docs:
+    ==, string, ~, set but read for its items: see
+    test_chat_tuple_variable) not translated (its repr not a list's; docs:
     Expressions)."""
     from test_chat_differential import _reference
 
@@ -4108,7 +4109,7 @@ def test_chat_tuple_literal(chat):
     t = "{{ () | length }}{% for x in () %}x{% endfor %}{{ 'a' in () }}"
     assert chat(t)(msgs) == _reference(t, msgs, False) == "0False"
     for t in ("{{ ('a', 'b') }}", "{{ messages[0].role == ('user',) }}",
-              "{{ ('a', 'b') | string }}", "{% set t = ('a', 'b') %}{{ t | join }}",
+              "{{ ('a', 'b') | string }}", "{% set t = ('a', 'b') %}{{ t }}",
               "{{ ('a', 'b')[0:1] | join }}"):
         with pytest.raises(UnsupportedError):
             chat(t)
@@ -12135,6 +12136,50 @@ def test_chat_format_filter(chat):
               "{% for m in messages %}{{ '%s' | format(m) }}{% endfor %}",
               "{{ messages[0].content | format(1) }}"):
         with pytest.raises(UnsupportedError):
+            chat(t)
+
+
+def test_chat_tuple_variable(chat):
+    """``{% set x = (a, b) %}`` read only for its items (``in``, a for, an
+    index, ``join``, ``length``, ...): Jinja's tuple, the same as a list of
+    its items (outputs: jinja2's); read otherwise (output, ``==``, set to
+    another name, a macro's argument) not translated (its repr, ==)."""
+    from test_chat_differential import _reference
+    roles = "{% set roles = ('user', 'assistant') %}"
+    templates = [
+        roles + "{% for m in messages %}{% if m.role in roles %}{{ m.role }}{% endif %}"
+        "{% if m.role not in roles %}-{% endif %}{% endfor %}",
+        roles + "{% for r in roles %}{{ loop.index }}{{ r }}{% endfor %}{{ roles | join(',') }}"
+        "{{ roles | length }}{{ roles[1] }}{{ roles | tojson }}{{ roles | last }}"
+        "{{ roles | reverse | join }}{{ roles | first }}{{ roles | list }}",
+        roles + "{% for m in messages | selectattr('role', 'in', roles) %}{{ m.content }}"
+        "{% endfor %}",
+        "{% set t = (1, 2, 3) %}{{ t | sum }}{{ t | max }}{{ t[-1] }}{{ 2 in t }}"
+        "{{ (messages | length) in t }}",
+        "{% if messages %}{% set t = ('a',) %}{% else %}{% set t = ['b', 'c'] %}{% endif %}"
+        "{{ t | join('+') }}",
+        "{% set t = () %}{{ t | length }}{% for x in t %}x{% else %}e{% endfor %}",
+        # (another variable of the name: a macro's, a for's target, a
+        # macro's parameter)
+        "{% macro f() %}{% set r = (1,) %}{{ r | length }}{% endmacro %}{% set r = 'x' %}{{ r }}",
+        "{% macro f() %}{% set r = (1, 2) %}{{ r | sum }}{% endmacro %}{{ f() }}"
+        "{% set r = 'x' %}{{ r }}",
+        "{% set r = (1, 2) %}{% for r in ['a'] %}{{ r }}{% endfor %}{{ r | join }}",
+        "{% macro g(r) %}{{ r }}{% endmacro %}{% set r = (1,) %}{{ g('z') }}{{ r | length }}",
+    ]
+    for msgs in ([], [("user", "ab"), ("system", "s"), ("assistant", "<x")]):
+        for t in templates:
+            ref = _reference(t, msgs, False)
+            assert ref != -2, t
+            assert chat(t)(msgs) == ref, (t, msgs)
+    for t in ("{% set t = (1, 2) %}{{ t }}", "{% set t = (1, 2) %}{{ t == [1, 2] }}",
+              "{% set t = (1, 2) %}{% set u = t %}{{ u | length }}",
+              "{% macro f(x) %}{{ x | length }}{% endmacro %}{% set t = (1,) %}{{ f(t) }}",
+              "{% set t = (1, 2) %}{{ t | string }}", "{% set t = ((1, 2),) %}{{ t | length }}",
+              "{% set t = (1, 2) %}{% for x in [] %}{% else %}{{ t }}{% set t = 1 %}{% endfor %}",
+              "{% set t = (1, 2) %}{% for x in [1] %}{{ t }}{% set t = 1 %}{% endfor %}",
+              "{% if false %}{% set t = (1,) %}{% endif %}{% set t = 'x' %}{{ t }}"):
+        with pytest.raises(UnsupportedError, match="(?i)tuple"):
             chat(t)
 
 

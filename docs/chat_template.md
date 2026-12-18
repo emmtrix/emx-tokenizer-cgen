@@ -218,10 +218,16 @@ small the render returns `(size_t)-1`.
   `sort`, `unique`, `map`, `select`, `reject`, `selectattr`,
   `rejectattr`, `tojson`, `reverse`; indexed): as a list of their items
   (Python's, in order), translated where such a list is; elsewhere
-  (output, `==`, `string`, `~`, `set`, a slice: a tuple's repr, Python's
-  `==` not a list's) and a tuple inside a tuple (`((a, 1), (b, 2))`) not
+  (output, `==`, `string`, `~`, a slice: a tuple's repr, Python's `==` not
+  a list's) and a tuple inside a tuple (`((a, 1), (b, 2))`) not
   translated; but the items of a `for` unpacking them (`for a, b in [(x,
-  1), (y, 2)]`): as lists.
+  1), (y, 2)]`): as lists.  A variable `set` to a tuple literal (`{% set
+  roles = ('user', 'assistant') %}`) as well: read where only its items
+  are taken (as above, also the test `in`: `x is in(t)`, a selection's) a
+  list of them; the variable read elsewhere (output, `==`, set to another
+  name, `with`, a macro's argument, `is defined`, other tests) anywhere in
+  the template (also where that `set` is in an `if` branch never taken)
+  not translated.
 - **Comparisons:** `==`, `!=`, `<`, `<=`, `>`, `>=`.
   - `in` / `not in` of a list or tuple of constants: `==` of each.
   - `in` / `not in` the messages (also a slice) of a number, a string, a
@@ -1033,6 +1039,7 @@ with a case per feature:
 - trim (of a + b: part by part; of another value Python's `str` of it, as
   `| string`)
 - is iterable (undefined: iterable)
+- a variable set to a tuple, read for its items
 - is sequence (as Jinja's: a string, undefined, the messages, a message, a
   list, a dict; not a loop)
 - is mapping
