@@ -650,7 +650,7 @@ small the render returns `(size_t)-1`.
   the render fails where reached; its truth (`if`, `not`, a conditional's
   test): true, also of no items, not iterated (its operand, its arguments
   evaluated: their error the render's); its tests as well (`is defined`,
-  `is iterable` true; `is none`, `string`, `number`, `integer`, `float`,
+  `is iterable` true; `is undefined`, `none`, `string`, `number`, `integer`, `float`,
   `boolean`, `mapping`, `sequence`, `callable`, `true`, `false` false); of
   others (`| items` as a value) and as a `set` variable's value (Jinja's:
   iterated once, by its first use) not translated.

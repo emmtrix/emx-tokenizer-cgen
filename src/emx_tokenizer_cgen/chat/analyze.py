@@ -805,8 +805,13 @@ class Analysis:
             self.expr(x, env)
         if e.args or e.kwargs:  # (divisibleby 0, in of a non-container: fail)
             return of("bool", err=True)
-        if generator(e.operand) and e.name in GENERATOR_TESTS:  # (not iterated)
-            return of("bool", value=GENERATOR_TESTS[e.name], err=a.err)
+        if generator(e.operand) and e.name in GENERATOR_TESTS:
+            # Not iterated: its items' error none, its operand's, its arguments'
+            # the render's.
+            g = e.operand
+            assert isinstance(g, ir.Filter)
+            err = any(self.last[x].err for x in (g.operand, *g.args, *g.kwargs.values()))
+            return of("bool", value=GENERATOR_TESTS[e.name], err=err)
         t = a.test(e.name)
         return of("bool", value=ANY if t is None else t, err=a.err)
 
@@ -2675,7 +2680,7 @@ GENERATORS = frozenset({"map", "select", "reject", "selectattr", "rejectattr", "
 
 
 # The tests of a generator translated: Jinja's of a generator object (it
-# defined, iterable; not none, a string, a number, a mapping, a sequence,
+# defined, iterable; not undefined, none, a string, a number, a mapping, a sequence,
 # callable, true, false).
 GENERATOR_TESTS = {"defined": True, "iterable": True, **dict.fromkeys(
     ("undefined", "none", "string", "number", "integer", "float", "boolean", "mapping",
