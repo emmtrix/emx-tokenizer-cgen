@@ -584,7 +584,9 @@ small the render returns `(size_t)-1`.
   length of each item itself (an int: a string's code points, an array's,
   an object's items); of an item without one (a number, none, a bool)
   Python's error, the render fails; of a Markup item its length; in
-  scratch; of the messages, a selection not translated (as above).
+  scratch; of the messages, a selection not translated (as above); of
+  pairs (`items()`, `| items`, `dictsort` of a value of the tools: Python's
+  tuples, see Not translated) the render fails.
 - **`unique` as a `| list`:** Jinja's `do_unique` without `attribute`: an
   item is kept where no item before it had the same key (as Python's
   `set`: `1`, `1.0`, `True` one key); without `case_sensitive` (a
