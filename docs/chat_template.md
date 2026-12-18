@@ -62,7 +62,7 @@ small the render returns `(size_t)-1`.
   The test's arguments are evaluated once, before the first item (Jinja's
   filter call; also over no items, an argument's error fails the render);
   of `x` that may call (a method) with an argument other than a constant,
-  a name, a list or tuple of them: not translated.
+  a name (not the target's), a list or tuple of them: not translated.
 - **`loop`:** `index`, `index0`, `first`, `last`, ...; of a `for` over the
   messages also `previtem` / `nextitem` (the message before / after,
   undefined at the first / last); of a `for ... if` `previtem` is the item

@@ -11615,6 +11615,18 @@ def test_chat_for_over_selection_arguments(chat):
         "{% set ns = namespace(r=['user']) %}"
         "{% for m in messages | rejectattr('role', 'in', ns.r) if m.content %}{{ m.content }}"
         "{% set ns.r = ns.r + [m.role] %}{% endfor %}|",
+        # (a tuple of them: as a list)
+        "{% set ns = namespace(r='user') %}"
+        "{% for m in messages | selectattr('role', 'in', (ns.r, 'tool')) %}{{ m.content }}"
+        "{% set ns.r = 'assistant' %}{% endfor %}|",
+        # (the target's name: the variable outside, Jinja's call)
+        "{% set x = 'b' %}{% for x in ['az', 'bz', 'b'] | selectattr('0', 'equalto', x) %}"
+        "{{ x }}{% endfor %}|{% set y = 'bz' %}"
+        "{% for y in ['az', 'bz', 'by'] | selectattr('0', 'in', [y]) %}{{ y }}{% endfor %}|",
+        # (in a macro, with else)
+        "{% macro f(r) %}{% for m in messages | rejectattr('role', 'in', [r, 'tool']) %}"
+        "{{ m.content }}{% else %}E{% endfor %}{% endmacro %}{{ f(messages[0].role) }}|"
+        "{{ f('x') }}",
     ]
     for template in templates:
         render = chat(template)

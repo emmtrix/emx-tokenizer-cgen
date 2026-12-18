@@ -197,13 +197,14 @@ _COMPARE_TESTS = {"eq": "eq", "equalto": "eq", "==": "eq", "ne": "ne", "!=": "ne
                   "in": "in"}
 
 
-def _invariant(node: nodes.Expr) -> bool:
-    """*node* the same value wherever read in a for's test, never failing:
-    a constant, a name (a set of the body local to it), a list, a tuple of
-    such."""
+def _invariant(node: nodes.Expr, target: str) -> bool:
+    """*node* the same value wherever read in the test of a for of target
+    *target* as outside it, never failing: a constant, a name other than
+    the target (a set of the body local to it), a list, a tuple of such."""
     if isinstance(node, (nodes.List, nodes.Tuple)):
-        return all(_invariant(item) for item in node.items)
-    return isinstance(node, (nodes.Const, nodes.Name))
+        return all(_invariant(item, target) for item in node.items)
+    return isinstance(node, nodes.Const) \
+        or isinstance(node, nodes.Name) and node.name != target
 
 
 def _select_test(node: nodes.For, hoist: Callable[[nodes.Expr], nodes.Expr] | None = None
@@ -234,10 +235,13 @@ def _select_test(node: nodes.For, hoist: Callable[[nodes.Expr], nodes.Expr] | No
         if not isinstance(name, nodes.Const) or type(name.value) is not str:
             return None
         args = list(rest[1:])
-        if not all(_invariant(a) for a in args):
+        if name.value == "in":  # (of a tuple its items: Python's in, as of a list)
+            args = [nodes.List(a.items) if isinstance(a, nodes.Tuple) else a for a in args]
+        target = node.target.name
+        if not all(_invariant(a, target) for a in args):
             if hoist is None or any(True for _ in f.node.find_all(nodes.Call)):
                 return None
-            args = [a if _invariant(a) else hoist(a) for a in args]
+            args = [a if _invariant(a, target) else hoist(a) for a in args]
         test: nodes.Expr = nodes.Test(item, name.value, args, [], None, None)
     else:
         test = item  # (its truth)
