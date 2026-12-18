@@ -12171,6 +12171,17 @@ def test_chat_map_length(chat):
               "{{ (tools | map('length') | list)[0] + [1, 'a'] | map('length') | sum }}"):
         assert chat(t)([("user", "a")], tools=tools) \
             == _reference(t, [("user", "a")], False, tools=tools)
+    # (of a Markup item its length: no repr taken)
+    t = "{{ ['<a>' | safe, 'b'] | map('length') | list }}"
+    assert chat(t)([]) == _reference(t, [], False) == "[3, 1]"
+    # Of the messages, a selection (each a message as a value: all its
+    # keys, the C API's fields only) not translated, as of a string filter.
+    for t in ("{{ messages | map('length') | list }}", "{{ messages | map('count') | first }}",
+              "{{ messages | selectattr('role') | map('length') | list }}",
+              "{{ messages | map('upper') | list }}",
+              "{{ messages | rejectattr('role', 'equalto', 'x') | map('trim') | join }}"):
+        with pytest.raises(UnsupportedError, match="message as a value"):
+            chat(t)
 
 
 def test_chat_tuple_variable(chat):

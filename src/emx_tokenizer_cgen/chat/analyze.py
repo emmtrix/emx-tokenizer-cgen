@@ -243,8 +243,9 @@ class Analysis:
         1), an item's, a key's one less; else theirs (of an operand maybe a
         Markup 1, not of a conditional's, and / or's: a value passed on; of
         items(), dictsort, batch, groupby, a pair's or a group's one more)."""
-        if isinstance(e, ir.Filter) and (e.name in _NO_MARKUP or e.name in _MARKUP):
-            return 0  # (a string, a number: no container)
+        if isinstance(e, ir.Filter) and (e.name in _NO_MARKUP or e.name in _MARKUP
+                                         or map_filter(e) in ("length", "count")):
+            return 0  # (a string, a number: no container; a list of ints)
         ws = [w for w in map(self.last.get, _value_children(e)) if w is not None]
         inner = max((w.msafe for w in ws), default=0)
         marked = any(w.safe for w in ws)
@@ -277,7 +278,8 @@ class Analysis:
                 and e.name not in ("startswith", "endswith"):
             raise TemplateUnsupported(f"method {e.name} of a safe string")
         if isinstance(e, ir.Method) and e.name in ("startswith", "endswith") \
-                or isinstance(e, ir.Filter) and (e.of_concat or e.name in _NO_MARKUP) \
+                or isinstance(e, ir.Filter) and (e.of_concat or e.name in _NO_MARKUP
+                                                 or map_filter(e) in ("length", "count")) \
                 or isinstance(e, ir.Filter) and e.name == "list" \
                 and self.last.get(e.operand, TOP).kinds <= {"str", "undefined", "none"}:
             return v
@@ -1013,6 +1015,10 @@ class Analysis:
             d = kwargs.get("default")  # (a message as a value too)
             md = md if d is None else max(md, d.md, self._escape(d))
             return replace(of("list", err=True), md=md)
+        if map_filter(e) is not None and a.kinds & {"msgs", "sel"}:
+            # (of the messages, a selection: each a message as a value, of
+            # all its keys, see _whole)
+            raise TemplateUnsupported("filter map of a message as a value")
         if map_filter(e) is not None and a.kinds and (_jsonish(a) or _chars(a.kinds)):
             # Jinja's map of a filter name: the filter of (Python's str of;
             # length, count: Jinja's length of) each item of Python's
@@ -1020,7 +1026,10 @@ class Analysis:
             # undefined too; an item a method: Python's str of it fails,
             # see P_jsv; of an item without a length Python's error, see
             # P_jlen); a generator, translated as a list only (see emit).
-            self._repr(a, "filter map")
+            if map_filter(e) in ("length", "count"):  # (of each item: no str of it)
+                self._whole(a, "filter map")
+            else:
+                self._repr(a, "filter map")
             return of("list", err=a.err or bool(a.kinds & {"json", "list"}))
         if sort_options(e) is not None and a.kinds and (_jsonish(a) or _chars(a.kinds)):
             # Jinja's sort: Python's sorted of the items of its iteration

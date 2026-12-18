@@ -2211,8 +2211,9 @@ class _Compiler:
 
     def _mapped(self, e: ir.Filter, head: bool = False) -> _T:
         """``x | map(name) | list`` (*e* the map, see map_filter): the
-        filter of (Python's str of) each item of Python's list of x (see
-        P_jlist), in scratch (P_jmap_<name>)."""
+        filter of (Python's str of; length, count: Jinja's length of) each
+        item of Python's list of x (see P_jlist), in scratch
+        (P_jmap_<name>)."""
         name = map_filter(e)
         t = self._gen_source(e, head)
         if name is None or t.kind not in ("jv", "str"):

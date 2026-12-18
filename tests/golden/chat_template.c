@@ -8839,9 +8839,9 @@ static struct tok_v tok_jsort(struct tok_out *o, struct tok_v v, bool rev, bool 
     return r;
 }
 
-/* Jinja's map('upper') of v as a list: upper of each item of Python's list
- * of v (see tok_jlist; a string filter of Python's str of it), in scratch;
- * of v false (none, 0, "", empty) an empty list, as Jinja's. */
+/* Jinja's map('upper') of v as a list, in scratch: upper of Python's str
+ * of each item of Python's list of v (see tok_jlist); of v false (none, 0,
+ * "", empty) an empty list, as Jinja's. */
 static struct tok_v tok_jmap_upper(struct tok_out *o, struct tok_v v)
 {
     struct tok_v l = {0, 0, 4}, *items;
@@ -8864,9 +8864,9 @@ static struct tok_v tok_jmap_upper(struct tok_out *o, struct tok_v v)
     return l;
 }
 
-/* Jinja's map('length') of v as a list: length of each item of Python's list
- * of v (see tok_jlist; a string filter of Python's str of it), in scratch;
- * of v false (none, 0, "", empty) an empty list, as Jinja's. */
+/* Jinja's map('length') of v as a list, in scratch: Jinja's length (an int, see tok_jlen)
+ * of each item of Python's list of v (see tok_jlist); of v false (none, 0,
+ * "", empty) an empty list, as Jinja's. */
 static struct tok_v tok_jmap_length(struct tok_out *o, struct tok_v v)
 {
     struct tok_v l = {0, 0, 4}, *items;

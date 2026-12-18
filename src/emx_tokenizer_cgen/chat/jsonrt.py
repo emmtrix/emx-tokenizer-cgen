@@ -4821,13 +4821,15 @@ MAP_FILTERS = {"upper": "P_upper(o, P_jsv(o, s[i]))", "lower": "P_lower(o, P_jsv
                "length": "P_jlong(o, P_jlen(o, s[i]))",
                "count": "P_jlong(o, P_jlen(o, s[i]))"}
 _MAP_USES = {"length": ("jlen", "jlong"), "count": ("jlen", "jlong")}
+_MAP_OF = {"length": "Jinja's length (an int, see P_jlen)",
+           "count": "Jinja's length (an int, see P_jlen)"}
 
 for _name, _call in MAP_FILTERS.items():
     _helper(f"jmap_{_name}", ("jtrue", "jlist", "valloc",
                               *_MAP_USES.get(_name, ("jsv", _name))), r"""
-/* Jinja's map('NAME') of v as a list: NAME of each item of Python's list
- * of v (see P_jlist; a string filter of Python's str of it), in scratch;
- * of v false (none, 0, "", empty) an empty list, as Jinja's. */
+/* Jinja's map('NAME') of v as a list, in scratch: OF
+ * of each item of Python's list of v (see P_jlist); of v false (none, 0,
+ * "", empty) an empty list, as Jinja's. */
 static struct P_v P_jmap_NAME(struct P_out *o, struct P_v v)
 {
     struct P_v l = {0, 0, 4}, *items;
@@ -4849,7 +4851,8 @@ static struct P_v P_jmap_NAME(struct P_out *o, struct P_v v)
     l.p = (const char *)(const void *)items;
     return l;
 }
-""".replace("NAME", _name).replace("CALL", _call))
+""".replace("OF", _MAP_OF.get(_name, "NAME of Python's str"))
+            .replace("NAME", _name).replace("CALL", _call))
 
 
 def helpers(p: str, used: set[str]) -> list[str]:
