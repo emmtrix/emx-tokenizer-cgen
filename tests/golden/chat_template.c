@@ -10067,6 +10067,19 @@ size_t tok_chat_render(struct tok_chat *st, bool add_generation_prompt,
         }
         s0 = 0;
         for (i0 = s0; i0 < st->n; i0++) {
+            if (tok_digit((long)(i0 - s0 + 1), 10000UL).k != 2 || tok_string(tok_field(st, &o, i0, 0)).k != 2)
+                return TOK_CHAT_ERROR;
+            tok_put_v(&o, tok_digit((long)(i0 - s0 + 1), 10000UL));
+            tok_put_v(&o, tok_digit((long)(i0 - s0 + 1), 1000UL));
+            tok_put_v(&o, tok_digit((long)(i0 - s0 + 1), 100UL));
+            tok_put_v(&o, tok_digit((long)(i0 - s0 + 1), 10UL));
+            tok_put_v(&o, tok_digit((long)(i0 - s0 + 1), 1UL));
+            tok_put(&o, "/", 1);
+            tok_put_v(&o, tok_string(tok_field(st, &o, i0, 0)));
+            tok_put(&o, "%", 1);
+        }
+        s0 = 0;
+        for (i0 = s0; i0 < st->n; i0++) {
             v46 = tok_toint(&o, tok_field(st, &o, i0, 0), -1L);
             tok_put_v(&o, tok_digit(v46, 0UL));
             tok_put_v(&o, tok_digit(v46, 1000000000UL));

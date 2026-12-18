@@ -390,6 +390,9 @@ small the render returns `(size_t)-1`.
   a wrong count Python's TypeError (its arguments evaluated first); an
   argument a message, a format without `%s` of one not a tuple: not
   translated.
+- **`'...' | format(a, ...)`** (Jinja's `'...' % (a, ...)`): as `%` of a
+  tuple of its arguments above; of keywords, of a format not a constant
+  not translated.
 - **`'...'.format(a, ..., k=v)` of a constant format of fields `{}`,
   `{0}`, `{name}`:** Python's, each field its argument's `str` (as `~`;
   the arguments evaluated first, once, in order); of a field without its
@@ -1005,6 +1008,7 @@ with a case per feature:
 - first / last of a selection of the messages
 - startswith / endswith of a tuple of strings
 - '%s' % x of a constant format of %s and %%
+- '%s' | format(a, b) (as % of a tuple)
 - str.format of a constant format of {}, {0}, {name}
 - int of a string with a default
 - float of a value of the tools with a default

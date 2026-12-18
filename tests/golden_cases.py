@@ -592,6 +592,7 @@ _CHAT_TEMPLATE = """\
 {%- for m in messages %}{{ m.role.startswith(('sys', 'u')) }}{% endfor %}
 {%- for m in messages %}{{ '<%s|%s>%%' % (m.role, loop.index) }}{% endfor %}
 {%- for m in messages %}{{ '{1}:{0}{{}}'.format(loop.index, m.role) }}{% endfor %}
+{%- for m in messages %}{{ '%s/%s%%' | format(loop.index, m.role) }}{% endfor %}
 {%- for m in messages %}{{ m.role | int(-1) }}{{ ('7' ~ m.role) | int(default=5) }}{% endfor %}
 {%- for m in messages %}{{ (m.role ~ '\n\nx\n') | indent(2, blank=true) }}{% endfor %}
 {%- for m in messages %}[{{ m.role | center(11) }}{{ loop.index | center }}]{% endfor %}

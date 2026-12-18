@@ -12053,6 +12053,32 @@ def test_chat_percent_format(chat):
         assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == -2
 
 
+def test_chat_format_filter(chat):
+    """``fmt | format(a, ...)``: Jinja's ``fmt % (a, ...)``, of a constant
+    format of %s and %% (see test_chat_percent_format; outputs: jinja2's)."""
+    from test_chat_differential import _reference
+    templates = [
+        "{% for m in messages %}{{ '<%s>' | format(m.role) }}"
+        "{{ '%s: %s%%' | format(m.role, m.content) }}{{ '[%s]' | format(m.nope) }}"
+        "{% endfor %}",
+        "{{ 'a%%b' | format }}{{ 'x' | format() }}{{ '%s' | format(messages | length) }}"
+        "{{ '%s' | format([1, 2]) }}{{ '%s|%s' | format(none, true) }}",
+    ]
+    for msgs in ([("user", "ab"), ("assistant", "<x")], [("system", "")]):
+        for t in templates:
+            ref = _reference(t, msgs, False)
+            assert ref != -2, t
+            assert chat(t)(msgs) == ref, (t, msgs)
+    # Of a wrong count: Python's TypeError; of other conversions, of
+    # keywords, of a format not a constant: not translated.
+    for t in ("{{ '%s %s' | format(1) }}", "{{ '%s' | format }}", "{{ '%s' | format(1, 2) }}"):
+        assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == -2
+    for t in ("{{ '%d' | format(1) }}", "{{ '%(a)s' | format(a=1) }}",
+              "{{ messages[0].content | format(1) }}"):
+        with pytest.raises(UnsupportedError):
+            chat(t)
+
+
 def test_chat_affix_of_a_tuple(chat):
     """``s.startswith(('a', 'b'))`` / ``endswith``: of a tuple of string
     constants Python's (one of them an affix), its operand a string, none,

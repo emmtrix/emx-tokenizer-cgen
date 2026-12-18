@@ -1078,6 +1078,13 @@ class Lowering:
             # value[::-1] (see analyze, Getitem.of_filter)
             return ir.Getitem(self._seq(node.node), ir.Slice(None, None, ir.Const(-1)),
                               "reverse_str")
+        if node.name == "format" and not node.kwargs and isinstance(node.node, nodes.Const) \
+                and type(node.node.value) is str \
+                and (e := self._percent(node.node.value, nodes.Tuple(list(node.args), "load"))) \
+                is not None:
+            # Jinja's do_format: soft_str(value) % args (of keywords a
+            # mapping: not translated)
+            return e
         args = self._call_args(node, _in_argument(node))
         assert args is not None
         if node.name == "center":  # Jinja's do_center: soft_str(value).center(width)
