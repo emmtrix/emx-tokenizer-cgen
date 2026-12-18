@@ -1029,6 +1029,9 @@ class Lowering:
                               "reverse_str")
         args = self._call_args(node)
         assert args is not None
+        if node.name in ("select", "reject", "selectattr", "rejectattr"):
+            # (a tuple argument, the test in's: as the list of its items)
+            args = ([self._seq(a) for a in node.args], args[1])
         if node.name == "center":  # Jinja's do_center: soft_str(value).center(width)
             given = dict(zip(("width",), args[0]))
             if len(args[0]) > 1 or any(k != "width" or k in given for k in args[1]):

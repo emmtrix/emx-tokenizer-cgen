@@ -11563,6 +11563,39 @@ def test_chat_select_of_values(chat):
             assert chat(template)(msgs, tools=tools) == ref, template
 
 
+def test_chat_select_in(chat):
+    """The test in of a list (a tuple) of constants in select / reject,
+    selectattr / rejectattr (of the messages, of values, of the tools):
+    Python's ``x in [...]`` of each item (outputs: jinja2's)."""
+    from test_chat_differential import _reference
+    tools = [{"type": "function", "function": {"name": "f"}}, {"type": "code_interpreter"}]
+    templates = [
+        "{{ messages | selectattr('role', 'in', ['user', 'system']) | list | length }}"
+        "{% for m in messages | rejectattr('role', 'in', ('system',)) %}{{ m.role }}"
+        "{% endfor %}{{ messages | selectattr('name', 'in', [none, 'N']) | list | length }}",
+        "{{ messages | selectattr('role', 'in', []) | list | length }}"
+        "{{ messages | selectattr('zz', 'in', ['a']) | list | length }}",
+        "{% set l = ['a', '', 0, 1, none, true, [5], {'r': 1}] %}"
+        "{{ l | select('in', ['a', 1, none]) | list | tojson }}"
+        "{{ l | reject('in', ('', 0)) | list | tojson }}"
+        "{{ [{'r': 'a'}, {'r': 2}, {}] | selectattr('r', 'in', ['a', 2]) | list | tojson }}",
+        "{{ tools | map(attribute='type') | select('in', ['function']) | list | length }}"
+        "{{ tools | rejectattr('type', 'in', ['code_interpreter']) | map(attribute='type')"
+        " | join(',') }}",
+    ]
+    for template in templates:
+        for msgs in ([("user", "hi")],
+                     [("system", "s"), ("user", "u", {"name": "N"}), ("assistant", "a")]):
+            ref = _reference(template, msgs, False, tools=tools)
+            assert ref != -2, template
+            assert chat(template)(msgs, tools=tools) == ref, (template, msgs)
+    # (in of a string: its substrings; of a list of a value not a constant)
+    for template in ["{{ messages | selectattr('role', 'in', 'user') | list | length }}",
+                     "{{ ['a'] | select('in', ['a', messages[0].role]) | list }}"]:
+        with pytest.raises(UnsupportedError):
+            chat(template)
+
+
 def test_chat_map_of_messages(chat):
     """map(attribute=..., default=d) of the messages (from a start on), of
     a list holding messages as values: per message its field (Jinja's
