@@ -380,7 +380,8 @@ class Analysis:
         obj = self.expr(e.obj, env)
         if obj.gen and e.of_filter not in ("", "last"):
             # | items as a value iterated by first, reverse (of a mapping
-            # its pairs; last: Python's reversed of it fails, see FAILS)
+            # its pairs; last: Python's reversed of it fails, the render
+            # by P_jgen's -2)
             name = "first" if e.of_filter == "first" else "reverse"
             raise TemplateUnsupported(f"a generator (| items as a value) iterated (filter {name})")
         key = self.expr(e.key, env) if not isinstance(e.key, ir.Slice) else None

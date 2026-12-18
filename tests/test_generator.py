@@ -1991,8 +1991,9 @@ def test_chat_sum_of_a_list_built(chat):
         assert chat(t)([("user", "a")]) == _reference(t, [("user", "a")], False) == -2, t
     # (| items as a value: its pairs iterated not translated, see
     # test_chat_items_value; of an empty dict Jinja's 0)
-    with pytest.raises(UnsupportedError, match="generator"):
-        chat("{% set d = {'a': 1} %}{% if messages %}{{ (d | items) | sum }}{% endif %}x")
+    for d in ("{'a': 1}", "{}"):
+        with pytest.raises(UnsupportedError, match="generator"):
+            chat("{% set d = " + d + " %}{% if messages %}{{ (d | items) | sum }}{% endif %}x")
     # Not translated, the render fails (as of a value of the tools): of
     # floats, of a sum beyond 32 bits.
     for t in ("{% set ns = namespace(l=[]) %}{% for m in messages %}"
